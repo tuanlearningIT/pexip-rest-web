@@ -66,6 +66,15 @@ export function usePinningController({
     const isReorderingRef = useRef(false);
     const lastKnownLayoutRef = useRef<string | null>(null);
 
+    const dismissDragNotice = useCallback(() => setDragNotice(null), []);
+
+    // Tự ẩn thông báo dạng info sau 8 giây (lỗi giữ nguyên đến khi Operator bấm nút X)
+    useEffect(() => {
+        if (!dragNotice || dragNotice.tone !== 'info') return;
+        const timer = window.setTimeout(() => setDragNotice(null), 8000);
+        return () => window.clearTimeout(timer);
+    }, [dragNotice]);
+
     const syncReflowPinningForLayout = useCallback(
         async (targetLayout: string, sourceLabel: 'local' | 'sse' = 'local') => {
             if (!token || role !== 'HOST' || isReorderingRef.current) return;
@@ -362,12 +371,14 @@ export function usePinningController({
             isReordering,
             dragNotice,
             setDragNotice,
+            dismissDragNotice,
             lastKnownLayoutRef,
             syncReflowPinningForLayout,
             handleReorderSlot,
             handleClearSpotlights,
         }),
         [
+            dismissDragNotice,
             dragNotice,
             handleClearSpotlights,
             handleReorderSlot,

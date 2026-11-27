@@ -50,6 +50,7 @@ export interface SlotStageViewProps {
     onDisconnectParticipant?: (uuid: string) => void;
     onReorderSlot?: (draggedUuid: string, targetSlotIndex: number) => void;
     onClearSpotlights?: () => void;
+    onDismissNotice?: () => void;
 }
 
 const SlotStageViewComponent: FC<SlotStageViewProps> = ({
@@ -77,6 +78,7 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
     onDisconnectParticipant,
     onReorderSlot,
     onClearSpotlights,
+    onDismissNotice,
 }) => {
     const [copiedUuid, setCopiedUuid] = useState<string | null>(null);
     const [draggedUuid, setDraggedUuid] = useState<string | null>(null);
@@ -203,6 +205,7 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
                     onStartLiveMonitor={onStartLiveMonitor}
                     onSwitchLayout={onSwitchLayout}
                     onClearSpotlights={onClearSpotlights}
+                    onDismissNotice={onDismissNotice}
                 />
             )}
 

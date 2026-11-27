@@ -38,6 +38,9 @@ interface RightStudioRailProps {
     templates: ConferenceTemplate[];
     registrations: Registration[];
     conferenceAlias: string;
+    connectedAliases: readonly string[];
+    dialingAliases: readonly string[];
+    disconnectedAliases: readonly string[];
     busy: boolean;
     onCloseDirectory: () => void;
     onDialTarget: (target: DialTarget) => void;
@@ -63,6 +66,9 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
     templates,
     registrations,
     conferenceAlias,
+    connectedAliases,
+    dialingAliases,
+    disconnectedAliases,
     busy,
     onCloseDirectory,
     onDialTarget,
@@ -137,6 +143,9 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                             templates={templates}
                             registrations={registrations}
                             activeConferenceAlias={conferenceAlias}
+                            connectedAliases={connectedAliases}
+                            dialingAliases={dialingAliases}
+                            disconnectedAliases={disconnectedAliases}
                             busy={busy}
                             onClose={onCloseDirectory}
                             onDialTarget={onDialTarget}

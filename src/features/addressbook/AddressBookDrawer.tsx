@@ -1,6 +1,6 @@
 import { memo, useMemo, useState, type CSSProperties, type FC } from 'react';
-import { BookUser, FileText, PhoneOutgoing, Play, Search, X } from 'lucide-react';
-import { PEXIP_DEVICES_GROUP_ID } from '../../../shared/constants';
+import { BookUser, Check, FileText, Loader2, PhoneOutgoing, Play, RotateCw, Search, X } from 'lucide-react';
+import { isSameEndpointAlias, PEXIP_DEVICES_GROUP_ID } from '../../../shared/constants';
 import type { AddressEntry, AddressGroup, ConferenceTemplate, DialTarget, Registration } from '../../../shared/cluster';
 
 interface AddressBookDrawerProps {
@@ -10,11 +10,16 @@ interface AddressBookDrawerProps {
     templates: ConferenceTemplate[];
     registrations: Registration[];
     activeConferenceAlias: string;
+    connectedAliases?: readonly string[];
+    dialingAliases?: readonly string[];
+    disconnectedAliases?: readonly string[];
     busy: boolean;
     onClose: () => void;
     onDialTarget: (target: DialTarget) => void;
     onStartTemplate: (templateId: string) => void;
 }
+
+const EMPTY_ALIASES: readonly string[] = [];
 
 const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
     embedded = false,
@@ -23,6 +28,9 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
     templates,
     registrations,
     activeConferenceAlias,
+    connectedAliases = EMPTY_ALIASES,
+    dialingAliases = EMPTY_ALIASES,
+    disconnectedAliases = EMPTY_ALIASES,
     busy,
     onClose,
     onDialTarget,
@@ -129,8 +137,32 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                             const isOnline =
                                                 entry.groupId === PEXIP_DEVICES_GROUP_ID &&
                                                 registeredSet.has(entry.alias.toLowerCase());
+                                            const isConnectedInRoom = connectedAliases.some((a) =>
+                                                isSameEndpointAlias(a, entry.alias)
+                                            );
+                                            const isDialingInRoom =
+                                                !isConnectedInRoom &&
+                                                dialingAliases.some((a) => isSameEndpointAlias(a, entry.alias));
+                                            const isDroppedInRoom =
+                                                !isConnectedInRoom &&
+                                                !isDialingInRoom &&
+                                                disconnectedAliases.some((a) => isSameEndpointAlias(a, entry.alias));
+                                            const dialPayload: DialTarget = {
+                                                alias: entry.alias,
+                                                protocol: entry.protocol,
+                                                displayName: entry.name,
+                                                role: entry.defaultRole,
+                                                dtmf: entry.dtmf,
+                                                source: 'addressbook',
+                                            };
                                             return (
-                                                <div key={entry.id} style={styles.entryRow}>
+                                                <div
+                                                    key={entry.id}
+                                                    style={{
+                                                        ...styles.entryRow,
+                                                        ...(isConnectedInRoom ? styles.entryRowConnected : undefined),
+                                                    }}
+                                                >
                                                     <div style={{ minWidth: 0 }}>
                                                         <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                                                             {entry.groupId === PEXIP_DEVICES_GROUP_ID && (
@@ -154,24 +186,49 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                             {entry.alias}
                                                         </div>
                                                     </div>
-                                                    <button
-                                                        type="button"
-                                                        disabled={busy || !activeConferenceAlias}
-                                                        onClick={() =>
-                                                            onDialTarget({
-                                                                alias: entry.alias,
-                                                                protocol: entry.protocol,
-                                                                displayName: entry.name,
-                                                                role: entry.defaultRole,
-                                                                dtmf: entry.dtmf,
-                                                                source: 'addressbook',
-                                                            })
-                                                        }
-                                                        className="ops-btn ops-btn--xs ops-btn--emerald-soft"
-                                                        title={`Gọi mời vào phòng ${activeConferenceAlias}`}
-                                                    >
-                                                        <PhoneOutgoing size={11} /> Gọi
-                                                    </button>
+                                                    {isConnectedInRoom ? (
+                                                        <button
+                                                            type="button"
+                                                            disabled
+                                                            className="ops-btn ops-btn--xs"
+                                                            style={styles.inRoomBtn}
+                                                            title="Điểm cầu đã có mặt trong phòng — chỉ gọi lại được khi rời phòng hoặc mất kết nối"
+                                                        >
+                                                            <Check size={11} /> Trong phòng
+                                                        </button>
+                                                    ) : isDialingInRoom ? (
+                                                        <button
+                                                            type="button"
+                                                            disabled
+                                                            className="ops-btn ops-btn--xs ops-btn--sky-soft"
+                                                            style={{ cursor: 'wait', flexShrink: 0 }}
+                                                            title="Đang gửi lệnh gọi tới điểm cầu này..."
+                                                        >
+                                                            <Loader2 size={11} className="ops-spin" /> Đang gọi...
+                                                        </button>
+                                                    ) : isDroppedInRoom ? (
+                                                        <button
+                                                            type="button"
+                                                            disabled={busy || !activeConferenceAlias}
+                                                            onClick={() => onDialTarget(dialPayload)}
+                                                            className="ops-btn ops-btn--xs ops-btn--amber"
+                                                            style={{ flexShrink: 0 }}
+                                                            title={`Điểm cầu đã ngắt/lỗi — bấm để gọi lại vào phòng ${activeConferenceAlias}`}
+                                                        >
+                                                            <RotateCw size={11} /> Gọi lại
+                                                        </button>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            disabled={busy || !activeConferenceAlias}
+                                                            onClick={() => onDialTarget(dialPayload)}
+                                                            className="ops-btn ops-btn--xs ops-btn--emerald-soft"
+                                                            style={{ flexShrink: 0 }}
+                                                            title={`Gọi mời vào phòng ${activeConferenceAlias}`}
+                                                        >
+                                                            <PhoneOutgoing size={11} /> Gọi
+                                                        </button>
+                                                    )}
                                                 </div>
                                             );
                                         })}
@@ -188,32 +245,65 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                             Chưa có mẫu cuộc họp dùng chung nào trên server. Mở <b>Quản trị ▾ → Mẫu cuộc họp</b> để tạo mới.
                         </div>
                     ) : (
-                        templates.map((tpl) => (
-                            <div key={tpl.id} className="ops-subpanel" style={styles.tplRow}>
-                                <div>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                        <FileText size={13} color="var(--text-accent)" />
-                                        <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>
-                                            {tpl.name}
-                                        </strong>
-                                        <span className="ops-badge ops-badge--sky">{tpl.vmrAlias}</span>
-                                        <span className="ops-badge">{tpl.layout}</span>
-                                        {tpl.record && <span className="ops-badge ops-badge--red">Tự ghi REC</span>}
+                        templates.map((tpl) => {
+                            const isSameRoom =
+                                Boolean(activeConferenceAlias) &&
+                                tpl.vmrAlias.trim().toLowerCase() === activeConferenceAlias.trim().toLowerCase();
+                            const entryMap = new Map(addressEntries.map((e) => [e.id, e]));
+                            const tplEntries = tpl.participantIds
+                                .map((id) => entryMap.get(id))
+                                .filter((e): e is AddressEntry => Boolean(e));
+                            const activeInTpl = isSameRoom
+                                ? tplEntries.filter(
+                                      (e) =>
+                                          connectedAliases.some((a) => isSameEndpointAlias(a, e.alias)) ||
+                                          dialingAliases.some((a) => isSameEndpointAlias(a, e.alias))
+                                  ).length
+                                : 0;
+                            const allJoined = isSameRoom && tplEntries.length > 0 && activeInTpl >= tplEntries.length;
+
+                            return (
+                                <div key={tpl.id} className="ops-subpanel" style={styles.tplRow}>
+                                    <div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                            <FileText size={13} color="var(--text-accent)" />
+                                            <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>
+                                                {tpl.name}
+                                            </strong>
+                                            <span className="ops-badge ops-badge--sky">{tpl.vmrAlias}</span>
+                                            <span className="ops-badge">{tpl.layout}</span>
+                                            {tpl.record && <span className="ops-badge ops-badge--red">Tự ghi REC</span>}
+                                        </div>
+                                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                                            {tpl.participantIds.length} điểm cầu trong mẫu
+                                            {isSameRoom && tplEntries.length > 0 && (
+                                                <span> · Đã vào {activeInTpl}/{tplEntries.length}</span>
+                                            )}
+                                        </div>
                                     </div>
-                                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                                        {tpl.participantIds.length} điểm cầu trong mẫu
-                                    </div>
+                                    {allJoined ? (
+                                        <button
+                                            type="button"
+                                            disabled
+                                            className="ops-btn ops-btn--sm"
+                                            style={styles.inRoomBtn}
+                                            title="Tất cả điểm cầu trong mẫu đã có mặt trong phòng"
+                                        >
+                                            <Check size={12} /> Đã đủ điểm cầu
+                                        </button>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            disabled={busy}
+                                            onClick={() => onStartTemplate(tpl.id)}
+                                            className="ops-btn ops-btn--sm ops-btn--success"
+                                        >
+                                            <Play size={12} /> Mở phòng &amp; gọi mẫu
+                                        </button>
+                                    )}
                                 </div>
-                                <button
-                                    type="button"
-                                    disabled={busy}
-                                    onClick={() => onStartTemplate(tpl.id)}
-                                    className="ops-btn ops-btn--sm ops-btn--success"
-                                >
-                                    <Play size={12} /> Mở phòng &amp; gọi mẫu
-                                </button>
-                            </div>
-                        ))
+                            );
+                        })
                     )}
                 </div>
             )}
@@ -265,6 +355,18 @@ const styles: Record<string, CSSProperties> = {
         borderRadius: 7,
         backgroundColor: 'var(--surface-card)',
         border: '1px solid var(--border-subtle)',
+    },
+    entryRowConnected: {
+        borderColor: 'var(--badge-emerald-border)',
+        backgroundColor: 'var(--surface-sub)',
+    },
+    inRoomBtn: {
+        flexShrink: 0,
+        color: 'var(--badge-emerald-text)',
+        backgroundColor: 'var(--badge-emerald-bg)',
+        borderColor: 'var(--badge-emerald-border)',
+        opacity: 0.85,
+        cursor: 'not-allowed',
     },
     tplRow: {
         display: 'flex',

@@ -1,7 +1,7 @@
 // Dịch vụ điều khiển cuộc họp & điểm cầu: Dial, Invite, Disconnect, Reconnect, Transfer, Mute, Role, Lock, End, Template.
 
 import type { Conference, DialTarget, OpsParticipant, Role } from '../../../shared/cluster.ts';
-import { GUEST_GROUP_ID } from '../../../shared/constants.ts';
+import { GUEST_GROUP_ID, isSameEndpointAlias } from '../../../shared/constants.ts';
 import type { ClusterRuntimeStore } from '../domain/clusterStore.ts';
 import type { DiffEmitter } from '../domain/diffEmitter.ts';
 import { OpsError } from '../domain/errors.ts';
@@ -61,7 +61,33 @@ export class ConferenceControlService {
     return id;
   }
 
+  private findActiveByAlias(confId: string, alias: string): OpsParticipant | undefined {
+    for (const p of this.store.live.values()) {
+      if (p.conferenceId === confId && !p.isControlSession && !p.isStreaming && isSameEndpointAlias(p.alias, alias)) {
+        return p;
+      }
+    }
+    for (const p of this.store.pending.values()) {
+      if (p.conferenceId === confId && !p.isControlSession && !p.isStreaming && isSameEndpointAlias(p.alias, alias)) {
+        return p;
+      }
+    }
+    return undefined;
+  }
+
+  private clearStaleKeptByAlias(confId: string, alias: string) {
+    for (const [id, kept] of this.store.kept) {
+      if (kept.conferenceId === confId && isSameEndpointAlias(kept.alias, alias)) {
+        this.store.kept.delete(id);
+        this.store.dialMeta.delete(id);
+        this.emitter.deleteKey(`p:${id}`);
+        this.emitter.emit({ type: 'participant_remove', id });
+      }
+    }
+  }
+
   private track(id: string, conf: Conference | undefined, conferenceName: string, t: DialTarget) {
+    if (conf) this.clearStaleKeptByAlias(conf.id, t.alias);
     this.store.dialMeta.set(id, {
       conferenceName,
       alias: t.alias,
@@ -108,7 +134,12 @@ export class ConferenceControlService {
     const confName = active?.name ?? cfg?.name ?? conferenceIdOrAlias;
     const ids: string[] = [];
     const errors: string[] = [];
+    const skipped: string[] = [];
     for (const t of targets) {
+      if (active && this.findActiveByAlias(active.id, t.alias)) {
+        skipped.push(t.displayName || t.alias);
+        continue;
+      }
       try {
         const id = await this.dialOne(alias, confName, t);
         this.track(id, active, confName, t);
@@ -117,8 +148,11 @@ export class ConferenceControlService {
         errors.push(`${t.displayName || t.alias}: ${(e as Error).message}`);
       }
     }
-    this.deps.refreshSoon(500);
+    if (ids.length > 0) this.deps.refreshSoon(500);
     if (errors.length) throw new Error(errors.join('; '));
+    if (ids.length === 0 && skipped.length > 0) {
+      throw new OpsError(`Đầu cuối đã có mặt hoặc đang được gọi trong phòng: ${skipped.join(', ')}`);
+    }
     return ids;
   }
 
@@ -171,6 +205,13 @@ export class ConferenceControlService {
       const t: DialTarget = meta
         ? { alias: meta.alias, protocol: meta.protocol, displayName: meta.displayName, role: meta.role, dtmf: meta.dtmf, source: meta.source, callType: meta.callType }
         : { alias: old.alias, protocol: old.protocol, displayName: old.displayName, role: old.role, source: 'alias' };
+      if (this.findActiveByAlias(conf.id, t.alias)) {
+        this.store.kept.delete(id);
+        this.store.dialMeta.delete(id);
+        this.emitter.deleteKey(`p:${id}`);
+        this.emitter.emit({ type: 'participant_remove', id });
+        continue;
+      }
       try {
         const newId = await this.dialOne(conf.alias, conf.name, t);
         this.store.kept.delete(id);
@@ -253,8 +294,10 @@ export class ConferenceControlService {
     const entries = allEntries.filter((a) => t.participantIds.includes(a.id));
     const cfg = this.store.findConfigByAliasOrName(t.vmrAlias);
     const cfgName = cfg?.name ?? t.vmrAlias;
+    const activeConf = this.store.findConference(t.vmrAlias);
     const errors: string[] = [];
     for (const a of entries) {
+      if (activeConf && this.findActiveByAlias(activeConf.id, a.alias)) continue;
       const target: DialTarget = { alias: a.alias, protocol: a.protocol, displayName: a.name, role: a.defaultRole, dtmf: a.dtmf, source: 'addressbook' };
       try {
         const id = await this.dialOne(t.vmrAlias, cfgName, target);

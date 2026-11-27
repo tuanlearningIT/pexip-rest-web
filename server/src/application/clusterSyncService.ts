@@ -1,6 +1,7 @@
 // Dịch vụ đồng bộ cụm Pexip định kỳ (polling + Event Sink + diff broadcast + snapshot + stats).
 
 import type { Conference, OpsParticipant, ServerEvent, Snapshot } from '../../../shared/cluster.ts';
+import { isSameEndpointAlias } from '../../../shared/constants.ts';
 import { config, detectLocalIpv4 } from '../config.ts';
 import { DEVICES_GROUP, PLATFORM_ID, type ClusterRuntimeStore } from '../domain/clusterStore.ts';
 import type { DiffEmitter } from '../domain/diffEmitter.ts';
@@ -299,9 +300,23 @@ export class ClusterSyncService {
     this.store.livePex = nextPex;
 
     const keepMs = this.repo.read().settings.retentionMinutes * 60_000;
+    const isReconnectedInConf = (confId: string, alias: string): boolean => {
+      for (const liveP of this.store.live.values()) {
+        if (liveP.conferenceId === confId && !liveP.isControlSession && !liveP.isStreaming && isSameEndpointAlias(liveP.alias, alias)) {
+          return true;
+        }
+      }
+      for (const pendP of this.store.pending.values()) {
+        if (pendP.conferenceId === confId && !pendP.isControlSession && !pendP.isStreaming && isSameEndpointAlias(pendP.alias, alias)) {
+          return true;
+        }
+      }
+      return false;
+    };
     for (const [id, p] of this.store.kept) {
       const confAlive = this.store.conferences.has(p.conferenceId);
-      if (!confAlive || (keepMs > 0 && now - (p.endedAt ?? now) > keepMs)) {
+      const expired = keepMs > 0 && now - (p.endedAt ?? now) > keepMs;
+      if (!confAlive || expired || isReconnectedInConf(p.conferenceId, p.alias)) {
         this.store.kept.delete(id);
         this.store.dialMeta.delete(id);
       }

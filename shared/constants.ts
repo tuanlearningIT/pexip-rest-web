@@ -22,3 +22,35 @@ export const GUEST_GROUP_ID = 'g-guest';
 
 /** Nhóm chỉ đọc chứa Device aliases đồng bộ tự động từ Pexip Management API. */
 export const PEXIP_DEVICES_GROUP_ID = 'g-pexip-devices';
+
+/**
+ * Chuẩn hóa alias / URI / IP đầu cuối về dạng so khớp thống nhất giữa Danh bạ, Pexip SSE và Backend:
+ * - Bỏ tiền tố giao thức (`sip:`, `sips:`, `h323:`, `mssip:`, `rtmp:`, `rtmps:`, `tel:`)
+ * - Bỏ tham số URI (`;...`, `?....`)
+ * - Bỏ `:port` trên địa chỉ IPv4 (VD: `192.168.100.94:1720` -> `192.168.100.94`) hoặc cổng mặc định SIP/H.323
+ */
+export function normalizeEndpointAlias(raw?: string | null): string {
+    if (!raw) return '';
+    let s = raw.trim().toLowerCase();
+    if (!s) return '';
+    s = s.replace(/^(?:sips?|h323|mssip|rtmps?|tel):/i, '');
+    const paramIdx = s.search(/[;?]/);
+    if (paramIdx >= 0) s = s.slice(0, paramIdx);
+    if (/^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(s)) {
+        s = s.replace(/:\d+$/, '');
+    } else {
+        s = s.replace(/:(?:5060|5061|1720)$/, '');
+    }
+    return s.trim();
+}
+
+/** So khớp 2 alias/URI đầu cuối có phải cùng một thiết bị (hỗ trợ dạng ngắn `tuannv` vs `tuannv@domain`). */
+export function isSameEndpointAlias(a?: string | null, b?: string | null): boolean {
+    const na = normalizeEndpointAlias(a);
+    const nb = normalizeEndpointAlias(b);
+    if (!na || !nb) return false;
+    if (na === nb) return true;
+    if (!na.includes('@') && nb.startsWith(`${na}@`)) return true;
+    if (!nb.includes('@') && na.startsWith(`${nb}@`)) return true;
+    return false;
+}

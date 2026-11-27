@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
-import { ChevronDown, ChevronUp, RotateCw, Search, ShieldCheck, Trash2, Users } from 'lucide-react';
+import { ChevronDown, ChevronUp, Loader2, RotateCw, Search, ShieldCheck, Trash2, Users } from 'lucide-react';
 import type { OpsParticipant, Role } from '../../../shared/cluster';
+import { isSameEndpointAlias } from '../../../shared/constants';
 import type { PexipParticipant } from '../../types/layout';
 import type {
     BatchParticipantAction,
@@ -68,9 +69,29 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
         return m;
     }, [opsParticipants]);
 
+    const connectingRows = useMemo(
+        () =>
+            opsParticipants.filter(
+                (op) =>
+                    op.state === 'connecting' &&
+                    !participants.some(
+                        (p) => p.uuid === op.id || isSameEndpointAlias(p.uri || p.display_name, op.alias)
+                    )
+            ),
+        [opsParticipants, participants]
+    );
+
     const disconnectedRows = useMemo(
-        () => opsParticipants.filter((p) => p.state === 'disconnected' || p.state === 'failed'),
-        [opsParticipants]
+        () =>
+            opsParticipants.filter(
+                (op) =>
+                    (op.state === 'disconnected' || op.state === 'failed') &&
+                    !participants.some(
+                        (p) => p.uuid === op.id || isSameEndpointAlias(p.uri || p.display_name, op.alias)
+                    ) &&
+                    !connectingRows.some((c) => isSameEndpointAlias(c.alias, op.alias))
+            ),
+        [connectingRows, opsParticipants, participants]
     );
 
     const counts = useMemo(() => {
@@ -184,7 +205,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     );
     const clearSelection = useCallback(() => setSelectedSet(new Set()), []);
 
-    if (participants.length === 0 && disconnectedRows.length === 0) {
+    if (participants.length === 0 && connectingRows.length === 0 && disconnectedRows.length === 0) {
         if (!embedded) return null;
         return (
             <div style={{ padding: '18px 12px', textAlign: 'center', fontSize: 12, color: 'var(--text-muted)' }}>
@@ -322,6 +343,25 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                             );
                         })}
 
+                        {connectingRows.map((c) => (
+                            <div key={c.id} className="ops-row-card" style={styles.connectingRow}>
+                                <div style={{ minWidth: 0 }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                        <span className="ops-badge ops-badge--sky">
+                                            <Loader2 size={10} className="ops-spin" /> ĐANG GỌI...
+                                        </span>
+                                        <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>
+                                            {c.displayName}
+                                        </strong>
+                                        <span className="ops-badge">{c.protocol.toUpperCase()}</span>
+                                    </div>
+                                    <div className="ops-mono" style={{ fontSize: 10.5, color: 'var(--text-dim)', marginTop: 2 }}>
+                                        {c.alias}
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+
                         {filteredDisconnected.map((d) => (
                             <div key={d.id} className="ops-row-card" style={styles.disconnectedRow}>
                                 <div style={{ minWidth: 0 }}>
@@ -458,6 +498,17 @@ const styles: Record<string, CSSProperties> = {
         display: 'flex',
         flexDirection: 'column',
         gap: 6,
+    },
+    connectingRow: {
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: 10,
+        flexWrap: 'wrap',
+        padding: '8px 10px',
+        borderRadius: 9,
+        backgroundColor: 'var(--surface-card)',
+        border: '1px dashed var(--badge-sky-border)',
     },
     disconnectedRow: {
         display: 'flex',

@@ -167,7 +167,7 @@ export function useRoomTabs() {
             initialDisplayName: activeSummary?.displayName || ENV_CONFIG.displayName,
             initialPin: room.hostPin || ENV_CONFIG.hostPin,
             roomLabel: room.name,
-            autoConnect: true,
+            autoConnect: false,
         });
 
         const singleTab = currentTabs.length === 1 ? currentTabs[0] : null;

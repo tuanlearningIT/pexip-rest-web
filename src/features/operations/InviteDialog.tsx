@@ -1,16 +1,21 @@
 import { useMemo, useState, type CSSProperties, type FC } from 'react';
 import { PhoneOutgoing, Plus, Search, Trash2, UserPlus, X } from 'lucide-react';
 import type { DialTarget, Protocol, Registration, Role } from '../../../shared/cluster';
+import { isSameEndpointAlias } from '../../../shared/constants';
 import { Z_INDEX } from '../../styles/zIndex';
 
 interface InviteDialogProps {
     conferenceAlias: string;
     registrations: Registration[];
+    connectedAliases?: readonly string[];
+    dialingAliases?: readonly string[];
     backendOnline: boolean;
     busy: boolean;
     onClose: () => void;
     onSubmit: (targets: DialTarget[], saveToGuests: boolean) => Promise<void>;
 }
+
+const EMPTY_ALIASES: readonly string[] = [];
 
 type InviteTab = 'alias' | 'ip' | 'registered';
 
@@ -37,6 +42,8 @@ const makeRow = (protocol: Protocol = 'auto'): DraftRow => ({
 export const InviteDialog: FC<InviteDialogProps> = ({
     conferenceAlias,
     registrations,
+    connectedAliases = EMPTY_ALIASES,
+    dialingAliases = EMPTY_ALIASES,
     backendOnline,
     busy,
     onClose,
@@ -80,7 +87,12 @@ export const InviteDialog: FC<InviteDialogProps> = ({
 
         if (tab === 'registered') {
             targets = registrations
-                .filter((r) => selectedRegs.has(r.alias))
+                .filter(
+                    (r) =>
+                        selectedRegs.has(r.alias) &&
+                        !connectedAliases.some((a) => isSameEndpointAlias(a, r.alias)) &&
+                        !dialingAliases.some((a) => isSameEndpointAlias(a, r.alias))
+                )
                 .map((r) => ({
                     alias: r.alias,
                     protocol: r.protocol,
@@ -90,7 +102,7 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                     callType: 'video' as const,
                 }));
             if (targets.length === 0) {
-                setError('Hãy chọn ít nhất 1 đầu cuối đang đăng ký.');
+                setError('Hãy chọn ít nhất 1 đầu cuối chưa có mặt trong phòng.');
                 return;
             }
         } else {
@@ -105,6 +117,17 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                     setError(`Địa chỉ IP không hợp lệ: "${bad.alias}" (VD: 192.168.1.50 hoặc 192.168.1.50:1720).`);
                     return;
                 }
+            }
+            const alreadyActive = filled.find(
+                (r) =>
+                    connectedAliases.some((a) => isSameEndpointAlias(a, r.alias)) ||
+                    dialingAliases.some((a) => isSameEndpointAlias(a, r.alias))
+            );
+            if (alreadyActive) {
+                setError(
+                    `Đầu cuối "${alreadyActive.displayName.trim() || alreadyActive.alias.trim()}" đã có mặt hoặc đang được gọi trong phòng — chỉ gọi lại được khi đã ngắt kết nối.`
+                );
+                return;
             }
             targets = filled.map((r) => ({
                 alias: r.alias.trim(),
@@ -199,11 +222,30 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                                 </div>
                             ) : (
                                 filteredRegs.map((r) => {
-                                    const checked = selectedRegs.has(r.alias);
+                                    const inRoom = connectedAliases.some((a) => isSameEndpointAlias(a, r.alias));
+                                    const isDialing =
+                                        !inRoom && dialingAliases.some((a) => isSameEndpointAlias(a, r.alias));
+                                    const locked = inRoom || isDialing;
+                                    const checked = !locked && selectedRegs.has(r.alias);
                                     return (
-                                        <label key={`${r.alias}-${r.protocol}`} style={styles.regRow}>
+                                        <label
+                                            key={`${r.alias}-${r.protocol}`}
+                                            style={{
+                                                ...styles.regRow,
+                                                opacity: locked ? 0.65 : 1,
+                                                cursor: locked ? 'not-allowed' : 'pointer',
+                                            }}
+                                            title={
+                                                inRoom
+                                                    ? 'Đầu cuối đã có mặt trong phòng'
+                                                    : isDialing
+                                                        ? 'Đang gọi tới đầu cuối này...'
+                                                        : undefined
+                                            }
+                                        >
                                             <input
                                                 type="checkbox"
+                                                disabled={locked}
                                                 checked={checked}
                                                 onChange={() => toggleReg(r.alias)}
                                             />
@@ -215,6 +257,22 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                                             </span>
                                             <span className="ops-badge">{r.protocol.toUpperCase()}</span>
                                             {r.node && <span className="ops-badge ops-badge--sky">{r.node}</span>}
+                                            {inRoom && (
+                                                <span
+                                                    className="ops-badge ops-badge--emerald"
+                                                    style={{ marginLeft: 'auto' }}
+                                                >
+                                                    Trong phòng
+                                                </span>
+                                            )}
+                                            {isDialing && (
+                                                <span
+                                                    className="ops-badge ops-badge--sky"
+                                                    style={{ marginLeft: 'auto' }}
+                                                >
+                                                    Đang gọi...
+                                                </span>
+                                            )}
                                         </label>
                                     );
                                 })

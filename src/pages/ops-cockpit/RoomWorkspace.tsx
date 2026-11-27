@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { Code2, LayoutGrid, SlidersHorizontal, Users, X } from 'lucide-react';
 import type { DialTarget, Role } from '@contracts/cluster';
+import { isSameEndpointAlias } from '@contracts/constants';
 import { DEFAULT_SELECTED_ENDPOINT } from '@/constants/endpoints';
 import {
     useConferenceByAlias,
@@ -164,6 +165,16 @@ const RoomWorkspaceInner = forwardRef<RoomWorkspaceHandle, RoomWorkspaceProps>(
         const [loading, setLoading] = useState(false);
         const [showInviteModal, setShowInviteModal] = useState(false);
         const [showConnEditor, setShowConnEditor] = useState(false);
+        const [optimisticDialing, setOptimisticDialing] = useState<string[]>(() => []);
+        const dialTimersRef = useRef<Set<number>>(new Set());
+
+        useEffect(
+            () => () => {
+                for (const id of dialTimersRef.current) window.clearTimeout(id);
+                dialTimersRef.current.clear();
+            },
+            []
+        );
 
         const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('participants');
         const [rightPanelOpen, setRightPanelOpen] = useState<boolean>(() =>
@@ -224,10 +235,54 @@ const RoomWorkspaceInner = forwardRef<RoomWorkspaceHandle, RoomWorkspaceProps>(
         const backendConf = useConferenceByAlias(conferenceAlias, backendOnline);
         const opsParticipants = useParticipantsForConference(conferenceAlias, backendOnline);
 
-        const disconnectedCount = useMemo(
-            () => opsParticipants.filter((p) => p.state === 'disconnected' || p.state === 'failed').length,
-            [opsParticipants]
+        const connectedAliases = useMemo(() => {
+            const list: string[] = [];
+            for (const p of participants) {
+                if (p.uri) list.push(p.uri);
+                else if (p.display_name) list.push(p.display_name);
+            }
+            for (const op of opsParticipants) {
+                if (op.state === 'connected' && op.alias) list.push(op.alias);
+            }
+            return list;
+        }, [opsParticipants, participants]);
+
+        const dialingAliases = useMemo(() => {
+            const list: string[] = [];
+            for (const op of opsParticipants) {
+                if (
+                    op.state === 'connecting' &&
+                    op.alias &&
+                    !connectedAliases.some((a) => isSameEndpointAlias(a, op.alias))
+                ) {
+                    list.push(op.alias);
+                }
+            }
+            for (const alias of optimisticDialing) {
+                if (
+                    !connectedAliases.some((a) => isSameEndpointAlias(a, alias)) &&
+                    !list.some((a) => isSameEndpointAlias(a, alias))
+                ) {
+                    list.push(alias);
+                }
+            }
+            return list;
+        }, [connectedAliases, opsParticipants, optimisticDialing]);
+
+        const disconnectedAliases = useMemo(
+            () =>
+                opsParticipants
+                    .filter(
+                        (op) =>
+                            (op.state === 'disconnected' || op.state === 'failed') &&
+                            !connectedAliases.some((a) => isSameEndpointAlias(a, op.alias)) &&
+                            !dialingAliases.some((a) => isSameEndpointAlias(a, op.alias))
+                    )
+                    .map((op) => op.alias),
+            [connectedAliases, dialingAliases, opsParticipants]
         );
+
+        const disconnectedCount = disconnectedAliases.length;
 
         useEffect(() => {
             onSummaryChange(tabId, {
@@ -460,29 +515,69 @@ const RoomWorkspaceInner = forwardRef<RoomWorkspaceHandle, RoomWorkspaceProps>(
 
         const handleInviteSubmit = useCallback(
             async (targets: DialTarget[], saveToGuests: boolean) => {
-                if (backendOnline) {
-                    const targetId = backendConf?.id ?? conferenceAlias.trim();
-                    await opsApi.inviteParticipants(targetId, targets, saveToGuests);
+                const eligibleTargets = targets.filter(
+                    (t) =>
+                        !connectedAliases.some((a) => isSameEndpointAlias(a, t.alias)) &&
+                        !dialingAliases.some((a) => isSameEndpointAlias(a, t.alias))
+                );
+                if (eligibleTargets.length === 0) {
                     setDragNotice({
                         tone: 'info',
-                        text: `Đã gửi lệnh mời ${targets.length} đầu cuối vào phòng ${conferenceAlias}.`,
+                        text: 'Các đầu cuối đã chọn hiện đã có mặt hoặc đang được gọi trong phòng.',
                     });
                     return;
                 }
-                for (const t of targets) {
-                    const proto =
-                        t.protocol === 'h323' || t.protocol === 'rtmp' || t.protocol === 'mssip'
-                            ? t.protocol
-                            : 'sip';
-                    handleDialOut({
-                        destination: t.alias,
-                        protocol: proto,
-                        role: t.role === 'chair' ? 'HOST' : 'GUEST',
-                        sourceDisplayName: t.displayName,
-                    });
+
+                const dialedNow = eligibleTargets.map((t) => t.alias);
+                setOptimisticDialing((prev) => [...prev, ...dialedNow]);
+                const clearOptimistic = () => {
+                    setOptimisticDialing((prev) =>
+                        prev.filter((a) => !dialedNow.some((d) => isSameEndpointAlias(a, d)))
+                    );
+                };
+
+                try {
+                    if (backendOnline) {
+                        const targetId = backendConf?.id ?? conferenceAlias.trim();
+                        await opsApi.inviteParticipants(targetId, eligibleTargets, saveToGuests);
+                        setDragNotice({
+                            tone: 'info',
+                            text: `Đã gửi lệnh mời ${eligibleTargets.length} đầu cuối vào phòng ${conferenceAlias}.`,
+                        });
+                    } else {
+                        for (const t of eligibleTargets) {
+                            const proto =
+                                t.protocol === 'h323' || t.protocol === 'rtmp' || t.protocol === 'mssip'
+                                    ? t.protocol
+                                    : 'sip';
+                            handleDialOut({
+                                destination: t.alias,
+                                protocol: proto,
+                                role: t.role === 'chair' ? 'HOST' : 'GUEST',
+                                sourceDisplayName: t.displayName,
+                            });
+                        }
+                    }
+                    // Sau 10s bàn giao hoàn toàn cho trạng thái realtime từ Pexip SSE / Backend WS
+                    const timerId = window.setTimeout(() => {
+                        dialTimersRef.current.delete(timerId);
+                        clearOptimistic();
+                    }, 10_000);
+                    dialTimersRef.current.add(timerId);
+                } catch (err) {
+                    clearOptimistic();
+                    throw err;
                 }
             },
-            [backendConf?.id, backendOnline, conferenceAlias, handleDialOut, setDragNotice]
+            [
+                backendConf?.id,
+                backendOnline,
+                conferenceAlias,
+                connectedAliases,
+                dialingAliases,
+                handleDialOut,
+                setDragNotice,
+            ]
         );
 
         const handleDialFromDrawer = useCallback(
@@ -792,6 +887,7 @@ const RoomWorkspaceInner = forwardRef<RoomWorkspaceHandle, RoomWorkspaceProps>(
                                         onDisconnectParticipant={commands.handleDisconnectParticipant}
                                         onReorderSlot={pinning.handleReorderSlot}
                                         onClearSpotlights={pinning.handleClearSpotlights}
+                                        onDismissNotice={pinning.dismissDragNotice}
                                     />
                                 </section>
 
@@ -979,6 +1075,9 @@ const RoomWorkspaceInner = forwardRef<RoomWorkspaceHandle, RoomWorkspaceProps>(
                                     templates={templates}
                                     registrations={registrations}
                                     conferenceAlias={conferenceAlias}
+                                    connectedAliases={connectedAliases}
+                                    dialingAliases={dialingAliases}
+                                    disconnectedAliases={disconnectedAliases}
                                     busy={busy}
                                     onCloseDirectory={handleCloseDirectory}
                                     onDialTarget={handleDialFromDrawer}
@@ -994,6 +1093,8 @@ const RoomWorkspaceInner = forwardRef<RoomWorkspaceHandle, RoomWorkspaceProps>(
                         <LazyInviteDialog
                             conferenceAlias={conferenceAlias}
                             registrations={registrations}
+                            connectedAliases={connectedAliases}
+                            dialingAliases={dialingAliases}
                             backendOnline={backendOnline}
                             busy={busy}
                             onClose={handleCloseInvite}

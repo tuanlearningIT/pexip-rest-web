@@ -1,5 +1,5 @@
 import { memo, useState, type CSSProperties, type FC } from 'react';
-import { Braces, Clock, GripVertical, Radio, RefreshCw, RotateCcw, Tv } from 'lucide-react';
+import { Braces, Clock, GripVertical, Radio, RefreshCw, RotateCcw, Tv, X } from 'lucide-react';
 import type { RoomSlotsSnapshot } from '../../types/layout';
 import type { ConnectTimingMetrics, StageNotice } from '../../types/pexip';
 import { buildDynamicPinningPayload } from '../../utils/layout';
@@ -22,6 +22,7 @@ interface StageKpiBarProps {
     onStartLiveMonitor?: () => void;
     onSwitchLayout?: (layout: string) => void;
     onClearSpotlights?: () => void;
+    onDismissNotice?: () => void;
 }
 
 const StageKpiBarComponent: FC<StageKpiBarProps> = ({
@@ -39,6 +40,7 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
     onStartLiveMonitor,
     onSwitchLayout,
     onClearSpotlights,
+    onDismissNotice,
 }) => {
     const [showPinJson, setShowPinJson] = useState(false);
     const hasPins = Object.keys(pinnedSlotMap).length > 0;
@@ -182,6 +184,7 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
 
             {dragNotice && (
                 <div
+                    role="status"
                     style={{
                         ...styles.noticeBanner,
                         backgroundColor:
@@ -196,7 +199,18 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
                                 : 'var(--badge-red-text)',
                     }}
                 >
-                    {dragNotice.text}
+                    <span style={{ flex: 1, minWidth: 0 }}>{dragNotice.text}</span>
+                    {onDismissNotice && (
+                        <button
+                            type="button"
+                            onClick={onDismissNotice}
+                            aria-label="Đóng thông báo"
+                            title="Đóng thông báo"
+                            style={styles.noticeCloseBtn}
+                        >
+                            <X size={13} />
+                        </button>
+                    )}
                 </div>
             )}
         </div>
@@ -253,11 +267,28 @@ const styles: Record<string, CSSProperties> = {
         border: '1px solid var(--badge-sky-border)',
     },
     noticeBanner: {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
         padding: '6px 10px',
         borderRadius: 7,
         border: '1px solid transparent',
         fontSize: 11.5,
         lineHeight: 1.4,
+    },
+    noticeCloseBtn: {
+        border: 'none',
+        background: 'transparent',
+        color: 'inherit',
+        opacity: 0.78,
+        padding: 2,
+        borderRadius: 4,
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        cursor: 'pointer',
+        flexShrink: 0,
     },
     queueBanner: {
         display: 'flex',
