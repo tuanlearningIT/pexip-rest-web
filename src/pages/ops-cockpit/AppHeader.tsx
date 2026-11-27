@@ -7,6 +7,7 @@ import {
     FileClock,
     FileText,
     Film,
+    Hand,
     History,
     KeyRound,
     LogOut,
@@ -134,6 +135,8 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                             ? `${tab.roomLabel}`
                             : displayAlias;
 
+                    const raisedHandsCount = summary?.raisedHandsCount ?? 0;
+
                     const dotColor = summary?.sseConnected
                         ? 'var(--status-success)'
                         : summary?.connected
@@ -150,11 +153,15 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                             style={{
                                 ...styles.tabItem,
                                 backgroundColor: isActive ? 'var(--surface-tab-active)' : 'transparent',
-                                borderColor: isActive ? 'var(--badge-sky-border)' : 'var(--border-subtle)',
+                                borderColor: isActive
+                                    ? 'var(--badge-sky-border)'
+                                    : raisedHandsCount > 0
+                                        ? 'var(--badge-amber-border)'
+                                        : 'var(--border-subtle)',
                                 color: isActive ? 'var(--text-primary)' : 'var(--text-muted)',
                                 opacity: isClosing ? 0.5 : 1,
                             }}
-                            title={`${displayTitle}${displayAlias !== displayTitle ? ` (${displayAlias})` : ''}`}
+                            title={`${displayTitle}${displayAlias !== displayTitle ? ` (${displayAlias})` : ''}${raisedHandsCount > 0 ? ` — ${raisedHandsCount} điểm cầu đang giơ tay phát biểu` : ''}`}
                         >
                             <span
                                 className={summary?.sseConnected ? 'ops-live-dot' : undefined}
@@ -164,6 +171,15 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                             {summary?.connected && (
                                 <span style={styles.tabMeta} className="ops-tabular">
                                     {summary.layout || '—'} · {summary.participantCount}
+                                </span>
+                            )}
+                            {raisedHandsCount > 0 && (
+                                <span
+                                    className="ops-badge ops-badge--amber ops-tabular"
+                                    style={styles.tabRaisedBadge}
+                                    title={`Có ${raisedHandsCount} điểm cầu đang giơ tay xin phát biểu`}
+                                >
+                                    <Hand size={10} /> {raisedHandsCount}
                                 </span>
                             )}
                             <button
@@ -431,6 +447,13 @@ const styles: Record<string, CSSProperties> = {
         backgroundColor: 'var(--badge-sky-bg)',
         padding: '1px 5px',
         borderRadius: 4,
+        flexShrink: 0,
+    },
+    tabRaisedBadge: {
+        padding: '1px 5px',
+        fontSize: 10.5,
+        lineHeight: 1.2,
+        gap: 3,
         flexShrink: 0,
     },
     tabCloseBtn: {

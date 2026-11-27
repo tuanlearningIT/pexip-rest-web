@@ -67,6 +67,9 @@ export class MeetingScheduler {
 
   async startMeeting(item: ScheduledMeeting) {
     try {
+      const storeData = this.repo.read();
+      const linkedTpl = item.templateId ? storeData.templates.find((t) => t.id === item.templateId) : undefined;
+
       if (item.autoCreateVmr) {
         const vmrs = await this.state.listVmrs().catch(() => []);
         const exists = vmrs.some(
@@ -75,20 +78,35 @@ export class MeetingScheduler {
             v.aliases.some((a) => a.toLowerCase() === item.vmrAlias.toLowerCase()),
         );
         if (!exists) {
+          const defaultIvrThemeId = storeData.branding.defaultIvrThemeId;
           await this.state.createVmr({
             name: item.vmrAlias,
-            description: item.title,
+            description: item.description?.trim() || item.title,
             aliases: [item.vmrAlias],
             pin: item.hostPin ?? '',
             guest_pin: item.guestPin ?? '',
             allow_guests: true,
+            ...(defaultIvrThemeId ? { ivr_theme: `/api/admin/configuration/v1/ivr_theme/${defaultIvrThemeId}/` } : {}),
           });
         }
       }
 
-      // Gọi ra danh sách điểm cầu mời (đồng thời kích hoạt VMR trên Pexip)
-      if (item.inviteTargets.length > 0) {
-        await this.state.dial(item.vmrAlias, item.inviteTargets);
+      // Gọi ra danh sách điểm cầu mời (ưu tiên danh sách trên lịch; fallback sang mẫu cuộc họp nếu gắn templateId)
+      let targets = item.inviteTargets;
+      if (targets.length === 0 && linkedTpl && linkedTpl.participantIds.length > 0) {
+        targets = storeData.addressEntries
+          .filter((a) => linkedTpl.participantIds.includes(a.id))
+          .map((a) => ({
+            alias: a.alias,
+            protocol: a.protocol,
+            displayName: a.name,
+            role: a.defaultRole,
+            dtmf: a.dtmf,
+            source: 'addressbook' as const,
+          }));
+      }
+      if (targets.length > 0) {
+        await this.state.dial(item.vmrAlias, targets);
       }
 
       // Đợi Pexip status phản hồi ngắn rồi áp dụng Layout / Banner / Ghi hình
@@ -96,22 +114,24 @@ export class MeetingScheduler {
       await this.state.refresh();
 
       const active = this.state.findConference(item.vmrAlias);
+      const effectiveLayout = item.layout || linkedTpl?.layout || '';
+      const effectiveBanner = item.bannerText || linkedTpl?.bannerText || '';
       if (active) {
-        if (item.layout) {
+        if (effectiveLayout) {
           await this.state
             .control(active)
-            .post('transform_layout', { transforms: { layout: item.layout, enable_overlay_text: true } })
+            .post('transform_layout', { transforms: { layout: effectiveLayout, enable_overlay_text: true } })
             .catch(() => {});
-          this.state.noteProxyLayoutChange(active.alias, item.layout);
+          this.state.noteProxyLayoutChange(active.alias, effectiveLayout);
         }
-        if (item.bannerText) {
+        if (effectiveBanner) {
           await this.state
             .control(active)
-            .post('set_message_text', { text: item.bannerText })
+            .post('set_message_text', { text: effectiveBanner })
             .catch(() => {});
         }
         if (item.autoRecord && !active.recording) {
-          await this.state.startRecording(active.id, `Lịch họp (${item.createdBy})`, item.layout).catch((e) => {
+          await this.state.startRecording(active.id, `Lịch họp (${item.createdBy})`, effectiveLayout || undefined).catch((e) => {
             this.state.alert('warning', `Lịch họp "${item.title}": không bật được ghi hình — ${(e as Error).message}`);
           });
         }

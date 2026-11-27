@@ -43,6 +43,7 @@ pexip-rest-web/
 
 - **Multi-Room Tabs & Cột trái Phòng họp Cụm**:
   - Tự động tải danh sách phòng họp toàn cụm (`Đang họp` / `Tất cả`), bấm 1-click để mở Tab điều hành độc lập (tự lấy Conferencing Node & Host PIN từ Backend).
+  - Mỗi Tab phòng hiển thị trạng thái kết nối, layout, số điểm cầu và **badge số người đang giơ tay phát biểu** (viền hổ phách nổi bật khi tab ở nền) giúp Operator phát hiện yêu cầu phát biểu ở các phòng khác ngay lập tức.
   - Góc dưới cột trái hiển thị khối **Hạ tầng Cụm** theo thời gian thực: tổng số điểm cầu đang họp trên sức chứa (`X/Y điểm`), số người & `%` tải media trên từng node (`MCU` / `Proxy`), và đồng hồ `License`.
   - Tự động kết nối lại SSE **2 tầng** (thử lại nhanh + tự cấp lại token khi rớt mạng hoặc chuyển tab).
 - **Sơ đồ Vị trí SVG Tỷ lệ Thực**:
@@ -63,7 +64,7 @@ pexip-rest-web/
   - Thao tác đơn lẻ hoặc chọn nhiều: Tắt/bật **Tiếng**, Tắt/bật **Hình**, Đổi vai trò **Host / Guest**, Cho phép/chặn nhận Presentation, Duyệt phòng chờ (Admit), Ngắt kết nối.
   - **Điều chuyển Nhóm (Batch Transfer)**: Chuyển cùng lúc nhiều điểm cầu sang phòng họp khác.
 - **Tương tác & Hiển thị trên Layout**:
-  - **Hàng đợi Giơ tay (Raised Hands)**: Thanh thông báo nổi khi có người xin phát biểu + nút 1-click **"Cho phát biểu"** (`unmute` + `spotlighton` + `clearbuzz`) và hạ tay tất cả.
+  - **Hàng đợi Giơ tay (Raised Hands)**: Thanh thông báo nổi trong phòng + **badge đếm người giơ tay ngay trên từng Tab phòng** (cảnh báo cả khi đang mở tab khác), kèm nút 1-click **"Cho phát biểu"** (`unmute` + `spotlighton` + `clearbuzz`) và hạ tay tất cả.
   - **Banner thông báo**: Gửi chữ nhiều dòng (`\n`) hiển thị trực tiếp lên layout họp + bộ mẫu tin nhanh.
   - **Đồng hồ trên Layout**: Đếm ngược (`remaining`), thời gian đã trôi qua (`elapsed`), hoặc giờ thực (`time`).
   - **Quản lý Chia sẻ (Presentation)**: Xem ai đang chia sẻ, cắt chia sẻ hiện tại, cho phép/chặn Guest chia sẻ.
@@ -96,11 +97,11 @@ pexip-rest-web/
 | **Người dùng (`user`)** | Portal | ✓ | — | — | — |
 
 - **Cổng Portal riêng**: Tài khoản `user` và `auditor` đăng nhập vào thẳng giao diện tra cứu Bản ghi / Audit / CDR, không mở WebSocket vận hành.
-- **Lịch họp Tự động (Auto-Scheduler)**: Đặt lịch họp (giờ bắt đầu/kết thúc, chọn hoặc tự tạo VMR, Layout, Banner, danh sách mời, tự bật Ghi hình, tự kết thúc đúng giờ) — chạy nền trên `server/` ngay cả khi đóng trình duyệt.
-- **Quản trị Phòng họp (VMR CRUD)**: Tạo, sửa, xóa VMR trực tiếp trên Pexip Management Node (Aliases, Host/Guest PIN, Layout mặc định, `ivr_theme`).
-- **Danh bạ & Mẫu cuộc họp Dùng chung**: Tự đồng bộ nhóm **Thiết bị Pexip** kèm trạng thái online/offline + quản trị nhóm/đầu cuối và Mẫu cuộc họp tập trung trên server.
+- **Lịch họp Tự động (Auto-Scheduler)**: Đăng ký và **chỉnh sửa** lịch họp (tiêu đề, **nội dung họp**, giờ bắt đầu/kết thúc, chọn nhanh cấu hình từ **Mẫu cuộc họp** để tự điền VMR/Layout/Banner/Ghi hình/Điểm cầu, tùy chọn tự tạo VMR, tự bật Ghi hình, tự kết thúc đúng giờ) — chạy nền trên `server/` ngay cả khi đóng trình duyệt.
+- **Quản trị Phòng họp (VMR CRUD)**: Tạo, sửa, xóa VMR trực tiếp trên Pexip Management Node (Aliases, Host/Guest PIN, Layout mặc định, `ivr_theme`) — tự động gán **IVR Theme mặc định từ Branding** (`defaultIvrThemeId`) khi tạo VMR mới (cả khi tạo tay lẫn khi Scheduler tự tạo VMR).
+- **Danh bạ & Mẫu cuộc họp Dùng chung**: Tự đồng bộ nhóm **Thiết bị Pexip** kèm trạng thái online/offline + quản trị nhóm/đầu cuối và **tạo/chỉnh sửa/chạy Mẫu cuộc họp** tập trung trên server (khi khởi chạy mẫu, hệ thống tự động gọi các điểm cầu, áp dụng **Layout**, gửi **Banner** lên layout và bật **Ghi hình** theo cấu hình đã lưu).
 - **Nhật ký Kiểm toán (Audit Log) & Lịch sử CDR**: Ghi vết mọi đăng nhập và lệnh điều hành (xoay vòng file 50 MB), tra cứu lịch sử cuộc họp từ Pexip History API, hỗ trợ **Xuất CSV**.
-- **Nhận diện Khách hàng (Branding)**: Tùy biến Logo, Tên phần mềm, Tên đơn vị, Màu nhấn chủ đạo và Pexip IVR Theme mặc định.
+- **Nhận diện Khách hàng (Branding)**: Tùy biến Logo, Tên phần mềm, Tên đơn vị, Màu nhấn chủ đạo và Pexip IVR Theme mặc định (tự áp dụng cho VMR mới).
 
 ---
 
@@ -352,7 +353,7 @@ Lệnh này biên dịch lần lượt Frontend (`dist/`), Backend (`server/dist
    - **Đổi layout / Ghim vị trí**: Bấm chọn layout nhanh (`1:7`, `2:21`, `2x2`...) hoặc menu `Khác` trên Thanh lệnh phòng, sau đó kéo thả điểm cầu trực tiếp trên Sơ đồ SVG (có 3 cỡ **Gọn / Lớn / Toàn màn hình**). Nút **`{ } JSON Pin`** dùng để xem nhanh chuỗi cấu hình `pinning_config` đang gửi lên MCU (hiện `""` khi chưa ghim thủ công ai).
    - **Vừa xem hình vừa kéo thả**: Bấm **Bật Giám sát** ở cột phải để xem Video Live Monitor ngay cạnh Sơ đồ SVG.
    - **Mời điểm cầu**: Bấm `Ctrl+I` (hoặc nút **Mời**) hay chuyển sang tab **Danh bạ & Mẫu** ở cột phải để gọi 1-click.
-   - **Xử lý Giơ tay**: Khi có người giơ tay, thanh vàng nổi lên đầu phòng → bấm **Cho phát biểu**.
+   - **Xử lý Giơ tay**: Khi có người giơ tay, badge hổ phách sẽ hiện ngay trên Tab phòng (kể cả khi đang mở tab khác) và thanh vàng nổi lên đầu phòng → bấm **Cho phát biểu**.
    - **Ghi hình Dual-Stream**: Bấm **`REC`** trên Thanh lệnh phòng → trạng thái chuyển **`Dừng REC`** (kèm `+Slide` khi đang chia sẻ màn hình) là đang ghi tách 2 file. Bấm lại để dừng & chốt file MP4.
 5. **Xem lại & Quản trị**:
    - Bấm **Bản ghi** trên Header để xem/phát đồng bộ 2 luồng `main.mp4` + `slides.mp4` hoặc tải về.

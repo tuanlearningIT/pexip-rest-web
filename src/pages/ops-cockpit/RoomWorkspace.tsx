@@ -215,6 +215,10 @@ const RoomWorkspaceInner = forwardRef<RoomWorkspaceHandle, RoomWorkspaceProps>(
 
         const activeLayoutName = snapshot?.layout ?? '';
         const participantCount = participants.length;
+        const raisedHandsCount = useMemo(
+            () => participants.reduce((acc, p) => acc + ((p.buzz_time ?? 0) > 0 ? 1 : 0), 0),
+            [participants]
+        );
         const isConnected = Boolean(token);
 
         const backendConf = useConferenceByAlias(conferenceAlias, backendOnline);
@@ -236,6 +240,7 @@ const RoomWorkspaceInner = forwardRef<RoomWorkspaceHandle, RoomWorkspaceProps>(
                 role,
                 layout: activeLayoutName,
                 participantCount,
+                raisedHandsCount,
             });
         }, [
             activeLayoutName,
@@ -244,6 +249,7 @@ const RoomWorkspaceInner = forwardRef<RoomWorkspaceHandle, RoomWorkspaceProps>(
             isConnected,
             onSummaryChange,
             participantCount,
+            raisedHandsCount,
             resolvedNode,
             role,
             roomLabel,

@@ -85,7 +85,8 @@ export function useRoomTabs() {
                 existing.sseConnected === summary.sseConnected &&
                 existing.role === summary.role &&
                 existing.layout === summary.layout &&
-                existing.participantCount === summary.participantCount
+                existing.participantCount === summary.participantCount &&
+                existing.raisedHandsCount === summary.raisedHandsCount
             ) {
                 return prev;
             }

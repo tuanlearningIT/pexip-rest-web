@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type CSSProperties, type FC } from 'react';
 import { Edit3, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
-import type { PexipIvrTheme, VmrConfigItem } from '../../../shared/cluster';
-import { opsApi } from '../../services';
-import { getErrorMessage } from '../../utils/formatters';
+import type { PexipIvrTheme, VmrConfigItem } from '@contracts/cluster';
+import { useOpsAuth } from '@/context/OpsBackendContext';
+import { opsApi } from '@/services';
+import { getErrorMessage } from '@/utils/formatters';
 
 const HOST_VIEW_OPTIONS = [
     ['one_main_seven_pips', '1:7 (1 chính + 7 nhỏ)'],
@@ -17,6 +18,11 @@ const HOST_VIEW_OPTIONS = [
 ] as const;
 
 export const VmrManagerView: FC = () => {
+    const { branding } = useOpsAuth();
+    const defaultIvrThemeUri = branding.defaultIvrThemeId
+        ? `/api/admin/configuration/v1/ivr_theme/${branding.defaultIvrThemeId}/`
+        : '';
+
     const [vmrs, setVmrs] = useState<VmrConfigItem[]>([]);
     const [themes, setThemes] = useState<PexipIvrTheme[]>([]);
     const [loading, setLoading] = useState(true);
@@ -30,7 +36,7 @@ export const VmrManagerView: FC = () => {
     const [guestPin, setGuestPin] = useState('');
     const [allowGuests, setAllowGuests] = useState(true);
     const [hostView, setHostView] = useState('one_main_seven_pips');
-    const [ivrTheme, setIvrTheme] = useState('');
+    const [ivrTheme, setIvrTheme] = useState(defaultIvrThemeUri);
     const [saving, setSaving] = useState(false);
 
     const load = useCallback(async () => {
@@ -80,7 +86,7 @@ export const VmrManagerView: FC = () => {
         setGuestPin('');
         setAllowGuests(true);
         setHostView('one_main_seven_pips');
-        setIvrTheme('');
+        setIvrTheme(defaultIvrThemeUri);
     };
 
     const startEdit = (v: VmrConfigItem) => {

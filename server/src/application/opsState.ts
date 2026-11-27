@@ -65,6 +65,7 @@ export class OpsState {
     });
 
     this.controlSvc = new ConferenceControlService(repo, this.store, this.emitter, this.sessions, {
+      refresh: () => this.sync.refresh(),
       refreshSoon: (delayMs) => this.sync.refreshSoon(delayMs),
       endParticipant: (p) => this.sync.endParticipant(p),
       startRecording: (id, by, layout) => this.recording.startRecording(id, by, layout),

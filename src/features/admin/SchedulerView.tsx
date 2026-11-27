@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type CSSProperties, type FC } from 'react';
-import { CalendarClock, Play, Plus, RefreshCw, Trash2 } from 'lucide-react';
-import type { DialTarget, ScheduledMeeting } from '../../../shared/cluster';
-import { useOpsBackend } from '../../context/OpsBackendContext';
-import { opsApi } from '../../services';
-import { getErrorMessage } from '../../utils/formatters';
+import { CalendarClock, Edit3, Play, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
+import type { DialTarget, ScheduledMeeting } from '@contracts/cluster';
+import { useOpsDirectory } from '@/context/OpsBackendContext';
+import { opsApi } from '@/services';
+import { getErrorMessage } from '@/utils/formatters';
 
 function toLocalDateTimeInput(epochMs: number): string {
     const d = new Date(epochMs);
@@ -12,12 +12,15 @@ function toLocalDateTimeInput(epochMs: number): string {
 }
 
 export const SchedulerView: FC = () => {
-    const { addressEntries } = useOpsBackend();
+    const { addressEntries, templates } = useOpsDirectory();
     const [items, setItems] = useState<ScheduledMeeting[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [editingId, setEditingId] = useState<string | null>(null);
 
     const [title, setTitle] = useState('');
+    const [description, setDescription] = useState('');
+    const [templateId, setTemplateId] = useState('');
     const [vmrAlias, setVmrAlias] = useState('');
     const [startVal, setStartVal] = useState(() => toLocalDateTimeInput(Date.now() + 5 * 60_000));
     const [endVal, setEndVal] = useState(() => toLocalDateTimeInput(Date.now() + 65 * 60_000));
@@ -72,7 +75,58 @@ export const SchedulerView: FC = () => {
         });
     };
 
-    const handleCreate = async () => {
+    const resetForm = () => {
+        setEditingId(null);
+        setTitle('');
+        setDescription('');
+        setTemplateId('');
+        setVmrAlias('');
+        setStartVal(toLocalDateTimeInput(Date.now() + 5 * 60_000));
+        setEndVal(toLocalDateTimeInput(Date.now() + 65 * 60_000));
+        setLayout('1:7');
+        setBannerText('');
+        setAutoCreateVmr(false);
+        setHostPin('');
+        setAutoRecord(true);
+        setAutoEnd(false);
+        setSelectedEntryIds(new Set());
+    };
+
+    const handleSelectTemplate = (id: string) => {
+        setTemplateId(id);
+        const tpl = templates.find((t) => t.id === id);
+        if (!tpl) return;
+        if (!title.trim()) setTitle(tpl.name);
+        setVmrAlias(tpl.vmrAlias);
+        setLayout(tpl.layout || '1:7');
+        setBannerText(tpl.bannerText ?? '');
+        setAutoRecord(Boolean(tpl.record));
+        setSelectedEntryIds(new Set(tpl.participantIds));
+    };
+
+    const startEdit = (s: ScheduledMeeting) => {
+        setEditingId(s.id);
+        setTitle(s.title);
+        setDescription(s.description ?? '');
+        setTemplateId(s.templateId ?? '');
+        setVmrAlias(s.vmrAlias);
+        setStartVal(toLocalDateTimeInput(s.startAt));
+        setEndVal(toLocalDateTimeInput(s.endAt));
+        setLayout(s.layout || '1:7');
+        setBannerText(s.bannerText ?? '');
+        setAutoCreateVmr(Boolean(s.autoCreateVmr));
+        setHostPin(s.hostPin ?? '');
+        setAutoRecord(Boolean(s.autoRecord));
+        setAutoEnd(Boolean(s.autoEnd));
+        const targetAliases = new Set(s.inviteTargets.map((t) => t.alias.toLowerCase()));
+        const matchedIds = addressEntries
+            .filter((e) => targetAliases.has(e.alias.toLowerCase()))
+            .map((e) => e.id);
+        setSelectedEntryIds(new Set(matchedIds));
+        setError(null);
+    };
+
+    const handleSave = async () => {
         if (!title.trim() || !vmrAlias.trim()) {
             setError('Nhập tiêu đề cuộc họp và Alias VMR.');
             return;
@@ -98,7 +152,10 @@ export const SchedulerView: FC = () => {
         setError(null);
         try {
             await opsApi.saveSchedule({
+                ...(editingId ? { id: editingId } : {}),
                 title: title.trim(),
+                description: description.trim(),
+                templateId: templateId || undefined,
                 vmrAlias: vmrAlias.trim(),
                 startAt,
                 endAt,
@@ -110,9 +167,7 @@ export const SchedulerView: FC = () => {
                 autoEnd,
                 inviteTargets,
             });
-            setTitle('');
-            setBannerText('');
-            setSelectedEntryIds(new Set());
+            resetForm();
             await load();
         } catch (err) {
             setError(getErrorMessage(err));
@@ -136,6 +191,7 @@ export const SchedulerView: FC = () => {
         setError(null);
         try {
             await opsApi.deleteSchedule(s.id);
+            if (editingId === s.id) resetForm();
             await load();
         } catch (err) {
             setError(getErrorMessage(err));
@@ -145,13 +201,21 @@ export const SchedulerView: FC = () => {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="ops-subpanel" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                     <strong style={{ fontSize: 12.5, color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        <CalendarClock size={14} color="var(--text-accent)" /> Đăng ký Lịch họp Tự động (Server Cron 15s)
+                        <CalendarClock size={14} color="var(--text-accent)" />
+                        {editingId ? 'Đang chỉnh sửa Lịch họp Tự động' : 'Đăng ký Lịch họp Tự động (Server Cron 15s)'}
                     </strong>
-                    <button type="button" onClick={() => void load()} className="ops-btn ops-btn--xs">
-                        <RefreshCw size={11} /> Làm mới
-                    </button>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                        {editingId && (
+                            <button type="button" onClick={resetForm} className="ops-btn ops-btn--xs">
+                                <X size={11} /> Hủy sửa
+                            </button>
+                        )}
+                        <button type="button" onClick={() => void load()} className="ops-btn ops-btn--xs">
+                            <RefreshCw size={11} /> Làm mới
+                        </button>
+                    </div>
                 </div>
 
                 <div style={styles.formGrid}>
@@ -166,7 +230,31 @@ export const SchedulerView: FC = () => {
                     </select>
                     <input className="ops-input ops-input--sm" value={bannerText} onChange={(e) => setBannerText(e.target.value)} placeholder="Banner tự hiển thị (tùy chọn)" />
                     <input className="ops-input ops-input--sm" value={hostPin} onChange={(e) => setHostPin(e.target.value)} placeholder="Host PIN (nếu tạo VMR mới)" />
+                    {templates.length > 0 && (
+                        <select
+                            className="ops-select ops-select--sm"
+                            value={templateId}
+                            onChange={(e) => handleSelectTemplate(e.target.value)}
+                            title="Điền nhanh cấu hình từ Mẫu cuộc họp"
+                        >
+                            <option value="">Chọn nhanh từ Mẫu cuộc họp...</option>
+                            {templates.map((tpl) => (
+                                <option key={tpl.id} value={tpl.id}>
+                                    Mẫu: {tpl.name} ({tpl.vmrAlias})
+                                </option>
+                            ))}
+                        </select>
+                    )}
                 </div>
+
+                <textarea
+                    className="ops-input ops-input--sm"
+                    rows={2}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Nội dung họp / chương trình nghị sự (tùy chọn)..."
+                    style={{ resize: 'vertical', minHeight: 46, fontFamily: 'inherit' }}
+                />
 
                 <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12, color: 'var(--text-secondary)' }}>
                     <label style={styles.checkLabel}>
@@ -210,10 +298,11 @@ export const SchedulerView: FC = () => {
                     <button
                         type="button"
                         disabled={saving}
-                        onClick={() => void handleCreate()}
+                        onClick={() => void handleSave()}
                         className="ops-btn ops-btn--sm ops-btn--success"
                     >
-                        <Plus size={12} /> {saving ? 'Đang lưu...' : 'Tạo lịch họp tự động'}
+                        {editingId ? <Save size={12} /> : <Plus size={12} />}
+                        {saving ? 'Đang lưu...' : editingId ? 'Cập nhật lịch họp' : 'Tạo lịch họp tự động'}
                     </button>
                 </div>
             </div>
@@ -244,7 +333,12 @@ export const SchedulerView: FC = () => {
                                 <tr key={s.id}>
                                     <td style={styles.td}>
                                         <strong>{s.title}</strong>
-                                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                                        {s.description && (
+                                            <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                                                {s.description}
+                                            </div>
+                                        )}
+                                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
                                             Layout {s.layout} · {s.inviteTargets.length} đầu cuối mời
                                         </div>
                                     </td>
@@ -291,8 +385,17 @@ export const SchedulerView: FC = () => {
                                             )}
                                             <button
                                                 type="button"
+                                                onClick={() => startEdit(s)}
+                                                className="ops-btn ops-btn--xs"
+                                                title="Chỉnh sửa lịch họp"
+                                            >
+                                                <Edit3 size={11} />
+                                            </button>
+                                            <button
+                                                type="button"
                                                 onClick={() => void handleDelete(s)}
                                                 className="ops-btn ops-btn--xs ops-btn--red-soft"
+                                                title="Xóa lịch họp"
                                             >
                                                 <Trash2 size={11} />
                                             </button>

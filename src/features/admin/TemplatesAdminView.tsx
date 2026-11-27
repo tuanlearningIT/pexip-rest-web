@@ -1,11 +1,13 @@
 import { useState, type CSSProperties, type FC } from 'react';
-import { Play, Plus, Trash2 } from 'lucide-react';
-import { useOpsBackend } from '../../context/OpsBackendContext';
-import { opsApi } from '../../services';
-import { getErrorMessage } from '../../utils/formatters';
+import { Edit3, Play, Plus, Save, Trash2, X } from 'lucide-react';
+import type { ConferenceTemplate } from '@contracts/cluster';
+import { useOpsDirectory } from '@/context/OpsBackendContext';
+import { opsApi } from '@/services';
+import { getErrorMessage } from '@/utils/formatters';
 
 export const TemplatesAdminView: FC = () => {
-    const { templates, addressEntries } = useOpsBackend();
+    const { templates, addressEntries } = useOpsDirectory();
+    const [editingId, setEditingId] = useState<string | null>(null);
     const [name, setName] = useState('');
     const [vmrAlias, setVmrAlias] = useState('');
     const [layout, setLayout] = useState('1:7');
@@ -24,6 +26,27 @@ export const TemplatesAdminView: FC = () => {
         });
     };
 
+    const resetForm = () => {
+        setEditingId(null);
+        setName('');
+        setVmrAlias('');
+        setLayout('1:7');
+        setBannerText('');
+        setRecord(false);
+        setSelectedIds(new Set());
+    };
+
+    const startEdit = (t: ConferenceTemplate) => {
+        setEditingId(t.id);
+        setName(t.name);
+        setVmrAlias(t.vmrAlias);
+        setLayout(t.layout || '1:7');
+        setBannerText(t.bannerText ?? '');
+        setRecord(Boolean(t.record));
+        setSelectedIds(new Set(t.participantIds));
+        setError(null);
+    };
+
     const handleSave = async () => {
         if (!name.trim() || !vmrAlias.trim()) {
             setError('Nhập tên mẫu và alias phòng họp VMR.');
@@ -32,18 +55,19 @@ export const TemplatesAdminView: FC = () => {
         setBusy(true);
         setError(null);
         try {
+            const existingTpl = editingId ? templates.find((t) => t.id === editingId) : undefined;
             await opsApi.saveTemplate({
+                ...(editingId ? { id: editingId } : {}),
                 name: name.trim(),
                 vmrAlias: vmrAlias.trim(),
                 layout,
                 bannerText: bannerText.trim(),
                 participantIds: Array.from(selectedIds),
                 record,
+                ...(existingTpl?.pinnedSlotMap ? { pinnedSlotMap: existingTpl.pinnedSlotMap } : {}),
+                ...(existingTpl?.clockPayload !== undefined ? { clockPayload: existingTpl.clockPayload } : {}),
             });
-            setName('');
-            setVmrAlias('');
-            setBannerText('');
-            setSelectedIds(new Set());
+            resetForm();
         } catch (err) {
             setError(getErrorMessage(err));
         } finally {
@@ -68,6 +92,7 @@ export const TemplatesAdminView: FC = () => {
         setError(null);
         try {
             await opsApi.deleteTemplate(id);
+            if (editingId === id) resetForm();
         } catch (err) {
             setError(getErrorMessage(err));
         }
@@ -76,7 +101,16 @@ export const TemplatesAdminView: FC = () => {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="ops-subpanel" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 9 }}>
-                <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>Tạo Mẫu cuộc họp dùng chung (Server)</strong>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>
+                        {editingId ? 'Đang chỉnh sửa Mẫu cuộc họp' : 'Tạo Mẫu cuộc họp dùng chung (Server)'}
+                    </strong>
+                    {editingId && (
+                        <button type="button" onClick={resetForm} className="ops-btn ops-btn--xs">
+                            <X size={11} /> Hủy sửa
+                        </button>
+                    )}
+                </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <input className="ops-input ops-input--sm" style={{ flex: '1 1 180px' }} value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên mẫu (VD: Họp Ban Giám đốc)" />
                     <input className="ops-input ops-input--sm" style={{ width: 150 }} value={vmrAlias} onChange={(e) => setVmrAlias(e.target.value)} placeholder="VMR Alias" />
@@ -112,7 +146,8 @@ export const TemplatesAdminView: FC = () => {
 
                 <div>
                     <button type="button" disabled={busy} onClick={() => void handleSave()} className="ops-btn ops-btn--sm ops-btn--success">
-                        <Plus size={12} /> Lưu mẫu cuộc họp
+                        {editingId ? <Save size={12} /> : <Plus size={12} />}
+                        {editingId ? 'Cập nhật mẫu' : 'Lưu mẫu cuộc họp'}
                     </button>
                 </div>
             </div>
@@ -143,7 +178,10 @@ export const TemplatesAdminView: FC = () => {
                                 <button type="button" disabled={busy} onClick={() => void handleStart(t.id)} className="ops-btn ops-btn--sm ops-btn--primary">
                                     <Play size={12} /> Chạy mẫu
                                 </button>
-                                <button type="button" onClick={() => void handleDelete(t.id)} className="ops-btn ops-btn--sm ops-btn--red-soft">
+                                <button type="button" onClick={() => startEdit(t)} className="ops-btn ops-btn--sm" title="Sửa mẫu cuộc họp">
+                                    <Edit3 size={12} />
+                                </button>
+                                <button type="button" onClick={() => void handleDelete(t.id)} className="ops-btn ops-btn--sm ops-btn--red-soft" title="Xóa mẫu cuộc họp">
                                     <Trash2 size={12} />
                                 </button>
                             </div>

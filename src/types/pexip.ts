@@ -225,6 +225,7 @@ export interface RoomTabSummary {
     role: string;
     layout: string;
     participantCount: number;
+    raisedHandsCount: number;
 }
 
 export interface ConnectTimingMetrics {

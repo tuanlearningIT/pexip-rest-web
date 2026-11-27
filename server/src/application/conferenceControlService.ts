@@ -10,6 +10,7 @@ import type { ControlSessions } from '../infra/pexip/clientApi.ts';
 import { mgmt } from '../infra/pexip/mgmt.ts';
 
 export interface ConferenceControlDeps {
+  refresh: () => Promise<void>;
   refreshSoon: (delayMs?: number) => void;
   endParticipant: (p: OpsParticipant) => void;
   startRecording: (idOrAlias: string, by: string, currentLayout?: string) => Promise<void>;
@@ -263,11 +264,29 @@ export class ConferenceControlService {
       }
     }
     this.deps.refreshSoon(800);
-    if (t.record) {
-      setTimeout(() => {
-        const active = this.store.findConference(t.vmrAlias);
-        if (active && !active.recording) void this.deps.startRecording(active.id, actorName, t.layout).catch(() => {});
+    if (t.layout || t.bannerText || t.record) {
+      const timer = setTimeout(() => {
+        void (async () => {
+          await this.deps.refresh().catch(() => {});
+          const active = this.store.findConference(t.vmrAlias);
+          if (!active) return;
+          if (t.layout) {
+            await this.control(active)
+              .post('transform_layout', { transforms: { layout: t.layout, enable_overlay_text: true } })
+              .catch(() => {});
+            this.noteProxyLayoutChange(active.alias, t.layout);
+          }
+          if (t.bannerText) {
+            await this.control(active)
+              .post('set_message_text', { text: t.bannerText })
+              .catch(() => {});
+          }
+          if (t.record && !active.recording) {
+            await this.deps.startRecording(active.id, actorName, t.layout).catch(() => {});
+          }
+        })();
       }, 2500);
+      timer.unref();
     }
     if (errors.length) throw new Error(errors.join('; '));
   }
