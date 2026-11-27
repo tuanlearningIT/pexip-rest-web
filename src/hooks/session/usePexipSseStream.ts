@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { SSE_EVENT_NAMES } from '../../constants/endpoints';
 import { buildConferenceBaseUrl } from '../../services';
 import type { SseEventRecord } from '../../types/pexip';
@@ -10,8 +10,8 @@ const SSE_LOG_BATCH_MS = 80;
 
 interface UsePexipSseStreamParams {
     conferenceAlias: string;
-    tokenRef: MutableRefObject<string>;
-    activeNodeRef: MutableRefObject<string>;
+    tokenRef: RefObject<string>;
+    activeNodeRef: RefObject<string>;
     onEvent: (eventName: string, parsed: unknown) => void;
     onOpen?: () => void;
     onSessionRecoveryNeeded: (reason: string) => void;

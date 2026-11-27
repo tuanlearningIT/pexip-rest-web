@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState, type CSSProperties, type FC } from 'react';
-import { Download, RefreshCw, Search } from 'lucide-react';
-import type { AuditEntry } from '../../../shared/recording';
-import { opsApi } from '../../services';
-import { getErrorMessage } from '../../utils/formatters';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
+import { Download, RefreshCw, Search, X } from 'lucide-react';
+import type { AuditEntry } from '@contracts/recording';
+import { opsApi } from '@/services';
+import { getErrorMessage } from '@/utils/formatters';
 
 function csvCell(val: unknown): string {
     const s = String(val ?? '');
@@ -15,6 +15,7 @@ export const AuditView: FC = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [q, setQ] = useState('');
+    const searchInputRef = useRef<HTMLInputElement | null>(null);
     const [userFilter, setUserFilter] = useState('');
     const [fromDate, setFromDate] = useState('');
     const [toDate, setToDate] = useState('');
@@ -89,12 +90,27 @@ export const AuditView: FC = () => {
                 <div className="ops-search-box" style={{ flex: '1 1 200px', height: 30 }}>
                     <Search size={12} color="var(--text-dim)" style={{ flexShrink: 0 }} />
                     <input
+                        ref={searchInputRef}
                         className="ops-bare-input"
                         style={styles.searchInput}
                         value={q}
                         onChange={(e) => setQ(e.target.value)}
                         placeholder="Lọc hành động, phòng họp, chi tiết..."
                     />
+                    {q && (
+                        <button
+                            type="button"
+                            className="ops-search-clear"
+                            onClick={() => {
+                                setQ('');
+                                searchInputRef.current?.focus();
+                            }}
+                            title="Xóa từ khóa lọc"
+                            aria-label="Xóa lọc nhật ký kiểm toán"
+                        >
+                            <X size={11} />
+                        </button>
+                    )}
                 </div>
                 <input
                     className="ops-input ops-input--sm"
@@ -187,27 +203,16 @@ export const AuditView: FC = () => {
 
 const styles: Record<string, CSSProperties> = {
     toolbar: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-    searchWrap: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 6,
-        padding: '0 9px',
-        height: 30,
-        borderRadius: 8,
-        backgroundColor: 'var(--surface-input)',
-        border: '1px solid var(--border-default)',
-        flex: '1 1 200px',
-    },
     searchInput: { border: 'none', background: 'transparent', color: 'var(--text-primary)', fontSize: 12, outline: 'none', width: '100%' },
     errorBox: {
         padding: '8px 10px',
-        borderRadius: 8,
+        borderRadius: 'var(--radius-md)',
         backgroundColor: 'var(--badge-red-bg)',
         border: '1px solid var(--badge-red-border)',
         color: 'var(--badge-red-text)',
         fontSize: 12,
     },
-    tableWrap: { overflowX: 'auto', maxHeight: 460, overflowY: 'auto', borderRadius: 9, border: '1px solid var(--border-subtle)' },
+    tableWrap: { overflowX: 'auto', maxHeight: 460, overflowY: 'auto', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' },
     table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
     th: {
         textAlign: 'left',

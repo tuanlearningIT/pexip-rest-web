@@ -34,7 +34,7 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
             <div className="ops-panel-header">
                 <div className="ops-header-left">
                     <div className="ops-icon-box ops-icon-box--amber">
-                        <Hand size={14} color="#F59E0B" />
+                        <Hand size={14} color="var(--badge-amber-text)" />
                     </div>
                     <strong style={{ fontSize: 12.5, color: 'var(--raised-banner-title)' }}>
                         Yêu cầu phát biểu ({raisedHands.length} điểm cầu đang giơ tay)
@@ -95,7 +95,7 @@ const styles: Record<string, CSSProperties> = {
     banner: {
         background: 'var(--raised-banner-bg)',
         border: '1px solid var(--raised-banner-border)',
-        borderRadius: 12,
+        borderRadius: 'var(--radius-lg)',
         padding: '10px 14px',
         marginBottom: 12,
         display: 'flex',
@@ -110,7 +110,7 @@ const styles: Record<string, CSSProperties> = {
         gap: 7,
         backgroundColor: 'var(--surface-card)',
         border: '1px solid var(--badge-amber-border)',
-        borderRadius: 9,
+        borderRadius: 'var(--radius-md)',
         padding: '5px 9px',
     },
 };

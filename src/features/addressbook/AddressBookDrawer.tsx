@@ -1,10 +1,43 @@
-import { memo, useMemo, useState, type CSSProperties, type FC } from 'react';
-import { BookUser, Check, FileText, Loader2, PhoneOutgoing, Play, RotateCw, Search, X } from 'lucide-react';
-import { isSameEndpointAlias, PEXIP_DEVICES_GROUP_ID } from '../../../shared/constants';
-import type { AddressEntry, AddressGroup, ConferenceTemplate, DialTarget, Registration } from '../../../shared/cluster';
+import {
+    memo,
+    useCallback,
+    useMemo,
+    useRef,
+    useState,
+    type CSSProperties,
+    type DragEvent,
+    type FC,
+} from 'react';
+import {
+    BookUser,
+    Check,
+    ChevronDown,
+    ChevronRight,
+    FileText,
+    Folder,
+    FolderOpen,
+    GripVertical,
+    Loader2,
+    PhoneOutgoing,
+    Play,
+    RotateCw,
+    Search,
+    X,
+} from 'lucide-react';
+import { isSameEndpointAlias, PEXIP_DEVICES_GROUP_ID } from '@contracts/constants';
+import type {
+    AddressEntry,
+    AddressGroup,
+    ConferenceTemplate,
+    DialTarget,
+    Registration,
+} from '@contracts/cluster';
+
+const DIAL_DRAG_MIME = 'application/x-pexip-dial-target';
 
 interface AddressBookDrawerProps {
     embedded?: boolean;
+    canControl?: boolean;
     addressGroups: AddressGroup[];
     addressEntries: AddressEntry[];
     templates: ConferenceTemplate[];
@@ -23,6 +56,7 @@ const EMPTY_ALIASES: readonly string[] = [];
 
 const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
     embedded = false,
+    canControl = true,
     addressGroups,
     addressEntries,
     templates,
@@ -38,11 +72,34 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
 }) => {
     const [tab, setTab] = useState<'contacts' | 'templates'>('contacts');
     const [search, setSearch] = useState('');
+    const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
+    const searchInputRef = useRef<HTMLInputElement | null>(null);
 
     const registeredSet = useMemo(
         () => new Set(registrations.map((r) => r.alias.toLowerCase())),
         [registrations]
     );
+
+    const entryMap = useMemo(
+        () => new Map(addressEntries.map((e) => [e.id, e])),
+        [addressEntries]
+    );
+
+    const entryStatusById = useMemo(() => {
+        const statusMap = new Map<string, 'connected' | 'dialing' | 'dropped' | 'idle'>();
+        for (const entry of addressEntries) {
+            if (connectedAliases.some((a) => isSameEndpointAlias(a, entry.alias))) {
+                statusMap.set(entry.id, 'connected');
+            } else if (dialingAliases.some((a) => isSameEndpointAlias(a, entry.alias))) {
+                statusMap.set(entry.id, 'dialing');
+            } else if (disconnectedAliases.some((a) => isSameEndpointAlias(a, entry.alias))) {
+                statusMap.set(entry.id, 'dropped');
+            } else {
+                statusMap.set(entry.id, 'idle');
+            }
+        }
+        return statusMap;
+    }, [addressEntries, connectedAliases, dialingAliases, disconnectedAliases]);
 
     const groupedEntries = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -62,8 +119,37 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
         }));
     }, [addressEntries, addressGroups, search]);
 
-    const inner = (
-        <>
+    const toggleGroup = useCallback((groupId: string) => {
+        setCollapsedGroups((prev) => {
+            const next = new Set(prev);
+            if (next.has(groupId)) next.delete(groupId);
+            else next.add(groupId);
+            return next;
+        });
+    }, []);
+
+    const allCollapsed =
+        groupedEntries.length > 0 && groupedEntries.every((g) => collapsedGroups.has(g.group.id));
+
+    const toggleAllGroups = useCallback(() => {
+        if (allCollapsed) {
+            setCollapsedGroups(new Set());
+        } else {
+            setCollapsedGroups(new Set(groupedEntries.map((g) => g.group.id)));
+        }
+    }, [allCollapsed, groupedEntries]);
+
+    const handleDragStart = useCallback(
+        (e: DragEvent<HTMLDivElement>, payload: DialTarget) => {
+            e.dataTransfer.setData(DIAL_DRAG_MIME, JSON.stringify(payload));
+            e.dataTransfer.setData('text/plain', payload.displayName || payload.alias);
+            e.dataTransfer.effectAllowed = 'copy';
+        },
+        []
+    );
+
+    const topControls = (
+        <div style={embedded ? styles.embeddedTopControls : undefined}>
             <div className="ops-panel-header">
                 <div className="ops-header-left" style={embedded ? { width: '100%' } : undefined}>
                     {!embedded && (
@@ -81,7 +167,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                             type="button"
                             onClick={() => setTab('contacts')}
                             className={`ops-segmented__btn${tab === 'contacts' ? ' ops-segmented__btn--active' : ''}`}
-                            style={embedded ? { flex: 1 } : undefined}
+                            style={embedded ? { flex: 1, fontSize: 11, padding: '3px 6px' } : undefined}
                         >
                             Danh bạ ({addressEntries.length})
                         </button>
@@ -89,7 +175,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                             type="button"
                             onClick={() => setTab('templates')}
                             className={`ops-segmented__btn${tab === 'templates' ? ' ops-segmented__btn--active' : ''}`}
-                            style={embedded ? { flex: 1 } : undefined}
+                            style={embedded ? { flex: 1, fontSize: 11, padding: '3px 6px' } : undefined}
                         >
                             Mẫu họp ({templates.length})
                         </button>
@@ -102,180 +188,285 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                 )}
             </div>
 
-            {tab === 'contacts' ? (
-                <div style={{ marginTop: 9, display: 'flex', flexDirection: 'column', gap: 9 }}>
-                    <div className="ops-search-box" style={{ maxWidth: embedded ? '100%' : 340 }}>
-                        <Search size={12} color="var(--text-dim)" />
+            {tab === 'contacts' && (
+                <>
+                    <div className="ops-search-box" style={{ height: 26, marginTop: 6 }}>
+                        <Search size={11} color="var(--text-dim)" />
                         <input
+                            ref={searchInputRef}
                             className="ops-bare-input"
                             style={styles.searchInput}
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Tìm thiết bị Pexip, alias, IP..."
+                            placeholder="Tìm tên, alias, IP..."
                         />
+                        {search && (
+                            <button
+                                type="button"
+                                className="ops-search-clear"
+                                onClick={() => {
+                                    setSearch('');
+                                    searchInputRef.current?.focus();
+                                }}
+                                title="Xóa từ khóa tìm kiếm"
+                                aria-label="Xóa tìm kiếm danh bạ"
+                            >
+                                <X size={11} />
+                            </button>
+                        )}
                     </div>
-                    <div
-                        style={
-                            embedded
-                                ? { display: 'flex', flexDirection: 'column', gap: 8 }
-                                : styles.groupsGrid
-                        }
-                    >
-                        {groupedEntries.map(({ group, entries }) => (
-                            <div key={group.id} className="ops-subpanel" style={{ padding: 10 }}>
-                                <div style={styles.groupTitle}>
-                                    <span>{group.name}</span>
-                                    <span className="ops-badge">{entries.length}</span>
-                                </div>
-                                {entries.length === 0 ? (
-                                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)', padding: '6px 0' }}>
-                                        Không có mục nào.
-                                    </div>
-                                ) : (
-                                    <div style={styles.entryList}>
-                                        {entries.map((entry) => {
-                                            const isOnline =
-                                                entry.groupId === PEXIP_DEVICES_GROUP_ID &&
-                                                registeredSet.has(entry.alias.toLowerCase());
-                                            const isConnectedInRoom = connectedAliases.some((a) =>
-                                                isSameEndpointAlias(a, entry.alias)
-                                            );
-                                            const isDialingInRoom =
-                                                !isConnectedInRoom &&
-                                                dialingAliases.some((a) => isSameEndpointAlias(a, entry.alias));
-                                            const isDroppedInRoom =
-                                                !isConnectedInRoom &&
-                                                !isDialingInRoom &&
-                                                disconnectedAliases.some((a) => isSameEndpointAlias(a, entry.alias));
-                                            const dialPayload: DialTarget = {
-                                                alias: entry.alias,
-                                                protocol: entry.protocol,
-                                                displayName: entry.name,
-                                                role: entry.defaultRole,
-                                                dtmf: entry.dtmf,
-                                                source: 'addressbook',
-                                            };
-                                            return (
-                                                <div
-                                                    key={entry.id}
-                                                    style={{
-                                                        ...styles.entryRow,
-                                                        ...(isConnectedInRoom ? styles.entryRowConnected : undefined),
-                                                    }}
-                                                >
-                                                    <div style={{ minWidth: 0 }}>
-                                                        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                                                            {entry.groupId === PEXIP_DEVICES_GROUP_ID && (
-                                                                <span
-                                                                    style={{
-                                                                        width: 7,
-                                                                        height: 7,
-                                                                        borderRadius: '50%',
-                                                                        backgroundColor: isOnline ? 'var(--status-success)' : 'var(--text-dim)',
-                                                                        flexShrink: 0,
-                                                                    }}
-                                                                    title={isOnline ? 'Đang đăng ký với Pexip' : 'Chưa đăng ký'}
+                    <div style={styles.hierarchyBar}>
+                        <span style={{ fontWeight: 700, color: 'var(--text-secondary)' }}>
+                            Cây thư mục
+                            {activeConferenceAlias && (
+                                <span style={{ fontWeight: 500, color: 'var(--text-dim)', marginLeft: 4 }}>
+                                    · Kéo thả để gọi
+                                </span>
+                            )}
+                        </span>
+                        <button
+                            type="button"
+                            onClick={toggleAllGroups}
+                            className="ops-btn ops-btn--xs ops-btn--ghost"
+                            style={{ height: 19, padding: '0 5px', fontSize: 10.5 }}
+                        >
+                            {allCollapsed ? 'Mở tất cả' : 'Thu gọn'}
+                        </button>
+                    </div>
+                </>
+            )}
+        </div>
+    );
+
+    const scrollBody = (
+        <div style={embedded ? styles.embeddedScroll : { marginTop: 8 }}>
+            {tab === 'contacts' ? (
+                <div
+                    style={
+                        embedded
+                            ? { display: 'flex', flexDirection: 'column', gap: 6 }
+                            : styles.groupsGrid
+                    }
+                >
+                    {groupedEntries.map(({ group, entries }) => {
+                        const isCollapsed = !search.trim() && collapsedGroups.has(group.id);
+                        return (
+                            <div key={group.id} className="rmx-tree-group">
+                                <button
+                                    type="button"
+                                    onClick={() => toggleGroup(group.id)}
+                                    className="rmx-tree-header"
+                                >
+                                    {isCollapsed ? (
+                                        <ChevronRight size={12} color="var(--text-muted)" />
+                                    ) : (
+                                        <ChevronDown size={12} color="var(--text-muted)" />
+                                    )}
+                                    {isCollapsed ? (
+                                        <Folder size={12} color="var(--status-warning)" />
+                                    ) : (
+                                        <FolderOpen size={12} color="var(--status-warning)" />
+                                    )}
+                                    <span style={styles.groupName}>{group.name}</span>
+                                    <span className="ops-badge ops-tabular" style={{ marginLeft: 'auto' }}>
+                                        {entries.length}
+                                    </span>
+                                </button>
+
+                                {!isCollapsed && (
+                                    <div className="rmx-tree-branch">
+                                        {entries.length === 0 ? (
+                                            <div style={{ fontSize: 11, color: 'var(--text-muted)', padding: '4px 4px' }}>
+                                                Không có mục nào.
+                                            </div>
+                                        ) : (
+                                            entries.map((entry) => {
+                                                const isOnline =
+                                                    entry.groupId === PEXIP_DEVICES_GROUP_ID &&
+                                                    registeredSet.has(entry.alias.toLowerCase());
+                                                const entryStatus = entryStatusById.get(entry.id) ?? 'idle';
+                                                const isConnectedInRoom = entryStatus === 'connected';
+                                                const isDialingInRoom = entryStatus === 'dialing';
+                                                const isDroppedInRoom = entryStatus === 'dropped';
+                                                const dialPayload: DialTarget = {
+                                                    alias: entry.alias,
+                                                    protocol: entry.protocol,
+                                                    displayName: entry.name,
+                                                    role: entry.defaultRole,
+                                                    dtmf: entry.dtmf,
+                                                    source: 'addressbook',
+                                                };
+                                                const canDialInRoom =
+                                                    canControl && Boolean(activeConferenceAlias);
+                                                const canDrag =
+                                                    !busy &&
+                                                    canDialInRoom &&
+                                                    !isConnectedInRoom &&
+                                                    !isDialingInRoom;
+
+                                                return (
+                                                    <div
+                                                        key={entry.id}
+                                                        draggable={canDrag}
+                                                        onDragStart={
+                                                            canDrag
+                                                                ? (e) => handleDragStart(e, dialPayload)
+                                                                : undefined
+                                                        }
+                                                        style={{
+                                                            ...styles.entryRow,
+                                                            ...(isConnectedInRoom
+                                                                ? styles.entryRowConnected
+                                                                : undefined),
+                                                            cursor: canDrag ? 'grab' : 'default',
+                                                        }}
+                                                        title={
+                                                            canDrag
+                                                                ? `Kéo thả "${entry.name}" vào vùng phòng họp hoặc bấm Gọi`
+                                                                : entry.name
+                                                        }
+                                                    >
+                                                        <div style={styles.entryMain}>
+                                                            {canDrag && (
+                                                                <GripVertical
+                                                                    size={11}
+                                                                    color="var(--text-dim)"
+                                                                    style={{ flexShrink: 0 }}
                                                                 />
                                                             )}
-                                                            <strong style={{ fontSize: 12, color: 'var(--text-primary)' }}>
-                                                                {entry.name}
-                                                            </strong>
-                                                            <span className="ops-badge">{entry.protocol.toUpperCase()}</span>
+                                                            <div style={{ minWidth: 0 }}>
+                                                                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                                                    {entry.groupId === PEXIP_DEVICES_GROUP_ID && (
+                                                                        <span
+                                                                            style={{
+                                                                                width: 6,
+                                                                                height: 6,
+                                                                                borderRadius: '50%',
+                                                                                backgroundColor: isOnline
+                                                                                    ? 'var(--status-success)'
+                                                                                    : 'var(--text-dim)',
+                                                                                flexShrink: 0,
+                                                                            }}
+                                                                            title={
+                                                                                isOnline
+                                                                                    ? 'Đang đăng ký với Pexip'
+                                                                                    : 'Chưa đăng ký'
+                                                                            }
+                                                                        />
+                                                                    )}
+                                                                    <strong style={styles.entryName} title={entry.name}>
+                                                                        {entry.name}
+                                                                    </strong>
+                                                                    <span className="ops-badge" style={{ fontSize: 9.5, padding: '0 4px' }}>
+                                                                        {entry.protocol.toUpperCase()}
+                                                                    </span>
+                                                                </div>
+                                                                <div
+                                                                    className="ops-mono"
+                                                                    style={styles.entryAlias}
+                                                                    title={entry.alias}
+                                                                >
+                                                                    {entry.alias}
+                                                                </div>
+                                                            </div>
                                                         </div>
-                                                        <div className="ops-mono" style={{ fontSize: 10.5, color: 'var(--text-dim)' }}>
-                                                            {entry.alias}
-                                                        </div>
+                                                        {isConnectedInRoom ? (
+                                                            <button
+                                                                type="button"
+                                                                disabled
+                                                                className="ops-btn ops-btn--xs"
+                                                                style={styles.inRoomBtn}
+                                                                title="Điểm cầu đã có mặt trong phòng — chỉ gọi lại được khi rời phòng hoặc mất kết nối"
+                                                            >
+                                                                <Check size={10} /> Trong phòng
+                                                            </button>
+                                                        ) : isDialingInRoom ? (
+                                                            <button
+                                                                type="button"
+                                                                disabled
+                                                                className="ops-btn ops-btn--xs ops-btn--sky-soft"
+                                                                style={{ cursor: 'wait', flexShrink: 0, opacity: 0.9 }}
+                                                                title="Đang gửi lệnh gọi tới điểm cầu này..."
+                                                            >
+                                                                <Loader2 size={10} className="ops-spin" /> Đang gọi
+                                                            </button>
+                                                        ) : isDroppedInRoom ? (
+                                                            <button
+                                                                type="button"
+                                                                disabled={busy || !canDialInRoom}
+                                                                onClick={() => onDialTarget(dialPayload)}
+                                                                className="ops-btn ops-btn--xs ops-btn--amber-soft"
+                                                                style={{ flexShrink: 0 }}
+                                                                title={
+                                                                    canDialInRoom
+                                                                        ? `Gọi lại vào phòng ${activeConferenceAlias}`
+                                                                        : 'Cần kết nối phòng với quyền Host để gọi mời'
+                                                                }
+                                                            >
+                                                                <RotateCw size={10} /> Gọi lại
+                                                            </button>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                disabled={busy || !canDialInRoom}
+                                                                onClick={() => onDialTarget(dialPayload)}
+                                                                className="ops-btn ops-btn--xs ops-btn--emerald-soft"
+                                                                style={{ flexShrink: 0 }}
+                                                                title={
+                                                                    canDialInRoom
+                                                                        ? `Gọi mời vào phòng ${activeConferenceAlias}`
+                                                                        : 'Chọn và kết nối phòng họp với quyền Host trước'
+                                                                }
+                                                            >
+                                                                <PhoneOutgoing size={10} /> Gọi
+                                                            </button>
+                                                        )}
                                                     </div>
-                                                    {isConnectedInRoom ? (
-                                                        <button
-                                                            type="button"
-                                                            disabled
-                                                            className="ops-btn ops-btn--xs"
-                                                            style={styles.inRoomBtn}
-                                                            title="Điểm cầu đã có mặt trong phòng — chỉ gọi lại được khi rời phòng hoặc mất kết nối"
-                                                        >
-                                                            <Check size={11} /> Trong phòng
-                                                        </button>
-                                                    ) : isDialingInRoom ? (
-                                                        <button
-                                                            type="button"
-                                                            disabled
-                                                            className="ops-btn ops-btn--xs ops-btn--sky-soft"
-                                                            style={{ cursor: 'wait', flexShrink: 0 }}
-                                                            title="Đang gửi lệnh gọi tới điểm cầu này..."
-                                                        >
-                                                            <Loader2 size={11} className="ops-spin" /> Đang gọi...
-                                                        </button>
-                                                    ) : isDroppedInRoom ? (
-                                                        <button
-                                                            type="button"
-                                                            disabled={busy || !activeConferenceAlias}
-                                                            onClick={() => onDialTarget(dialPayload)}
-                                                            className="ops-btn ops-btn--xs ops-btn--amber"
-                                                            style={{ flexShrink: 0 }}
-                                                            title={`Điểm cầu đã ngắt/lỗi — bấm để gọi lại vào phòng ${activeConferenceAlias}`}
-                                                        >
-                                                            <RotateCw size={11} /> Gọi lại
-                                                        </button>
-                                                    ) : (
-                                                        <button
-                                                            type="button"
-                                                            disabled={busy || !activeConferenceAlias}
-                                                            onClick={() => onDialTarget(dialPayload)}
-                                                            className="ops-btn ops-btn--xs ops-btn--emerald-soft"
-                                                            style={{ flexShrink: 0 }}
-                                                            title={`Gọi mời vào phòng ${activeConferenceAlias}`}
-                                                        >
-                                                            <PhoneOutgoing size={11} /> Gọi
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            );
-                                        })}
+                                                );
+                                            })
+                                        )}
                                     </div>
                                 )}
                             </div>
-                        ))}
-                    </div>
+                        );
+                    })}
                 </div>
             ) : (
-                <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {templates.length === 0 ? (
-                        <div style={{ padding: 14, textAlign: 'center', fontSize: 12, color: 'var(--text-muted)' }}>
-                            Chưa có mẫu cuộc họp dùng chung nào trên server. Mở <b>Quản trị ▾ → Mẫu cuộc họp</b> để tạo mới.
+                        <div style={{ padding: 14, textAlign: 'center', fontSize: 11.5, color: 'var(--text-muted)' }}>
+                            Chưa có mẫu cuộc họp dùng chung nào. Mở <b>Quản trị → Mẫu cuộc họp</b> để tạo mới.
                         </div>
                     ) : (
                         templates.map((tpl) => {
                             const isSameRoom =
                                 Boolean(activeConferenceAlias) &&
                                 tpl.vmrAlias.trim().toLowerCase() === activeConferenceAlias.trim().toLowerCase();
-                            const entryMap = new Map(addressEntries.map((e) => [e.id, e]));
                             const tplEntries = tpl.participantIds
                                 .map((id) => entryMap.get(id))
                                 .filter((e): e is AddressEntry => Boolean(e));
                             const activeInTpl = isSameRoom
-                                ? tplEntries.filter(
-                                      (e) =>
-                                          connectedAliases.some((a) => isSameEndpointAlias(a, e.alias)) ||
-                                          dialingAliases.some((a) => isSameEndpointAlias(a, e.alias))
-                                  ).length
+                                ? tplEntries.filter((e) => {
+                                      const st = entryStatusById.get(e.id);
+                                      return st === 'connected' || st === 'dialing';
+                                  }).length
                                 : 0;
                             const allJoined = isSameRoom && tplEntries.length > 0 && activeInTpl >= tplEntries.length;
 
                             return (
                                 <div key={tpl.id} className="ops-subpanel" style={styles.tplRow}>
-                                    <div>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                            <FileText size={13} color="var(--text-accent)" />
-                                            <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>
+                                    <div style={{ minWidth: 0 }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                                            <FileText size={12} color="var(--text-accent)" />
+                                            <strong style={{ fontSize: 11.5, color: 'var(--text-primary)' }}>
                                                 {tpl.name}
                                             </strong>
                                             <span className="ops-badge ops-badge--sky">{tpl.vmrAlias}</span>
                                             <span className="ops-badge">{tpl.layout}</span>
                                             {tpl.record && <span className="ops-badge ops-badge--red">Tự ghi REC</span>}
                                         </div>
-                                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                                            {tpl.participantIds.length} điểm cầu trong mẫu
+                                        <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                                            {tplEntries.length} điểm cầu
                                             {isSameRoom && tplEntries.length > 0 && (
                                                 <span> · Đã vào {activeInTpl}/{tplEntries.length}</span>
                                             )}
@@ -285,20 +476,20 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                         <button
                                             type="button"
                                             disabled
-                                            className="ops-btn ops-btn--sm"
+                                            className="ops-btn ops-btn--xs"
                                             style={styles.inRoomBtn}
                                             title="Tất cả điểm cầu trong mẫu đã có mặt trong phòng"
                                         >
-                                            <Check size={12} /> Đã đủ điểm cầu
+                                            <Check size={10} /> Đã đủ
                                         </button>
                                     ) : (
                                         <button
                                             type="button"
                                             disabled={busy}
                                             onClick={() => onStartTemplate(tpl.id)}
-                                            className="ops-btn ops-btn--sm ops-btn--success"
+                                            className="ops-btn ops-btn--xs ops-btn--success"
                                         >
-                                            <Play size={12} /> Mở phòng &amp; gọi mẫu
+                                            <Play size={10} /> Chạy mẫu
                                         </button>
                                     )}
                                 </div>
@@ -307,14 +498,22 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                     )}
                 </div>
             )}
-        </>
+        </div>
     );
 
-    if (embedded) return inner;
+    if (embedded) {
+        return (
+            <div style={styles.embeddedRoot}>
+                {topControls}
+                {scrollBody}
+            </div>
+        );
+    }
 
     return (
         <section className="ops-panel" style={styles.panel}>
-            {inner}
+            {topControls}
+            {scrollBody}
         </section>
     );
 };
@@ -323,36 +522,58 @@ export const AddressBookDrawer = memo(AddressBookDrawerComponent);
 
 const styles: Record<string, CSSProperties> = {
     panel: { padding: '10px 14px', marginBottom: 12 },
+    embeddedRoot: {
+        display: 'flex',
+        flexDirection: 'column',
+        flex: 1,
+        minHeight: 0,
+        overflow: 'hidden',
+    },
+    embeddedTopControls: {
+        padding: '6px 7px 5px',
+        borderBottom: '1px solid var(--border-subtle)',
+        flexShrink: 0,
+        backgroundColor: 'var(--surface-rail)',
+    },
+    embeddedScroll: {
+        flex: 1,
+        minHeight: 0,
+        overflowY: 'auto',
+        padding: '6px 7px 10px',
+    },
     searchInput: {
         border: 'none',
         background: 'transparent',
         color: 'var(--text-primary)',
-        fontSize: 12,
+        fontSize: 11.5,
         outline: 'none',
         width: '100%',
+    },
+    hierarchyBar: {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        fontSize: 10.5,
+        marginTop: 5,
+        padding: '0 2px',
     },
     groupsGrid: {
         display: 'grid',
         gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
         gap: 10,
     },
-    groupTitle: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        fontSize: 12,
-        fontWeight: 700,
-        color: 'var(--text-secondary)',
-        marginBottom: 8,
+    groupName: {
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
     },
-    entryList: { display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 220, overflowY: 'auto' },
     entryRow: {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: 8,
-        padding: '6px 8px',
-        borderRadius: 7,
+        gap: 5,
+        padding: '4px 6px',
+        borderRadius: 0,
         backgroundColor: 'var(--surface-card)',
         border: '1px solid var(--border-subtle)',
     },
@@ -360,20 +581,41 @@ const styles: Record<string, CSSProperties> = {
         borderColor: 'var(--badge-emerald-border)',
         backgroundColor: 'var(--surface-sub)',
     },
+    entryMain: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 4,
+        minWidth: 0,
+        flex: 1,
+    },
+    entryName: {
+        fontSize: 11,
+        color: 'var(--text-primary)',
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+    },
+    entryAlias: {
+        fontSize: 10,
+        color: 'var(--text-dim)',
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+    },
     inRoomBtn: {
         flexShrink: 0,
         color: 'var(--badge-emerald-text)',
         backgroundColor: 'var(--badge-emerald-bg)',
         borderColor: 'var(--badge-emerald-border)',
-        opacity: 0.85,
+        opacity: 0.88,
         cursor: 'not-allowed',
     },
     tplRow: {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: 10,
-        padding: '9px 12px',
+        gap: 8,
+        padding: '7px 9px',
         flexWrap: 'wrap',
     },
 };

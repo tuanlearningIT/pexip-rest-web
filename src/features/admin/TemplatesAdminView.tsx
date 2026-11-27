@@ -1,9 +1,11 @@
-import { useState, type CSSProperties, type FC } from 'react';
-import { Edit3, Play, Plus, Save, Trash2, X } from 'lucide-react';
+import { useMemo, useState, type CSSProperties, type FC } from 'react';
+import { Edit3, FileText, Play, Plus, Save, Trash2, X } from 'lucide-react';
 import type { ConferenceTemplate } from '@contracts/cluster';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
 import { opsApi } from '@/services';
 import { getErrorMessage } from '@/utils/formatters';
+
+const TEMPLATE_LAYOUTS = ['1:7', '2:21', '1:21', '1:33', '2x2', '3x3', '4x4', '1:0', 'ac'] as const;
 
 export const TemplatesAdminView: FC = () => {
     const { templates, addressEntries } = useOpsDirectory();
@@ -16,6 +18,18 @@ export const TemplatesAdminView: FC = () => {
     const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+
+    const validAddressIds = useMemo(
+        () => new Set(addressEntries.map((e) => e.id)),
+        [addressEntries]
+    );
+    const layoutOptions = useMemo(
+        () =>
+            TEMPLATE_LAYOUTS.includes(layout as (typeof TEMPLATE_LAYOUTS)[number])
+                ? [...TEMPLATE_LAYOUTS]
+                : [...TEMPLATE_LAYOUTS, layout],
+        [layout]
+    );
 
     const toggleId = (id: string) => {
         setSelectedIds((prev) => {
@@ -43,7 +57,13 @@ export const TemplatesAdminView: FC = () => {
         setLayout(t.layout || '1:7');
         setBannerText(t.bannerText ?? '');
         setRecord(Boolean(t.record));
-        setSelectedIds(new Set(t.participantIds));
+        setSelectedIds(
+            new Set(
+                addressEntries.length > 0
+                    ? t.participantIds.filter((id) => validAddressIds.has(id))
+                    : t.participantIds
+            )
+        );
         setError(null);
     };
 
@@ -56,13 +76,17 @@ export const TemplatesAdminView: FC = () => {
         setError(null);
         try {
             const existingTpl = editingId ? templates.find((t) => t.id === editingId) : undefined;
+            const participantIds =
+                addressEntries.length > 0
+                    ? Array.from(selectedIds).filter((id) => validAddressIds.has(id))
+                    : Array.from(selectedIds);
             await opsApi.saveTemplate({
                 ...(editingId ? { id: editingId } : {}),
                 name: name.trim(),
                 vmrAlias: vmrAlias.trim(),
                 layout,
                 bannerText: bannerText.trim(),
-                participantIds: Array.from(selectedIds),
+                participantIds,
                 record,
                 ...(existingTpl?.pinnedSlotMap ? { pinnedSlotMap: existingTpl.pinnedSlotMap } : {}),
                 ...(existingTpl?.clockPayload !== undefined ? { clockPayload: existingTpl.clockPayload } : {}),
@@ -89,12 +113,15 @@ export const TemplatesAdminView: FC = () => {
 
     const handleDelete = async (id: string) => {
         if (!window.confirm('Xóa mẫu cuộc họp này?')) return;
+        setBusy(true);
         setError(null);
         try {
             await opsApi.deleteTemplate(id);
             if (editingId === id) resetForm();
         } catch (err) {
             setError(getErrorMessage(err));
+        } finally {
+            setBusy(false);
         }
     };
 
@@ -115,7 +142,7 @@ export const TemplatesAdminView: FC = () => {
                     <input className="ops-input ops-input--sm" style={{ flex: '1 1 180px' }} value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên mẫu (VD: Họp Ban Giám đốc)" />
                     <input className="ops-input ops-input--sm" style={{ width: 150 }} value={vmrAlias} onChange={(e) => setVmrAlias(e.target.value)} placeholder="VMR Alias" />
                     <select className="ops-select ops-select--sm" value={layout} onChange={(e) => setLayout(e.target.value)}>
-                        {['1:7', '2:21', '1:21', '1:33', '2x2', '3x3', '1:0', 'ac'].map((l) => (
+                        {layoutOptions.map((l) => (
                             <option key={l} value={l}>Layout {l}</option>
                         ))}
                     </select>
@@ -154,39 +181,96 @@ export const TemplatesAdminView: FC = () => {
 
             {error && <div style={styles.errorBox}>{error}</div>}
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="rmx-table-wrap">
+                <div className="rmx-pane-header">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <FileText size={11} />
+                        <span>Danh sách Mẫu cuộc họp ({templates.length})</span>
+                    </div>
+                </div>
+
                 {templates.length === 0 ? (
-                    <div style={{ padding: 16, textAlign: 'center', fontSize: 12, color: 'var(--text-muted)' }}>
+                    <div style={{ padding: 18, textAlign: 'center', fontSize: 12, color: 'var(--text-muted)' }}>
                         Chưa có mẫu cuộc họp dùng chung nào.
                     </div>
                 ) : (
-                    templates.map((t) => (
-                        <div key={t.id} className="ops-subpanel" style={styles.row}>
-                            <div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                    <strong style={{ fontSize: 13, color: 'var(--text-primary)' }}>{t.name}</strong>
-                                    <span className="ops-badge ops-badge--sky">{t.vmrAlias}</span>
-                                    <span className="ops-badge">{t.layout}</span>
-                                    {t.record && <span className="ops-badge ops-badge--red">Tự ghi REC</span>}
-                                </div>
-                                <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                                    {t.participantIds.length} điểm cầu mời tự động
-                                    {t.bannerText ? ` · Banner: "${t.bannerText}"` : ''}
-                                </div>
-                            </div>
-                            <div style={{ display: 'flex', gap: 6 }}>
-                                <button type="button" disabled={busy} onClick={() => void handleStart(t.id)} className="ops-btn ops-btn--sm ops-btn--primary">
-                                    <Play size={12} /> Chạy mẫu
-                                </button>
-                                <button type="button" onClick={() => startEdit(t)} className="ops-btn ops-btn--sm" title="Sửa mẫu cuộc họp">
-                                    <Edit3 size={12} />
-                                </button>
-                                <button type="button" onClick={() => void handleDelete(t.id)} className="ops-btn ops-btn--sm ops-btn--red-soft" title="Xóa mẫu cuộc họp">
-                                    <Trash2 size={12} />
-                                </button>
-                            </div>
-                        </div>
-                    ))
+                    <table className="rmx-table">
+                        <thead>
+                            <tr>
+                                <th>Tên mẫu</th>
+                                <th style={{ width: 130 }}>VMR Alias</th>
+                                <th style={{ width: 90 }}>Layout</th>
+                                <th style={{ width: 96 }}>Ghi hình</th>
+                                <th style={{ width: 90 }}>Điểm cầu</th>
+                                <th>Banner mặc định</th>
+                                <th style={{ width: 165, textAlign: 'right' }}>Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {templates.map((t) => (
+                                <tr
+                                    key={t.id}
+                                    className={editingId === t.id ? 'rmx-row--selected' : undefined}
+                                >
+                                    <td>
+                                        <strong style={{ color: 'var(--text-primary)' }}>{t.name}</strong>
+                                    </td>
+                                    <td>
+                                        <span className="ops-badge ops-badge--sky ops-mono">{t.vmrAlias}</span>
+                                    </td>
+                                    <td>
+                                        <span className="ops-badge">{t.layout}</span>
+                                    </td>
+                                    <td>
+                                        {t.record ? (
+                                            <span className="ops-badge ops-badge--red">Tự ghi REC</span>
+                                        ) : (
+                                            <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>Thủ công</span>
+                                        )}
+                                    </td>
+                                    <td className="ops-tabular">
+                                        {addressEntries.length > 0
+                                            ? t.participantIds.filter((id) => validAddressIds.has(id)).length
+                                            : t.participantIds.length}{' '}
+                                        điểm
+                                    </td>
+                                    <td style={{ color: 'var(--text-muted)', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                        {t.bannerText || '—'}
+                                    </td>
+                                    <td>
+                                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}>
+                                            <button
+                                                type="button"
+                                                disabled={busy}
+                                                onClick={() => void handleStart(t.id)}
+                                                className="ops-btn ops-btn--xs ops-btn--primary"
+                                            >
+                                                <Play size={11} /> Chạy mẫu
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={busy}
+                                                onClick={() => startEdit(t)}
+                                                className="ops-btn ops-btn--xs"
+                                                title="Sửa mẫu cuộc họp"
+                                            >
+                                                <Edit3 size={11} />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={busy}
+                                                onClick={() => void handleDelete(t.id)}
+                                                className="ops-btn ops-btn--xs ops-btn--red-soft"
+                                                title="Xóa mẫu cuộc họp"
+                                            >
+                                                <Trash2 size={11} />
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
                 )}
             </div>
         </div>
@@ -194,10 +278,9 @@ export const TemplatesAdminView: FC = () => {
 };
 
 const styles: Record<string, CSSProperties> = {
-    row: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px', flexWrap: 'wrap' },
     errorBox: {
         padding: '8px 10px',
-        borderRadius: 8,
+        borderRadius: 'var(--radius-md)',
         backgroundColor: 'var(--badge-red-bg)',
         border: '1px solid var(--badge-red-border)',
         color: 'var(--badge-red-text)',

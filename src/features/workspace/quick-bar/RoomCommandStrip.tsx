@@ -1,7 +1,7 @@
-import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties, type FC, type ReactNode } from 'react';
 import {
-    ChevronDown,
     CircleDot,
+    LayoutTemplate,
     Lock,
     LockOpen,
     Mic,
@@ -12,6 +12,7 @@ import {
     UserPlus,
 } from 'lucide-react';
 import type { ConferenceRecordingState } from '@contracts/cluster';
+import type { LayoutGeometry } from '@/types/layout';
 import type {
     ConferenceStatusState,
     ConnectTimingMetrics,
@@ -21,12 +22,14 @@ import { ConnectionInspectorPopover } from './ConnectionInspectorPopover';
 import { SmartLayoutPicker } from './SmartLayoutPicker';
 
 interface RoomCommandStripProps {
+    isConnected: boolean;
+    leftTabsSlot: ReactNode;
+    inspectorOpen: boolean;
+    onCloseInspector: () => void;
     canControl: boolean;
     busy: boolean;
     conferenceAlias: string;
-    roomLabel?: string;
     nodeLabel: string;
-    role: string;
     selfUuid: string;
     token: string;
     sseConnected: boolean;
@@ -37,11 +40,13 @@ interface RoomCommandStripProps {
     lastLayoutAt?: string;
     currentLayout: string;
     quickLayouts: string[];
+    layoutGeometries?: Record<string, LayoutGeometry>;
     conferenceStatus: ConferenceStatusState;
     recording: ConferenceRecordingState | null;
     backendOnline: boolean;
     recorderEnabled: boolean;
     rightPanelOpen: boolean;
+    stageVisible?: boolean;
     liveMonitorActive: boolean;
     onSelectLayout: (layout: string) => void;
     onOpenInvite: () => void;
@@ -51,18 +56,21 @@ interface RoomCommandStripProps {
     onStopRecording: () => void;
     onEndConference: () => void;
     onToggleRightPanel: () => void;
+    onToggleStage?: () => void;
     onResyncSSE?: () => void;
     onEditConnection: () => void;
     onReleaseToken: () => void;
 }
 
 const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
+    isConnected,
+    leftTabsSlot,
+    inspectorOpen,
+    onCloseInspector,
     canControl,
     busy,
     conferenceAlias,
-    roomLabel,
     nodeLabel,
-    role,
     selfUuid,
     token,
     sseConnected,
@@ -73,11 +81,13 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
     lastLayoutAt,
     currentLayout,
     quickLayouts,
+    layoutGeometries,
     conferenceStatus,
     recording,
     backendOnline,
     recorderEnabled,
     rightPanelOpen,
+    stageVisible = true,
     liveMonitorActive,
     onSelectLayout,
     onOpenInvite,
@@ -87,35 +97,61 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
     onStopRecording,
     onEndConference,
     onToggleRightPanel,
+    onToggleStage,
     onResyncSSE,
     onEditConnection,
     onReleaseToken,
 }) => {
-    const [inspectorOpen, setInspectorOpen] = useState(false);
-    const [layoutMenuOpen, setLayoutMenuOpen] = useState(false);
     const [confirmEnd, setConfirmEnd] = useState(false);
-
     const inspectorRef = useRef<HTMLDivElement | null>(null);
-    const layoutRef = useRef<HTMLDivElement | null>(null);
+    const confirmEndRef = useRef<HTMLSpanElement | null>(null);
+    const showConfirmEnd = confirmEnd && isConnected && canControl;
 
     useEffect(() => {
-        if (!inspectorOpen && !layoutMenuOpen) return;
+        if (!inspectorOpen) return;
         const onDocClick = (e: MouseEvent) => {
-            const target = e.target as Node;
-            if (inspectorOpen && inspectorRef.current && !inspectorRef.current.contains(target)) {
-                setInspectorOpen(false);
-            }
-            if (layoutMenuOpen && layoutRef.current && !layoutRef.current.contains(target)) {
-                setLayoutMenuOpen(false);
+            if (
+                inspectorRef.current &&
+                e.target instanceof Node &&
+                !inspectorRef.current.contains(e.target)
+            ) {
+                onCloseInspector();
             }
         };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onCloseInspector();
+        };
         document.addEventListener('mousedown', onDocClick);
-        return () => document.removeEventListener('mousedown', onDocClick);
-    }, [inspectorOpen, layoutMenuOpen]);
+        window.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('mousedown', onDocClick);
+            window.removeEventListener('keydown', onKey);
+        };
+    }, [inspectorOpen, onCloseInspector]);
 
-    const closeInspector = useCallback(() => setInspectorOpen(false), []);
-    const toggleLayoutMenu = useCallback(() => setLayoutMenuOpen((v) => !v), []);
-    const closeLayoutMenu = useCallback(() => setLayoutMenuOpen(false), []);
+    useEffect(() => {
+        if (!showConfirmEnd) return;
+        const onDocClick = (e: MouseEvent) => {
+            if (
+                confirmEndRef.current &&
+                e.target instanceof Node &&
+                !confirmEndRef.current.contains(e.target)
+            ) {
+                setConfirmEnd(false);
+            }
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setConfirmEnd(false);
+        };
+        const timer = window.setTimeout(() => setConfirmEnd(false), 6000);
+        document.addEventListener('mousedown', onDocClick);
+        window.addEventListener('keydown', onKey);
+        return () => {
+            window.clearTimeout(timer);
+            document.removeEventListener('mousedown', onDocClick);
+            window.removeEventListener('keydown', onKey);
+        };
+    }, [showConfirmEnd]);
 
     const isLocked = Boolean(conferenceStatus.locked);
     const guestsMuted = Boolean(conferenceStatus.guestsMuted);
@@ -123,47 +159,11 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
 
     return (
         <div style={styles.strip}>
-            {/* Trái: Pill Trạng thái Kết nối + Popover Thông số kỹ thuật */}
-            <div ref={inspectorRef} style={{ position: 'relative', flexShrink: 0 }}>
-                <button
-                    type="button"
-                    onClick={() => setInspectorOpen((v) => !v)}
-                    style={{
-                        ...styles.statusTrigger,
-                        borderColor: inspectorOpen
-                            ? 'var(--badge-sky-border)'
-                            : sseConnected
-                                ? 'var(--badge-emerald-border)'
-                                : 'var(--badge-amber-border)',
-                    }}
-                    title="Bấm xem thông số kỹ thuật (UUID, Token, Timing, Re-sync, Ngắt kết nối)"
-                >
-                    <span
-                        className={sseConnected ? 'ops-live-dot' : undefined}
-                        style={{
-                            width: 7,
-                            height: 7,
-                            borderRadius: '50%',
-                            backgroundColor: sseConnected ? 'var(--status-success)' : 'var(--status-warning)',
-                            flexShrink: 0,
-                        }}
-                    />
-                    <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
-                        {roomLabel || conferenceAlias}
-                    </span>
-                    <span className="ops-mono" style={{ color: 'var(--text-muted)', fontSize: 11 }}>
-                        {nodeLabel}
-                    </span>
-                    <span
-                        className={`ops-badge ${role === 'HOST' ? 'ops-badge--amber' : ''}`}
-                        style={{ padding: '0 5px', fontSize: 10 }}
-                    >
-                        {role || 'HOST'}
-                    </span>
-                    <ChevronDown size={11} color="var(--text-dim)" />
-                </button>
+            {/* Trái: Gộp Tab phòng họp + Popover Chi tiết phiên kết nối */}
+            <div ref={inspectorRef} style={styles.leftTabsZone}>
+                {leftTabsSlot}
 
-                {inspectorOpen && (
+                {isConnected && inspectorOpen && (
                     <ConnectionInspectorPopover
                         conferenceAlias={conferenceAlias}
                         nodeLabel={nodeLabel}
@@ -178,32 +178,14 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                         onResyncSSE={onResyncSSE}
                         onEditConnection={onEditConnection}
                         onReleaseToken={onReleaseToken}
-                        onClose={closeInspector}
+                        onClose={onCloseInspector}
                     />
                 )}
             </div>
 
-            {/* Giữa: Smart Layout Picker (5 nút chính + Dropdown "Khác") */}
-            {canControl && (
-                <>
-                    <div className="ops-divider-v" />
-                    <div ref={layoutRef} style={styles.layoutZone}>
-                        <SmartLayoutPicker
-                            busy={busy}
-                            currentLayout={currentLayout}
-                            quickLayouts={quickLayouts}
-                            menuOpen={layoutMenuOpen}
-                            onToggleMenu={toggleLayoutMenu}
-                            onCloseMenu={closeLayoutMenu}
-                            onSelectLayout={onSelectLayout}
-                        />
-                    </div>
-                </>
-            )}
-
-            {/* Phải: Hành động cốt lõi */}
+            {/* Phải: Hành động cốt lõi & Bố cục */}
             <div style={styles.actionsZone}>
-                {canControl && (
+                {isConnected && canControl && (
                     <>
                         <button
                             type="button"
@@ -272,7 +254,7 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                             </button>
                         )}
 
-                        {!confirmEnd ? (
+                        {!showConfirmEnd ? (
                             <button
                                 type="button"
                                 disabled={busy}
@@ -283,7 +265,7 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                 <PhoneOff size={12} /> Kết thúc
                             </button>
                         ) : (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <span ref={confirmEndRef} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                                 <button
                                     type="button"
                                     disabled={busy}
@@ -304,7 +286,28 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                 </button>
                             </span>
                         )}
+
+                        <div className="ops-divider-v" />
+
+                        <SmartLayoutPicker
+                            busy={busy}
+                            currentLayout={currentLayout}
+                            quickLayouts={quickLayouts}
+                            layoutGeometries={layoutGeometries}
+                            onSelectLayout={onSelectLayout}
+                        />
                     </>
+                )}
+
+                {isConnected && onToggleStage && (
+                    <button
+                        type="button"
+                        onClick={onToggleStage}
+                        className={`ops-icon-btn ${stageVisible ? 'ops-icon-btn--active' : ''}`}
+                        title={stageVisible ? 'Thu gọn Sơ đồ Sân khấu SVG' : 'Hiển thị lại Sơ đồ Sân khấu SVG'}
+                    >
+                        <LayoutTemplate size={14} />
+                    </button>
                 )}
 
                 <button
@@ -329,37 +332,26 @@ const styles: Record<string, CSSProperties> = {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: 10,
-        padding: '6px 14px',
-        minHeight: 'var(--command-strip-h)',
+        columnGap: 8,
+        rowGap: 4,
+        padding: '4px 10px',
+        minHeight: 'var(--cmdbar-h)',
         borderBottom: '1px solid var(--border-subtle)',
         backgroundColor: 'var(--surface-panel)',
         flexShrink: 0,
         flexWrap: 'wrap',
     },
-    statusTrigger: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 7,
-        height: 'var(--ctrl-sm)',
-        padding: '0 9px',
-        borderRadius: 'var(--radius-md)',
-        border: '1px solid var(--border-default)',
-        backgroundColor: 'var(--surface-sub)',
-        fontSize: 'var(--text-sm)',
-        cursor: 'pointer',
-        whiteSpace: 'nowrap',
-    },
-    layoutZone: {
+    leftTabsZone: {
+        position: 'relative',
         display: 'flex',
         alignItems: 'center',
-        gap: 6,
-        flexWrap: 'wrap',
+        minWidth: 0,
+        flexShrink: 1,
     },
     actionsZone: {
         display: 'flex',
         alignItems: 'center',
-        gap: 6,
+        gap: 4,
         marginLeft: 'auto',
         flexWrap: 'wrap',
     },

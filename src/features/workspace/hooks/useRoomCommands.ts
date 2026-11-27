@@ -4,25 +4,25 @@ import {
     useMemo,
     useRef,
     type Dispatch,
-    type MutableRefObject,
+    type RefObject,
     type SetStateAction,
 } from 'react';
-import { PEXIP_V42_ENDPOINTS } from '../../../constants/endpoints';
-import { sendRawPexipRequest } from '../../../services';
-import type { PexipParticipant, RoomSlotsSnapshot } from '../../../types/layout';
+import { PEXIP_V42_ENDPOINTS } from '@/constants/endpoints';
+import { sendRawPexipRequest } from '@/services';
+import type { PexipParticipant, RoomSlotsSnapshot } from '@/types/layout';
 import type {
     ApiEndpointDef,
     BatchParticipantAction,
     HttpMethod,
     MeetingPreset,
     StageNotice,
-} from '../../../types/pexip';
-import { getErrorMessage, isPexipApiSuccess } from '../../../utils/formatters';
+} from '@/types/pexip';
+import { getErrorMessage, isPexipApiSuccess } from '@/utils/formatters';
 import {
     buildDynamicPinningPayload,
     getSpotlightTimestamp,
     isAdaptiveLayout,
-} from '../../../utils/layout';
+} from '@/utils/layout';
 
 const COMPILED_ENDPOINT_MATCHERS = PEXIP_V42_ENDPOINTS.map((ep) => {
     const cleanEp = ep.path.trim().replace(/^\/+/, '');
@@ -58,17 +58,17 @@ interface UseRoomCommandsParams {
     mgmtNode: string;
     mgmtUser: string;
     mgmtPass: string;
-    snapshotRef: MutableRefObject<RoomSlotsSnapshot | null>;
-    pinnedSlotMapRef: MutableRefObject<Record<number, string>>;
-    participantsRef: MutableRefObject<PexipParticipant[]>;
-    lastKnownLayoutRef: MutableRefObject<string | null>;
+    snapshotRef: RefObject<RoomSlotsSnapshot | null>;
+    pinnedSlotMapRef: RefObject<Record<number, string>>;
+    participantsRef: RefObject<PexipParticipant[]>;
+    lastKnownLayoutRef: RefObject<string | null>;
     setToken: (nextToken: string) => void;
     setPinnedSlotMap: Dispatch<SetStateAction<Record<number, string>>>;
     setLoading: Dispatch<SetStateAction<boolean>>;
     setLastResponse: Dispatch<SetStateAction<string>>;
     setDragNotice: Dispatch<SetStateAction<StageNotice | null>>;
     syncCalledEndpoint: (method: HttpMethod, path: string, body?: string) => void;
-    applyLayoutUpdate: (layout: string, guestLayout?: string, source?: string) => void;
+    applyLayoutUpdate: (layout: string, source?: string, allowSingleLayout?: boolean) => void;
     patchParticipantLocal: (uuid: string | '*', patch: Partial<PexipParticipant>) => void;
     refreshParticipants: (includePinning?: boolean) => Promise<void>;
     syncReflowPinningForLayout: (layout: string, sourceLabel?: 'local' | 'sse') => Promise<void>;
@@ -179,12 +179,12 @@ export function useRoomCommands({
                     if (isOkSuccess && resolvedPath === 'transform_layout' && resolvedBody) {
                         try {
                             const parsed = JSON.parse(resolvedBody) as {
-                                transforms?: { layout?: string; guest_layout?: string };
+                                transforms?: { layout?: string };
                             };
                             if (parsed.transforms?.layout) {
                                 const nextLayout = parsed.transforms.layout;
                                 lastKnownLayoutRef.current = nextLayout;
-                                applyLayoutUpdate(nextLayout, parsed.transforms.guest_layout, 'local_api');
+                                applyLayoutUpdate(nextLayout, 'local_api');
                                 await syncReflowPinningForLayout(nextLayout, 'local');
                             }
                         } catch {

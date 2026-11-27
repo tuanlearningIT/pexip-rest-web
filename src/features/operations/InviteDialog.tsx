@@ -1,12 +1,12 @@
-import { useMemo, useState, type CSSProperties, type FC } from 'react';
+import { useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
 import { PhoneOutgoing, Plus, Search, Trash2, UserPlus, X } from 'lucide-react';
-import type { DialTarget, Protocol, Registration, Role } from '../../../shared/cluster';
-import { isSameEndpointAlias } from '../../../shared/constants';
-import { Z_INDEX } from '../../styles/zIndex';
+import type { DialTarget, Protocol, Role } from '@contracts/cluster';
+import { isSameEndpointAlias } from '@contracts/constants';
+import { useOpsDirectory } from '@/context/OpsBackendContext';
+import { Z_INDEX } from '@/styles/zIndex';
 
 interface InviteDialogProps {
     conferenceAlias: string;
-    registrations: Registration[];
     connectedAliases?: readonly string[];
     dialingAliases?: readonly string[];
     backendOnline: boolean;
@@ -41,7 +41,6 @@ const makeRow = (protocol: Protocol = 'auto'): DraftRow => ({
 
 export const InviteDialog: FC<InviteDialogProps> = ({
     conferenceAlias,
-    registrations,
     connectedAliases = EMPTY_ALIASES,
     dialingAliases = EMPTY_ALIASES,
     backendOnline,
@@ -49,9 +48,11 @@ export const InviteDialog: FC<InviteDialogProps> = ({
     onClose,
     onSubmit,
 }) => {
+    const { registrations } = useOpsDirectory();
     const [tab, setTab] = useState<InviteTab>('alias');
     const [rows, setRows] = useState<DraftRow[]>(() => [makeRow('sip')]);
     const [regSearch, setRegSearch] = useState('');
+    const regSearchRef = useRef<HTMLInputElement | null>(null);
     const [selectedRegs, setSelectedRegs] = useState<Set<string>>(() => new Set());
     const [regRole, setRegRole] = useState<Role>('guest');
     const [saveToGuests, setSaveToGuests] = useState(true);
@@ -193,6 +194,7 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                             <div className="ops-search-box" style={{ flex: '1 1 200px', height: 30 }}>
                                 <Search size={13} color="var(--text-dim)" style={{ flexShrink: 0 }} />
                                 <input
+                                    ref={regSearchRef}
                                     className="ops-bare-input"
                                     style={styles.searchInput}
                                     value={regSearch}
@@ -200,6 +202,20 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                                     placeholder="Tìm thiết bị đang đăng ký..."
                                     autoFocus
                                 />
+                                {regSearch && (
+                                    <button
+                                        type="button"
+                                        className="ops-search-clear"
+                                        onClick={() => {
+                                            setRegSearch('');
+                                            regSearchRef.current?.focus();
+                                        }}
+                                        title="Xóa từ khóa tìm kiếm"
+                                        aria-label="Xóa tìm kiếm thiết bị đăng ký"
+                                    >
+                                        <X size={11} />
+                                    </button>
+                                )}
                             </div>
                             <select
                                 className="ops-select ops-select--sm"
@@ -397,6 +413,8 @@ const styles: Record<string, CSSProperties> = {
     modal: {
         width: '100%',
         maxWidth: 740,
+        maxHeight: 'calc(92vh / var(--ui-zoom, 1))',
+        overflowY: 'auto',
         padding: 'var(--space-4)',
         display: 'flex',
         flexDirection: 'column',
@@ -404,17 +422,6 @@ const styles: Record<string, CSSProperties> = {
     },
     header: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-2)' },
     draftRow: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-    searchWrap: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 6,
-        padding: '0 var(--space-2)',
-        height: 'var(--ctrl-md)',
-        borderRadius: 'var(--radius-md)',
-        backgroundColor: 'var(--surface-input)',
-        border: '1px solid var(--border-default)',
-        flex: '1 1 220px',
-    },
     searchInput: {
         border: 'none',
         background: 'transparent',
@@ -430,7 +437,7 @@ const styles: Record<string, CSSProperties> = {
         flexDirection: 'column',
         gap: 6,
         padding: 6,
-        borderRadius: 9,
+        borderRadius: 'var(--radius-md)',
         backgroundColor: 'var(--surface-sub)',
         border: '1px solid var(--border-subtle)',
     },
@@ -439,14 +446,14 @@ const styles: Record<string, CSSProperties> = {
         alignItems: 'center',
         gap: 8,
         padding: '6px 9px',
-        borderRadius: 7,
+        borderRadius: 'var(--radius-sm)',
         backgroundColor: 'var(--surface-card)',
         cursor: 'pointer',
         flexWrap: 'wrap',
     },
     errorBox: {
         padding: '8px 10px',
-        borderRadius: 8,
+        borderRadius: 'var(--radius-md)',
         backgroundColor: 'var(--badge-red-bg)',
         border: '1px solid var(--badge-red-border)',
         color: 'var(--badge-red-text)',

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import { fetchConferenceQosApi, opsApi } from '../../../services';
-import type { PexipParticipant } from '../../../types/layout';
-import type { ParticipantQosSummary } from '../../../types/pexip';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { fetchConferenceQosApi, opsApi } from '@/services';
+import type { PexipParticipant } from '@/types/layout';
+import type { ParticipantQosSummary } from '@/types/pexip';
 
 interface UseRoomQosPollingParams {
     token: string;
@@ -10,7 +10,7 @@ interface UseRoomQosPollingParams {
     mgmtNode: string;
     mgmtUser: string;
     mgmtPass: string;
-    participantsRef: MutableRefObject<PexipParticipant[]>;
+    participantsRef: RefObject<PexipParticipant[]>;
 }
 
 function areQosMapsEqual(
@@ -53,6 +53,11 @@ export function useRoomQosPolling({
     const inFlightRef = useRef(false);
     const hasLoadedInitialRef = useRef(false);
     const qosEnabledRef = useRef(false);
+    const standaloneCredsRef = useRef({ mgmtNode, mgmtUser, mgmtPass });
+
+    useEffect(() => {
+        standaloneCredsRef.current = { mgmtNode, mgmtUser, mgmtPass };
+    }, [mgmtNode, mgmtPass, mgmtUser]);
 
     useEffect(() => {
         qosEnabledRef.current = qosEnabled;
@@ -62,9 +67,14 @@ export function useRoomQosPolling({
     const isConnected = Boolean(token);
 
     useEffect(() => {
+        if (!isConnected || !qosEnabled) {
+            hasLoadedInitialRef.current = false;
+        }
+    }, [isConnected, qosEnabled]);
+
+    useEffect(() => {
         if (!isConnected || !qosEnabled || !isActive || !hasMgmtAuth) return;
         let cancelled = false;
-        hasLoadedInitialRef.current = false;
 
         const poll = async () => {
             if (inFlightRef.current) return;
@@ -80,11 +90,16 @@ export function useRoomQosPolling({
             inFlightRef.current = true;
             if (showLoadingSpinner) setQosLoading(true);
             try {
+                const creds = standaloneCredsRef.current;
                 const nextQos = backendOnline
                     ? await opsApi.fetchClusterQos(uuids)
                     : (
                           await fetchConferenceQosApi(
-                              { mgmtNode: mgmtNode.trim(), username: mgmtUser.trim(), password: mgmtPass },
+                              {
+                                  mgmtNode: creds.mgmtNode.trim(),
+                                  username: creds.mgmtUser.trim(),
+                                  password: creds.mgmtPass,
+                              },
                               uuids
                           )
                       ).qosByUuid;
@@ -107,17 +122,18 @@ export function useRoomQosPolling({
             }
         };
 
-        void poll();
+        if (!hasLoadedInitialRef.current) {
+            void poll();
+        }
         const timer = window.setInterval(() => void poll(), 5000);
         document.addEventListener('visibilitychange', handleVisibility);
         return () => {
             cancelled = true;
             inFlightRef.current = false;
-            setQosLoading(false);
             window.clearInterval(timer);
             document.removeEventListener('visibilitychange', handleVisibility);
         };
-    }, [backendOnline, hasMgmtAuth, isActive, isConnected, mgmtNode, mgmtPass, mgmtUser, participantsRef, qosEnabled]);
+    }, [backendOnline, hasMgmtAuth, isActive, isConnected, participantsRef, qosEnabled]);
 
     const toggleQos = useCallback(() => {
         if (qosEnabledRef.current) {

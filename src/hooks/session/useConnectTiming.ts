@@ -26,50 +26,49 @@ export function useConnectTiming(activeAliasRef: RefObject<string>) {
     }, []);
 
     const recordTokenMs = useCallback((t0: number) => {
-        const elapsed = Math.round(performance.now() - t0);
-        setConnectTiming((prev) => {
-            if (!prev) return prev;
-            const next: ConnectTimingMetrics = { ...prev, tokenMs: elapsed };
-            connectTimingRef.current = next;
-            return next;
-        });
+        const current = connectTimingRef.current;
+        if (!current) return;
+        const next: ConnectTimingMetrics = { ...current, tokenMs: Math.round(performance.now() - t0) };
+        connectTimingRef.current = next;
+        setConnectTiming(next);
     }, []);
 
     const recordInitialDataMs = useCallback((t0: number) => {
-        const elapsed = Math.round(performance.now() - t0);
-        setConnectTiming((prev) => {
-            if (!prev) return prev;
-            const next: ConnectTimingMetrics = { ...prev, initialDataMs: elapsed };
-            connectTimingRef.current = next;
-            return next;
-        });
+        const current = connectTimingRef.current;
+        if (!current) return;
+        const next: ConnectTimingMetrics = {
+            ...current,
+            initialDataMs: Math.round(performance.now() - t0),
+        };
+        connectTimingRef.current = next;
+        setConnectTiming(next);
     }, []);
 
     const recordSseOpenMs = useCallback(() => {
         if (connectStartPerfRef.current === null) return;
-        const elapsedMs = Math.round(performance.now() - connectStartPerfRef.current);
-        setConnectTiming((prev) => {
-            if (!prev || prev.sseOpenMs !== null) return prev;
-            const next: ConnectTimingMetrics = { ...prev, sseOpenMs: elapsedMs };
-            connectTimingRef.current = next;
-            return next;
-        });
+        const current = connectTimingRef.current;
+        if (!current || current.sseOpenMs !== null) return;
+        const next: ConnectTimingMetrics = {
+            ...current,
+            sseOpenMs: Math.round(performance.now() - connectStartPerfRef.current),
+        };
+        connectTimingRef.current = next;
+        setConnectTiming(next);
     }, []);
 
     const recordLayoutEventTiming = useCallback((hasParticipants: boolean) => {
         if (connectStartPerfRef.current === null) return;
+        const current = connectTimingRef.current;
+        if (!current) return;
         const elapsedMs = Math.round(performance.now() - connectStartPerfRef.current);
-        setConnectTiming((prev) => {
-            if (!prev) return prev;
-            const next: ConnectTimingMetrics = {
-                ...prev,
-                firstLayoutMs: prev.firstLayoutMs ?? elapsedMs,
-                mcuLayoutMs: hasParticipants ? elapsedMs : prev.mcuLayoutMs,
-                lastLayoutMs: elapsedMs,
-            };
-            connectTimingRef.current = next;
-            return next;
-        });
+        const next: ConnectTimingMetrics = {
+            ...current,
+            firstLayoutMs: current.firstLayoutMs ?? elapsedMs,
+            mcuLayoutMs: hasParticipants ? elapsedMs : current.mcuLayoutMs,
+            lastLayoutMs: elapsedMs,
+        };
+        connectTimingRef.current = next;
+        setConnectTiming(next);
     }, []);
 
     const markMcuSyncFinished = useCallback((): ConnectTimingMetrics | null => {

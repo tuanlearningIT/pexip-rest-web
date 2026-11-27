@@ -5,24 +5,24 @@ import {
     useRef,
     useState,
     type Dispatch,
-    type MutableRefObject,
+    type RefObject,
     type SetStateAction,
 } from 'react';
-import { sendRawPexipRequest } from '../../../services';
+import { sendRawPexipRequest } from '@/services';
 import type {
     LayoutGeometry,
     PexipParticipant,
     RoomSlotsSnapshot,
-} from '../../../types/layout';
-import type { HttpMethod, StageNotice } from '../../../types/pexip';
-import { getErrorMessage, isPexipApiSuccess } from '../../../utils/formatters';
+} from '@/types/layout';
+import type { HttpMethod, StageNotice } from '@/types/pexip';
+import { getErrorMessage, isPexipApiSuccess } from '@/utils/formatters';
 import {
     buildDynamicPinningPayload,
     getMaxSlotsForLayout,
     isAdaptiveLayout,
     isEligibleParticipant,
     reflowPinnedSlotMapForLayout,
-} from '../../../utils/layout';
+} from '@/utils/layout';
 
 interface UsePinningControllerParams {
     token: string;
@@ -33,9 +33,9 @@ interface UsePinningControllerParams {
     resolvedNode: string;
     currentView: string;
     layoutGeometries: Record<string, LayoutGeometry>;
-    pinnedSlotMapRef: MutableRefObject<Record<number, string>>;
-    participantsRef: MutableRefObject<PexipParticipant[]>;
-    snapshotRef: MutableRefObject<RoomSlotsSnapshot | null>;
+    pinnedSlotMapRef: RefObject<Record<number, string>>;
+    participantsRef: RefObject<PexipParticipant[]>;
+    snapshotRef: RefObject<RoomSlotsSnapshot | null>;
     setPinnedSlotMap: Dispatch<SetStateAction<Record<number, string>>>;
     patchParticipantLocal: (uuid: string | '*', patch: Partial<PexipParticipant>) => void;
     refreshParticipants: (includePinning?: boolean) => Promise<void>;

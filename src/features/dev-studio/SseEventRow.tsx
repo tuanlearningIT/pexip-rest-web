@@ -63,7 +63,7 @@ export const SseEventRow: FC<SseEventRowProps> = memo(({ event: ev }) => {
 const styles: Record<string, CSSProperties> = {
     sseItem: {
         border: '1px solid var(--border-subtle)',
-        borderRadius: 8,
+        borderRadius: 'var(--radius-md)',
         padding: '8px 9px',
         marginBottom: 7,
     },

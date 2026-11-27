@@ -1,16 +1,16 @@
 import { useState, type CSSProperties, type FC } from 'react';
 import { Save, Settings, X } from 'lucide-react';
-import { useOpsBackend } from '../../context/OpsBackendContext';
-import { opsApi } from '../../services';
-import { Z_INDEX } from '../../styles/zIndex';
-import { getErrorMessage } from '../../utils/formatters';
+import { useOpsAuth } from '@/context/OpsBackendContext';
+import { opsApi } from '@/services';
+import { Z_INDEX } from '@/styles/zIndex';
+import { getErrorMessage } from '@/utils/formatters';
 
 interface SettingsModalProps {
     onClose: () => void;
 }
 
 export const SettingsModal: FC<SettingsModalProps> = ({ onClose }) => {
-    const { settings } = useOpsBackend();
+    const { settings } = useOpsAuth();
     const [retentionMinutes, setRetentionMinutes] = useState(String(settings.retentionMinutes));
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -96,7 +96,16 @@ const styles: Record<string, CSSProperties> = {
         justifyContent: 'center',
         padding: 'var(--space-4)',
     },
-    modal: { width: '100%', maxWidth: 440, padding: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' },
+    modal: {
+        width: '100%',
+        maxWidth: 440,
+        maxHeight: 'calc(92vh / var(--ui-zoom, 1))',
+        overflowY: 'auto',
+        padding: 'var(--space-4)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 'var(--space-3)',
+    },
     header: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' },
     errorBox: {
         padding: 'var(--space-2) var(--space-3)',

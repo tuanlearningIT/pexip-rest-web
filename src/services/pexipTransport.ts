@@ -80,7 +80,11 @@ export async function sendRawPexipRequest(params: {
 
     const text = await res.text();
     try {
-        return { status: res.status, data: JSON.parse(text) as Record<string, unknown>, isJson: true };
+        const parsed: unknown = JSON.parse(text);
+        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            return { status: res.status, data: parsed as Record<string, unknown>, isJson: true };
+        }
+        return { status: res.status, data: text, isJson: false };
     } catch {
         return { status: res.status, data: text, isJson: false };
     }

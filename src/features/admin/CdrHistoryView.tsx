@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState, type CSSProperties, type FC } from 'react';
-import { Download, RefreshCw, Search } from 'lucide-react';
-import type { CdrConferenceRecord, CdrParticipantRecord } from '../../../shared/cluster';
-import { opsApi } from '../../services';
-import { getErrorMessage } from '../../utils/formatters';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
+import { Download, RefreshCw, Search, X } from 'lucide-react';
+import type { CdrConferenceRecord, CdrParticipantRecord } from '@contracts/cluster';
+import { opsApi } from '@/services';
+import { formatRoleLabel, getErrorMessage } from '@/utils/formatters';
 
 function formatSec(sec: number): string {
     const s = Math.max(0, Math.round(sec));
@@ -17,6 +17,7 @@ export const CdrHistoryView: FC = () => {
     const [selectedConfName, setSelectedConfName] = useState<string | null>(null);
     const [parts, setParts] = useState<CdrParticipantRecord[]>([]);
     const [q, setQ] = useState('');
+    const searchInputRef = useRef<HTMLInputElement | null>(null);
     const [fromDate, setFromDate] = useState('');
     const [toDate, setToDate] = useState('');
     const [loading, setLoading] = useState(true);
@@ -90,12 +91,27 @@ export const CdrHistoryView: FC = () => {
                 <div className="ops-search-box" style={{ flex: '1 1 200px', height: 30 }}>
                     <Search size={12} color="var(--text-dim)" style={{ flexShrink: 0 }} />
                     <input
+                        ref={searchInputRef}
                         className="ops-bare-input"
                         style={styles.searchInput}
                         value={q}
                         onChange={(e) => setQ(e.target.value)}
                         placeholder="Tìm tên phòng họp trong lịch sử CDR..."
                     />
+                    {q && (
+                        <button
+                            type="button"
+                            className="ops-search-clear"
+                            onClick={() => {
+                                setQ('');
+                                searchInputRef.current?.focus();
+                            }}
+                            title="Xóa từ khóa tìm kiếm"
+                            aria-label="Xóa tìm kiếm lịch sử CDR"
+                        >
+                            <X size={11} />
+                        </button>
+                    )}
                 </div>
                 <input className="ops-input ops-input--sm" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
                 <input className="ops-input ops-input--sm" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
@@ -169,7 +185,7 @@ export const CdrHistoryView: FC = () => {
                                         <td style={styles.td}>{p.display_name}</td>
                                         <td style={styles.td} className="ops-mono">{p.remote_alias}</td>
                                         <td style={styles.td}>{p.protocol}</td>
-                                        <td style={styles.td}>{p.role}</td>
+                                        <td style={styles.td}>{formatRoleLabel(p.role)}</td>
                                         <td style={styles.td} className="ops-tabular">{formatSec(p.duration)}</td>
                                         <td style={styles.td}>{p.disconnect_reason || '—'}</td>
                                     </tr>
@@ -185,27 +201,16 @@ export const CdrHistoryView: FC = () => {
 
 const styles: Record<string, CSSProperties> = {
     toolbar: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-    searchWrap: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 6,
-        padding: '0 9px',
-        height: 30,
-        borderRadius: 8,
-        backgroundColor: 'var(--surface-input)',
-        border: '1px solid var(--border-default)',
-        flex: '1 1 200px',
-    },
     searchInput: { border: 'none', background: 'transparent', color: 'var(--text-primary)', fontSize: 12, outline: 'none', width: '100%' },
     errorBox: {
         padding: '8px 10px',
-        borderRadius: 8,
+        borderRadius: 'var(--radius-md)',
         backgroundColor: 'var(--badge-red-bg)',
         border: '1px solid var(--badge-red-border)',
         color: 'var(--badge-red-text)',
         fontSize: 12,
     },
-    tableWrap: { overflowX: 'auto', maxHeight: 300, overflowY: 'auto', borderRadius: 9, border: '1px solid var(--border-subtle)' },
+    tableWrap: { overflowX: 'auto', maxHeight: 300, overflowY: 'auto', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' },
     table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
     th: {
         textAlign: 'left',

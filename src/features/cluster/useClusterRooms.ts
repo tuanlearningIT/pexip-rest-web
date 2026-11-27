@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { fetchClusterRoomsOverviewApi, opsApi } from '../../services';
-import type { ClusterRoomOverview } from '../../types/pexip';
-import { formatTimeVi, getErrorMessage } from '../../utils/formatters';
+import { fetchClusterRoomsOverviewApi, opsApi } from '@/services';
+import type { ClusterRoomOverview } from '@/types/pexip';
+import { getErrorMessage } from '@/utils/formatters';
 
 interface UseClusterRoomsParams {
     backendOnline: boolean;
@@ -9,7 +9,6 @@ interface UseClusterRoomsParams {
     username: string;
     password: string;
     expanded: boolean;
-    trackLastUpdated?: boolean;
     onRoomsLoaded?: (rooms: ClusterRoomOverview[]) => void;
     onLogResponse?: (text: string) => void;
 }
@@ -42,7 +41,6 @@ export function useClusterRooms({
     username,
     password,
     expanded,
-    trackLastUpdated = true,
     onRoomsLoaded,
     onLogResponse,
 }: UseClusterRoomsParams) {
@@ -51,7 +49,6 @@ export function useClusterRooms({
     const [activeCount, setActiveCount] = useState(0);
     const [totalParticipants, setTotalParticipants] = useState(0);
     const [hasLoaded, setHasLoaded] = useState(false);
-    const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
     const [filterMode, setFilterMode] = useState<'active' | 'all'>('active');
     const [searchText, setSearchText] = useState('');
     const [autoRefresh, setAutoRefresh] = useState(backendOnline);
@@ -82,7 +79,7 @@ export function useClusterRooms({
                 if (!silent) {
                     setStatusMsg({
                         tone: 'error',
-                        text: 'Vui lòng nhập đầy đủ Management IP, Username và Password admin để quét danh sách phòng toàn cụm.',
+                        text: 'Vui lòng nhập đầy đủ IP Management, tài khoản và mật khẩu quản trị để tải danh sách phòng hệ thống.',
                     });
                 }
                 return;
@@ -150,7 +147,6 @@ export function useClusterRooms({
                 setActiveCount((prev) => (prev === loadedActive ? prev : loadedActive));
                 setTotalParticipants((prev) => (prev === loadedTotalPart ? prev : loadedTotalPart));
                 setHasLoaded(true);
-                if (trackLastUpdated) setLastUpdatedAt(formatTimeVi());
 
                 if (!silent) {
                     setStatusMsg({
@@ -174,14 +170,14 @@ export function useClusterRooms({
                 if (!mountedRef.current) return;
                 setStatusMsg({
                     tone: 'error',
-                    text: `Lỗi tải danh sách phòng toàn cụm: ${getErrorMessage(err)}`,
+                    text: `Lỗi tải danh sách phòng hệ thống: ${getErrorMessage(err)}`,
                 });
             } finally {
                 inFlightRef.current = false;
                 if (!silent && mountedRef.current) setBusy(false);
             }
         },
-        [auth, backendOnline, onLogResponse, onRoomsLoaded, trackLastUpdated]
+        [auth, backendOnline, onLogResponse, onRoomsLoaded]
     );
 
     // Tự động tải danh sách phòng ngay khi mở Sidebar ở chế độ Backend (không cần bấm Làm mới thủ công)
@@ -232,13 +228,10 @@ export function useClusterRooms({
         activeCount,
         totalParticipants,
         hasLoaded,
-        lastUpdatedAt,
         filterMode,
         setFilterMode,
         searchText,
         setSearchText,
-        autoRefresh,
-        setAutoRefresh,
         statusMsg,
         loadRooms,
     };

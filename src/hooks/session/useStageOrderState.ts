@@ -43,10 +43,15 @@ export function useStageOrderState({
 
     const markStickyParticipants = useCallback((uuids: string[]) => {
         if (uuids.length === 0) return;
+        const assigned: Array<[string, number]> = [];
+        for (const id of uuids) {
+            if (id) assigned.push([id, ++stickySeqRef.current]);
+        }
+        if (assigned.length === 0) return;
         setStickyRecencyMap((prev) => {
             const next = { ...prev };
-            for (const id of uuids) {
-                if (id) next[id] = ++stickySeqRef.current;
+            for (const [id, seq] of assigned) {
+                next[id] = seq;
             }
             return next;
         });

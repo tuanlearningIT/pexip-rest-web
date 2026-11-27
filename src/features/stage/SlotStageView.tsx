@@ -9,45 +9,41 @@ import {
     type DragEvent,
     type FC,
 } from 'react';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import type {
     ActiveSlotItem,
     LayoutGeometry,
     OverflowParticipantItem,
     RoomSlotsSnapshot,
-} from '../../types/layout';
-import type { ConnectTimingMetrics, ParticipantQosSummary, StageNotice } from '../../types/pexip';
-import { isAdaptiveLayout } from '../../utils/layout';
+} from '@/types/layout';
+import type { StageNotice } from '@/types/pexip';
+import { isAdaptiveLayout } from '@/utils/layout';
 import { OverflowParticipantsBar } from './OverflowParticipantsBar';
-import { EmptySlotCard, SlotCard } from './SlotCard';
 import { StageKpiBar } from './StageKpiBar';
 import { SvgStageCanvas } from './SvgStageCanvas';
 
 const EMPTY_OVERFLOW: OverflowParticipantItem[] = [];
+const SLOT_DRAG_MIME = 'application/x-pexip-slot-uuid';
+const DIAL_DRAG_MIME = 'application/x-pexip-dial-target';
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isDialTargetDrag(e: DragEvent<HTMLDivElement>): boolean {
+    return Array.from(e.dataTransfer.types).includes(DIAL_DRAG_MIME);
+}
 
 export interface SlotStageViewProps {
     snapshot: RoomSlotsSnapshot | null;
     geometry?: LayoutGeometry;
     canControl: boolean;
-    renderMode?: 'full' | 'stage' | 'cards';
-    isTabActive?: boolean;
     isSyncing?: boolean;
     isLayoutSyncing?: boolean;
     isSyncingMcu?: boolean;
     dragNotice?: StageNotice | null;
-    connectTiming?: ConnectTimingMetrics | null;
-    pinnedSlotMap?: Record<number, string>;
     overflowParticipants?: OverflowParticipantItem[];
-    qosByUuid?: Record<string, ParticipantQosSummary>;
     liveMonitorActive?: boolean;
     onSyncMcuLayout?: () => void;
-    onRefresh?: () => void;
     onStartLiveMonitor?: () => void;
     onSwitchLayout?: (layout: string) => void;
-    onToggleSpotlight?: (uuid: string, enabled: boolean) => void;
-    onToggleMute?: (uuid: string, muted: boolean) => void;
-    onToggleVideoMute?: (uuid: string, videoMuted: boolean) => void;
-    onDisconnectParticipant?: (uuid: string) => void;
     onReorderSlot?: (draggedUuid: string, targetSlotIndex: number) => void;
     onClearSpotlights?: () => void;
     onDismissNotice?: () => void;
@@ -57,60 +53,36 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
     snapshot,
     geometry,
     canControl,
-    renderMode = 'full',
-    isTabActive = true,
     isSyncing = false,
     isLayoutSyncing = false,
     isSyncingMcu = false,
     dragNotice = null,
-    connectTiming = null,
-    pinnedSlotMap,
     overflowParticipants = EMPTY_OVERFLOW,
-    qosByUuid,
     liveMonitorActive = false,
     onSyncMcuLayout,
-    onRefresh,
     onStartLiveMonitor,
     onSwitchLayout,
-    onToggleSpotlight,
-    onToggleMute,
-    onToggleVideoMute,
-    onDisconnectParticipant,
     onReorderSlot,
     onClearSpotlights,
     onDismissNotice,
 }) => {
-    const [copiedUuid, setCopiedUuid] = useState<string | null>(null);
     const [draggedUuid, setDraggedUuid] = useState<string | null>(null);
     const [hoverSlotIndex, setHoverSlotIndex] = useState<number | null>(null);
-    const [showEmptySlots, setShowEmptySlots] = useState(false);
-    const copyTimerRef = useRef<number | null>(null);
     const draggedUuidRef = useRef<string | null>(null);
-
-    useEffect(() => {
-        draggedUuidRef.current = draggedUuid;
-    }, [draggedUuid]);
-
-    useEffect(
-        () => () => {
-            if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
-        },
-        []
-    );
-
-    const handleCopyUuid = useCallback((uuid: string) => {
-        if (navigator.clipboard?.writeText) {
-            void navigator.clipboard.writeText(uuid).catch(() => undefined);
-        }
-        setCopiedUuid(uuid);
-        if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
-        copyTimerRef.current = window.setTimeout(() => {
-            setCopiedUuid((prev) => (prev === uuid ? null : prev));
-        }, 1600);
-    }, []);
 
     const isAdaptive = Boolean(snapshot && isAdaptiveLayout(snapshot.layout));
     const canDrag = canControl && !isSyncing && !isAdaptive && Boolean(onReorderSlot);
+
+    useEffect(() => {
+        if (!draggedUuid) return;
+        const clear = () => {
+            draggedUuidRef.current = null;
+            setDraggedUuid(null);
+            setHoverSlotIndex(null);
+        };
+        window.addEventListener('dragend', clear);
+        return () => window.removeEventListener('dragend', clear);
+    }, [draggedUuid]);
 
     const handleDragStart = useCallback(
         (e: DragEvent<HTMLDivElement>, uuid: string) => {
@@ -118,7 +90,9 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
                 e.preventDefault();
                 return;
             }
+            draggedUuidRef.current = uuid;
             setDraggedUuid(uuid);
+            e.dataTransfer.setData(SLOT_DRAG_MIME, uuid);
             e.dataTransfer.setData('text/plain', uuid);
             e.dataTransfer.effectAllowed = 'move';
         },
@@ -126,13 +100,18 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
     );
 
     const handleDragEnd = useCallback(() => {
+        draggedUuidRef.current = null;
         setDraggedUuid(null);
         setHoverSlotIndex(null);
     }, []);
 
     const handleDragOverSlot = useCallback(
         (e: DragEvent<HTMLDivElement>, slotIndex: number) => {
-            if (!canDrag) return;
+            if (!canDrag || isDialTargetDrag(e)) return;
+            const hasSlotData =
+                Boolean(draggedUuidRef.current) ||
+                Array.from(e.dataTransfer.types).includes(SLOT_DRAG_MIME);
+            if (!hasSlotData) return;
             e.preventDefault();
             e.dataTransfer.dropEffect = 'move';
             setHoverSlotIndex((prev) => (prev === slotIndex ? prev : slotIndex));
@@ -141,6 +120,7 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
     );
 
     const handleDragLeaveSlot = useCallback((e: DragEvent<HTMLDivElement>, slotIndex: number) => {
+        if (isDialTargetDrag(e)) return;
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
             setHoverSlotIndex((prev) => (prev === slotIndex ? null : prev));
         }
@@ -148,11 +128,15 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
 
     const handleDropOnSlot = useCallback(
         (e: DragEvent<HTMLDivElement>, targetSlotIndex: number) => {
-            e.preventDefault();
-            const sourceUuid = e.dataTransfer.getData('text/plain') || draggedUuidRef.current;
+            if (isDialTargetDrag(e)) return;
+            const sourceUuid =
+                e.dataTransfer.getData(SLOT_DRAG_MIME) || draggedUuidRef.current || '';
+            draggedUuidRef.current = null;
             setDraggedUuid(null);
             setHoverSlotIndex(null);
-            if (!canDrag || !sourceUuid || !onReorderSlot) return;
+            if (!canDrag || !onReorderSlot || !UUID_REGEX.test(sourceUuid)) return;
+            e.preventDefault();
+            e.stopPropagation();
             onReorderSlot(sourceUuid, targetSlotIndex);
         },
         [canDrag, onReorderSlot]
@@ -176,38 +160,29 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
         );
     }
 
-    const totalSlots = Math.max(snapshot.total_slots, snapshot.active_slots.length);
-    const emptyCount = Math.max(0, totalSlots - snapshot.active_slots.length);
-    const shouldRenderEmpty = !isAdaptive && (showEmptySlots || Boolean(draggedUuid));
+    const effectiveDraggedUuid = canDrag ? draggedUuid : null;
+    const effectiveHoverSlot = canDrag ? hoverSlotIndex : null;
     const hasAnySpotlight =
         snapshot.queued_spotlight_uuids.length > 0 ||
         snapshot.active_slots.some((s) => s.is_spotlighted || s.reason === 'pinned');
 
-    const showStageSection = renderMode === 'full' || renderMode === 'stage';
-    const showCardsSection = renderMode === 'full' || renderMode === 'cards';
-
     return (
         <div style={styles.wrapper}>
-            {showStageSection && (
-                <StageKpiBar
-                    snapshot={snapshot}
-                    isAdaptive={isAdaptive}
-                    canControl={canControl}
-                    isSyncing={isSyncing}
-                    isSyncingMcu={isSyncingMcu}
-                    hasAnySpotlight={hasAnySpotlight}
-                    liveMonitorActive={liveMonitorActive}
-                    dragNotice={dragNotice}
-                    connectTiming={connectTiming}
-                    pinnedSlotMap={pinnedSlotMap}
-                    onSyncMcuLayout={onSyncMcuLayout}
-                    onRefresh={onRefresh}
-                    onStartLiveMonitor={onStartLiveMonitor}
-                    onSwitchLayout={onSwitchLayout}
-                    onClearSpotlights={onClearSpotlights}
-                    onDismissNotice={onDismissNotice}
-                />
-            )}
+            <StageKpiBar
+                snapshot={snapshot}
+                isAdaptive={isAdaptive}
+                canControl={canControl}
+                isSyncing={isSyncing}
+                isSyncingMcu={isSyncingMcu}
+                hasAnySpotlight={hasAnySpotlight}
+                liveMonitorActive={liveMonitorActive}
+                dragNotice={dragNotice}
+                onSyncMcuLayout={onSyncMcuLayout}
+                onStartLiveMonitor={onStartLiveMonitor}
+                onSwitchLayout={onSwitchLayout}
+                onClearSpotlights={onClearSpotlights}
+                onDismissNotice={onDismissNotice}
+            />
 
             {isLayoutSyncing ? (
                 <div style={styles.svgLoadingBox}>
@@ -221,14 +196,14 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
                 </div>
             ) : (
                 <>
-                    {showStageSection && !isAdaptive && geometry && (
+                    {!isAdaptive && geometry && (
                         <SvgStageCanvas
                             geometry={geometry}
                             mainSlotCount={snapshot.main_slot_count}
                             slotByIndex={slotByIndex}
                             canDrag={canDrag}
-                            hoverSlotIndex={hoverSlotIndex}
-                            draggedUuid={draggedUuid}
+                            hoverSlotIndex={effectiveHoverSlot}
+                            draggedUuid={effectiveDraggedUuid}
                             onDragStart={handleDragStart}
                             onDragEnd={handleDragEnd}
                             onDragOverSlot={handleDragOverSlot}
@@ -237,92 +212,14 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
                         />
                     )}
 
-                    {showStageSection && overflowParticipants.length > 0 && (
+                    {overflowParticipants.length > 0 && (
                         <OverflowParticipantsBar
                             items={overflowParticipants}
                             canDrag={canDrag}
-                            draggedUuid={draggedUuid}
+                            draggedUuid={effectiveDraggedUuid}
                             onDragStart={handleDragStart}
                             onDragEnd={handleDragEnd}
                         />
-                    )}
-
-                    {showCardsSection && (
-                        <div>
-                            <div style={styles.cardsToolbar}>
-                                <span style={styles.sectionSubTitle}>
-                                    {isAdaptive
-                                        ? `Điểm cầu đang họp (${snapshot.active_slots.length})`
-                                        : `Ô đang có điểm cầu (${snapshot.active_slots.length}/${totalSlots})`}
-                                </span>
-                                {!isAdaptive && emptyCount > 0 && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowEmptySlots((v) => !v)}
-                                        className={`ops-btn ops-btn--xs ${showEmptySlots ? 'ops-btn--sky-soft' : ''}`}
-                                        title="Ẩn/hiện các ô trống trong lưới thẻ"
-                                    >
-                                        {showEmptySlots ? <EyeOff size={11} /> : <Eye size={11} />}
-                                        {showEmptySlots
-                                            ? `Ẩn ${emptyCount} ô trống`
-                                            : `Hiện ${emptyCount} ô trống`}
-                                    </button>
-                                )}
-                            </div>
-
-                            {snapshot.active_slots.length === 0 && !shouldRenderEmpty ? (
-                                <div style={styles.emptyCard}>
-                                    Hiện chưa có điểm cầu media nào trong phòng họp.
-                                </div>
-                            ) : (
-                                <div className="ops-slot-grid">
-                                    {Array.from({ length: totalSlots }, (_, idx) => {
-                                        const item = slotByIndex.get(idx);
-                                        if (!item) {
-                                            if (!shouldRenderEmpty) return null;
-                                            return (
-                                                <EmptySlotCard
-                                                    key={`empty-${idx}`}
-                                                    idx={idx}
-                                                    isMainSlot={idx < snapshot.main_slot_count}
-                                                    isHovered={hoverSlotIndex === idx}
-                                                    hasActiveDrag={Boolean(draggedUuid)}
-                                                    onDragOverSlot={handleDragOverSlot}
-                                                    onDragLeaveSlot={handleDragLeaveSlot}
-                                                    onDropOnSlot={handleDropOnSlot}
-                                                />
-                                            );
-                                        }
-                                        return (
-                                            <SlotCard
-                                                key={item.uuid}
-                                                item={item}
-                                                idx={idx}
-                                                isAdaptive={isAdaptive}
-                                                isTabActive={isTabActive}
-                                                canDrag={canDrag}
-                                                canControl={canControl}
-                                                isSyncing={isSyncing}
-                                                isHovered={hoverSlotIndex === idx}
-                                                isDragging={draggedUuid === item.uuid}
-                                                isCopied={copiedUuid === item.uuid}
-                                                qos={qosByUuid?.[item.uuid]}
-                                                onCopyUuid={handleCopyUuid}
-                                                onDragStart={handleDragStart}
-                                                onDragEnd={handleDragEnd}
-                                                onDragOverSlot={handleDragOverSlot}
-                                                onDragLeaveSlot={handleDragLeaveSlot}
-                                                onDropOnSlot={handleDropOnSlot}
-                                                onToggleSpotlight={onToggleSpotlight}
-                                                onToggleMute={onToggleMute}
-                                                onToggleVideoMute={onToggleVideoMute}
-                                                onDisconnectParticipant={onDisconnectParticipant}
-                                            />
-                                        );
-                                    })}
-                                </div>
-                            )}
-                        </div>
                     )}
                 </>
             )}
@@ -337,7 +234,7 @@ const styles: Record<string, CSSProperties> = {
     emptyCard: {
         padding: '22px 14px',
         textAlign: 'center',
-        borderRadius: 9,
+        borderRadius: 'var(--radius-md)',
         border: '1px dashed var(--border-default)',
         backgroundColor: 'var(--surface-sub)',
         color: 'var(--text-muted)',
@@ -345,8 +242,8 @@ const styles: Record<string, CSSProperties> = {
     },
     svgLoadingBox: {
         padding: '30px 18px',
-        borderRadius: 10,
-        border: '1px solid var(--badge-sky-border)',
+        borderRadius: 'var(--radius-md)',
+        border: '1px solid var(--border-default)',
         backgroundColor: 'var(--surface-sub)',
         display: 'flex',
         flexDirection: 'column',
@@ -365,17 +262,5 @@ const styles: Record<string, CSSProperties> = {
         fontSize: 11.5,
         color: 'var(--text-muted)',
         maxWidth: 460,
-    },
-    cardsToolbar: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 8,
-        marginBottom: 8,
-    },
-    sectionSubTitle: {
-        fontSize: 12,
-        fontWeight: 700,
-        color: 'var(--text-secondary)',
     },
 };

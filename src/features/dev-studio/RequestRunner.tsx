@@ -104,7 +104,7 @@ const RequestRunnerComponent: FC<RequestRunnerProps> = ({
                     disabled={loading}
                 >
                     <Send size={12} />
-                    {loading ? 'Đang gửi...' : 'Send'}
+                    {loading ? 'Đang gửi...' : 'Gửi'}
                 </button>
             </div>
 
@@ -157,7 +157,7 @@ const styles: Record<string, CSSProperties> = {
         backgroundColor: 'var(--surface-code)',
         color: 'var(--text-code)',
         border: '1px solid var(--border-default)',
-        borderRadius: 8,
+        borderRadius: 'var(--radius-md)',
         padding: 9,
         fontSize: 12,
         lineHeight: 1.45,
@@ -165,7 +165,7 @@ const styles: Record<string, CSSProperties> = {
     preBox: {
         backgroundColor: 'var(--surface-code)',
         border: '1px solid var(--border-subtle)',
-        borderRadius: 8,
+        borderRadius: 'var(--radius-md)',
         padding: 10,
         fontSize: 11.5,
         color: 'var(--text-secondary)',

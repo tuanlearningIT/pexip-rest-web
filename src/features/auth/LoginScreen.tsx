@@ -1,10 +1,10 @@
 import { useState, type CSSProperties, type FC, type FormEvent } from 'react';
 import { Eye, EyeOff, Lock, LogIn, Radio, ShieldCheck, User } from 'lucide-react';
-import { useOpsBackend } from '../../context/OpsBackendContext';
-import { getErrorMessage } from '../../utils/formatters';
+import { useOpsAuth } from '@/context/OpsBackendContext';
+import { getErrorMessage } from '@/utils/formatters';
 
 export const LoginScreen: FC = () => {
-    const { branding, login } = useOpsBackend();
+    const { branding, login } = useOpsAuth();
     const [username, setUsername] = useState('admin');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -116,12 +116,13 @@ export const LoginScreen: FC = () => {
 const styles: Record<string, CSSProperties> = {
     backdrop: {
         position: 'relative',
-        minHeight: '100vh',
+        minHeight: '100%',
+        height: '100%',
+        overflowY: 'auto',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         padding: 20,
-        overflow: 'hidden',
         backgroundImage: 'radial-gradient(var(--pattern-dot) 1px, transparent 1px)',
         backgroundSize: '24px 24px',
     },
@@ -222,7 +223,7 @@ const styles: Record<string, CSSProperties> = {
     },
     errorBox: {
         padding: '8px 10px',
-        borderRadius: 8,
+        borderRadius: 'var(--radius-md)',
         backgroundColor: 'var(--badge-red-bg)',
         border: '1px solid var(--badge-red-border)',
         color: 'var(--badge-red-text)',

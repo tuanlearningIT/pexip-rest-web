@@ -18,12 +18,12 @@
   --space-5: 20px;
   --space-6: 24px;
 
-  /* Unified Border-Radius Scale */
+  /* Unified Border-Radius Scale (Login screen & standalone views) */
   --radius-xs: 4px;
   --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 12px;
+  --radius-md: 7px;
+  --radius-lg: 9px;
+  --radius-xl: 11px;
   --radius-full: 9999px;
 
   /* Unified Typography Scale */
@@ -49,14 +49,15 @@
   --z-modal: 950;
   --z-dialog: 1000;
 
-  /* Layer 3: Cockpit Component Dimensions */
-  --topbar-h: 48px;
-  --cmdbar-h: 44px;
-  --footer-h: 28px;
-  --modal-header-h: 46px;
-  --left-rail-w: 256px;
-  --right-rail-w: 368px;
-  --table-cell-pad: 8px 10px;
+  /* Layer 3: Cockpit Component Dimensions (High-Density Operator Workstation) */
+  --topbar-h: 36px;
+  --cmdbar-h: 34px;
+  --worktabs-h: 28px;
+  --footer-h: 24px;
+  --modal-header-h: 42px;
+  --left-rail-w: 204px;
+  --right-rail-w: 264px;
+  --table-cell-pad: 4px 6px;
 
   /* Primitive Palette Anchors */
   --raw-sky-400: #38bdf8;
@@ -65,10 +66,10 @@
   --raw-sky-700: #0369a1;
   --raw-emerald-400: #34d399;
   --raw-emerald-500: #10b981;
-  --raw-emerald-600: #059669;
+  --raw-emerald-600: #047857;
   --raw-amber-400: #fbbf24;
   --raw-amber-500: #f59e0b;
-  --raw-amber-600: #d97706;
+  --raw-amber-600: #b45309;
   --raw-orange-500: #f97316;
   --raw-red-500: #ef4444;
   --raw-red-600: #dc2626;
@@ -191,6 +192,19 @@
   --btn-teal-border: rgba(45, 212, 191, 0.4);
   --btn-teal-text: #99f6e4;
 
+  /* RMX Workstation Surface & Header Tokens (Dark Studio) */
+  --rmx-brandbar-bg: linear-gradient(180deg, #161f33 0%, #0d1424 100%);
+  --rmx-brandbar-fg: #f8fafc;
+  --rmx-brandbar-muted: #94a3b8;
+  --rmx-brandbar-border: rgba(148, 163, 184, 0.16);
+  --rmx-pane-head-bg: linear-gradient(180deg, #1b2842 0%, #131d31 100%);
+  --rmx-pane-head-fg: #e2e8f0;
+  --rmx-pane-head-accent: linear-gradient(180deg, #991b1b 0%, #6f1414 100%);
+  --rmx-pane-head-accent-fg: #ffffff;
+  --rmx-table-head-bg: #121c30;
+  --rmx-table-stripe: rgba(255, 255, 255, 0.02);
+  --rmx-table-row-selected: color-mix(in srgb, var(--accent-primary) 18%, transparent);
+
   /* Elevation & Scrollbars */
   --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28);
@@ -306,6 +320,19 @@
   --btn-teal-border: #99f6e4;
   --btn-teal-text: #0f766e;
 
+  /* RMX Workstation Surface & Header Tokens (Light Precision) */
+  --rmx-brandbar-bg: linear-gradient(180deg, #2b3547 0%, #1c2433 100%);
+  --rmx-brandbar-fg: #f8fafc;
+  --rmx-brandbar-muted: #cbd5e1;
+  --rmx-brandbar-border: rgba(15, 23, 42, 0.25);
+  --rmx-pane-head-bg: linear-gradient(180deg, #dde6f3 0%, #c8d7eb 100%);
+  --rmx-pane-head-fg: #0f172a;
+  --rmx-pane-head-accent: linear-gradient(180deg, #b91c1c 0%, #8e1515 100%);
+  --rmx-pane-head-accent-fg: #ffffff;
+  --rmx-table-head-bg: #eaf0f7;
+  --rmx-table-stripe: #f8fafd;
+  --rmx-table-row-selected: #dbeafe;
+
   /* Elevation & Scrollbars */
   --shadow-panel: 0 1px 2px rgba(15, 23, 42, 0.04);
   --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05);
@@ -314,4 +341,14 @@
   --scrollbar-track: transparent;
   --scrollbar-thumb: rgba(100, 116, 139, 0.32);
   --scrollbar-thumb-hover: rgba(100, 116, 139, 0.55);
+}
+
+/* --- Operations Cockpit: Crisp Square Geometry (LoginScreen keeps soft radii) --- */
+.ops-cockpit-shell {
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-full: 0px;
 }

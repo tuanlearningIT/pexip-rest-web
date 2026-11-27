@@ -1,6 +1,6 @@
 import { memo, useState, type FC } from 'react';
 import { ArrowRightLeft } from 'lucide-react';
-import type { ClusterRoomOverview } from '../../types/pexip';
+import type { ClusterRoomOverview } from '@/types/pexip';
 
 interface TransferBarProps {
     busy: boolean;
@@ -21,10 +21,8 @@ export const TransferBar: FC<TransferBarProps> = memo(
                 style={{
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 8,
+                    gap: 6,
                     flexWrap: 'wrap',
-                    paddingTop: 8,
-                    borderTop: '1px solid var(--border-subtle)',
                 }}
             >
                 <ArrowRightLeft size={13} color="var(--text-accent)" />
@@ -41,7 +39,7 @@ export const TransferBar: FC<TransferBarProps> = memo(
                         }
                         onChange={(e) => setTransferTarget(e.target.value)}
                     >
-                        <option value="">-- Chọn VMR trên cụm --</option>
+                        <option value="">-- Chọn phòng họp VMR --</option>
                         {otherRooms.map((r) => (
                             <option key={r.key} value={r.primaryAlias}>
                                 {r.name} ({r.primaryAlias})

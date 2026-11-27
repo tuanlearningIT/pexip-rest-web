@@ -114,7 +114,7 @@ export const ConnectionForm: FC<ConnectionFormProps> = memo(
                                 type="button"
                                 className="ops-btn ops-btn--teal"
                                 onClick={onResyncSSE}
-                                title="Mở lại EventSource để Pexip gửi participant_sync_begin -> participant_create -> participant_sync_end"
+                                title="Mở lại EventSource để đồng bộ lại danh sách điểm cầu"
                             >
                                 <RefreshCw size={12} /> Re-sync SSE
                             </button>
@@ -135,7 +135,7 @@ export const ConnectionForm: FC<ConnectionFormProps> = memo(
                         className="ops-btn"
                         onClick={onCheckHealth}
                         disabled={checkingHealth}
-                        title="Kiểm tra nhanh kết nối TCP port 443 tới các node Pexip đã cấu hình"
+                        title="Kiểm tra kết nối TCP port 443 tới các node Pexip đã cấu hình"
                     >
                         <Activity size={12} />
                         {checkingHealth ? 'Đang kiểm tra 443...' : 'Kiểm tra mạng (443)'}

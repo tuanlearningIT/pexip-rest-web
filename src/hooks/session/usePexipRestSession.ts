@@ -212,7 +212,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
     }, []);
 
     const applyLayoutUpdate = useCallback(
-        (newLayout: string, _guestLayout?: string, source = 'external', allowSingleLayout = false) => {
+        (newLayout: string, source = 'external', allowSingleLayout = false) => {
             if (!newLayout) return;
             if (newLayout === '1:0' && source !== 'local_api' && !allowSingleLayout) return;
 
@@ -562,10 +562,10 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                 if (clean) {
                     handleLayoutParticipantsSseEvent(clean);
                 }
-                const { chairLayout, guestLayout } = extractRequestedLayouts(data.requested_layout);
+                const { chairLayout } = extractRequestedLayouts(data.requested_layout);
                 const resolvedLayout = (data.view && data.view !== '1:0' ? data.view : '') || chairLayout;
                 if (resolvedLayout) {
-                    applyLayoutUpdate(resolvedLayout, guestLayout, 'sse:layout', Boolean(chairLayout));
+                    applyLayoutUpdate(resolvedLayout, 'sse:layout', Boolean(chairLayout));
                 }
                 return;
             }
@@ -585,7 +585,6 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                 if (newLayout && (newLayout !== '1:0' || Boolean(explicitTransformLayout))) {
                     applyLayoutUpdate(
                         newLayout,
-                        props.transforms?.guest_layout,
                         'sse:conference_update',
                         Boolean(explicitTransformLayout)
                     );

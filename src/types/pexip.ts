@@ -103,6 +103,7 @@ export interface ClusterRoomOverview {
     isLocked: boolean;
     isRecording?: boolean;
     hostPin: string;
+    mediaNodeIp?: string;
     startTime?: string;
 }
 
@@ -242,6 +243,7 @@ export interface ConnectTimingMetrics {
 export interface RoomWorkspaceHandle {
     disconnectAndRelease: () => Promise<void>;
     setExternalLog: (text: string) => void;
+    openDevStudio: () => void;
 }
 
 export type AdminModuleKey =

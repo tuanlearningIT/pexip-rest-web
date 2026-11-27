@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { OpsParticipant } from '@contracts/cluster';
 
 interface UseRoomShortcutsParams {
@@ -23,8 +23,14 @@ export function useRoomShortcuts({
     onFocusParticipantsSearch,
     onReconnectDropped,
 }: UseRoomShortcutsParams): void {
+    const opsParticipantsRef = useRef(opsParticipants);
+    useEffect(() => {
+        opsParticipantsRef.current = opsParticipants;
+    }, [opsParticipants]);
+
     useEffect(() => {
         if (!isActive || !isConnected || role !== 'HOST') return;
+        let focusTimer: number | null = null;
         const onKeyDown = (e: KeyboardEvent) => {
             const tag = (e.target as HTMLElement | null)?.tagName ?? '';
             const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
@@ -36,13 +42,15 @@ export function useRoomShortcuts({
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
                 e.preventDefault();
                 onFocusParticipantsSearch();
-                window.setTimeout(() => {
+                if (focusTimer !== null) window.clearTimeout(focusTimer);
+                focusTimer = window.setTimeout(() => {
+                    focusTimer = null;
                     window.dispatchEvent(new CustomEvent('ops:focus-participant-search'));
                 }, 30);
                 return;
             }
             if (!inInput && e.key === 'F5' && backendOnline) {
-                const droppedIds = opsParticipants
+                const droppedIds = opsParticipantsRef.current
                     .filter((p) => p.state === 'disconnected' || p.state === 'failed')
                     .map((p) => p.id);
                 if (droppedIds.length > 0) {
@@ -52,7 +60,10 @@ export function useRoomShortcuts({
             }
         };
         window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
+        return () => {
+            window.removeEventListener('keydown', onKeyDown);
+            if (focusTimer !== null) window.clearTimeout(focusTimer);
+        };
     }, [
         backendOnline,
         isActive,
@@ -60,7 +71,6 @@ export function useRoomShortcuts({
         onFocusParticipantsSearch,
         onOpenInvite,
         onReconnectDropped,
-        opsParticipants,
         role,
     ]);
 }

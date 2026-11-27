@@ -82,13 +82,10 @@ const EndpointListComponent: FC<EndpointListProps> = ({ endpoints, selectedApi, 
                         <div
                             key={`${ep.method}:${ep.path}`}
                             ref={isSelected ? selectedItemRef : null}
-                            className="ops-endpoint-item"
+                            className={`ops-endpoint-item${isSelected ? ' ops-endpoint-item--active' : ''}`}
                             onClick={() => onSelect(ep)}
                             style={{
                                 ...styles.apiItem,
-                                backgroundColor: isSelected
-                                    ? 'var(--surface-endpoint-active)'
-                                    : 'var(--surface-endpoint-idle)',
                                 borderColor: isSelected
                                     ? 'var(--badge-sky-border)'
                                     : 'var(--border-subtle)',
@@ -134,16 +131,6 @@ const styles: Record<string, CSSProperties> = {
         borderBottom: '1px solid var(--border-subtle)',
     },
     panelTitle: { fontSize: 13, fontWeight: 700, margin: 0, color: 'var(--text-primary)' },
-    searchWrap: {
-        height: 31,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 7,
-        backgroundColor: 'var(--surface-input)',
-        border: '1px solid var(--border-default)',
-        borderRadius: 7,
-        padding: '0 9px',
-    },
     searchInput: {
         flex: 1,
         minWidth: 0,
@@ -155,7 +142,7 @@ const styles: Record<string, CSSProperties> = {
     },
     apiItem: {
         padding: '8px 10px',
-        borderRadius: 8,
+        borderRadius: 'var(--radius-md)',
         border: '1px solid var(--border-subtle)',
         marginBottom: 6,
         cursor: 'pointer',

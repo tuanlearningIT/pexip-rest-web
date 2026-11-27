@@ -9,7 +9,8 @@ body,
 #root {
   margin: 0;
   padding: 0;
-  min-height: 100vh;
+  height: calc(100vh / var(--ui-zoom, 1));
+  overflow: hidden;
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
@@ -82,7 +83,7 @@ textarea::placeholder {
    3-Pane Mission-Control Cockpit Shell (Fixed 100vh on Desktop)
    ============================================================================ */
 .ops-cockpit-shell {
-  height: 100vh;
+  height: calc(100vh / var(--ui-zoom, 1));
   width: 100%;
   overflow: hidden;
   display: grid;
@@ -100,7 +101,6 @@ textarea::placeholder {
 .cockpit-left {
   width: var(--left-rail-w);
   flex-shrink: 0;
-  border-right: 1px solid var(--border-subtle);
   background-color: var(--surface-rail);
   display: flex;
   flex-direction: column;
@@ -110,7 +110,8 @@ textarea::placeholder {
 }
 
 .cockpit-left--collapsed {
-  width: var(--topbar-h);
+  width: 48px;
+  border-right: 1px solid var(--border-subtle);
 }
 
 .cockpit-main {
@@ -136,12 +137,40 @@ textarea::placeholder {
   min-height: 0;
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--right-rail-w);
+  grid-template-columns: minmax(0, 1fr) 5px var(--right-rail-w);
   overflow: hidden;
 }
 
 .cockpit-room-grid--solo {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.cockpit-resizer {
+  width: 5px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  position: relative;
+  background-color: transparent;
+  user-select: none;
+  touch-action: none;
+}
+
+.cockpit-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 1px;
+  background-color: var(--border-subtle);
+  transition: background-color 0.12s ease, width 0.12s ease, left 0.12s ease;
+}
+
+.cockpit-resizer:hover::after,
+.cockpit-resizer:active::after {
+  left: 1px;
+  width: 3px;
+  background-color: var(--accent-primary);
 }
 
 .cockpit-center {
@@ -150,19 +179,19 @@ textarea::placeholder {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  padding: var(--space-3) var(--space-4) var(--space-4);
-  gap: var(--space-3);
+  padding: 6px 8px 8px;
+  gap: 6px;
   contain: layout style;
 }
 
 .cockpit-right {
   min-width: 0;
   min-height: 0;
-  border-left: 1px solid var(--border-subtle);
   background-color: var(--surface-rail);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
   contain: layout style;
 }
 
@@ -184,12 +213,6 @@ textarea::placeholder {
   background: var(--surface-sub);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-}
-
-.ops-slot-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
-  gap: var(--space-3);
 }
 
 .ops-api-studio {
@@ -231,17 +254,20 @@ textarea::placeholder {
   }
 }
 
-@media (max-width: 1280px) {
-  :root {
-    --left-rail-w: 228px;
-    --right-rail-w: 328px;
-  }
-}
-
 @media (max-width: 1024px) {
+  html,
+  body,
+  #root {
+    height: auto;
+    min-height: calc(100vh / var(--ui-zoom, 1));
+    overflow: visible;
+  }
+  .cockpit-resizer {
+    display: none;
+  }
   .ops-cockpit-shell {
     height: auto;
-    min-height: 100vh;
+    min-height: calc(100vh / var(--ui-zoom, 1));
     overflow: visible;
     grid-template-rows: auto minmax(0, 1fr) auto;
   }
@@ -270,12 +296,6 @@ textarea::placeholder {
   }
   .ops-api-grid {
     grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 860px) {
-  .ops-slot-grid {
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   }
 }
 

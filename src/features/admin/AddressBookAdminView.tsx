@@ -1,13 +1,13 @@
 import { useState, type CSSProperties, type FC } from 'react';
 import { FolderPlus, Plus, Trash2 } from 'lucide-react';
-import { GUEST_GROUP_ID, PEXIP_DEVICES_GROUP_ID } from '../../../shared/constants';
-import type { Protocol, Role } from '../../../shared/cluster';
-import { useOpsBackend } from '../../context/OpsBackendContext';
-import { opsApi } from '../../services';
-import { getErrorMessage } from '../../utils/formatters';
+import { GUEST_GROUP_ID, PEXIP_DEVICES_GROUP_ID } from '@contracts/constants';
+import type { Protocol, Role } from '@contracts/cluster';
+import { useOpsDirectory } from '@/context/OpsBackendContext';
+import { opsApi } from '@/services';
+import { formatRoleLabel, getErrorMessage } from '@/utils/formatters';
 
 export const AddressBookAdminView: FC = () => {
-    const { addressGroups, addressEntries } = useOpsBackend();
+    const { addressGroups, addressEntries } = useOpsDirectory();
     const [groupName, setGroupName] = useState('');
     const [name, setName] = useState('');
     const [alias, setAlias] = useState('');
@@ -163,7 +163,7 @@ export const AddressBookAdminView: FC = () => {
                                     <td style={styles.td} className="ops-mono">{e.alias}</td>
                                     <td style={styles.td}>{addressGroups.find((g) => g.id === e.groupId)?.name ?? 'Khách mời'}</td>
                                     <td style={styles.td}>{e.protocol.toUpperCase()}</td>
-                                    <td style={styles.td}>{e.defaultRole}</td>
+                                    <td style={styles.td}>{formatRoleLabel(e.defaultRole)}</td>
                                     <td style={styles.td}>
                                         <button type="button" onClick={() => void handleDeleteEntry(e.id)} className="ops-btn ops-btn--xs ops-btn--red-soft">
                                             <Trash2 size={11} />
@@ -182,13 +182,13 @@ export const AddressBookAdminView: FC = () => {
 const styles: Record<string, CSSProperties> = {
     errorBox: {
         padding: '8px 10px',
-        borderRadius: 8,
+        borderRadius: 'var(--radius-md)',
         backgroundColor: 'var(--badge-red-bg)',
         border: '1px solid var(--badge-red-border)',
         color: 'var(--badge-red-text)',
         fontSize: 12,
     },
-    tableWrap: { overflowX: 'auto', maxHeight: 340, overflowY: 'auto', borderRadius: 9, border: '1px solid var(--border-subtle)' },
+    tableWrap: { overflowX: 'auto', maxHeight: 340, overflowY: 'auto', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' },
     table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
     th: { textAlign: 'left', padding: '8px 10px', backgroundColor: 'var(--surface-sub)', color: 'var(--text-muted)', borderBottom: '1px solid var(--border-subtle)' },
     td: { padding: '7px 10px', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-primary)' },

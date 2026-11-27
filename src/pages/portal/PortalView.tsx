@@ -149,7 +149,8 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
 
 const styles: Record<string, CSSProperties> = {
     portalShell: {
-        minHeight: '100vh',
+        height: '100%',
+        overflowY: 'auto',
         display: 'flex',
         flexDirection: 'column',
         backgroundColor: 'var(--bg-canvas)',
@@ -183,7 +184,7 @@ const styles: Record<string, CSSProperties> = {
         alignItems: 'center',
         gap: 6,
         padding: '2px 6px 2px 10px',
-        borderRadius: 99,
+        borderRadius: 'var(--radius-full)',
         backgroundColor: 'var(--surface-sub)',
         border: '1px solid var(--border-subtle)',
     },

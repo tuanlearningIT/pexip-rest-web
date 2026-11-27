@@ -1,9 +1,10 @@
-import { lazy, Suspense, useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { ENV_CONFIG } from '@/config/env';
 import { useOpsAuth, useOpsRoomStore } from '@/context/OpsBackendContext';
 import { LoginScreen } from '@/features/auth/LoginScreen';
 import { ClusterSidebar, ClusterStatusFooter } from '@/features/cluster';
+import { useResizableSidebars } from '@/hooks/useResizableSidebars';
 import { useRoomTabs } from '@/hooks/useRoomTabs';
 import { useThemeMode } from '@/hooks/useThemeMode';
 import { AppHeader, RoomWorkspace } from '@/pages/ops-cockpit';
@@ -39,12 +40,20 @@ export function App() {
     const [mgmtNode, setMgmtNode] = useState<string>(ENV_CONFIG.mgmtIp);
     const [mgmtUser, setMgmtUser] = useState<string>(ENV_CONFIG.mgmtUser);
     const [mgmtPass, setMgmtPass] = useState<string>(ENV_CONFIG.mgmtPass);
+    const mgmtNodeRef = useRef(mgmtNode);
+    const openRoomReqSeqRef = useRef(0);
+    useEffect(() => {
+        mgmtNodeRef.current = mgmtNode;
+    }, [mgmtNode]);
+
     const [nodeHealthResults, setNodeHealthResults] = useState<NodeHealthResult[]>([]);
     const [checkingHealth, setCheckingHealth] = useState(false);
     const [clusterRooms, setClusterRooms] = useState<ClusterRoomOverview[]>([]);
     const [activeModule, setActiveModule] = useState<AdminModuleKey | null>(null);
     const [showChangePw, setShowChangePw] = useState(false);
     const [leftCollapsed, setLeftCollapsed] = useState<boolean>(loadLeftCollapsed);
+    const { startResizeLeft, resetLeftWidth, startResizeRight, resetRightWidth } =
+        useResizableSidebars();
 
     const {
         tabs,
@@ -52,10 +61,10 @@ export function App() {
         setActiveTabId,
         tabSummaries,
         closingTabIds,
-        openAliases,
         globalStats,
-        getWorkspaceRefCallback,
+        registerWorkspaceHandle,
         logToActiveTab,
+        openDevStudioOnActiveTab,
         getActiveSummary,
         handleSummaryChange,
         handleAddManualTab,
@@ -86,7 +95,7 @@ export function App() {
             .flatMap((p) => [p.managementNode, ...p.nodes.map((n) => n.ip ?? '')].filter(Boolean));
         const targetHosts = [
             ...backendNodeIps,
-            mgmtNode.trim(),
+            mgmtNodeRef.current.trim(),
             activeSummary?.nodeAddress ?? '',
             ENV_CONFIG.nodeIp,
             ...ENV_CONFIG.fallbackNodes,
@@ -109,7 +118,7 @@ export function App() {
         } finally {
             setCheckingHealth(false);
         }
-    }, [getActiveSummary, logToActiveTab, mgmtNode, roomStore]);
+    }, [getActiveSummary, logToActiveTab, roomStore]);
 
     const handleOpenRoomUnified = useCallback(
         (room: ClusterRoomOverview) => {
@@ -117,15 +126,19 @@ export function App() {
                 handleOpenRoomFromDashboard(room);
                 return;
             }
+            const reqSeq = ++openRoomReqSeqRef.current;
             void opsApi
                 .monitorTicket(room.primaryAlias, 'host')
                 .then((ticket) => {
+                    if (reqSeq !== openRoomReqSeqRef.current) return;
                     handleOpenRoomFromDashboard({
                         ...room,
                         hostPin: ticket.pin ?? room.hostPin,
+                        mediaNodeIp: ticket.nodeIp || room.mediaNodeIp,
                     });
                 })
                 .catch(() => {
+                    if (reqSeq !== openRoomReqSeqRef.current) return;
                     handleOpenRoomFromDashboard(room);
                 });
         },
@@ -164,9 +177,9 @@ export function App() {
 
     if (booting) {
         return (
-            <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, color: 'var(--text-secondary)' }}>
+            <div style={{ minHeight: 'calc(100vh / var(--ui-zoom, 1))', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, color: 'var(--text-secondary)' }}>
                 <Loader2 size={20} className="ops-spin" color="var(--text-accent)" />
-                <span>Đang khởi tạo Pexip Operations Console...</span>
+                <span>Đang khởi tạo Trung tâm Điều hành Pexip...</span>
             </div>
         );
     }
@@ -183,22 +196,26 @@ export function App() {
         );
     }
 
+    const activeTab = tabs.find((t) => t.id === activeTabId);
+    const activeAlias = (
+        tabSummaries[activeTabId]?.alias ||
+        activeTab?.initialConferenceAlias ||
+        ''
+    )
+        .trim()
+        .toLowerCase();
+
     return (
         <div className="ops-cockpit-shell">
             <AppHeader
                 theme={theme}
                 onToggleTheme={toggleTheme}
-                tabs={tabs}
-                activeTabId={activeTabId}
-                summaries={tabSummaries}
-                closingTabIds={closingTabIds}
-                liveSseCount={globalStats.sseCount}
                 leftCollapsed={leftCollapsed}
                 onToggleLeft={handleToggleLeft}
-                onSelectTab={setActiveTabId}
-                onAddTab={handleAddManualTab}
-                onCloseTab={handleCloseTabClick}
+                checkingHealth={checkingHealth}
+                onCheckHealth={handleCheckHealthClick}
                 onOpenModule={setActiveModule}
+                onOpenDevStudio={openDevStudioOnActiveTab}
                 onOpenChangePassword={handleOpenChangePassword}
             />
 
@@ -212,18 +229,31 @@ export function App() {
                     setUsername={setMgmtUser}
                     password={mgmtPass}
                     setPassword={setMgmtPass}
-                    openAliases={openAliases}
+                    activeAlias={activeAlias}
                     onOpenRoom={handleOpenRoomUnified}
+                    onAddTab={handleAddManualTab}
                     onRoomsLoaded={setClusterRooms}
                     onLogResponse={logToActiveTab}
                 />
+
+                {!leftCollapsed && (
+                    <div
+                        className="cockpit-resizer"
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label="Kéo để thay đổi độ rộng cột bên trái"
+                        title="Kéo để đổi độ rộng cột trái (Nháy đúp để khôi phục mặc định)"
+                        onPointerDown={startResizeLeft}
+                        onDoubleClick={resetLeftWidth}
+                    />
+                )}
 
                 <main className="cockpit-main">
                     {tabs.map((tab) => (
                         <RoomWorkspace
                             key={tab.id}
-                            ref={getWorkspaceRefCallback(tab.id)}
                             tabId={tab.id}
+                            onRegisterHandle={registerWorkspaceHandle}
                             roomLabel={tab.roomLabel}
                             isActive={tab.id === activeTabId}
                             initialNodeAddress={tab.initialNodeAddress}
@@ -239,6 +269,16 @@ export function App() {
                             availableRooms={clusterRooms}
                             onCheckHealth={handleCheckHealthClick}
                             onSummaryChange={handleSummaryChange}
+                            onResizeRightStart={startResizeRight}
+                            onResetRightWidth={resetRightWidth}
+                            allTabs={tabs}
+                            activeTabId={activeTabId}
+                            tabSummaries={tabSummaries}
+                            closingTabIds={closingTabIds}
+                            liveSseCount={globalStats.sseCount}
+                            onSelectRoomTab={setActiveTabId}
+                            onAddRoomTab={handleAddManualTab}
+                            onCloseRoomTab={handleCloseTabClick}
                         />
                     ))}
                 </main>
@@ -250,6 +290,7 @@ export function App() {
                 <Suspense fallback={null}>
                     <LazyAdminModalShell
                         moduleKey={activeModule}
+                        onSelectModule={setActiveModule}
                         onClose={handleCloseAdminModule}
                     />
                 </Suspense>

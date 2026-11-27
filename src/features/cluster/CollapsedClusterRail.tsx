@@ -41,7 +41,7 @@ const CollapsedClusterRailComponent: FC<CollapsedClusterRailProps> = ({
                 disabled={busy}
                 onClick={onRefresh}
                 className="ops-icon-btn"
-                title="Làm mới danh sách phòng toàn cụm"
+                title="Làm mới danh sách phòng họp"
             >
                 <RefreshCw size={13} className={busy ? 'ops-spin' : undefined} />
             </button>
@@ -86,7 +86,7 @@ const styles: Record<string, CSSProperties> = {
     collapsedNodeDotWrap: {
         width: 24,
         height: 24,
-        borderRadius: 6,
+        borderRadius: 'var(--radius-sm)',
         backgroundColor: 'var(--surface-sub)',
         border: '1px solid var(--border-subtle)',
         display: 'flex',

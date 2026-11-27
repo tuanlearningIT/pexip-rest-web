@@ -199,13 +199,13 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
                     setBranding(msg.data.branding);
                     setLicense(msg.data.license);
                     break;
-                case 'platform_upsert':
-                    setPlatforms((prev) => {
-                        const next = upsertById(prev, msg.platform);
-                        roomDataRef.current.platforms = next;
-                        return next;
-                    });
+                case 'platform_upsert': {
+                    const nextPlatforms = upsertById(roomDataRef.current.platforms, msg.platform);
+                    roomDataRef.current.platforms = nextPlatforms;
+                    emitRoomStore();
+                    setPlatforms(nextPlatforms);
                     break;
+                }
                 case 'conference_upsert':
                     roomDataRef.current.conferences = upsertById(
                         roomDataRef.current.conferences,

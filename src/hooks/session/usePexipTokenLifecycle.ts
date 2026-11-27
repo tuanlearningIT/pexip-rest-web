@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react';
 import { refreshTokenApi, releaseTokenApi } from '../../services';
 
 const MAX_REFRESH_CONSECUTIVE_FAILS = 2;
 const OFFLINE_GRACE_MS = 8_000;
 
 interface UsePexipTokenLifecycleParams {
-    tokenRef: MutableRefObject<string>;
-    activeNodeRef: MutableRefObject<string>;
-    activeAliasRef: MutableRefObject<string>;
+    tokenRef: RefObject<string>;
+    activeNodeRef: RefObject<string>;
+    activeAliasRef: RefObject<string>;
     onTokenUpdated: (nextToken: string) => void;
     onAutoDisconnect: (reason: string) => void;
     onNetworkOnline?: () => void;

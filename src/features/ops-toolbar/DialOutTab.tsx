@@ -159,7 +159,7 @@ const styles: Record<string, CSSProperties> = {
         alignItems: 'center',
         gap: 5,
         padding: '3px 6px 3px 9px',
-        borderRadius: 8,
+        borderRadius: 'var(--radius-md)',
         backgroundColor: 'var(--surface-card)',
         border: '1px solid var(--border-default)',
     },

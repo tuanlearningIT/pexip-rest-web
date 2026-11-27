@@ -1,7 +1,23 @@
 import { memo, useCallback, useRef, useState, type ChangeEvent, type CSSProperties, type FC } from 'react';
 import { Download, Save, Trash2, Upload } from 'lucide-react';
-import type { MeetingPreset, SavedDialContact } from '../../types/pexip';
-import { formatTimeVi } from '../../utils/formatters';
+import type { MeetingPreset, SavedDialContact } from '@/types/pexip';
+import { formatTimeVi } from '@/utils/formatters';
+
+function isValidMeetingPreset(value: unknown): value is MeetingPreset {
+    if (!value || typeof value !== 'object') return false;
+    const obj = value as Record<string, unknown>;
+    return (
+        typeof obj.id === 'string' &&
+        typeof obj.name === 'string' &&
+        typeof obj.savedAt === 'string' &&
+        typeof obj.layout === 'string' &&
+        typeof obj.bannerText === 'string' &&
+        Boolean(obj.pinnedSlotMap) &&
+        typeof obj.pinnedSlotMap === 'object' &&
+        !Array.isArray(obj.pinnedSlotMap) &&
+        Array.isArray(obj.dialContacts)
+    );
+}
 
 interface PresetsTabProps {
     busy: boolean;
@@ -75,11 +91,18 @@ export const PresetsTab: FC<PresetsTabProps> = memo(
                 const reader = new FileReader();
                 reader.onload = () => {
                     try {
-                        const parsed = JSON.parse(String(reader.result)) as MeetingPreset[];
-                        if (Array.isArray(parsed)) {
-                            onUpdatePresets((prev) => [...parsed, ...prev].slice(0, 30));
-                            setPresetNotice(`Đã nhập ${parsed.length} cấu hình cuộc họp từ file JSON.`);
+                        const raw: unknown = JSON.parse(String(reader.result));
+                        if (!Array.isArray(raw)) {
+                            setPresetNotice('File JSON cấu hình không đúng định dạng danh sách.');
+                            return;
                         }
+                        const validPresets = raw.filter(isValidMeetingPreset);
+                        if (validPresets.length === 0) {
+                            setPresetNotice('Không có cấu hình hợp lệ nào trong file JSON.');
+                            return;
+                        }
+                        onUpdatePresets((prev) => [...validPresets, ...prev].slice(0, 30));
+                        setPresetNotice(`Đã nhập ${validPresets.length} cấu hình cuộc họp từ file JSON.`);
                     } catch {
                         setPresetNotice('File JSON cấu hình không hợp lệ.');
                     }
@@ -114,7 +137,7 @@ export const PresetsTab: FC<PresetsTabProps> = memo(
                             className="ops-btn ops-btn--sm"
                             title="Xuất danh sách cấu hình ra file JSON"
                         >
-                            <Download size={12} /> Export JSON
+                            <Download size={12} /> Xuất JSON
                         </button>
                     )}
                     <button
@@ -123,7 +146,7 @@ export const PresetsTab: FC<PresetsTabProps> = memo(
                         className="ops-btn ops-btn--sm"
                         title="Nhập file JSON cấu hình cuộc họp"
                     >
-                        <Upload size={12} /> Import JSON
+                        <Upload size={12} /> Nhập JSON
                     </button>
                     <input
                         ref={fileInputRef}
@@ -198,7 +221,7 @@ const styles: Record<string, CSSProperties> = {
     presetNotice: {
         marginTop: 8,
         padding: '6px 10px',
-        borderRadius: 7,
+        borderRadius: 'var(--radius-md)',
         backgroundColor: 'var(--badge-sky-bg)',
         border: '1px solid var(--badge-sky-border)',
         color: 'var(--badge-sky-text)',
@@ -211,7 +234,7 @@ const styles: Record<string, CSSProperties> = {
         gap: 10,
         flexWrap: 'wrap',
         padding: '9px 11px',
-        borderRadius: 9,
+        borderRadius: 'var(--radius-md)',
         backgroundColor: 'var(--surface-card)',
         border: '1px solid var(--border-subtle)',
     },

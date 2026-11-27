@@ -1,8 +1,8 @@
-import { memo, useState, type CSSProperties, type FC } from 'react';
-import { Bell, Trash2, Wifi, WifiOff, X } from 'lucide-react';
-import { useOpsAlerts, useOpsAuth } from '../../context/OpsBackendContext';
-import { Z_INDEX } from '../../styles/zIndex';
-import { formatTimeVi } from '../../utils/formatters';
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
+import { AlertTriangle, Bell, CheckCircle2, Trash2, Wifi, WifiOff, X } from 'lucide-react';
+import { useOpsAlerts, useOpsAuth, useOpsInfra } from '@/context/OpsBackendContext';
+import { Z_INDEX } from '@/styles/zIndex';
+import { formatTimeVi } from '@/utils/formatters';
 
 interface ClusterStatusFooterProps {
     onJumpToConference?: (conferenceId: string) => void;
@@ -10,6 +10,7 @@ interface ClusterStatusFooterProps {
 
 const ClusterStatusFooterComponent: FC<ClusterStatusFooterProps> = ({ onJumpToConference }) => {
     const { backendOnline } = useOpsAuth();
+    const { platforms, license } = useOpsInfra();
     const {
         wsConnected,
         alerts,
@@ -19,15 +20,48 @@ const ClusterStatusFooterComponent: FC<ClusterStatusFooterProps> = ({ onJumpToCo
     } = useOpsAlerts();
 
     const [showAlerts, setShowAlerts] = useState(false);
+    const footerRef = useRef<HTMLElement | null>(null);
+
+    useEffect(() => {
+        if (!showAlerts) return;
+        const onMouseDown = (e: MouseEvent) => {
+            if (
+                footerRef.current &&
+                e.target instanceof Node &&
+                !footerRef.current.contains(e.target)
+            ) {
+                setShowAlerts(false);
+            }
+        };
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setShowAlerts(false);
+        };
+        window.addEventListener('mousedown', onMouseDown);
+        window.addEventListener('keydown', onKeyDown);
+        return () => {
+            window.removeEventListener('mousedown', onMouseDown);
+            window.removeEventListener('keydown', onKeyDown);
+        };
+    }, [showAlerts]);
+
     const latestAlert = alerts[0];
+    const hasErrorAlert = useMemo(() => alerts.some((a) => a.level === 'error'), [alerts]);
+    const hasHighLoad = useMemo(
+        () => platforms.some((p) => p.nodes.some((n) => n.mediaLoad > 80 || n.maintenance)),
+        [platforms]
+    );
+    const licPct =
+        license.portsTotal > 0
+            ? Math.min(100, Math.round((license.portsUsed / license.portsTotal) * 100))
+            : 0;
 
     return (
-        <footer style={styles.footer}>
+        <footer ref={footerRef} style={styles.footer}>
             {showAlerts && backendOnline && (
                 <div className="ops-popover" style={styles.alertsPopover}>
                     <div style={styles.alertsHeader}>
                         <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>
-                            Nhật ký Cảnh báo Cụm ({alerts.length})
+                            Nhật ký Cảnh báo Hệ thống ({alerts.length})
                         </strong>
                         <div style={{ display: 'flex', gap: 5 }}>
                             {alerts.length > 0 && (
@@ -80,18 +114,6 @@ const ClusterStatusFooterComponent: FC<ClusterStatusFooterProps> = ({ onJumpToCo
             <div style={styles.leftGroup}>
                 {backendOnline ? (
                     <>
-                        <span
-                            style={{
-                                ...styles.statusDotLabel,
-                                color: wsConnected ? 'var(--text-success)' : 'var(--badge-red-text)',
-                            }}
-                        >
-                            {wsConnected ? <Wifi size={11} /> : <WifiOff size={11} />}
-                            {wsConnected ? 'Backend Live' : 'Mất kết nối WS'}
-                        </span>
-
-                        <div className="ops-divider-v" style={{ height: 12 }} />
-
                         <button
                             type="button"
                             onClick={() => {
@@ -99,18 +121,30 @@ const ClusterStatusFooterComponent: FC<ClusterStatusFooterProps> = ({ onJumpToCo
                                 markAlertsRead();
                             }}
                             style={{
-                                ...styles.alertTrigger,
-                                color: unreadAlerts > 0 ? 'var(--badge-amber-text)' : 'var(--text-muted)',
+                                ...styles.alertPill,
+                                ...(unreadAlerts > 0 || hasErrorAlert
+                                    ? styles.alertPillDanger
+                                    : styles.alertPillNormal),
                             }}
                         >
-                            <Bell size={11} />
-                            <span>Cảnh báo</span>
+                            <Bell size={10.5} />
+                            <span>Cảnh báo Hệ thống</span>
                             {unreadAlerts > 0 && (
                                 <span style={styles.unreadCount} className="ops-tabular">
                                     {unreadAlerts}
                                 </span>
                             )}
                         </button>
+
+                        <span
+                            style={{
+                                ...styles.statusDotLabel,
+                                color: wsConnected ? 'var(--text-success)' : 'var(--badge-red-text)',
+                            }}
+                        >
+                            {wsConnected ? <Wifi size={10.5} /> : <WifiOff size={10.5} />}
+                            {wsConnected ? 'Backend đã kết nối' : 'Mất kết nối WS'}
+                        </span>
 
                         {latestAlert && (
                             <span style={styles.tickerText} title={latestAlert.text}>
@@ -120,15 +154,58 @@ const ClusterStatusFooterComponent: FC<ClusterStatusFooterProps> = ({ onJumpToCo
                     </>
                 ) : (
                     <span style={{ fontSize: 11, color: 'var(--badge-amber-text)', fontWeight: 600 }}>
-                        Standalone Dev Mode (Client API v2)
+                        Chế độ Độc lập (Client API v2)
                     </span>
                 )}
             </div>
 
             <div style={styles.rightGroup}>
-                <span style={styles.shortcutHint}>
-                    Ctrl+I Mời · Ctrl+F Tìm · F5 Gọi lại · Kéo thả SVG Ghim Slot
-                </span>
+                {backendOnline && license.portsTotal > 0 && (
+                    <div
+                        style={styles.portGaugeWrap}
+                        title={`Sử dụng cổng License: ${license.portsUsed}/${license.portsTotal} (${licPct}%)`}
+                    >
+                        <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Cổng:</span>
+                        <div style={styles.portGaugeBox}>
+                            <div
+                                style={{
+                                    ...styles.portGaugeFill,
+                                    width: `${licPct}%`,
+                                    backgroundColor:
+                                        licPct > 85
+                                            ? 'var(--status-danger)'
+                                            : licPct > 65
+                                                ? 'var(--status-warning)'
+                                                : 'var(--accent-primary)',
+                                }}
+                            />
+                            <span className="ops-mono ops-tabular" style={styles.portGaugeLabel}>
+                                {license.portsUsed} / {license.portsTotal}
+                            </span>
+                        </div>
+                    </div>
+                )}
+
+                {backendOnline && (
+                    <span
+                        style={{
+                            ...styles.clusterStateBadge,
+                            color:
+                                !wsConnected || hasHighLoad
+                                    ? 'var(--badge-amber-text)'
+                                    : 'var(--text-success)',
+                        }}
+                    >
+                        {!wsConnected || hasHighLoad ? (
+                            <AlertTriangle size={11} />
+                        ) : (
+                            <CheckCircle2 size={11} />
+                        )}
+                        <span>
+                            Hệ thống: {!wsConnected ? 'Mất kết nối' : hasHighLoad ? 'Tải cao' : 'Ổn định'}
+                        </span>
+                    </span>
+                )}
             </div>
         </footer>
     );
@@ -140,14 +217,14 @@ const styles: Record<string, CSSProperties> = {
     footer: {
         position: 'relative',
         height: 'var(--footer-h)',
-        padding: '0 12px',
-        backgroundColor: 'var(--surface-topbar)',
-        borderTop: '1px solid var(--border-subtle)',
+        padding: '0 8px',
+        backgroundColor: 'var(--surface-sub)',
+        borderTop: '1px solid var(--border-default)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: 12,
-        fontSize: 11,
+        gap: 10,
+        fontSize: 10.5,
         zIndex: Z_INDEX.footer,
     },
     leftGroup: {
@@ -160,37 +237,46 @@ const styles: Record<string, CSSProperties> = {
     rightGroup: {
         display: 'flex',
         alignItems: 'center',
-        gap: 8,
+        gap: 10,
         flexShrink: 0,
+    },
+    alertPill: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 4,
+        height: 18,
+        padding: '0 7px',
+        borderRadius: 'var(--radius-sm)',
+        border: '1px solid var(--border-default)',
+        fontSize: 10.5,
+        fontWeight: 700,
+        cursor: 'pointer',
+        whiteSpace: 'nowrap',
+    },
+    alertPillNormal: {
+        backgroundColor: 'var(--surface-panel)',
+        color: 'var(--text-secondary)',
+    },
+    alertPillDanger: {
+        backgroundColor: 'var(--status-danger-end)',
+        borderColor: 'var(--status-danger)',
+        color: 'var(--status-fg)',
     },
     statusDotLabel: {
         display: 'inline-flex',
         alignItems: 'center',
-        gap: 5,
-        fontWeight: 600,
-        whiteSpace: 'nowrap',
-    },
-    alertTrigger: {
-        display: 'inline-flex',
-        alignItems: 'center',
         gap: 4,
-        border: 'none',
-        background: 'transparent',
-        fontSize: 'var(--text-xs)',
         fontWeight: 600,
-        cursor: 'pointer',
-        padding: '2px 5px',
-        borderRadius: 'var(--radius-sm)',
         whiteSpace: 'nowrap',
     },
     unreadCount: {
-        backgroundColor: 'var(--status-danger)',
+        backgroundColor: 'rgba(255, 255, 255, 0.25)',
         color: 'var(--status-fg)',
-        fontSize: 'var(--text-2xs)',
+        fontSize: 9.5,
         fontWeight: 800,
-        padding: '0 5px',
-        borderRadius: 'var(--radius-full)',
-        lineHeight: '15px',
+        padding: '0 4px',
+        borderRadius: 'var(--radius-xs)',
+        lineHeight: '13px',
     },
     tickerText: {
         color: 'var(--text-dim)',
@@ -199,16 +285,52 @@ const styles: Record<string, CSSProperties> = {
         textOverflow: 'ellipsis',
         minWidth: 0,
     },
-    shortcutHint: {
-        color: 'var(--text-dim)',
+    portGaugeWrap: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 5,
+        whiteSpace: 'nowrap',
+    },
+    portGaugeBox: {
+        position: 'relative',
+        width: 72,
+        height: 15,
+        borderRadius: 'var(--radius-xs)',
+        border: '1px solid var(--border-default)',
+        backgroundColor: 'var(--surface-panel)',
+        overflow: 'hidden',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    portGaugeFill: {
+        position: 'absolute',
+        left: 0,
+        top: 0,
+        bottom: 0,
+        opacity: 0.28,
+    },
+    portGaugeLabel: {
+        position: 'relative',
+        zIndex: 1,
+        fontSize: 10,
+        fontWeight: 700,
+        color: 'var(--text-primary)',
+    },
+    clusterStateBadge: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 4,
+        fontWeight: 700,
         whiteSpace: 'nowrap',
     },
     alertsPopover: {
         position: 'absolute',
-        left: 10,
+        left: 8,
         bottom: 'calc(100% + 6px)',
         width: 460,
-        maxWidth: 'calc(100vw - 24px)',
+        maxWidth: 'calc(100vw / var(--ui-zoom, 1) - 24px)',
+        maxHeight: 'calc(70vh / var(--ui-zoom, 1))',
         padding: 'var(--space-3)',
         display: 'flex',
         flexDirection: 'column',

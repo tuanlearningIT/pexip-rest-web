@@ -212,7 +212,7 @@ const styles: Record<string, CSSProperties> = {
     disconnectBanner: {
         marginTop: 10,
         padding: '8px 11px',
-        borderRadius: 8,
+        borderRadius: 'var(--radius-md)',
         backgroundColor: 'var(--badge-amber-bg)',
         border: '1px solid var(--badge-amber-border)',
         color: 'var(--badge-amber-text)',

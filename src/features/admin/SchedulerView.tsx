@@ -1,9 +1,19 @@
-import { useCallback, useEffect, useState, type CSSProperties, type FC } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FC } from 'react';
 import { CalendarClock, Edit3, Play, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
 import type { DialTarget, ScheduledMeeting } from '@contracts/cluster';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
 import { opsApi } from '@/services';
 import { getErrorMessage } from '@/utils/formatters';
+
+const SCHEDULE_LAYOUTS = ['1:7', '2:21', '1:21', '1:33', '2x2', '3x3', '4x4', '1:0', 'ac'] as const;
+
+const SCHEDULE_STATUS_LABELS: Record<ScheduledMeeting['status'], string> = {
+    scheduled: 'Đã lên lịch',
+    active: 'Đang diễn ra',
+    completed: 'Hoàn tất',
+    cancelled: 'Đã hủy',
+    error: 'Lỗi',
+};
 
 function toLocalDateTimeInput(epochMs: number): string {
     const d = new Date(epochMs);
@@ -32,6 +42,14 @@ export const SchedulerView: FC = () => {
     const [autoEnd, setAutoEnd] = useState(false);
     const [selectedEntryIds, setSelectedEntryIds] = useState<Set<string>>(() => new Set());
     const [saving, setSaving] = useState(false);
+
+    const layoutOptions = useMemo(
+        () =>
+            SCHEDULE_LAYOUTS.includes(layout as (typeof SCHEDULE_LAYOUTS)[number])
+                ? [...SCHEDULE_LAYOUTS]
+                : [...SCHEDULE_LAYOUTS, layout],
+        [layout]
+    );
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -224,7 +242,7 @@ export const SchedulerView: FC = () => {
                     <input className="ops-input ops-input--sm" type="datetime-local" value={startVal} onChange={(e) => setStartVal(e.target.value)} title="Giờ tự động mở phòng" />
                     <input className="ops-input ops-input--sm" type="datetime-local" value={endVal} onChange={(e) => setEndVal(e.target.value)} title="Giờ kết thúc" />
                     <select className="ops-select ops-select--sm" value={layout} onChange={(e) => setLayout(e.target.value)}>
-                        {['1:7', '2:21', '1:21', '1:33', '2x2', '3x3', '1:0', 'ac'].map((l) => (
+                        {layoutOptions.map((l) => (
                             <option key={l} value={l}>Layout: {l}</option>
                         ))}
                     </select>
@@ -368,7 +386,7 @@ export const SchedulerView: FC = () => {
                                             }`}
                                             title={s.lastError}
                                         >
-                                            {s.status}
+                                            {SCHEDULE_STATUS_LABELS[s.status] ?? s.status}
                                         </span>
                                     </td>
                                     <td style={styles.td}>
@@ -417,13 +435,13 @@ const styles: Record<string, CSSProperties> = {
     chipsWrap: { display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 96, overflowY: 'auto' },
     errorBox: {
         padding: '8px 10px',
-        borderRadius: 8,
+        borderRadius: 'var(--radius-md)',
         backgroundColor: 'var(--badge-red-bg)',
         border: '1px solid var(--badge-red-border)',
         color: 'var(--badge-red-text)',
         fontSize: 12,
     },
-    tableWrap: { overflowX: 'auto', maxHeight: 340, overflowY: 'auto', borderRadius: 9, border: '1px solid var(--border-subtle)' },
+    tableWrap: { overflowX: 'auto', maxHeight: 340, overflowY: 'auto', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' },
     table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
     th: {
         textAlign: 'left',

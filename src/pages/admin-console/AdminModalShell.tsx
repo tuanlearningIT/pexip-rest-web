@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type CSSProperties, type FC, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, type CSSProperties, type FC, type ReactNode } from 'react';
 import {
     BookUser,
     CalendarClock,
@@ -120,12 +120,16 @@ const NAV_MODULES: ReadonlyArray<NavModuleDef> = [
 
 interface AdminModalShellProps {
     moduleKey: AdminModuleKey;
+    onSelectModule?: (key: AdminModuleKey) => void;
     onClose: () => void;
 }
 
-export const AdminModalShell: FC<AdminModalShellProps> = ({ moduleKey, onClose }) => {
+export const AdminModalShell: FC<AdminModalShellProps> = ({
+    moduleKey,
+    onSelectModule,
+    onClose,
+}) => {
     const { hasPerm } = useOpsAuth();
-    const [activeKey, setActiveKey] = useState<AdminModuleKey>(moduleKey);
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
@@ -135,7 +139,7 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({ moduleKey, onClose }
         return () => window.removeEventListener('keydown', onKey);
     }, [onClose]);
 
-    if (activeKey === 'settings') {
+    if (moduleKey === 'settings') {
         return (
             <Suspense fallback={null}>
                 <LazySettingsModal onClose={onClose} />
@@ -144,14 +148,20 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({ moduleKey, onClose }
     }
 
     const allowedModules = NAV_MODULES.filter((m) => !m.perm || hasPerm(m.perm));
-    const currentDef = allowedModules.find((m) => m.key === activeKey) ?? allowedModules[0];
+    const currentDef = allowedModules.find((m) => m.key === moduleKey) ?? allowedModules[0];
+    const activeKey = currentDef?.key ?? moduleKey;
 
     return (
         <div style={styles.overlay} onClick={onClose}>
-            <div className="ops-panel" style={styles.window} onClick={(e) => e.stopPropagation()}>
+            <div
+                className="ops-panel"
+                data-testid="admin-modal"
+                style={styles.window}
+                onClick={(e) => e.stopPropagation()}
+            >
                 <aside style={styles.sidebar}>
-                    <div style={styles.sidebarHead}>
-                        <Settings size={13} color="var(--text-accent)" />
+                    <div className="rmx-pane-header rmx-pane-header--crimson" style={styles.sidebarHead}>
+                        <Settings size={13} />
                         <span>Trung tâm Quản trị</span>
                     </div>
                     <div style={styles.navList}>
@@ -161,10 +171,11 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({ moduleKey, onClose }
                                 <button
                                     key={m.key}
                                     type="button"
-                                    onClick={() => setActiveKey(m.key)}
+                                    onClick={() => onSelectModule?.(m.key)}
+                                    className="ops-menu-item"
                                     style={{
                                         ...styles.navItem,
-                                        backgroundColor: isSelected ? 'var(--surface-tab-active)' : 'transparent',
+                                        backgroundColor: isSelected ? 'var(--surface-tab-active)' : undefined,
                                         borderColor: isSelected ? 'var(--badge-sky-border)' : 'transparent',
                                         color: isSelected ? 'var(--text-primary)' : 'var(--text-muted)',
                                         fontWeight: isSelected ? 700 : 500,
@@ -227,9 +238,9 @@ const styles: Record<string, CSSProperties> = {
     window: {
         width: '100%',
         maxWidth: 1260,
-        height: '88vh',
+        height: 'calc(88vh / var(--ui-zoom, 1))',
         display: 'grid',
-        gridTemplateColumns: '212px minmax(0, 1fr)',
+        gridTemplateColumns: '216px minmax(0, 1fr)',
         overflow: 'hidden',
         boxShadow: 'var(--shadow-popover)',
     },
@@ -241,15 +252,12 @@ const styles: Record<string, CSSProperties> = {
         minHeight: 0,
     },
     sidebarHead: {
-        height: 46,
+        height: 44,
         padding: '0 14px',
-        borderBottom: '1px solid var(--border-subtle)',
-        display: 'flex',
-        alignItems: 'center',
+        justifyContent: 'flex-start',
         gap: 7,
         fontSize: 12,
         fontWeight: 700,
-        color: 'var(--text-primary)',
     },
     navList: {
         padding: 8,
@@ -263,7 +271,7 @@ const styles: Record<string, CSSProperties> = {
         alignItems: 'center',
         gap: 8,
         padding: '8px 10px',
-        borderRadius: 7,
+        borderRadius: 'var(--radius-md)',
         border: '1px solid transparent',
         fontSize: 12,
         cursor: 'pointer',
@@ -277,7 +285,7 @@ const styles: Record<string, CSSProperties> = {
         minHeight: 0,
     },
     header: {
-        height: 46,
+        height: 44,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',

@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
-import { Maximize2, Monitor, Play, Square, Tv, Volume2, VolumeX } from 'lucide-react';
+import { ChevronDown, ChevronRight, Maximize2, Monitor, Play, Square, Volume2, VolumeX } from 'lucide-react';
 import type { LiveMonitorStatus } from '../../hooks/usePexipLiveMonitor';
 import type { ActivePresenterInfo } from '../../types/pexip';
 
@@ -28,133 +28,163 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
 }) => {
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const [audioMuted, setAudioMuted] = useState(true);
+    const [collapsed, setCollapsed] = useState(false);
 
-    const isActive = status === 'live' || status === 'connecting';
+    const isActive = connected && (status === 'live' || status === 'connecting');
 
     useEffect(() => {
         const video = videoRef.current;
         if (!video) return;
         video.srcObject = remoteStream;
-    }, [isActive, remoteStream]);
+    }, [collapsed, isActive, remoteStream]);
 
-    if (!connected) return null;
-    const badgeClass =
-        status === 'live'
-            ? 'ops-badge--emerald'
-            : status === 'connecting'
-                ? 'ops-badge--indigo'
-                : status === 'error'
-                    ? 'ops-badge--red'
-                    : '';
-
-    const statusLabel =
-        status === 'live'
+    const statusLabel = !connected
+        ? 'Chưa kết nối phòng'
+        : status === 'live'
             ? 'LIVE · WebRTC'
             : status === 'connecting'
                 ? 'Đang kết nối...'
                 : status === 'error'
                     ? 'Lỗi WebRTC'
-                    : 'Chờ bật';
+                    : 'Chưa giám sát';
 
     const content = (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-            {/* Broadcast Studio 16:9 Monitor Frame */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
             <div style={styles.videoFrame}>
                 <div style={styles.frameLabel}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <button
+                        type="button"
+                        onClick={() => setCollapsed((v) => !v)}
+                        style={styles.frameToggleBtn}
+                        title={collapsed ? 'Mở rộng khung Giám sát trực tiếp' : 'Thu gọn khung Giám sát trực tiếp'}
+                    >
+                        {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
                         <span
-                            className={status === 'live' ? 'ops-live-dot' : undefined}
+                            className={connected && status === 'live' ? 'ops-live-dot' : undefined}
                             style={{
-                                width: 7,
-                                height: 7,
+                                width: 6,
+                                height: 6,
                                 borderRadius: '50%',
-                                backgroundColor: status === 'live' ? 'var(--status-success)' : 'var(--text-dim)',
+                                backgroundColor:
+                                    connected && status === 'live'
+                                        ? 'var(--status-success)'
+                                        : 'var(--text-dim)',
                             }}
                         />
-                        <span>Main Video Mix</span>
-                    </div>
-                    <span className={`ops-badge ${badgeClass}`} style={{ fontSize: 'var(--text-2xs)' }}>
-                        {statusLabel}
-                    </span>
-                </div>
-
-                {isActive ? (
-                    <video
-                        ref={videoRef}
-                        autoPlay
-                        playsInline
-                        muted={audioMuted}
-                        style={styles.mediaEl}
-                    />
-                ) : (
-                    <div style={styles.standbyStage}>
-                        <Tv size={26} color="var(--text-on-media-muted)" />
-                        <div style={{ fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--text-on-media)' }}>
-                            Màn hình Giám sát trực tiếp
-                        </div>
-                        <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-on-media-muted)', textAlign: 'center', maxWidth: 230 }}>
-                            Xem video thực tế từ MCU song song khi kéo thả Sơ đồ SVG (dùng 1 video port).
-                        </div>
+                        <span>Giám sát trực tiếp</span>
+                    </button>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                         <button
                             type="button"
-                            onClick={onStart}
-                            className="ops-btn ops-btn--sm ops-btn--primary"
-                            style={{ marginTop: 4 }}
-                        >
-                            <Play size={11} /> Bật Giám sát
-                        </button>
-                    </div>
-                )}
-
-                {isActive && (
-                    <div style={styles.controlBar}>
-                        <button
-                            type="button"
+                            disabled={!isActive}
                             onClick={() => setAudioMuted((m) => !m)}
-                            className={`ops-btn ops-btn--xs ${audioMuted ? '' : 'ops-btn--success'}`}
-                            title="Bật/tắt âm thanh giám sát tại máy vận hành"
+                            style={styles.frameIconBtn}
+                            title={audioMuted ? 'Bật tiếng giám sát' : 'Tắt tiếng giám sát'}
                         >
-                            {audioMuted ? <VolumeX size={11} /> : <Volume2 size={11} />}
-                            {audioMuted ? 'Tắt loa' : 'Đang nghe'}
+                            {audioMuted ? <VolumeX size={12} /> : <Volume2 size={12} />}
                         </button>
                         <button
                             type="button"
+                            disabled={!isActive || collapsed}
                             onClick={() => void videoRef.current?.requestFullscreen?.()}
-                            className="ops-btn ops-btn--xs"
+                            style={styles.frameIconBtn}
                             title="Phóng to toàn màn hình"
                         >
-                            <Maximize2 size={11} /> Phóng to
+                            <Maximize2 size={11} />
+                        </button>
+                    </div>
+                </div>
+
+                <div style={{ display: collapsed ? 'none' : 'block' }}>
+                    {isActive ? (
+                        <video
+                            ref={videoRef}
+                            autoPlay
+                            playsInline
+                            muted={audioMuted}
+                            style={styles.mediaEl}
+                        />
+                    ) : (
+                        <div style={styles.standbyStage}>
+                            <div style={styles.standbyTitle}>
+                                {connected
+                                    ? 'Bấm Giám sát để xem hình ảnh trực tiếp.'
+                                    : 'Chọn phòng bên trái, kết nối rồi bấm Giám sát.'}
+                            </div>
+                            <div style={styles.standbySub}>
+                                Mỗi lúc giám sát 1 cuộc họp (dùng 1 cổng license).
+                            </div>
+                        </div>
+                    )}
+
+                    <div style={styles.controlBar}>
+                        <span
+                            style={{
+                                fontSize: 10.5,
+                                fontWeight: 600,
+                                color:
+                                    connected && status === 'live'
+                                        ? 'var(--text-success)'
+                                        : status === 'error'
+                                            ? 'var(--badge-red-text)'
+                                            : 'var(--text-muted)',
+                                flex: '1 1 0',
+                                minWidth: 0,
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                            }}
+                            title={statusLabel}
+                        >
+                            {statusLabel}
+                        </span>
+
+                        <button
+                            type="button"
+                            disabled={!connected || isActive}
+                            onClick={onStart}
+                            className="ops-btn ops-btn--xs ops-btn--primary"
+                            style={{ flexShrink: 0 }}
+                            title={
+                                connected
+                                    ? 'Bắt đầu xem hình ảnh trực tiếp qua WebRTC'
+                                    : 'Hãy kết nối vào phòng họp trước khi bật giám sát'
+                            }
+                        >
+                            <Play size={10} /> Giám sát
                         </button>
                         <button
                             type="button"
+                            disabled={!isActive}
                             onClick={onStop}
-                            className="ops-btn ops-btn--xs ops-btn--danger"
-                            style={{ marginLeft: 'auto' }}
+                            className={`ops-btn ops-btn--xs ${isActive ? 'ops-btn--danger' : ''}`}
+                            style={{ flexShrink: 0 }}
+                            title="Dừng giám sát"
                         >
-                            <Square size={10} /> Tắt
+                            <Square size={9} /> Dừng
                         </button>
                     </div>
-                )}
+                </div>
             </div>
 
             {error && <div style={styles.errorBox}>{error}</div>}
 
-            {presenter && (
+            {connected && presenter && (
                 <div style={styles.videoFrame}>
                     <div style={styles.frameLabel}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
-                            <Monitor size={11} color="var(--text-accent)" />
+                            <Monitor size={11} color="var(--raw-sky-400)" />
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 Trình chiếu · {presenter.name}
                             </span>
                         </div>
-                        <span className="ops-badge ops-badge--sky" style={{ fontSize: 10 }}>SLIDE</span>
+                        <span className="ops-badge ops-badge--sky" style={{ fontSize: 9.5 }}>SLIDE</span>
                     </div>
                     {presentationImageUrl ? (
-                        <img src={presentationImageUrl} alt="Presentation" style={styles.mediaEl} />
+                        <img src={presentationImageUrl} alt="Presentation" style={styles.slideEl} />
                     ) : (
-                        <div style={{ ...styles.standbyStage, minHeight: 110 }}>
-                            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                        <div style={{ ...styles.standbyStage, height: 84 }}>
+                            <span style={{ fontSize: 11, color: 'var(--text-on-media-muted)' }}>
                                 Đang chờ khung hình trình chiếu...
                             </span>
                         </div>
@@ -177,15 +207,15 @@ export const LiveMonitorPanel = memo(LiveMonitorPanelComponent);
 
 const styles: Record<string, CSSProperties> = {
     errorBox: {
-        padding: 'var(--space-2) var(--space-3)',
-        borderRadius: 'var(--radius-md)',
+        padding: '5px 8px',
+        borderRadius: 'var(--radius-sm)',
         backgroundColor: 'var(--badge-red-bg)',
         border: '1px solid var(--badge-red-border)',
         color: 'var(--badge-red-text)',
-        fontSize: 'var(--text-xs)',
+        fontSize: 11,
     },
     videoFrame: {
-        borderRadius: 'var(--radius-lg)',
+        borderRadius: 'var(--radius-md)',
         overflow: 'hidden',
         border: '1px solid var(--border-default)',
         backgroundColor: 'var(--surface-media)',
@@ -195,27 +225,70 @@ const styles: Record<string, CSSProperties> = {
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 6,
-        padding: '6px 9px',
-        fontSize: 'var(--text-xs)',
-        fontWeight: 600,
-        color: 'var(--text-secondary)',
-        backgroundColor: 'var(--surface-sub)',
-        borderBottom: '1px solid var(--border-subtle)',
+        height: 26,
+        padding: '0 8px',
+        fontSize: 11,
+        fontWeight: 700,
+        color: 'var(--rmx-brandbar-fg)',
+        background: 'var(--rmx-brandbar-bg)',
+        borderBottom: '1px solid var(--rmx-brandbar-border)',
+    },
+    frameToggleBtn: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 5,
+        border: 'none',
+        background: 'transparent',
+        color: 'inherit',
+        fontSize: 11,
+        fontWeight: 700,
+        padding: 0,
+        cursor: 'pointer',
+    },
+    frameIconBtn: {
+        width: 20,
+        height: 20,
+        border: 'none',
+        borderRadius: 'var(--radius-xs)',
+        background: 'transparent',
+        color: 'var(--rmx-brandbar-muted)',
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        cursor: 'pointer',
     },
     standbyStage: {
-        aspectRatio: '16 / 9',
-        minHeight: 165,
+        height: 100,
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 6,
-        padding: 'var(--space-4)',
+        gap: 4,
+        padding: '8px 12px',
         backgroundColor: 'var(--surface-media)',
+        textAlign: 'center',
+    },
+    standbyTitle: {
+        fontSize: 11.5,
+        fontWeight: 600,
+        color: 'var(--text-on-media)',
+        lineHeight: 1.35,
+    },
+    standbySub: {
+        fontSize: 10.5,
+        color: 'var(--text-on-media-muted)',
+        lineHeight: 1.3,
     },
     mediaEl: {
         width: '100%',
-        aspectRatio: '16 / 9',
+        height: 156,
+        objectFit: 'contain',
+        display: 'block',
+        backgroundColor: 'var(--surface-video)',
+    },
+    slideEl: {
+        width: '100%',
+        height: 118,
         objectFit: 'contain',
         display: 'block',
         backgroundColor: 'var(--surface-video)',
@@ -223,9 +296,10 @@ const styles: Record<string, CSSProperties> = {
     controlBar: {
         display: 'flex',
         alignItems: 'center',
-        gap: 6,
-        padding: '6px 8px',
-        backgroundColor: 'var(--surface-sub)',
+        gap: 5,
+        height: 30,
+        padding: '0 7px',
+        backgroundColor: 'var(--surface-panel)',
         borderTop: '1px solid var(--border-subtle)',
     },
 };

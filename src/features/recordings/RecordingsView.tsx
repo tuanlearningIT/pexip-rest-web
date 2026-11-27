@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FC } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
 import {
     Edit3,
     Film,
@@ -16,6 +16,14 @@ import { getErrorMessage } from '@/utils/formatters';
 import { DualVideoPlayer } from './DualVideoPlayer';
 import { formatBytes, formatDuration } from './recordingFormatters';
 
+const RECORDING_STATE_LABELS: Record<RecordingInfo['state'], string> = {
+    waiting: 'Đang chờ',
+    recording: 'Đang ghi',
+    finalizing: 'Đang chốt file',
+    done: 'Hoàn tất',
+    error: 'Lỗi',
+};
+
 export const RecordingsView: FC = () => {
     const { hasPerm } = useOpsAuth();
     const canEdit = hasPerm('recordings.edit');
@@ -26,6 +34,7 @@ export const RecordingsView: FC = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [search, setSearch] = useState('');
+    const searchInputRef = useRef<HTMLInputElement | null>(null);
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [segIndex, setSegIndex] = useState(0);
     const [editing, setEditing] = useState(false);
@@ -135,12 +144,27 @@ export const RecordingsView: FC = () => {
                 <div className="ops-search-box" style={{ flex: '1 1 240px', maxWidth: 380, height: 'var(--ctrl-md)' }}>
                     <Search size={13} color="var(--text-dim)" style={{ flexShrink: 0 }} />
                     <input
+                        ref={searchInputRef}
                         className="ops-bare-input"
                         style={styles.searchInput}
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         placeholder="Tìm theo tiêu đề, tên phòng, người ghi..."
                     />
+                    {search && (
+                        <button
+                            type="button"
+                            className="ops-search-clear"
+                            onClick={() => {
+                                setSearch('');
+                                searchInputRef.current?.focus();
+                            }}
+                            title="Xóa từ khóa tìm kiếm"
+                            aria-label="Xóa tìm kiếm bản ghi"
+                        >
+                            <X size={12} />
+                        </button>
+                    )}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     {diskFreePct !== null && (
@@ -332,7 +356,7 @@ export const RecordingsView: FC = () => {
                                             }`}
                                             title={rec.error}
                                         >
-                                            {rec.state}
+                                            {RECORDING_STATE_LABELS[rec.state] ?? rec.state}
                                         </span>
                                     </td>
                                     <td style={styles.td}>

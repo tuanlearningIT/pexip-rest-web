@@ -36,7 +36,7 @@ export const NodeHealthStrip: FC<NodeHealthStripProps> = memo(
                             className={`ops-btn ops-btn--xs ops-mono ${
                                 item.reachable ? 'ops-btn--emerald-soft' : 'ops-btn--red-soft'
                             }`}
-                            style={{ cursor: canSelectNode ? 'pointer' : 'default' }}
+                            style={{ cursor: canSelectNode ? 'pointer' : 'default', opacity: canSelectNode ? 1 : 0.88 }}
                         >
                             {item.reachable ? '●' : '✕'} {item.host}
                             {isMgmt ? ' (Mgmt)' : ''} ·{' '}

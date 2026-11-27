@@ -6,7 +6,17 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', 'server/dist', 'recorder/dist', 'src/pexip-ops-console']),
+  globalIgnores([
+    'dist',
+    'server/dist',
+    'recorder/dist',
+    'tests/dist',
+    'src/pexip-ops-console',
+    'playwright-report',
+    'test-results',
+    'cypress/videos',
+    'cypress/screenshots',
+  ]),
 
   // =========================================================================
   // FRONTEND (React 19 + Vite 8 + FSD v2.1)
@@ -23,6 +33,7 @@ export default defineConfig([
       globals: globals.browser,
     },
     rules: {
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       'no-restricted-imports': [
         'error',
         {
@@ -61,15 +72,25 @@ export default defineConfig([
                 '../auth/*',
                 '../cluster/*',
                 '../dev-studio/*',
-                '../header/*',
                 '../monitor/*',
                 '../operations/*',
                 '../ops-toolbar/*',
                 '../participants/*',
-                '../portal/*',
                 '../recordings/*',
                 '../stage/*',
                 '../workspace/*',
+                '../../addressbook/*',
+                '../../admin/*',
+                '../../auth/*',
+                '../../cluster/*',
+                '../../dev-studio/*',
+                '../../monitor/*',
+                '../../operations/*',
+                '../../ops-toolbar/*',
+                '../../participants/*',
+                '../../recordings/*',
+                '../../stage/*',
+                '../../workspace/*',
               ],
               message:
                 'FSD v2.1: Cấm import chéo giữa các slice trong features/. Hãy ghép nối ở tầng pages/.',
@@ -108,8 +129,10 @@ export default defineConfig([
                 '@/pages/**',
                 '../features/*',
                 '../../features/*',
+                '../../../features/*',
                 '../pages/*',
                 '../../pages/*',
+                '../../../pages/*',
               ],
               message: 'FSD v2.1: Tầng nền không được import ngược từ features/ hoặc pages/.',
             },
@@ -215,6 +238,40 @@ export default defineConfig([
           ],
         },
       ],
+    },
+  },
+  // =========================================================================
+  // AUTOMATED TESTS (TypeScript: Node node:test + Cypress E2E)
+  // =========================================================================
+  {
+    files: ['tests/**/*.ts', 'cypress.config.ts'],
+    extends: [js.configs.recommended, tseslint.configs.recommended],
+    languageOptions: {
+      globals: globals.node,
+    },
+    rules: {
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+    },
+  },
+  {
+    files: ['cypress/e2e/**/*.cy.ts'],
+    extends: [js.configs.recommended, tseslint.configs.recommended],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+        cy: 'readonly',
+        Cypress: 'readonly',
+        describe: 'readonly',
+        it: 'readonly',
+        before: 'readonly',
+        beforeEach: 'readonly',
+        after: 'readonly',
+        afterEach: 'readonly',
+        expect: 'readonly',
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
     },
   },
 ])

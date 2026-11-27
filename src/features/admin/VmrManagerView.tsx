@@ -17,6 +17,8 @@ const HOST_VIEW_OPTIONS = [
     ['ac', 'Adaptive Composition (ac)'],
 ] as const;
 
+const HOST_VIEW_LABEL_MAP = new Map<string, string>(HOST_VIEW_OPTIONS);
+
 export const VmrManagerView: FC = () => {
     const { branding } = useOpsAuth();
     const defaultIvrThemeUri = branding.defaultIvrThemeId
@@ -240,7 +242,7 @@ export const VmrManagerView: FC = () => {
                                             <span className="ops-badge">Chỉ Host</span>
                                         )}
                                     </td>
-                                    <td style={styles.td}>{v.host_view}</td>
+                                    <td style={styles.td}>{HOST_VIEW_LABEL_MAP.get(v.host_view) ?? v.host_view}</td>
                                     <td style={styles.td}>
                                         <div style={{ display: 'flex', gap: 5 }}>
                                             <button type="button" onClick={() => startEdit(v)} className="ops-btn ops-btn--xs">
@@ -270,13 +272,13 @@ const styles: Record<string, CSSProperties> = {
     },
     errorBox: {
         padding: '8px 10px',
-        borderRadius: 8,
+        borderRadius: 'var(--radius-md)',
         backgroundColor: 'var(--badge-red-bg)',
         border: '1px solid var(--badge-red-border)',
         color: 'var(--badge-red-text)',
         fontSize: 12,
     },
-    tableWrap: { overflowX: 'auto', maxHeight: 380, overflowY: 'auto', borderRadius: 9, border: '1px solid var(--border-subtle)' },
+    tableWrap: { overflowX: 'auto', maxHeight: 380, overflowY: 'auto', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' },
     table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
     th: {
         textAlign: 'left',

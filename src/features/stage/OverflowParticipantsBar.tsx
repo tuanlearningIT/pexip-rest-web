@@ -73,7 +73,7 @@ export const OverflowParticipantsBar = memo(OverflowParticipantsBarComponent);
 const styles: Record<string, CSSProperties> = {
     overflowBox: {
         padding: 12,
-        borderRadius: 10,
+        borderRadius: 'var(--radius-lg)',
         backgroundColor: 'var(--surface-sub)',
         border: '1px solid var(--border-subtle)',
     },
@@ -82,7 +82,7 @@ const styles: Record<string, CSSProperties> = {
         alignItems: 'center',
         gap: 6,
         padding: '6px 10px',
-        borderRadius: 8,
+        borderRadius: 'var(--radius-md)',
         backgroundColor: 'var(--surface-card)',
         border: '1px solid var(--border-default)',
         color: 'var(--text-primary)',

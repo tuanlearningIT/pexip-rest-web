@@ -92,7 +92,7 @@ const styles: Record<string, CSSProperties> = {
         alignItems: 'center',
         gap: 8,
         padding: '4px 9px',
-        borderRadius: 8,
+        borderRadius: 'var(--radius-md)',
         backgroundColor: 'var(--badge-sky-bg)',
         border: '1px solid var(--badge-sky-border)',
     },

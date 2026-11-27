@@ -27,9 +27,6 @@ export function useRoomTabs() {
 
     const nextTabSeqRef = useRef(1);
     const workspaceRefs = useRef<Map<string, RoomWorkspaceHandle>>(new Map());
-    const refCallbacksMap = useRef<Map<string, (instance: RoomWorkspaceHandle | null) => void>>(
-        new Map()
-    );
     const activeTabIdRef = useRef(activeTabId);
     const tabsRef = useRef(tabs);
     const tabSummariesRef = useRef(tabSummaries);
@@ -47,24 +44,23 @@ export function useRoomTabs() {
         tabSummariesRef.current = tabSummaries;
     }, [tabSummaries]);
 
-    // Ổn định callback ref theo tabId để React không detach/reattach RoomWorkspace mỗi lần App re-render
-    const getWorkspaceRefCallback = useCallback((tabId: string) => {
-        let cb = refCallbacksMap.current.get(tabId);
-        if (!cb) {
-            cb = (instance: RoomWorkspaceHandle | null) => {
-                if (instance) {
-                    workspaceRefs.current.set(tabId, instance);
-                } else {
-                    workspaceRefs.current.delete(tabId);
-                }
-            };
-            refCallbacksMap.current.set(tabId, cb);
-        }
-        return cb;
-    }, []);
+    const registerWorkspaceHandle = useCallback(
+        (tabId: string, instance: RoomWorkspaceHandle | null) => {
+            if (instance) {
+                workspaceRefs.current.set(tabId, instance);
+            } else {
+                workspaceRefs.current.delete(tabId);
+            }
+        },
+        []
+    );
 
     const logToActiveTab = useCallback((text: string) => {
         workspaceRefs.current.get(activeTabIdRef.current)?.setExternalLog(text);
+    }, []);
+
+    const openDevStudioOnActiveTab = useCallback(() => {
+        workspaceRefs.current.get(activeTabIdRef.current)?.openDevStudio();
     }, []);
 
     const getActiveSummary = useCallback(
@@ -94,39 +90,13 @@ export function useRoomTabs() {
         });
     }, []);
 
-    // Chỉ cấp Set mới khi tập alias đang mở thực sự thay đổi (giữ memo cho ClusterRoomsPanel)
-    const openAliasesKey = useMemo(() => {
-        const list: string[] = [];
-        for (const tab of tabs) {
-            const alias = (tabSummaries[tab.id]?.alias || tab.initialConferenceAlias)
-                .trim()
-                .toLowerCase();
-            if (alias) list.push(alias);
-        }
-        list.sort();
-        return list.join('\n');
-    }, [tabSummaries, tabs]);
-
-    const openAliases = useMemo(() => {
-        const set = new Set<string>();
-        if (openAliasesKey) {
-            for (const alias of openAliasesKey.split('\n')) {
-                if (alias) set.add(alias);
-            }
-        }
-        return set;
-    }, [openAliasesKey]);
-
     const globalStats = useMemo(() => {
         let sseCount = 0;
-        let totalParticipants = 0;
         for (const tab of tabs) {
             const summary = tabSummaries[tab.id];
-            if (!summary) continue;
-            if (summary.sseConnected) sseCount += 1;
-            totalParticipants += summary.participantCount;
+            if (summary?.sseConnected) sseCount += 1;
         }
-        return { sseCount, totalParticipants };
+        return { sseCount };
     }, [tabSummaries, tabs]);
 
     const handleAddManualTab = useCallback(() => {
@@ -143,7 +113,9 @@ export function useRoomTabs() {
     }, []);
 
     const handleOpenRoomFromDashboard = useCallback((room: ClusterRoomOverview) => {
-        const targetAliasLower = room.primaryAlias.trim().toLowerCase();
+        const targetAliases = new Set(
+            [room.primaryAlias, ...room.aliases].map((a) => a.trim().toLowerCase()).filter(Boolean)
+        );
         const currentTabs = tabsRef.current;
         const currentSummaries = tabSummariesRef.current;
 
@@ -151,7 +123,7 @@ export function useRoomTabs() {
             const alias = (currentSummaries[tab.id]?.alias || tab.initialConferenceAlias)
                 .trim()
                 .toLowerCase();
-            return alias === targetAliasLower;
+            return Boolean(alias) && targetAliases.has(alias);
         });
 
         if (existingTab) {
@@ -162,7 +134,7 @@ export function useRoomTabs() {
         const activeSummary = currentSummaries[activeTabIdRef.current];
         const newId = `room-${++nextTabSeqRef.current}`;
         const newTab = createInitialTab(newId, {
-            initialNodeAddress: activeSummary?.nodeAddress || ENV_CONFIG.nodeIp,
+            initialNodeAddress: room.mediaNodeIp || activeSummary?.nodeAddress || ENV_CONFIG.nodeIp,
             initialConferenceAlias: room.primaryAlias,
             initialDisplayName: activeSummary?.displayName || ENV_CONFIG.displayName,
             initialPin: room.hostPin || ENV_CONFIG.hostPin,
@@ -172,13 +144,12 @@ export function useRoomTabs() {
 
         const singleTab = currentTabs.length === 1 ? currentTabs[0] : null;
         const isSingleBlankTab =
-            Boolean(singleTab) &&
-            !currentSummaries[singleTab!.id]?.connected &&
-            !(currentSummaries[singleTab!.id]?.alias || singleTab!.initialConferenceAlias).trim();
+            singleTab !== null &&
+            !currentSummaries[singleTab.id]?.connected &&
+            !(currentSummaries[singleTab.id]?.alias || singleTab.initialConferenceAlias).trim();
 
         if (isSingleBlankTab && singleTab) {
             workspaceRefs.current.delete(singleTab.id);
-            refCallbacksMap.current.delete(singleTab.id);
             setTabSummaries((prev) => {
                 const next = { ...prev };
                 delete next[singleTab.id];
@@ -208,7 +179,6 @@ export function useRoomTabs() {
         }
 
         workspaceRefs.current.delete(tabId);
-        refCallbacksMap.current.delete(tabId);
         setTabSummaries((prev) => {
             if (!(tabId in prev)) return prev;
             const next = { ...prev };
@@ -244,10 +214,10 @@ export function useRoomTabs() {
         setActiveTabId,
         tabSummaries,
         closingTabIds,
-        openAliases,
         globalStats,
-        getWorkspaceRefCallback,
+        registerWorkspaceHandle,
         logToActiveTab,
+        openDevStudioOnActiveTab,
         getActiveSummary,
         handleSummaryChange,
         handleAddManualTab,

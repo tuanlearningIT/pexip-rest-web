@@ -1,144 +1,280 @@
-import { memo, useMemo, type CSSProperties, type FC } from 'react';
-import { ChevronDown, LayoutGrid } from 'lucide-react';
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
+import { Check, ChevronDown, LayoutGrid, Sparkles } from 'lucide-react';
 import { Z_INDEX } from '@/styles/zIndex';
-
-const PRIMARY_LAYOUT_ORDER = ['1:7', '2:21', '2x2', '3x3', 'ac'];
+import type { LayoutGeometry } from '@/types/layout';
 
 interface SmartLayoutPickerProps {
     busy: boolean;
     currentLayout: string;
     quickLayouts: string[];
-    menuOpen: boolean;
-    onToggleMenu: () => void;
-    onCloseMenu: () => void;
+    layoutGeometries?: Record<string, LayoutGeometry>;
     onSelectLayout: (layout: string) => void;
 }
+
+function formatLayoutDisplayName(layout: string): string {
+    if (layout === 'ac') return 'AI Adaptive (ac)';
+    return layout;
+}
+
+const MiniLayoutGlyph: FC<{ layout: string; geometry?: LayoutGeometry; active: boolean }> = memo(
+    ({ layout, geometry, active }) => {
+        if (layout === 'ac') {
+            return (
+                <div style={styles.glyphFallback}>
+                    <Sparkles size={14} color={active ? 'var(--text-accent)' : 'var(--text-muted)'} />
+                </div>
+            );
+        }
+
+        if (!geometry || !geometry.canvasWidth || !geometry.canvasHeight || geometry.rects.length === 0) {
+            return (
+                <div style={styles.glyphFallback}>
+                    <LayoutGrid size={14} color={active ? 'var(--text-accent)' : 'var(--text-muted)'} />
+                </div>
+            );
+        }
+
+        const x0 = geometry.canvasX ?? 0;
+        const y0 = geometry.canvasY ?? 0;
+        const w = geometry.canvasWidth;
+        const h = geometry.canvasHeight;
+        const gap = Math.max(w, h) * 0.015;
+        const maxArea = Math.max(...geometry.rects.map((r) => r.width * r.height));
+
+        return (
+            <svg
+                viewBox={`${x0} ${y0} ${w} ${h}`}
+                width="44"
+                height="25"
+                style={styles.glyphSvg}
+                aria-hidden="true"
+            >
+                {geometry.rects.map((r, idx) => {
+                    const isMainTile = r.width * r.height >= maxArea * 0.92;
+                    return (
+                        <rect
+                            key={r.slot ?? idx}
+                            x={r.x + gap}
+                            y={r.y + gap}
+                            width={Math.max(1, r.width - gap * 2)}
+                            height={Math.max(1, r.height - gap * 2)}
+                            fill={
+                                active
+                                    ? isMainTile
+                                        ? 'var(--accent-primary)'
+                                        : 'color-mix(in srgb, var(--accent-primary) 42%, var(--surface-panel))'
+                                    : isMainTile
+                                        ? 'var(--text-muted)'
+                                        : 'var(--border-strong)'
+                            }
+                        />
+                    );
+                })}
+            </svg>
+        );
+    }
+);
 
 const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
     busy,
     currentLayout,
     quickLayouts,
-    menuOpen,
-    onToggleMenu,
-    onCloseMenu,
+    layoutGeometries,
     onSelectLayout,
 }) => {
-    const { pinnedButtons, overflowLayouts } = useMemo(() => {
-        const primaries = PRIMARY_LAYOUT_ORDER.filter((l) => quickLayouts.includes(l));
-        const base = primaries.length >= 3 ? primaries : quickLayouts.slice(0, 5);
-        const visible = [...base];
-        if (currentLayout && !visible.includes(currentLayout)) {
-            visible.push(currentLayout);
+    const [open, setOpen] = useState(false);
+    const wrapRef = useRef<HTMLDivElement | null>(null);
+
+    const allLayouts = useMemo(() => {
+        const list = [...quickLayouts];
+        if (currentLayout && !list.includes(currentLayout)) {
+            list.unshift(currentLayout);
         }
-        const extra = quickLayouts.filter((l) => !visible.includes(l));
-        return { pinnedButtons: visible, overflowLayouts: extra };
+        return list;
     }, [currentLayout, quickLayouts]);
 
+    useEffect(() => {
+        if (!open) return;
+        const onDocClick = (e: MouseEvent) => {
+            if (wrapRef.current && e.target instanceof Node && !wrapRef.current.contains(e.target)) {
+                setOpen(false);
+            }
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setOpen(false);
+        };
+        document.addEventListener('mousedown', onDocClick);
+        window.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('mousedown', onDocClick);
+            window.removeEventListener('keydown', onKey);
+        };
+    }, [open]);
+
+    const activeLabel = currentLayout || allLayouts[0] || 'Bố cục';
+
     return (
-        <>
-            <LayoutGrid size={12} color="var(--text-dim)" style={{ flexShrink: 0 }} />
-            <div className="ops-segmented">
-                {pinnedButtons.map((layout) => {
-                    const isCurrent = currentLayout === layout;
-                    return (
-                        <button
-                            key={layout}
-                            type="button"
-                            disabled={busy}
-                            onClick={() => onSelectLayout(layout)}
-                            className={`ops-segmented__btn${isCurrent ? ' ops-segmented__btn--active' : ''}`}
-                            style={{ padding: '3px 7px', fontSize: 11 }}
-                        >
-                            {layout}
-                        </button>
-                    );
-                })}
-            </div>
-            {overflowLayouts.length > 0 && (
-                <div style={{ position: 'relative' }}>
-                    <button
-                        type="button"
-                        disabled={busy}
-                        onClick={onToggleMenu}
-                        className={`ops-btn ops-btn--xs ${menuOpen ? 'ops-btn--sky-soft' : ''}`}
-                        title="Chọn thêm layout mở rộng & tùy chỉnh của Pexip"
-                    >
-                        Khác <ChevronDown size={11} />
-                    </button>
-                    {menuOpen && (
-                        <div className="ops-popover" style={styles.layoutDropdown}>
-                            <div style={styles.layoutDropdownTitle}>Bố cục mở rộng &amp; Tùy chỉnh</div>
-                            <div style={styles.layoutGrid}>
-                                {overflowLayouts.map((layout) => {
-                                    const isCurrent = currentLayout === layout;
-                                    const isLongName = layout.length > 10;
-                                    return (
-                                        <button
-                                            key={layout}
-                                            type="button"
-                                            disabled={busy}
-                                            title={layout}
-                                            onClick={() => {
-                                                onCloseMenu();
-                                                onSelectLayout(layout);
-                                            }}
-                                            className={`ops-btn ops-btn--xs ${isCurrent ? 'ops-btn--sky-soft' : ''}`}
-                                            style={{
-                                                ...styles.layoutOptionBtn,
-                                                gridColumn: isLongName ? '1 / -1' : undefined,
-                                            }}
-                                        >
-                                            <span style={styles.layoutOptionLabel}>{layout}</span>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </div>
-                    )}
+        <div ref={wrapRef} style={{ position: 'relative', display: 'inline-flex' }}>
+            <button
+                type="button"
+                disabled={busy}
+                aria-label="Chọn bố cục phòng họp"
+                aria-haspopup="menu"
+                aria-expanded={open}
+                title="Đổi bố cục phòng họp"
+                onClick={() => setOpen((v) => !v)}
+                className="ops-btn ops-btn--sm"
+                style={{
+                    ...styles.triggerBtn,
+                    borderColor: open ? 'var(--accent-primary)' : undefined,
+                }}
+            >
+                <LayoutGrid size={12} color="var(--text-secondary)" />
+                <span className="ops-tabular">{activeLabel}</span>
+                <ChevronDown size={11} color="var(--text-dim)" />
+            </button>
+
+            {open && (
+                <div className="ops-popover" role="menu" aria-label="Danh sách bố cục phòng họp" style={styles.popover}>
+                    <div style={styles.popoverHead}>
+                        <span>Bố cục phòng họp</span>
+                        <span style={styles.popoverCount}>{allLayouts.length} mẫu</span>
+                    </div>
+                    <div style={styles.grid}>
+                        {allLayouts.map((layout) => {
+                            const isSelected = layout === currentLayout;
+                            return (
+                                <button
+                                    key={layout}
+                                    type="button"
+                                    disabled={busy}
+                                    role="menuitemradio"
+                                    aria-checked={isSelected}
+                                    onClick={() => {
+                                        setOpen(false);
+                                        if (layout !== currentLayout) onSelectLayout(layout);
+                                    }}
+                                    style={{
+                                        ...styles.tileBtn,
+                                        ...(isSelected ? styles.tileBtnActive : undefined),
+                                    }}
+                                    title={formatLayoutDisplayName(layout)}
+                                >
+                                    <MiniLayoutGlyph
+                                        layout={layout}
+                                        geometry={layoutGeometries?.[layout]}
+                                        active={isSelected}
+                                    />
+                                    <span style={styles.tileLabel}>
+                                        <span style={styles.tileLabelText}>{layout}</span>
+                                        {isSelected && <Check size={10} color="var(--text-accent)" style={{ flexShrink: 0 }} />}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
                 </div>
             )}
-        </>
+        </div>
     );
 };
 
 export const SmartLayoutPicker = memo(SmartLayoutPickerComponent);
 
 const styles: Record<string, CSSProperties> = {
-    layoutDropdown: {
+    triggerBtn: {
+        gap: 5,
+        padding: '0 8px',
+        fontWeight: 600,
+    },
+    popover: {
         position: 'absolute',
-        left: 0,
-        top: 'calc(100% + 6px)',
-        width: 300,
-        maxWidth: 'calc(100vw - 24px)',
-        maxHeight: '60vh',
-        overflowY: 'auto',
-        padding: 10,
+        right: 0,
+        left: 'auto',
+        top: 'calc(100% + 5px)',
+        width: 342,
+        maxWidth: 'calc(100vw / var(--ui-zoom, 1) - 24px)',
+        maxHeight: 'calc(75vh / var(--ui-zoom, 1))',
+        padding: 8,
         zIndex: Z_INDEX.popover,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 6,
     },
-    layoutDropdownTitle: {
-        fontSize: 10.5,
+    popoverHead: {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingBottom: 5,
+        borderBottom: '1px solid var(--border-subtle)',
+        fontSize: 11.5,
         fontWeight: 700,
-        textTransform: 'uppercase',
-        letterSpacing: '0.04em',
-        color: 'var(--text-muted)',
-        marginBottom: 7,
+        color: 'var(--text-primary)',
     },
-    layoutGrid: {
+    popoverCount: {
+        fontSize: 10.5,
+        fontWeight: 500,
+        color: 'var(--text-muted)',
+    },
+    grid: {
         display: 'grid',
         gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
         gap: 5,
+        maxHeight: 280,
+        overflowY: 'auto',
     },
-    layoutOptionBtn: {
-        justifyContent: 'flex-start',
+    tileBtn: {
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 4,
+        padding: '6px 4px',
+        borderRadius: 'var(--radius-sm)',
+        border: '1px solid var(--border-subtle)',
+        backgroundColor: 'var(--surface-sub)',
+        color: 'var(--text-secondary)',
+        cursor: 'pointer',
+        minWidth: 0,
+    },
+    tileBtnActive: {
+        borderColor: 'var(--accent-primary)',
+        backgroundColor: 'var(--surface-tab-active)',
+        color: 'var(--text-primary)',
+    },
+    glyphSvg: {
+        display: 'block',
+        backgroundColor: 'var(--surface-stage)',
+        border: '1px solid var(--border-default)',
+        flexShrink: 0,
+    },
+    glyphFallback: {
+        width: 44,
+        height: 25,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: 'var(--surface-stage)',
+        border: '1px solid var(--border-default)',
+        flexShrink: 0,
+    },
+    tileLabel: {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 3,
         width: '100%',
         minWidth: 0,
-        overflow: 'hidden',
+        padding: '0 3px',
     },
-    layoutOptionLabel: {
+    tileLabelText: {
         display: 'block',
         minWidth: 0,
         overflow: 'hidden',
         textOverflow: 'ellipsis',
         whiteSpace: 'nowrap',
+        textAlign: 'left',
+        fontSize: 10.5,
+        fontWeight: 600,
     },
 };

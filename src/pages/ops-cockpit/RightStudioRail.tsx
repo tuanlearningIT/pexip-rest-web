@@ -1,31 +1,17 @@
-import { lazy, memo, Suspense, type FC } from 'react';
-import { BookUser, Tv, X } from 'lucide-react';
-import type {
-    AddressEntry,
-    AddressGroup,
-    ConferenceTemplate,
-    DialTarget,
-    Registration,
-} from '@contracts/cluster';
+import { memo, type CSSProperties, type FC } from 'react';
+import { BookUser, X } from 'lucide-react';
+import type { DialTarget } from '@contracts/cluster';
+import { useOpsDirectory } from '@/context/OpsBackendContext';
+import { AddressBookDrawer } from '@/features/addressbook/AddressBookDrawer';
+import { LiveMonitorPanel } from '@/features/monitor/LiveMonitorPanel';
 import type { LiveMonitorStatus } from '@/hooks/usePexipLiveMonitor';
 import type { ActivePresenterInfo } from '@/types/pexip';
 
-const LazyLiveMonitorPanel = lazy(() =>
-    import('@/features/monitor/LiveMonitorPanel').then((m) => ({ default: m.LiveMonitorPanel }))
-);
-const LazyAddressBookDrawer = lazy(() =>
-    import('@/features/addressbook/AddressBookDrawer').then((m) => ({ default: m.AddressBookDrawer }))
-);
-
-export type RightStudioTab = 'monitor' | 'directory';
-
 interface RightStudioRailProps {
-    rightTab: RightStudioTab;
-    onSelectTab: (tab: RightStudioTab) => void;
     onCloseRail: () => void;
     backendOnline: boolean;
     isConnected: boolean;
-    isLiveMonitorActive: boolean;
+    canControl: boolean;
     liveMonitorStatus: LiveMonitorStatus;
     liveMonitorError: string | null;
     remoteStream: MediaStream | null;
@@ -33,27 +19,20 @@ interface RightStudioRailProps {
     presentationImageUrl: string | null;
     onStartMonitor: () => void;
     onStopMonitor: () => void;
-    addressGroups: AddressGroup[];
-    addressEntries: AddressEntry[];
-    templates: ConferenceTemplate[];
-    registrations: Registration[];
     conferenceAlias: string;
     connectedAliases: readonly string[];
     dialingAliases: readonly string[];
     disconnectedAliases: readonly string[];
     busy: boolean;
-    onCloseDirectory: () => void;
     onDialTarget: (target: DialTarget) => void;
     onStartTemplate: (templateId: string) => void;
 }
 
 const RightStudioRailComponent: FC<RightStudioRailProps> = ({
-    rightTab,
-    onSelectTab,
     onCloseRail,
     backendOnline,
     isConnected,
-    isLiveMonitorActive,
+    canControl,
     liveMonitorStatus,
     liveMonitorError,
     remoteStream,
@@ -61,83 +40,57 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
     presentationImageUrl,
     onStartMonitor,
     onStopMonitor,
-    addressGroups,
-    addressEntries,
-    templates,
-    registrations,
     conferenceAlias,
     connectedAliases,
     dialingAliases,
     disconnectedAliases,
     busy,
-    onCloseDirectory,
     onDialTarget,
     onStartTemplate,
-}) => (
-    <aside className="cockpit-right" aria-label="Màn hình giám sát và danh bạ">
-        <div className="ops-workbench-tabs" style={{ paddingRight: 6 }}>
-            <button
-                type="button"
-                onClick={() => onSelectTab('monitor')}
-                className={`ops-workbench-tab${rightTab === 'monitor' ? ' ops-workbench-tab--active' : ''}`}
-            >
-                <Tv size={13} />
-                <span>Giám sát</span>
-                {isLiveMonitorActive && (
-                    <span
-                        className="ops-live-dot"
-                        style={{
-                            width: 7,
-                            height: 7,
-                            borderRadius: '50%',
-                            backgroundColor: 'var(--status-success)',
-                        }}
-                    />
-                )}
-            </button>
+}) => {
+    const { addressGroups, addressEntries, templates, registrations } = useOpsDirectory();
 
+    return (
+        <aside className="cockpit-right" aria-label="Giám sát trực tiếp và Danh bạ">
+            {/* NỬA TRÊN (GỌN): Giám sát trực tiếp */}
+            <div style={styles.monitorSection}>
+                <LiveMonitorPanel
+                    embedded
+                    connected={isConnected}
+                    status={liveMonitorStatus}
+                    error={liveMonitorError}
+                    remoteStream={remoteStream}
+                    presenter={presenter}
+                    presentationImageUrl={presentationImageUrl}
+                    onStart={onStartMonitor}
+                    onStop={onStopMonitor}
+                />
+            </div>
+
+            {/* NỬA DƯỚI (FLEX: 1, CUỘN ĐỘC LẬP): Danh bạ & Mẫu họp */}
             {backendOnline && (
-                <button
-                    type="button"
-                    onClick={() => onSelectTab('directory')}
-                    className={`ops-workbench-tab${rightTab === 'directory' ? ' ops-workbench-tab--active' : ''}`}
-                >
-                    <BookUser size={13} />
-                    <span>Danh bạ &amp; Mẫu</span>
-                </button>
-            )}
-
-            <button
-                type="button"
-                onClick={onCloseRail}
-                className="ops-icon-btn"
-                style={{ marginLeft: 'auto', width: 24, height: 24 }}
-                title="Ẩn cột phải"
-            >
-                <X size={13} />
-            </button>
-        </div>
-
-        <div className="cockpit-right-scroll">
-            {rightTab === 'monitor' ? (
-                <Suspense fallback={null}>
-                    <LazyLiveMonitorPanel
-                        embedded
-                        connected={isConnected}
-                        status={liveMonitorStatus}
-                        error={liveMonitorError}
-                        remoteStream={remoteStream}
-                        presenter={presenter}
-                        presentationImageUrl={presentationImageUrl}
-                        onStart={onStartMonitor}
-                        onStop={onStopMonitor}
-                    />
-                </Suspense>
-            ) : (
-                backendOnline && (
-                    <Suspense fallback={null}>
-                        <LazyAddressBookDrawer
+                <div style={styles.addressSection}>
+                    <div className="rmx-pane-header">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+                            <BookUser size={11} />
+                            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                Danh bạ &amp; Mẫu họp
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={onCloseRail}
+                            className="ops-icon-btn"
+                            style={{ width: 20, height: 20, border: 'none' }}
+                            title="Ẩn cột Giám sát & Danh bạ"
+                        >
+                            <X size={12} />
+                        </button>
+                    </div>
+                    <div style={styles.addressBody}>
+                        <AddressBookDrawer
                             embedded
+                            canControl={canControl}
                             addressGroups={addressGroups}
                             addressEntries={addressEntries}
                             templates={templates}
@@ -147,15 +100,39 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                             dialingAliases={dialingAliases}
                             disconnectedAliases={disconnectedAliases}
                             busy={busy}
-                            onClose={onCloseDirectory}
+                            onClose={onCloseRail}
                             onDialTarget={onDialTarget}
                             onStartTemplate={onStartTemplate}
                         />
-                    </Suspense>
-                )
+                    </div>
+                </div>
             )}
-        </div>
-    </aside>
-);
+        </aside>
+    );
+};
 
 export const RightStudioRail = memo(RightStudioRailComponent);
+
+const styles: Record<string, CSSProperties> = {
+    monitorSection: {
+        padding: '6px 7px',
+        borderBottom: '1px solid var(--border-default)',
+        flexShrink: 0,
+        backgroundColor: 'var(--surface-rail)',
+    },
+    addressSection: {
+        flex: '1 0 240px',
+        minHeight: 240,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+        backgroundColor: 'var(--surface-rail)',
+    },
+    addressBody: {
+        flex: 1,
+        minHeight: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+    },
+};

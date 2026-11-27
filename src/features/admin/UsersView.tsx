@@ -6,9 +6,9 @@ import {
     type Permission,
     type UserInfo,
     type UserRole,
-} from '../../../shared/recording';
-import { opsApi } from '../../services';
-import { getErrorMessage } from '../../utils/formatters';
+} from '@contracts/recording';
+import { opsApi } from '@/services';
+import { getErrorMessage } from '@/utils/formatters';
 
 type UserRow = UserInfo & { online: boolean };
 
@@ -322,13 +322,13 @@ export const UsersView: FC = () => {
 const styles: Record<string, CSSProperties> = {
     errorBox: {
         padding: '8px 10px',
-        borderRadius: 8,
+        borderRadius: 'var(--radius-md)',
         backgroundColor: 'var(--badge-red-bg)',
         border: '1px solid var(--badge-red-border)',
         color: 'var(--badge-red-text)',
         fontSize: 12,
     },
-    tableWrap: { overflowX: 'auto', borderRadius: 9, border: '1px solid var(--border-subtle)' },
+    tableWrap: { overflowX: 'auto', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' },
     table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
     th: {
         textAlign: 'left',

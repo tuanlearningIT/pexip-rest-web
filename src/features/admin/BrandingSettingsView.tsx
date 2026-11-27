@@ -1,12 +1,12 @@
 import { useEffect, useState, type ChangeEvent, type CSSProperties, type FC } from 'react';
 import { Palette, Save, Upload } from 'lucide-react';
-import type { PexipIvrTheme } from '../../../shared/cluster';
-import { useOpsBackend } from '../../context/OpsBackendContext';
-import { opsApi } from '../../services';
-import { getErrorMessage } from '../../utils/formatters';
+import type { PexipIvrTheme } from '@contracts/cluster';
+import { useOpsAuth } from '@/context/OpsBackendContext';
+import { opsApi } from '@/services';
+import { getErrorMessage } from '@/utils/formatters';
 
 export const BrandingSettingsView: FC = () => {
-    const { branding, setBrandingLocal } = useOpsBackend();
+    const { branding, setBrandingLocal } = useOpsAuth();
     const [appName, setAppName] = useState(branding.appName);
     const [orgName, setOrgName] = useState(branding.orgName);
     const [subtitle, setSubtitle] = useState(branding.subtitle);
@@ -21,7 +21,16 @@ export const BrandingSettingsView: FC = () => {
     const [notice, setNotice] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
 
     useEffect(() => {
-        void opsApi.listIvrThemes().then(setThemes).catch(() => undefined);
+        let cancelled = false;
+        void opsApi
+            .listIvrThemes()
+            .then((list) => {
+                if (!cancelled) setThemes(list);
+            })
+            .catch(() => undefined);
+        return () => {
+            cancelled = true;
+        };
     }, []);
 
     const handleFile = (e: ChangeEvent<HTMLInputElement>) => {
@@ -119,7 +128,7 @@ export const BrandingSettingsView: FC = () => {
                     <div
                         style={{
                             padding: '8px 10px',
-                            borderRadius: 8,
+                            borderRadius: 'var(--radius-md)',
                             fontSize: 12,
                             backgroundColor: notice.tone === 'error' ? 'var(--badge-red-bg)' : 'var(--badge-emerald-bg)',
                             border: `1px solid ${notice.tone === 'error' ? 'var(--badge-red-border)' : 'var(--badge-emerald-border)'}`,
@@ -144,5 +153,5 @@ const styles: Record<string, CSSProperties> = {
     grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 },
     field: { display: 'flex', flexDirection: 'column', gap: 5 },
     label: { fontSize: 11.5, fontWeight: 600, color: 'var(--text-secondary)' },
-    previewImg: { width: 40, height: 40, borderRadius: 8, objectFit: 'contain', border: '1px solid var(--border-subtle)', padding: 3 },
+    previewImg: { width: 40, height: 40, borderRadius: 'var(--radius-md)', objectFit: 'contain', border: '1px solid var(--border-subtle)', padding: 3 },
 };

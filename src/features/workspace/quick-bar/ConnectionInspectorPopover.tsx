@@ -1,4 +1,4 @@
-import { memo, useState, type CSSProperties, type FC } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
 import { Check, Clock, Copy, LogOut, RefreshCw, Settings2, Wifi, WifiOff } from 'lucide-react';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { ConnectTimingMetrics, ParticipantSyncState } from '@/types/pexip';
@@ -37,13 +37,25 @@ const ConnectionInspectorPopoverComponent: FC<ConnectionInspectorPopoverProps> =
     onClose,
 }) => {
     const [copiedField, setCopiedField] = useState<'uuid' | 'token' | null>(null);
+    const copyTimerRef = useRef<number | null>(null);
+
+    useEffect(
+        () => () => {
+            if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+        },
+        []
+    );
 
     const copyValue = (field: 'uuid' | 'token', val: string) => {
         if (navigator.clipboard?.writeText) {
             void navigator.clipboard.writeText(val).catch(() => undefined);
         }
         setCopiedField(field);
-        window.setTimeout(() => setCopiedField((prev) => (prev === field ? null : prev)), 1500);
+        if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = window.setTimeout(() => {
+            copyTimerRef.current = null;
+            setCopiedField((prev) => (prev === field ? null : prev));
+        }, 1500);
     };
 
     return (
@@ -89,7 +101,7 @@ const ConnectionInspectorPopoverComponent: FC<ConnectionInspectorPopoverProps> =
                                 onClick={() => copyValue('uuid', selfUuid)}
                                 className="ops-icon-btn"
                                 style={{ width: 22, height: 22 }}
-                                title="Copy UUID"
+                                title="Sao chép UUID"
                             >
                                 {copiedField === 'uuid' ? (
                                     <Check size={11} color="var(--status-success)" />
@@ -112,7 +124,7 @@ const ConnectionInspectorPopoverComponent: FC<ConnectionInspectorPopoverProps> =
                                 onClick={() => copyValue('token', token)}
                                 className="ops-icon-btn"
                                 style={{ width: 22, height: 22 }}
-                                title="Copy Token"
+                                title="Sao chép Token"
                             >
                                 {copiedField === 'token' ? (
                                     <Check size={11} color="var(--status-success)" />
@@ -133,7 +145,7 @@ const ConnectionInspectorPopoverComponent: FC<ConnectionInspectorPopoverProps> =
                 )}
                 {lastLayoutSource && (
                     <div style={styles.kvRow}>
-                        <span style={styles.kvLabel}>Layout trigger</span>
+                        <span style={styles.kvLabel}>Nguồn đổi bố cục</span>
                         <span className="ops-mono" style={styles.kvVal}>
                             {lastLayoutSource} {lastLayoutAt ? `(${lastLayoutAt})` : ''}
                         </span>
@@ -162,7 +174,7 @@ const ConnectionInspectorPopoverComponent: FC<ConnectionInspectorPopoverProps> =
                         }}
                         className="ops-btn ops-btn--xs"
                     >
-                        <RefreshCw size={11} /> Re-sync SSE
+                        <RefreshCw size={11} /> Đồng bộ lại SSE
                     </button>
                 )}
                 <button
@@ -199,6 +211,9 @@ const styles: Record<string, CSSProperties> = {
         left: 0,
         top: 'calc(100% + 6px)',
         width: 340,
+        maxWidth: 'calc(100vw / var(--ui-zoom, 1) - 24px)',
+        maxHeight: 'calc(75vh / var(--ui-zoom, 1))',
+        overflowY: 'auto',
         padding: 12,
         zIndex: Z_INDEX.popover,
         display: 'flex',
@@ -244,7 +259,7 @@ const styles: Record<string, CSSProperties> = {
     timingBox: {
         marginTop: 4,
         padding: '7px 9px',
-        borderRadius: 7,
+        borderRadius: 'var(--radius-md)',
         backgroundColor: 'var(--surface-sub)',
         border: '1px solid var(--border-subtle)',
     },

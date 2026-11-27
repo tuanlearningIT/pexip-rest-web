@@ -67,7 +67,7 @@ const styles: Record<string, CSSProperties> = {
     textarea: {
         flex: '1 1 320px',
         padding: '7px 10px',
-        borderRadius: 8,
+        borderRadius: 'var(--radius-md)',
         border: '1px solid var(--border-default)',
         backgroundColor: 'var(--surface-input)',
         color: 'var(--text-primary)',

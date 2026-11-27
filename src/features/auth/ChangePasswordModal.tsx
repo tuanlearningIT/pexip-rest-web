@@ -1,8 +1,8 @@
-import { useState, type CSSProperties, type FC, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FC, type FormEvent } from 'react';
 import { KeyRound, X } from 'lucide-react';
-import { opsApi } from '../../services';
-import { Z_INDEX } from '../../styles/zIndex';
-import { getErrorMessage } from '../../utils/formatters';
+import { opsApi } from '@/services';
+import { Z_INDEX } from '@/styles/zIndex';
+import { getErrorMessage } from '@/utils/formatters';
 
 interface ChangePasswordModalProps {
     onClose: () => void;
@@ -15,6 +15,14 @@ export const ChangePasswordModal: FC<ChangePasswordModalProps> = ({ onClose }) =
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [done, setDone] = useState(false);
+    const closeTimerRef = useRef<number | null>(null);
+
+    useEffect(
+        () => () => {
+            if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+        },
+        []
+    );
 
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
@@ -31,7 +39,7 @@ export const ChangePasswordModal: FC<ChangePasswordModalProps> = ({ onClose }) =
         try {
             await opsApi.changePassword(oldPassword, newPassword);
             setDone(true);
-            window.setTimeout(onClose, 1000);
+            closeTimerRef.current = window.setTimeout(onClose, 1000);
         } catch (err) {
             setError(getErrorMessage(err));
         } finally {
@@ -120,6 +128,8 @@ const styles: Record<string, CSSProperties> = {
     modal: {
         width: '100%',
         maxWidth: 400,
+        maxHeight: 'calc(92vh / var(--ui-zoom, 1))',
+        overflowY: 'auto',
         padding: 'var(--space-4)',
         display: 'flex',
         flexDirection: 'column',
