@@ -1,0 +1,383 @@
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type FC,
+    type ReactNode,
+} from 'react';
+import type {
+    AddressEntry,
+    AddressGroup,
+    Alert,
+    BrandingConfig,
+    Conference,
+    ConferenceTemplate,
+    LicenseStatus,
+    OpsParticipant,
+    OpsSettings,
+    Platform,
+    Registration,
+    ServerEvent,
+} from '@contracts/cluster';
+import { can, type Permission, type UserInfo } from '@contracts/recording';
+import { opsApi, OpsApiError, setUseBackendProxy } from '@/services';
+import {
+    DEFAULT_BRANDING,
+    EMPTY_LICENSE,
+    OpsAlertsContext,
+    OpsAuthContext,
+    OpsDirectoryContext,
+    OpsInfraContext,
+    OpsRoomStoreContext,
+    upsertById,
+    type OpsAlertsContextValue,
+    type OpsAuthContextValue,
+    type OpsDirectoryContextValue,
+    type OpsInfraContextValue,
+    type OpsRoomStore,
+} from './opsRoomSelectors';
+import { createOpsWsConnection, type OpsWsConnection } from './opsWsClient';
+
+/* eslint-disable react-refresh/only-export-components */
+export {
+    useConferenceByAlias,
+    useNodeParticipantCounts,
+    useOpsAlerts,
+    useOpsAuth,
+    useOpsBackend,
+    useOpsDirectory,
+    useOpsInfra,
+    useOpsRoomStore,
+    useParticipantsForConference,
+    type NodeParticipantCounts,
+    type OpsAlertsContextValue,
+    type OpsAuthContextValue,
+    type OpsBackendContextValue,
+    type OpsDirectoryContextValue,
+    type OpsInfraContextValue,
+    type OpsRoomStore,
+} from './opsRoomSelectors';
+/* eslint-enable react-refresh/only-export-components */
+
+export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) => {
+    const [booting, setBooting] = useState(true);
+    const [backendOnline, setBackendOnline] = useState(false);
+    const [authDisabled, setAuthDisabled] = useState(false);
+    const [recorderEnabled, setRecorderEnabled] = useState(false);
+    const [user, setUser] = useState<UserInfo | null>(null);
+    const [permissions, setPermissions] = useState<Permission[]>([]);
+    const [wsConnected, setWsConnected] = useState(false);
+
+    const [branding, setBranding] = useState<BrandingConfig>(DEFAULT_BRANDING);
+    const [platforms, setPlatforms] = useState<Platform[]>([]);
+    const [addressGroups, setAddressGroups] = useState<AddressGroup[]>([]);
+    const [addressEntries, setAddressEntries] = useState<AddressEntry[]>([]);
+    const [templates, setTemplates] = useState<ConferenceTemplate[]>([]);
+    const [registrations, setRegistrations] = useState<Registration[]>([]);
+    const [settings, setSettings] = useState<OpsSettings>({ retentionMinutes: 30 });
+    const [license, setLicense] = useState<LicenseStatus>(EMPTY_LICENSE);
+    const [alerts, setAlerts] = useState<Alert[]>([]);
+    const [unreadAlerts, setUnreadAlerts] = useState(0);
+
+    const wsConnRef = useRef<OpsWsConnection | null>(null);
+
+    const roomDataRef = useRef<{
+        conferences: Conference[];
+        participants: OpsParticipant[];
+        platforms: Platform[];
+        listeners: Set<() => void>;
+    }>({
+        conferences: [],
+        participants: [],
+        platforms: [],
+        listeners: new Set(),
+    });
+
+    const emitRoomStore = useCallback(() => {
+        for (const listener of roomDataRef.current.listeners) {
+            listener();
+        }
+    }, []);
+
+    const roomStore = useMemo<OpsRoomStore>(
+        () => ({
+            subscribe: (listener) => {
+                roomDataRef.current.listeners.add(listener);
+                return () => {
+                    roomDataRef.current.listeners.delete(listener);
+                };
+            },
+            getConferences: () => roomDataRef.current.conferences,
+            getParticipants: () => roomDataRef.current.participants,
+            getPlatforms: () => roomDataRef.current.platforms,
+        }),
+        []
+    );
+
+    // Áp dụng Branding lên tiêu đề & token --brand-accent (chỉ ghi đè khi khác mặc định để giữ WCAG AA ở cả Dark/Light)
+    useEffect(() => {
+        if (branding.appName) document.title = branding.appName;
+        const raw = branding.accentColor?.trim() ?? '';
+        if (raw && /^#[0-9a-fA-F]{6}$/.test(raw) && raw.toUpperCase() !== '#38BDF8') {
+            document.documentElement.style.setProperty('--brand-accent', raw);
+        } else {
+            document.documentElement.style.removeProperty('--brand-accent');
+        }
+    }, [branding]);
+
+    // Khởi động song song authConfig + authMe (loại bỏ waterfall 2 RTT nối tiếp)
+    useEffect(() => {
+        let cancelled = false;
+        void (async () => {
+            try {
+                const [cfgRes, meRes] = await Promise.allSettled([
+                    opsApi.authConfig(),
+                    opsApi.authMe(),
+                ]);
+                if (cancelled) return;
+
+                if (cfgRes.status === 'rejected') {
+                    setBackendOnline(false);
+                    setUseBackendProxy(false);
+                    setAuthDisabled(true);
+                    setUser(null);
+                    setPermissions([]);
+                    return;
+                }
+
+                const cfg = cfgRes.value;
+                setBackendOnline(true);
+                setUseBackendProxy(true);
+                setAuthDisabled(cfg.authDisabled);
+                setRecorderEnabled(cfg.recorderEnabled);
+                if (cfg.branding) setBranding(cfg.branding);
+
+                if (meRes.status === 'fulfilled') {
+                    setUser(meRes.value.user);
+                    setPermissions(meRes.value.permissions);
+                } else if (meRes.reason instanceof OpsApiError && meRes.reason.status === 401) {
+                    setUser(null);
+                    setPermissions([]);
+                }
+            } finally {
+                if (!cancelled) setBooting(false);
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    // Lắng nghe sự kiện 401 toàn cục để tự quay về màn hình đăng nhập
+    useEffect(() => {
+        const onUnauth = () => {
+            if (!authDisabled) {
+                setUser(null);
+                setPermissions([]);
+            }
+        };
+        window.addEventListener('ops:unauthorized', onUnauth);
+        return () => window.removeEventListener('ops:unauthorized', onUnauth);
+    }, [authDisabled]);
+
+    const handleServerEvent = useCallback(
+        (msg: ServerEvent) => {
+            switch (msg.type) {
+                case 'snapshot':
+                    roomDataRef.current.platforms = msg.data.platforms;
+                    roomDataRef.current.conferences = msg.data.conferences;
+                    roomDataRef.current.participants = msg.data.participants;
+                    emitRoomStore();
+                    setPlatforms(msg.data.platforms);
+                    setAddressGroups(msg.data.addressGroups);
+                    setAddressEntries(msg.data.addressEntries);
+                    setTemplates(msg.data.templates);
+                    setRegistrations(msg.data.registrations);
+                    setSettings(msg.data.settings);
+                    setBranding(msg.data.branding);
+                    setLicense(msg.data.license);
+                    break;
+                case 'platform_upsert':
+                    setPlatforms((prev) => {
+                        const next = upsertById(prev, msg.platform);
+                        roomDataRef.current.platforms = next;
+                        return next;
+                    });
+                    break;
+                case 'conference_upsert':
+                    roomDataRef.current.conferences = upsertById(
+                        roomDataRef.current.conferences,
+                        msg.conference
+                    );
+                    emitRoomStore();
+                    break;
+                case 'conference_remove':
+                    roomDataRef.current.conferences = roomDataRef.current.conferences.filter(
+                        (c) => c.id !== msg.id
+                    );
+                    emitRoomStore();
+                    break;
+                case 'participant_upsert':
+                    roomDataRef.current.participants = upsertById(
+                        roomDataRef.current.participants,
+                        msg.participant
+                    );
+                    emitRoomStore();
+                    break;
+                case 'participant_remove':
+                    roomDataRef.current.participants = roomDataRef.current.participants.filter(
+                        (p) => p.id !== msg.id
+                    );
+                    emitRoomStore();
+                    break;
+                case 'address_upsert':
+                    setAddressEntries((prev) => upsertById(prev, msg.entry));
+                    break;
+                case 'address_remove':
+                    setAddressEntries((prev) => prev.filter((a) => a.id !== msg.id));
+                    break;
+                case 'address_groups':
+                    setAddressGroups(msg.groups);
+                    break;
+                case 'templates':
+                    setTemplates(msg.templates);
+                    break;
+                case 'registrations':
+                    setRegistrations(msg.registrations);
+                    break;
+                case 'settings':
+                    setSettings(msg.settings);
+                    break;
+                case 'branding':
+                    setBranding(msg.branding);
+                    break;
+                case 'license':
+                    setLicense(msg.license);
+                    break;
+                case 'alert':
+                    setAlerts((prev) => [msg.alert, ...prev].slice(0, 500));
+                    setUnreadAlerts((n) => n + 1);
+                    break;
+                default:
+                    break;
+            }
+        },
+        [emitRoomStore]
+    );
+
+    const canAccessConsole = Boolean(backendOnline && user && can(user.role, 'console'));
+
+    // Kết nối WebSocket /ws chỉ khi backend online và tài khoản có quyền console (admin / operator)
+    useEffect(() => {
+        if (!canAccessConsole) {
+            wsConnRef.current?.close();
+            wsConnRef.current = null;
+            return;
+        }
+
+        const conn = createOpsWsConnection({
+            onOpen: () => setWsConnected(true),
+            onClose: () => setWsConnected(false),
+            onUnauthorized: () => {
+                setUser(null);
+                setPermissions([]);
+            },
+            onEvent: handleServerEvent,
+        });
+        wsConnRef.current = conn;
+
+        return () => {
+            setWsConnected(false);
+            conn.close();
+            wsConnRef.current = null;
+        };
+    }, [canAccessConsole, handleServerEvent]);
+
+    const login = useCallback(async (username: string, password: string) => {
+        const res = await opsApi.login(username, password);
+        setUser(res.user);
+        setPermissions(res.permissions);
+    }, []);
+
+    const logout = useCallback(async () => {
+        await opsApi.logout().catch(() => undefined);
+        wsConnRef.current?.close();
+        setUser(null);
+        setPermissions([]);
+    }, []);
+
+    const hasPerm = useCallback(
+        (p: Permission) => {
+            if (!backendOnline) return p === 'console';
+            return Boolean(user && can(user.role, p));
+        },
+        [backendOnline, user]
+    );
+
+    const markAlertsRead = useCallback(() => setUnreadAlerts(0), []);
+    const clearAlerts = useCallback(() => {
+        setAlerts([]);
+        setUnreadAlerts(0);
+    }, []);
+
+    const authValue = useMemo<OpsAuthContextValue>(
+        () => ({
+            booting,
+            backendOnline,
+            authDisabled,
+            recorderEnabled,
+            user,
+            permissions,
+            hasPerm,
+            branding,
+            settings,
+            login,
+            logout,
+            setBrandingLocal: setBranding,
+        }),
+        [
+            authDisabled,
+            backendOnline,
+            booting,
+            branding,
+            hasPerm,
+            login,
+            logout,
+            permissions,
+            recorderEnabled,
+            settings,
+            user,
+        ]
+    );
+
+    const infraValue = useMemo<OpsInfraContextValue>(
+        () => ({ platforms, license }),
+        [license, platforms]
+    );
+
+    const alertsValue = useMemo<OpsAlertsContextValue>(
+        () => ({ wsConnected, alerts, unreadAlerts, markAlertsRead, clearAlerts }),
+        [alerts, clearAlerts, markAlertsRead, unreadAlerts, wsConnected]
+    );
+
+    const directoryValue = useMemo<OpsDirectoryContextValue>(
+        () => ({ addressGroups, addressEntries, templates, registrations }),
+        [addressEntries, addressGroups, registrations, templates]
+    );
+
+    return (
+        <OpsRoomStoreContext.Provider value={roomStore}>
+            <OpsAuthContext.Provider value={authValue}>
+                <OpsInfraContext.Provider value={infraValue}>
+                    <OpsAlertsContext.Provider value={alertsValue}>
+                        <OpsDirectoryContext.Provider value={directoryValue}>
+                            {children}
+                        </OpsDirectoryContext.Provider>
+                    </OpsAlertsContext.Provider>
+                </OpsInfraContext.Provider>
+            </OpsAuthContext.Provider>
+        </OpsRoomStoreContext.Provider>
+    );
+};

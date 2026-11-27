@@ -1,0 +1,40 @@
+// Nhóm route điều khiển cuộc họp, điểm cầu, ghi hình phiên họp, khởi chạy mẫu và cài đặt.
+
+import type { OpsState } from '../../application/opsState.ts';
+import { BadRequestError } from '../../domain/errors.ts';
+import type { ApiRouter } from '../router.ts';
+import { parseBool, parseIds, parseTargets } from '../validators.ts';
+
+export function registerConferenceRoutes(router: ApiRouter, state: OpsState) {
+  router.postConsole('/api/conferences/:id/dial', (p, b) => state.dial(p.id, parseTargets(b.targets)));
+  router.postConsole('/api/conferences/:id/invite', (p, b) => state.invite(p.id, parseTargets(b.targets), b.saveToGuests === true));
+  router.postConsole('/api/conferences/:id/lock', (p, b) => state.setLocked(p.id, parseBool(b.locked, 'locked')));
+  router.postConsole('/api/conferences/:id/mute-guests', (p, b) => state.setGuestsMuted(p.id, parseBool(b.muted, 'muted')));
+  router.postConsole('/api/conferences/:id/recording/start', (p, b, c) =>
+    state.startRecording(
+      p.id,
+      c.user!.displayName || c.user!.username,
+      typeof b.currentLayout === 'string' ? b.currentLayout : undefined,
+    ),
+  );
+  router.postConsole('/api/conferences/:id/recording/stop', (p, b) =>
+    state.stopRecording(p.id, typeof b.currentLayout === 'string' ? b.currentLayout : undefined),
+  );
+  router.postConsole('/api/conferences/:id/end', (p) => state.endConference(p.id));
+
+  router.postConsole('/api/participants/disconnect', (_, b) => state.disconnect(parseIds(b.participantIds)));
+  router.postConsole('/api/participants/reconnect', (_, b) => state.reconnect(parseIds(b.participantIds)));
+  router.postConsole('/api/participants/remove', (_, b) => state.removeFromList(parseIds(b.participantIds)));
+  router.postConsole('/api/participants/transfer', (_, b) => {
+    if (typeof b.targetConferenceId !== 'string') throw new BadRequestError('Thiếu targetConferenceId');
+    return state.transfer(parseIds(b.participantIds), b.targetConferenceId);
+  });
+  router.postConsole('/api/participants/audio-mute', (_, b) => state.setAudioMute(parseIds(b.participantIds), parseBool(b.muted, 'muted')));
+  router.postConsole('/api/participants/video-mute', (_, b) => state.setVideoMute(parseIds(b.participantIds), parseBool(b.muted, 'muted')));
+  router.postConsole('/api/participants/role', (_, b) => state.setRole(parseIds(b.participantIds), b.role === 'chair' ? 'chair' : 'guest'));
+
+  router.postConsole('/api/templates/:id/start', (p, _b, c) =>
+    state.startFromTemplate(p.id, c.user!.displayName || c.user!.username),
+  );
+  router.postConsole('/api/settings', (_, b) => state.saveSettings({ retentionMinutes: Number(b.retentionMinutes) }));
+}

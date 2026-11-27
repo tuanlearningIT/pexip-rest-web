@@ -1,0 +1,375 @@
+// Dịch vụ đồng bộ cụm Pexip định kỳ (polling + Event Sink + diff broadcast + snapshot + stats).
+
+import type { Conference, OpsParticipant, ServerEvent, Snapshot } from '../../../shared/cluster.ts';
+import { config, detectLocalIpv4 } from '../config.ts';
+import { DEVICES_GROUP, PLATFORM_ID, type ClusterRuntimeStore } from '../domain/clusterStore.ts';
+import type { DiffEmitter } from '../domain/diffEmitter.ts';
+import {
+  layoutFromHostView,
+  mapDevice,
+  mapLicense,
+  mapNode,
+  mapParticipant,
+  mapRegistration,
+  pexTime,
+  workerIp,
+  type PexConference,
+  type PexConferenceConfig,
+  type PexDevice,
+  type PexParticipant,
+  type PexRegistration,
+  type PexWorker,
+} from '../domain/pexipMapping.ts';
+import type { OpsRepository } from '../domain/ports.ts';
+import { recorder } from '../infra/gateways/recorderClient.ts';
+import type { ControlSessions } from '../infra/pexip/clientApi.ts';
+import { mgmt } from '../infra/pexip/mgmt.ts';
+
+export interface ClusterSyncHooks {
+  onFirstConnected: () => Promise<void>;
+  onConferenceEndedRecording: (sessionId: string) => Promise<void>;
+  onReconcileWowza: () => void;
+}
+
+export class ClusterSyncService {
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private soonTimer: ReturnType<typeof setTimeout> | undefined;
+  private refreshing: Promise<void> | null = null;
+  private again = false;
+  private stopped = false;
+
+  constructor(
+    private readonly repo: OpsRepository,
+    private readonly store: ClusterRuntimeStore,
+    private readonly emitter: DiffEmitter,
+    private readonly sessions: ControlSessions,
+    private readonly hooks: ClusterSyncHooks,
+  ) {}
+
+  start(emit: (e: ServerEvent) => void) {
+    this.stopped = false;
+    this.emitter.setSink(emit);
+    if (!mgmt.configured()) {
+      console.log('[state] Chưa cấu hình PEXIP_HOST — chạy ở chế độ proxy + lưu trữ cục bộ.');
+      return;
+    }
+    let first = true;
+    const loop = async () => {
+      if (this.stopped) return;
+      await this.refresh();
+      if (this.stopped) return;
+      if (first && this.store.platform.connected) {
+        first = false;
+        void this.hooks.onFirstConnected();
+        if (config.pexip.eventSinkAutoSync) void this.syncEventSink();
+      }
+      if (!this.stopped) {
+        this.timer = setTimeout(loop, config.pexip.pollMs);
+        this.timer.unref();
+      }
+    };
+    void loop();
+  }
+
+  async stop() {
+    this.stopped = true;
+    clearTimeout(this.timer);
+    clearTimeout(this.soonTimer);
+    await this.sessions.closeAll();
+  }
+
+  refreshSoon(delayMs = 200) {
+    if (this.stopped || !mgmt.configured()) return;
+    clearTimeout(this.soonTimer);
+    this.soonTimer = setTimeout(() => {
+      if (!this.stopped) void this.refresh();
+    }, delayMs);
+    this.soonTimer.unref();
+  }
+
+  onEventSink(body: unknown) {
+    const events = (Array.isArray(body) ? body : [body]) as { event?: string; data?: unknown }[];
+    for (const ev of events) {
+      if (ev?.event === 'eventsink_bulk' && Array.isArray(ev.data)) {
+        this.onEventSink(ev.data);
+        continue;
+      }
+      const d = (ev?.data ?? {}) as Record<string, unknown>;
+      if (ev?.event === 'participant_disconnected' && typeof d.uuid === 'string') {
+        const reason = d.disconnect_reason;
+        if (typeof reason === 'string' && reason) this.store.disconnectReasons.set(d.uuid, reason);
+      }
+    }
+    this.refreshSoon();
+  }
+
+  snapshot(): Snapshot {
+    const saved = this.repo.read();
+    return {
+      platforms: [structuredClone(this.store.platform)],
+      conferences: [...this.store.conferences.values()].map((c) => structuredClone(c)),
+      participants: this.store.allParticipants().map((p) => structuredClone(p)),
+      addressGroups: [...saved.addressGroups, DEVICES_GROUP],
+      addressEntries: [...saved.addressEntries, ...this.store.devices],
+      templates: saved.templates,
+      registrations: structuredClone(this.store.registrations),
+      settings: saved.settings,
+      branding: saved.branding,
+      license: { ...this.store.license },
+    };
+  }
+
+  refresh(): Promise<void> {
+    if (this.stopped || !mgmt.configured()) return Promise.resolve();
+    if (this.refreshing) {
+      this.again = true;
+      return this.refreshing;
+    }
+    this.refreshing = this.doRefresh()
+      .catch((e) => this.onRefreshError(e as Error))
+      .finally(() => {
+        this.refreshing = null;
+        if (this.again && !this.stopped) {
+          this.again = false;
+          void this.refresh();
+        }
+      });
+    return this.refreshing;
+  }
+
+  endParticipant(p: OpsParticipant) {
+    if (p.isControlSession || p.isStreaming) return;
+    const meta = this.store.dialMeta.get(p.id);
+    const reason = this.store.disconnectReasons.get(p.id);
+    const byOperator = this.store.operatorDisconnected.delete(p.id);
+    const failed = !!meta && !meta.seen && !byOperator;
+    this.store.disconnectReasons.delete(p.id);
+    this.store.videoMuted.delete(p.id);
+    this.store.kept.set(p.id, {
+      ...p,
+      state: failed ? 'failed' : 'disconnected',
+      endedAt: Date.now(),
+      failReason: byOperator ? 'Operator ngắt' : reason ?? (failed ? 'Không trả lời' : 'Rời cuộc họp'),
+      rxBitrate: 0,
+      txBitrate: 0,
+      packetLoss: 0,
+      presenting: false,
+    });
+    if (failed) {
+      this.emitter.alert('error', `Gọi ${p.displayName} thất bại${reason ? `: ${reason}` : ''}`, {
+        conferenceId: p.conferenceId,
+        participantId: p.id,
+      });
+    }
+  }
+
+  stats() {
+    return {
+      pexipConnected: this.store.platform.connected,
+      lastError: this.store.lastError || null,
+      managementRequestsLastMinute: mgmt.requestsLastMinute(),
+      conferences: this.store.conferences.size,
+      participants: this.store.live.size,
+      kept: this.store.kept.size,
+      recorderEnabled: recorder.enabled(),
+      authDisabled: config.auth.disabled,
+    };
+  }
+
+  private onRefreshError(e: Error) {
+    if (this.store.platform.connected || this.store.lastError !== e.message) {
+      this.emitter.alert('error', `Không đọc được trạng thái Pexip: ${e.message}`);
+    }
+    this.store.lastError = e.message;
+    if (this.store.platform.connected) {
+      this.store.platform = { ...this.store.platform, connected: false };
+      this.emitter.sendDiff({ type: 'platform_upsert', platform: structuredClone(this.store.platform) }, 'platform', this.store.platform);
+    }
+  }
+
+  private async doRefresh() {
+    const now = Date.now();
+    const slow = now - this.store.workersAt > 60_000;
+    const [confs, parts, workers, lic, regs, mgr, workerCfg] = await Promise.all([
+      mgmt.list<PexConference>('/api/admin/status/v1/conference/'),
+      mgmt.list<PexParticipant>('/api/admin/status/v1/participant/'),
+      mgmt.list<PexWorker>('/api/admin/status/v1/worker_vm/'),
+      mgmt.list<Record<string, unknown>>('/api/admin/status/v1/licensing/').catch(() => []),
+      mgmt.list<PexRegistration>('/api/admin/status/v1/registration_alias/').catch(() => []),
+      slow ? mgmt.list<Record<string, unknown>>('/api/admin/status/v1/management_vm/').catch(() => []) : Promise.resolve(null),
+      slow ? mgmt.list<{ name: string; address?: string }>('/api/admin/configuration/v1/worker_vm/').catch(() => []) : Promise.resolve(null),
+    ]);
+
+    if (workerCfg) {
+      for (const w of workerCfg) if (w.address) this.store.workerIps.set(w.name, w.address);
+      this.store.workersAt = now;
+    }
+    for (const w of workers) {
+      const ip = workerIp(w);
+      if (ip) this.store.workerIps.set(w.name, ip);
+    }
+    this.store.workers = workers;
+
+    const unknown = confs.some((c) => !this.store.configCache.has(c.name));
+    let devices: PexDevice[] | null = null;
+    if (unknown || now - this.store.configAt > 60_000) {
+      const [cfg, dev] = await Promise.all([
+        mgmt.list<PexConferenceConfig>('/api/admin/configuration/v1/conference/'),
+        mgmt.list<PexDevice>('/api/admin/configuration/v1/device/').catch((e) => {
+          if (!this.store.devicesWarned) this.emitter.alert('warning', `Không đọc được Device aliases: ${(e as Error).message}`);
+          this.store.devicesWarned = true;
+          return null;
+        }),
+      ]);
+      this.store.configCache = new Map(cfg.map((c) => [c.name, c]));
+      this.store.configAt = now;
+      devices = dev;
+    }
+
+    const version = mgr?.[0]?.version;
+    this.store.platform = {
+      ...this.store.platform,
+      connected: true,
+      version: typeof version === 'string' ? version : this.store.platform.version,
+      nodes: workers.map((w) => mapNode(w, this.store.workerIps.get(w.name))),
+    };
+    this.store.lastError = '';
+    this.emitter.sendDiff({ type: 'platform_upsert', platform: structuredClone(this.store.platform) }, 'platform', this.store.platform);
+
+    const nextConfs = new Map<string, Conference>();
+    for (const c of confs) {
+      if (c.service_type !== 'conference' && c.service_type !== 'lecture') continue;
+      const cfg = this.store.configCache.get(c.name);
+      const ex = this.store.extra(c.name);
+      nextConfs.set(c.id, {
+        id: c.id,
+        platformId: PLATFORM_ID,
+        name: c.name,
+        alias: this.store.primaryAlias(cfg) ?? c.name,
+        serviceType: c.service_type === 'lecture' ? 'lecture' : 'conference',
+        startTime: pexTime(c.start_time),
+        locked: !!c.is_locked,
+        guestsMuted: !!c.guests_muted,
+        layout: ex.layout ?? layoutFromHostView(cfg?.host_view),
+        pins: ex.pins,
+        recording: ex.recording,
+        tag: c.tag,
+      });
+    }
+    for (const [id, c] of this.store.conferences) {
+      if (!nextConfs.has(id)) {
+        this.emitter.sendDiff({ type: 'conference_remove', id }, `c:${id}`, null);
+        void this.sessions.drop(id);
+        if (![...nextConfs.values()].some((n) => n.name === c.name)) {
+          const rec = this.store.extras.get(c.name)?.recording;
+          if (rec?.mode === 'recorder') void this.hooks.onConferenceEndedRecording(rec.sessionId);
+          this.store.extras.delete(c.name);
+        }
+      }
+    }
+    this.store.conferences = nextConfs;
+    this.store.confByName = new Map([...nextConfs.values()].map((c) => [c.name, c]));
+
+    const nextLive = new Map<string, OpsParticipant>();
+    const nextPex = new Map<string, PexParticipant>();
+    for (const p of parts) {
+      const conf = this.store.confByName.get(p.conference);
+      if (!conf) continue;
+      const mapped = mapParticipant(p, conf.id, this.store.nodeName, this.store.videoMuted.has(p.id));
+      nextLive.set(p.id, mapped);
+      nextPex.set(p.id, p);
+      this.store.pending.delete(p.id);
+      const meta = this.store.dialMeta.get(p.id);
+      if (meta && mapped.state === 'connected') meta.seen = true;
+      const old = this.store.live.get(p.id);
+      if (old && old.packetLoss < 6 && mapped.packetLoss >= 6) {
+        this.emitter.alert('warning', `${mapped.displayName}: chất lượng cuộc gọi kém`, { conferenceId: conf.id, participantId: p.id });
+      }
+    }
+    for (const [id, old] of this.store.live) {
+      if (!nextLive.has(id)) this.endParticipant(old);
+    }
+    for (const [id, p] of this.store.pending) {
+      if (now - (this.store.dialMeta.get(id)?.createdAt ?? now) > 45_000) {
+        this.store.pending.delete(id);
+        this.endParticipant(p);
+      }
+    }
+    this.store.live = nextLive;
+    this.store.livePex = nextPex;
+
+    const keepMs = this.repo.read().settings.retentionMinutes * 60_000;
+    for (const [id, p] of this.store.kept) {
+      const confAlive = this.store.conferences.has(p.conferenceId);
+      if (!confAlive || (keepMs > 0 && now - (p.endedAt ?? now) > keepMs)) {
+        this.store.kept.delete(id);
+        this.store.dialMeta.delete(id);
+      }
+    }
+
+    this.hooks.onReconcileWowza();
+
+    for (const c of this.store.conferences.values()) {
+      this.emitter.sendDiff({ type: 'conference_upsert', conference: structuredClone(c) }, `c:${c.id}`, c);
+    }
+    const liveIds = new Set<string>();
+    for (const p of this.store.allParticipants()) {
+      liveIds.add(p.id);
+      this.emitter.sendDiff({ type: 'participant_upsert', participant: structuredClone(p) }, `p:${p.id}`, p);
+    }
+    for (const key of this.emitter.keys()) {
+      if (key.startsWith('p:') && !liveIds.has(key.slice(2))) {
+        this.emitter.deleteKey(key);
+        this.emitter.emit({ type: 'participant_remove', id: key.slice(2) });
+      }
+    }
+
+    this.store.registrations = regs.map((r) => mapRegistration(r, this.store.nodeName));
+    this.emitter.sendDiff({ type: 'registrations', registrations: this.store.registrations }, 'registrations', this.store.registrations);
+
+    if (devices) {
+      const byAlias = new Map(this.store.registrations.map((r) => [r.alias, r]));
+      const next = devices.map((d) => mapDevice(d, byAlias));
+      const devIds = new Set(next.map((d) => d.id));
+      for (const old of this.store.devices) {
+        if (!devIds.has(old.id)) {
+          this.emitter.deleteKey(`a:${old.id}`);
+          this.emitter.emit({ type: 'address_remove', id: old.id });
+        }
+      }
+      for (const d of next) this.emitter.sendDiff({ type: 'address_upsert', entry: d }, `a:${d.id}`, d);
+      this.store.devices = next;
+    }
+    this.store.license = mapLicense(lic[0]);
+    this.emitter.sendDiff({ type: 'license', license: this.store.license }, 'license', this.store.license);
+  }
+
+  /** Tự tạo/cập nhật Event Sink động theo IP LAN của máy hiện tại trên Pexip Management Node. */
+  private async syncEventSink() {
+    const lanIp = detectLocalIpv4(config.pexip.host);
+    const url = `http://${lanIp}:${config.port}/pexip/events`;
+    const name = config.pexip.eventSinkName.slice(0, 100);
+    try {
+      const existing = await mgmt.list<{ id: number; name: string; url?: string }>('/api/admin/configuration/v1/event_sink/');
+      const found = existing.find((s) => s.name === name);
+      const body: Record<string, unknown> = {
+        name,
+        url,
+        ...(config.pexip.eventSinkUsername ? { username: config.pexip.eventSinkUsername, password: config.pexip.eventSinkPassword } : {}),
+      };
+      if (found) {
+        if (found.url !== url) {
+          await mgmt.request('PATCH', `/api/admin/configuration/v1/event_sink/${found.id}/`, body);
+          console.log(`[event-sink] Đã cập nhật "${name}" → ${url}`);
+        } else {
+          console.log(`[event-sink] Đã đồng bộ "${name}" (${url})`);
+        }
+      } else {
+        await mgmt.request('POST', '/api/admin/configuration/v1/event_sink/', body);
+        console.log(`[event-sink] Đã tạo mới "${name}" → ${url}`);
+      }
+    } catch (e) {
+      console.warn(`[event-sink] Không tự đồng bộ được "${name}": ${(e as Error).message}`);
+    }
+  }
+}

@@ -1,0 +1,111 @@
+// Chạy ffmpeg ghi RTP (127.0.0.1) sang MPEG-TS an toàn mất điện, rồi remux sang MP4 faststart.
+
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync, statSync, unlinkSync } from 'node:fs';
+import { config } from '../config.ts';
+
+export class Capture {
+  private proc: ChildProcess | null = null;
+  private stderr = '';
+  private exited: Promise<number | null> | null = null;
+  private stopping = false;
+
+  constructor(public readonly label: string, private sdpPath: string, public readonly outPath: string, private withAudio: boolean) {}
+
+  start() {
+    const isWin = process.platform === 'win32';
+    const args = [
+      '-hide_banner', '-loglevel', 'warning', ...(isWin ? [] : ['-nostdin']),
+      '-protocol_whitelist', 'file,udp,rtp',
+      '-fflags', '+genpts+discardcorrupt',
+      '-analyzeduration', this.withAudio ? '3000000' : '1500000', '-probesize', '5000000',
+      '-reorder_queue_size', '500',
+      '-buffer_size', '8388608',
+      '-i', this.sdpPath,
+      ...(this.withAudio ? ['-map', '0:v?', '-map', '0:a?', '-c:a', 'aac', '-b:a', '96k', '-ar', '48000'] : ['-map', '0:v']),
+      '-c:v', 'copy',
+      '-flush_packets', '1',
+      '-f', 'mpegts', '-y', this.outPath,
+    ];
+    const p = spawn(config.ffmpeg, args, {
+      stdio: [isWin ? 'pipe' : 'ignore', 'ignore', 'pipe'],
+      windowsHide: true,
+    });
+    this.proc = p;
+    p.stdin?.on('error', () => {});
+    p.stderr?.on('data', (d: Buffer) => {
+      this.stderr = (this.stderr + d.toString()).slice(-4000);
+    });
+    this.exited = new Promise((resolve) => {
+      p.on('exit', (code, sig) => {
+        if (code !== 0 && sig !== 'SIGKILL' && !this.stopping) {
+          console.error(`ffmpeg ${this.label} thoát mã ${code ?? sig}: ${this.lastError()}`);
+        }
+        if (this.stderr.trim()) console.log(`ffmpeg ${this.label}: ${this.lastError()}`);
+        resolve(code);
+      });
+      p.on('error', (e) => {
+        this.stderr += `\n${e.message}`;
+        resolve(-1);
+      });
+    });
+  }
+
+  get running() {
+    return !!this.proc && this.proc.exitCode === null && !this.proc.killed;
+  }
+
+  async stop(): Promise<void> {
+    if (!this.proc || !this.exited) return;
+    this.stopping = true;
+    if (this.proc.exitCode === null) {
+      if (process.platform === 'win32' && this.proc.stdin && !this.proc.stdin.destroyed) {
+        try {
+          this.proc.stdin.write('q\n');
+          this.proc.stdin.end();
+        } catch {
+          this.proc.kill();
+        }
+      } else {
+        this.proc.kill(process.platform === 'win32' ? undefined : 'SIGINT');
+      }
+      const t = setTimeout(() => this.proc?.kill('SIGKILL'), 2000);
+      await this.exited;
+      clearTimeout(t);
+    }
+  }
+
+  lastError() {
+    return this.stderr.trim().split('\n').slice(-3).join(' | ');
+  }
+}
+
+const run = (bin: string, args: string[]) =>
+  new Promise<{ code: number | null; out: string; err: string }>((resolve) => {
+    const p = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    let out = '';
+    let err = '';
+    p.stdout.on('data', (d: Buffer) => (out += d.toString()));
+    p.stderr.on('data', (d: Buffer) => (err = (err + d.toString()).slice(-4000)));
+    p.on('exit', (code) => resolve({ code, out, err }));
+    p.on('error', (e) => resolve({ code: -1, out, err: e.message }));
+  });
+
+export async function probeDuration(path: string): Promise<number | null> {
+  const r = await run(config.ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path]);
+  const d = Number(r.out.trim());
+  return Number.isFinite(d) && d > 0 ? Math.round(d * 10) / 10 : null;
+}
+
+export async function finalizeTs(tsPath: string, mp4Path: string): Promise<{ size: number; durationSec: number | null } | null> {
+  if (!existsSync(tsPath) || statSync(tsPath).size < 1000) {
+    if (existsSync(tsPath)) unlinkSync(tsPath);
+    return null;
+  }
+  const r = await run(config.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', tsPath, '-map', '0', '-c', 'copy', '-movflags', '+faststart', mp4Path]);
+  if (r.code !== 0 || !existsSync(mp4Path)) {
+    throw new Error(`Chuyển ${tsPath} sang MP4 lỗi: ${r.err.trim().split('\n').pop()}`);
+  }
+  unlinkSync(tsPath);
+  return { size: statSync(mp4Path).size, durationSec: await probeDuration(mp4Path) };
+}

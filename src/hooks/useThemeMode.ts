@@ -1,0 +1,38 @@
+import { useCallback, useEffect, useState } from 'react';
+
+export type ThemeMode = 'dark' | 'light';
+
+const THEME_STORAGE_KEY = 'pexip_ops_theme_v1';
+
+function loadInitialTheme(): ThemeMode {
+    try {
+        const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+        if (saved === 'light' || saved === 'dark') return saved;
+    } catch {
+        // Bỏ qua nếu localStorage bị chặn
+    }
+    return 'dark';
+}
+
+export function useThemeMode() {
+    const [theme, setTheme] = useState<ThemeMode>(loadInitialTheme);
+
+    useEffect(() => {
+        document.documentElement.setAttribute('data-theme', theme);
+        const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+        if (metaTheme) {
+            metaTheme.content = theme === 'dark' ? '#080c14' : '#eef2f6';
+        }
+        try {
+            window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+        } catch {
+            // Bỏ qua
+        }
+    }, [theme]);
+
+    const toggleTheme = useCallback(() => {
+        setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    }, []);
+
+    return { theme, setTheme, toggleTheme };
+}

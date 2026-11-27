@@ -1,0 +1,274 @@
+// Dịch vụ điều khiển cuộc họp & điểm cầu: Dial, Invite, Disconnect, Reconnect, Transfer, Mute, Role, Lock, End, Template.
+
+import type { Conference, DialTarget, OpsParticipant, Role } from '../../../shared/cluster.ts';
+import { GUEST_GROUP_ID } from '../../../shared/constants.ts';
+import type { ClusterRuntimeStore } from '../domain/clusterStore.ts';
+import type { DiffEmitter } from '../domain/diffEmitter.ts';
+import { OpsError } from '../domain/errors.ts';
+import type { OpsRepository } from '../domain/ports.ts';
+import type { ControlSessions } from '../infra/pexip/clientApi.ts';
+import { mgmt } from '../infra/pexip/mgmt.ts';
+
+export interface ConferenceControlDeps {
+  refreshSoon: (delayMs?: number) => void;
+  endParticipant: (p: OpsParticipant) => void;
+  startRecording: (idOrAlias: string, by: string, currentLayout?: string) => Promise<void>;
+  stopRecording: (idOrAlias: string, currentLayout?: string) => Promise<void>;
+}
+
+export class ConferenceControlService {
+  constructor(
+    private readonly repo: OpsRepository,
+    private readonly store: ClusterRuntimeStore,
+    private readonly emitter: DiffEmitter,
+    private readonly sessions: ControlSessions,
+    private readonly deps: ConferenceControlDeps,
+  ) {}
+
+  control(c: Conference) {
+    const cfg = this.store.configCache.get(c.name);
+    return this.sessions.get(c.id, this.store.nodeForConference(c), c.alias, cfg?.pin || null);
+  }
+
+  /** Cập nhật cache layout hiện tại khi frontend pexip-rest-web đổi layout qua proxy để REC không bao giờ ghi đè nhầm. */
+  noteProxyLayoutChange(alias: string, layout: string) {
+    const c = this.store.findConference(alias);
+    if (!c) return;
+    const ex = this.store.extra(c.name);
+    ex.layout = layout;
+    c.layout = layout;
+    this.emitter.sendDiff({ type: 'conference_upsert', conference: structuredClone(c) }, `c:${c.id}`, c);
+  }
+
+  async dialOne(conferenceAlias: string, conferenceName: string, t: DialTarget, extra: Record<string, unknown> = {}): Promise<string> {
+    const auto = t.protocol === 'auto' || (t.source === 'registered' && t.protocol === 'webrtc');
+    const body: Record<string, unknown> = {
+      conference_alias: conferenceAlias,
+      destination: t.alias,
+      role: t.role === 'chair' ? 'chair' : 'guest',
+      remote_display_name: t.displayName || t.alias,
+      call_type: t.callType === 'audio' ? 'audio' : 'video',
+      routing: auto ? 'routing_rule' : 'manual',
+      system_location: this.store.dialLocation(conferenceName),
+      ...(auto ? {} : { protocol: t.protocol }),
+      ...(t.dtmf ? { dtmf_sequence: t.dtmf } : {}),
+      ...extra,
+    };
+    const data = await mgmt.command<{ participant_id?: string; participant_ids?: string[] }>('participant/dial', body);
+    const id = data?.participant_id ?? data?.participant_ids?.[0];
+    if (!id) throw new Error('Pexip không trả về participant_id');
+    return id;
+  }
+
+  private track(id: string, conf: Conference | undefined, conferenceName: string, t: DialTarget) {
+    this.store.dialMeta.set(id, {
+      conferenceName,
+      alias: t.alias,
+      protocol: t.protocol,
+      displayName: t.displayName || t.alias,
+      role: t.role,
+      dtmf: t.dtmf,
+      source: t.source,
+      callType: t.callType,
+      createdAt: Date.now(),
+      seen: false,
+    });
+    if (conf && !this.store.live.has(id)) {
+      const p: OpsParticipant = {
+        id,
+        conferenceId: conf.id,
+        displayName: t.displayName || t.alias,
+        alias: t.alias,
+        protocol: t.protocol === 'auto' ? 'sip' : t.protocol,
+        role: t.role,
+        state: 'connecting',
+        direction: 'out',
+        audioMuted: false,
+        videoMuted: false,
+        presenting: false,
+        isStreaming: false,
+        connectTime: Date.now(),
+        rxBitrate: 0,
+        txBitrate: 0,
+        packetLoss: 0,
+        vendor: '',
+        node: '',
+        dtmf: t.dtmf,
+      };
+      this.store.pending.set(id, p);
+      this.emitter.sendDiff({ type: 'participant_upsert', participant: structuredClone(p) }, `p:${id}`, p);
+    }
+  }
+
+  async dial(conferenceIdOrAlias: string, targets: DialTarget[]): Promise<string[]> {
+    const active = this.store.findConference(conferenceIdOrAlias);
+    const cfg = active ? this.store.configCache.get(active.name) : this.store.findConfigByAliasOrName(conferenceIdOrAlias);
+    const alias = active?.alias ?? (cfg ? this.store.primaryAlias(cfg) : undefined) ?? conferenceIdOrAlias;
+    const confName = active?.name ?? cfg?.name ?? conferenceIdOrAlias;
+    const ids: string[] = [];
+    const errors: string[] = [];
+    for (const t of targets) {
+      try {
+        const id = await this.dialOne(alias, confName, t);
+        this.track(id, active, confName, t);
+        ids.push(id);
+      } catch (e) {
+        errors.push(`${t.displayName || t.alias}: ${(e as Error).message}`);
+      }
+    }
+    this.deps.refreshSoon(500);
+    if (errors.length) throw new Error(errors.join('; '));
+    return ids;
+  }
+
+  async invite(conferenceIdOrAlias: string, targets: DialTarget[], saveToGuests: boolean) {
+    if (saveToGuests) {
+      const saved = this.repo.read();
+      for (const t of targets) {
+        const existing = saved.addressEntries.find((a) => a.groupId === GUEST_GROUP_ID && a.alias === t.alias);
+        const entry = this.repo.upsertAddress({
+          id: existing?.id ?? '',
+          groupId: GUEST_GROUP_ID,
+          name: t.displayName || t.alias,
+          alias: t.alias,
+          protocol: t.protocol,
+          defaultRole: t.role,
+          source: 'guest',
+          lastInvited: Date.now(),
+          dtmf: t.dtmf,
+        });
+        this.emitter.emit({ type: 'address_upsert', entry });
+      }
+    }
+    await this.dial(conferenceIdOrAlias, targets);
+  }
+
+  async disconnect(ids: string[]) {
+    for (const id of ids) {
+      if (this.store.pending.has(id)) {
+        const p = this.store.pending.get(id)!;
+        this.store.pending.delete(id);
+        this.store.operatorDisconnected.add(id);
+        this.deps.endParticipant(p);
+      }
+      if (!this.store.live.has(id)) continue;
+      this.store.operatorDisconnected.add(id);
+      await mgmt.command('participant/disconnect', { participant_id: id });
+    }
+    this.deps.refreshSoon(300);
+  }
+
+  async reconnect(ids: string[]) {
+    const errors: string[] = [];
+    for (const id of ids) {
+      const old = this.store.kept.get(id);
+      if (!old) continue;
+      const meta = this.store.dialMeta.get(id);
+      const conf = this.store.conferences.get(old.conferenceId);
+      if (!conf) { errors.push(`${old.displayName}: cuộc họp đã kết thúc`); continue; }
+      if (!meta && old.protocol === 'webrtc') { errors.push(`${old.displayName}: điểm gọi vào bằng WebRTC, không gọi lại được`); continue; }
+      const t: DialTarget = meta
+        ? { alias: meta.alias, protocol: meta.protocol, displayName: meta.displayName, role: meta.role, dtmf: meta.dtmf, source: meta.source, callType: meta.callType }
+        : { alias: old.alias, protocol: old.protocol, displayName: old.displayName, role: old.role, source: 'alias' };
+      try {
+        const newId = await this.dialOne(conf.alias, conf.name, t);
+        this.store.kept.delete(id);
+        this.store.dialMeta.delete(id);
+        this.emitter.deleteKey(`p:${id}`);
+        this.emitter.emit({ type: 'participant_remove', id });
+        this.track(newId, conf, conf.name, t);
+      } catch (e) {
+        errors.push(`${old.displayName}: ${(e as Error).message}`);
+      }
+    }
+    this.deps.refreshSoon(500);
+    if (errors.length) throw new Error(errors.join('; '));
+  }
+
+  removeFromList(ids: string[]) {
+    for (const id of ids) {
+      if (!this.store.kept.delete(id)) continue;
+      this.store.dialMeta.delete(id);
+      this.emitter.deleteKey(`p:${id}`);
+      this.emitter.emit({ type: 'participant_remove', id });
+    }
+  }
+
+  async transfer(ids: string[], targetConferenceIdOrAlias: string) {
+    const target = this.store.findConference(targetConferenceIdOrAlias);
+    const targetAlias = target?.alias ?? targetConferenceIdOrAlias;
+    for (const id of ids) {
+      const p = this.store.live.get(id);
+      if (!p) continue;
+      await mgmt.command('participant/transfer', { participant_id: id, conference_alias: targetAlias, role: p.role === 'chair' ? 'chair' : 'guest' });
+    }
+    this.deps.refreshSoon(500);
+  }
+
+  async setAudioMute(ids: string[], muted: boolean) {
+    for (const id of ids) if (this.store.live.has(id)) await mgmt.command(`participant/${muted ? 'mute' : 'unmute'}`, { participant_id: id });
+    this.deps.refreshSoon(200);
+  }
+
+  async setVideoMute(ids: string[], muted: boolean) {
+    for (const id of ids) {
+      const p = this.store.live.get(id);
+      if (!p) continue;
+      await this.control(this.store.requireConference(p.conferenceId)).post(`participants/${id}/${muted ? 'video_muted' : 'video_unmuted'}`);
+      if (muted) this.store.videoMuted.add(id); else this.store.videoMuted.delete(id);
+      p.videoMuted = muted;
+      this.emitter.sendDiff({ type: 'participant_upsert', participant: structuredClone(p) }, `p:${id}`, p);
+    }
+  }
+
+  async setRole(ids: string[], role: Role) {
+    for (const id of ids) if (this.store.live.has(id)) await mgmt.command('participant/role', { participant_id: id, role: role === 'chair' ? 'chair' : 'guest' });
+    this.deps.refreshSoon(200);
+  }
+
+  async setLocked(idOrAlias: string, locked: boolean) {
+    await mgmt.command(`conference/${locked ? 'lock' : 'unlock'}`, { conference_id: this.store.requireConference(idOrAlias).id });
+    this.deps.refreshSoon(200);
+  }
+
+  async setGuestsMuted(idOrAlias: string, muted: boolean) {
+    await mgmt.command(`conference/${muted ? 'mute_guests' : 'unmute_guests'}`, { conference_id: this.store.requireConference(idOrAlias).id });
+    this.deps.refreshSoon(200);
+  }
+
+  async endConference(idOrAlias: string) {
+    const c = this.store.requireConference(idOrAlias);
+    if (c.recording) await this.deps.stopRecording(c.id).catch(() => {});
+    await mgmt.command('conference/disconnect', { conference_id: c.id });
+    await this.sessions.drop(c.id);
+    this.deps.refreshSoon(300);
+  }
+
+  async startFromTemplate(templateId: string, actorName = 'operator') {
+    const saved = this.repo.read();
+    const t = saved.templates.find((x) => x.id === templateId);
+    if (!t) throw new OpsError('Không tìm thấy mẫu cuộc họp');
+    const allEntries = [...saved.addressEntries, ...this.store.devices];
+    const entries = allEntries.filter((a) => t.participantIds.includes(a.id));
+    const cfg = this.store.findConfigByAliasOrName(t.vmrAlias);
+    const cfgName = cfg?.name ?? t.vmrAlias;
+    const errors: string[] = [];
+    for (const a of entries) {
+      const target: DialTarget = { alias: a.alias, protocol: a.protocol, displayName: a.name, role: a.defaultRole, dtmf: a.dtmf, source: 'addressbook' };
+      try {
+        const id = await this.dialOne(t.vmrAlias, cfgName, target);
+        this.track(id, this.store.confByName.get(cfgName), cfgName, target);
+      } catch (e) {
+        errors.push(`${a.name}: ${(e as Error).message}`);
+      }
+    }
+    this.deps.refreshSoon(800);
+    if (t.record) {
+      setTimeout(() => {
+        const active = this.store.findConference(t.vmrAlias);
+        if (active && !active.recording) void this.deps.startRecording(active.id, actorName, t.layout).catch(() => {});
+      }, 2500);
+    }
+    if (errors.length) throw new Error(errors.join('; '));
+  }
+}

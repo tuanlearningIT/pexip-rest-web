@@ -1,0 +1,114 @@
+// Thực thể phiên ghi (RecorderSession): quản lý vòng đời các đoạn (segments), giới hạn thời lượng và đóng gói MP4.
+
+import { existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { atomicWriteJsonSync } from '../../../shared/node/fs.ts';
+import type { RecordingInfo, RecordingSegment } from '../../../shared/recording.ts';
+import { config } from '../config.ts';
+import type { MediaCallHandle, SegmentFinalizer } from './ports.ts';
+
+export const recordingsDir = () => join(config.dataDir, 'recordings');
+
+export class RecorderSession {
+  info: RecordingInfo;
+  call: MediaCallHandle | null = null;
+  private maxTimer: ReturnType<typeof setTimeout> | undefined;
+  private endingCall: Promise<void> | null = null;
+  onMaxReached?: () => void;
+
+  constructor(
+    info: RecordingInfo,
+    public maxMinutes: number,
+  ) {
+    this.info = info;
+    mkdirSync(this.dir, { recursive: true });
+    this.save();
+    this.maxTimer = setTimeout(() => this.onMaxReached?.(), maxMinutes * 60_000);
+  }
+
+  get id() { return this.info.id; }
+  get dir() { return join(recordingsDir(), this.info.id); }
+  get active() { return this.info.state === 'waiting' || this.info.state === 'recording'; }
+
+  save() {
+    atomicWriteJsonSync(join(this.dir, 'meta.json'), this.info);
+  }
+
+  newSegment(): RecordingSegment {
+    const seg: RecordingSegment = {
+      index: this.info.segments.length + 1,
+      startedAt: Date.now(),
+      endedAt: null,
+      endReason: null,
+      main: null,
+      slides: null,
+      mainStartedAt: null,
+      slidesStartedAt: null,
+    };
+    this.info.segments.push(seg);
+    this.info.state = 'recording';
+    this.save();
+    return seg;
+  }
+
+  async endCall(reason: string) {
+    if (this.endingCall) {
+      await this.endingCall;
+    }
+    const call = this.call;
+    this.call = null;
+    if (!call) return;
+    const task = (async () => {
+      const err = await call.stop();
+      const seg = this.info.segments.at(-1);
+      if (seg) {
+        seg.endedAt = Date.now();
+        seg.endReason = err ? `${reason}; ${err}` : reason;
+      }
+      if (this.info.state === 'recording') this.info.state = 'waiting';
+      this.save();
+    })();
+    this.endingCall = task;
+    try {
+      await task;
+    } finally {
+      if (this.endingCall === task) this.endingCall = null;
+    }
+  }
+
+  async finalize(finalizeSegment: SegmentFinalizer) {
+    clearTimeout(this.maxTimer);
+    await this.endCall('kết thúc phiên ghi');
+    this.info.state = 'finalizing';
+    this.save();
+    const errors: string[] = [];
+    for (const seg of this.info.segments) {
+      const base = join(this.dir, `seg-${String(seg.index).padStart(3, '0')}`);
+      for (const kind of ['main', 'slides'] as const) {
+        try {
+          const r = await finalizeSegment(`${base}-${kind}.ts`, `${base}-${kind}.mp4`);
+          if (r) {
+            seg[kind] = { name: `seg-${String(seg.index).padStart(3, '0')}-${kind}.mp4`, size: r.size, durationSec: r.durationSec };
+          } else if (!(seg[kind] && existsSync(join(this.dir, seg[kind]!.name)))) {
+            seg[kind] = null;
+          }
+        } catch (e) {
+          errors.push((e as Error).message);
+        }
+      }
+    }
+    const files = this.info.segments.flatMap((s) => [s.main, s.slides]).filter((f) => !!f);
+    this.info.totalSize = files.reduce((a, f) => a + f!.size, 0);
+    this.info.durationSec = this.info.segments.reduce((a, s) => a + (s.main?.durationSec ?? 0), 0);
+    this.info.hasSlides = this.info.segments.some((s) => !!s.slides);
+    this.info.endedAt = Date.now();
+    this.info.state = errors.length || !this.info.segments.some((s) => s.main) ? 'error' : 'done';
+    if (errors.length) this.info.error = errors.join('; ');
+    else if (this.info.state === 'error') {
+      this.info.error = this.info.segments.length
+        ? `Không ghi được hình — ${this.info.segments.map((g) => g.endReason?.split('; ').slice(1).join('; ')).filter(Boolean)[0] ?? 'xem log recorder'}`
+        : `Pexip chưa gọi tới recorder (kiểm tra cổng SIP ${config.sipPort} và RECORDER_PUBLIC_IP=${config.publicIp})`;
+    }
+    this.save();
+  }
+}

@@ -1,0 +1,25 @@
+[Unit]
+Description=Pexip Ops Dual-Stream Recorder (SIP/BFCP/H.264)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pexrec
+Group=pexrec
+WorkingDirectory=/opt/pexip-recorder
+ExecStart=/usr/bin/node --env-file=/opt/pexip-recorder/.env dist/recorder/src/main.js
+Restart=on-failure
+RestartSec=3
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+KillSignal=SIGTERM
+TimeoutStopSec=120
+ProtectSystem=strict
+ReadWritePaths=/srv/pexip-recordings
+PrivateTmp=true
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,108 @@
+// Unified Pexip Proxy (/api/pexip-proxy/:node/* & /api/monitor/proxy/:node/*)
+// Hỗ trợ CẢ Client REST API v2 lẫn Streaming SSE (/events) + đồng bộ layout + Audit Log tự động.
+
+import type http from 'node:http';
+import { readBodyBuffer, sendJson } from '../../../shared/node/http.ts';
+import { can, type UserInfo } from '../../../shared/recording.ts';
+import { audit } from '../application/auditService.ts';
+import type { OpsState } from '../application/opsState.ts';
+import { config } from '../config.ts';
+import { shouldAuditProxyAction } from '../domain/proxyPolicy.ts';
+import { rawRequest, streamSseRequest } from '../infra/pexip/https.ts';
+
+export async function handlePexipProxy(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  state: OpsState,
+  user: UserInfo,
+  node: string,
+  rest: string,
+  ip: string,
+) {
+  if (!state.isAllowedProxyNode(node)) {
+    return sendJson(res, 403, { message: `Node ${node} không thuộc danh sách Pexip được phép` });
+  }
+  const isClientApi = rest.startsWith('/api/client/v2/');
+  const isAdminApi = rest.startsWith('/api/admin/');
+  if (!isClientApi && !isAdminApi) {
+    return sendJson(res, 403, { message: 'Chỉ cho phép chuyển tiếp Pexip Client API v2 hoặc Admin API' });
+  }
+  if (isAdminApi && !can(user.role, 'admin')) {
+    return sendJson(res, 403, { message: 'Chỉ Quản trị hệ thống được gọi Admin API trực tiếp' });
+  }
+
+  const method = (req.method ?? 'GET').toUpperCase();
+  const pathOnly = rest.split('?')[0];
+  const isSse =
+    method === 'GET' &&
+    (/(?:^|\/)events$/.test(pathOnly) || String(req.headers.accept ?? '').includes('text/event-stream'));
+
+  const fwd: Record<string, string> = {};
+  for (const h of ['content-type', 'token', 'pin', 'accept', 'authorization', 'last-event-id', 'cache-control']) {
+    const v = req.headers[h];
+    if (typeof v === 'string' && v.length > 0) fwd[h] = v;
+  }
+
+  const targetUrl = `${config.pexip.scheme}://${node}${rest}`;
+
+  if (isSse) {
+    try {
+      await streamSseRequest(targetUrl, fwd, res);
+    } catch (e) {
+      if (!res.headersSent) {
+        sendJson(res, 502, { message: `Lỗi mở luồng SSE tới ${node}: ${(e as Error).message}` });
+      } else if (!res.writableEnded) {
+        res.end();
+      }
+    }
+    return;
+  }
+
+  const body = method === 'GET' || method === 'HEAD' ? undefined : await readBodyBuffer(req);
+  let r;
+  try {
+    r = await rawRequest(targetUrl, { method, headers: fwd, body });
+  } catch (e) {
+    const m = (e as NodeJS.ErrnoException).message;
+    const code = (e as NodeJS.ErrnoException).code ?? '';
+    const hint = /ALTNAME|certificate|SELF_SIGNED|UNABLE_TO_VERIFY|CERT_/i.test(`${code} ${m}`)
+      ? `chứng chỉ của ${node} không được tin cậy — đặt PEXIP_VERIFY_TLS=false hoặc cấu hình PEXIP_CA_FILE`
+      : /ECONNREFUSED/.test(code) ? `${node}:443 từ chối kết nối`
+      : /ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|Hết thời gian/.test(`${code} ${m}`) ? `backend không tới được ${node}:443`
+      : m;
+    console.error(`[pexip-proxy] ${method} ${node}${pathOnly}: ${code} ${m}`);
+    return sendJson(res, 502, { message: `Backend không gọi được Pexip Node ${node}: ${hint}` });
+  }
+
+  // Đồng bộ layout hiện tại sang state để REC indicator không ghi đè layout của pexip-rest-web
+  if (r.status >= 200 && r.status < 300 && method === 'POST' && isClientApi) {
+    const confMatch = pathOnly.match(/^\/api\/client\/v2\/conferences\/([^/]+)(\/.*)$/);
+    if (confMatch) {
+      const confAlias = decodeURIComponent(confMatch[1]);
+      const actionPath = confMatch[2];
+      if (actionPath === '/transform_layout' && body) {
+        try {
+          const parsed = JSON.parse(body.toString('utf8')) as { transforms?: { layout?: string } };
+          if (parsed.transforms?.layout) state.noteProxyLayoutChange(confAlias, parsed.transforms.layout);
+        } catch { /* ignore */ }
+      }
+      if (shouldAuditProxyAction(actionPath)) {
+        const cleanAction = actionPath.replace(/\/participants\/[^/]+/, '/participant').replace(/^\//, '').replace(/\//g, '.');
+        const detail = body && body.length > 0 && body.length <= 500 ? body.toString('utf8') : undefined;
+        audit({
+          user: user.username,
+          action: `console.${cleanAction}`,
+          target: confAlias,
+          detail: detail === '{}' ? undefined : detail,
+          ip,
+        });
+      }
+    }
+  }
+
+  res.writeHead(r.status, {
+    'Content-Type': String(r.headers['content-type'] ?? 'application/json'),
+    'Cache-Control': 'no-store',
+  });
+  res.end(r.body);
+}

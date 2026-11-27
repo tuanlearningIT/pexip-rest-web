@@ -1,0 +1,322 @@
+// Điều phối Ghi hình Dual-Stream (SIP/BFCP Recorder + auto-redial + crash recovery + Wowza fallback).
+// Không ghi đè layout của pexip-rest-web khi bật/tắt biểu tượng REC.
+
+import { randomUUID } from 'node:crypto';
+import type { Conference, ConferenceRecordingState, DialTarget } from '../../../shared/cluster.ts';
+import type { RecorderEvent } from '../../../shared/recording.ts';
+import { config } from '../config.ts';
+import type { ClusterRuntimeStore } from '../domain/clusterStore.ts';
+import type { DiffEmitter } from '../domain/diffEmitter.ts';
+import { OpsError } from '../domain/errors.ts';
+import { mgmt } from '../infra/pexip/mgmt.ts';
+import { recorder } from '../infra/gateways/recorderClient.ts';
+import { wowza } from '../infra/gateways/wowzaClient.ts';
+import { audit } from '../infra/storage/auditLog.ts';
+
+interface RecCtl {
+  sessionId: string;
+  confName: string;
+  dialUri: string;
+  attempts: number;
+  connected: boolean;
+  stopping: boolean;
+  preferredLayout?: string;
+  watchdog?: ReturnType<typeof setTimeout>;
+  redialTimer?: ReturnType<typeof setTimeout>;
+}
+
+export interface RecordingOrchestratorDeps {
+  dialOne: (conferenceAlias: string, conferenceName: string, t: DialTarget, extra?: Record<string, unknown>) => Promise<string>;
+  postControl: (c: Conference, path: string, body: unknown) => Promise<unknown>;
+  refreshSoon: (delayMs?: number) => void;
+}
+
+export class RecordingOrchestrator {
+  private recCtl = new Map<string, RecCtl>();
+  private startingConfs = new Set<string>();
+  private disconnectTimers = new Set<ReturnType<typeof setTimeout>>();
+
+  constructor(
+    private readonly store: ClusterRuntimeStore,
+    private readonly emitter: DiffEmitter,
+    private readonly deps: RecordingOrchestratorDeps,
+  ) {}
+
+  stop() {
+    for (const ctl of this.recCtl.values()) {
+      ctl.stopping = true;
+      clearTimeout(ctl.watchdog);
+      clearTimeout(ctl.redialTimer);
+    }
+    this.recCtl.clear();
+    for (const t of this.disconnectTimers) clearTimeout(t);
+    this.disconnectTimers.clear();
+    this.startingConfs.clear();
+  }
+
+  setRecording(name: string, rec: ConferenceRecordingState | null) {
+    this.store.extra(name).recording = rec;
+    const c = this.store.confByName.get(name);
+    if (c) {
+      c.recording = rec;
+      this.emitter.sendDiff({ type: 'conference_upsert', conference: structuredClone(c) }, `c:${c.id}`, c);
+    }
+  }
+
+  private updateRecording(confName: string, patch: Partial<ConferenceRecordingState>) {
+    const rec = this.store.extra(confName).recording;
+    if (rec) this.setRecording(confName, { ...rec, ...patch });
+  }
+
+  /** Bật/tắt biểu tượng REC mà KHÔNG ghi đè layout hiện tại của pexip-rest-web. */
+  async setRecIndicator(c: Conference, on: boolean, preferredLayout?: string) {
+    const activeLayout = preferredLayout || this.store.extras.get(c.name)?.layout;
+    const transforms: Record<string, unknown> = { recording_indicator: on };
+    if (activeLayout) transforms.layout = activeLayout;
+    try {
+      await this.deps.postControl(c, 'transform_layout', { transforms });
+    } catch (e) {
+      this.emitter.alert('warning', `Không ${on ? 'bật' : 'tắt'} được biểu tượng REC trên ${c.name}: ${(e as Error).message}`, {
+        conferenceId: c.id,
+      });
+    }
+  }
+
+  async startRecording(idOrAlias: string, by: string, currentLayout?: string) {
+    const c = this.store.requireConference(idOrAlias);
+    if (c.recording || this.startingConfs.has(c.name)) throw new OpsError('Cuộc họp đang được ghi');
+    if (currentLayout) this.store.extra(c.name).layout = currentLayout;
+    this.startingConfs.add(c.name);
+    try {
+      if (recorder.enabled()) return await this.startRecorder(c, by, currentLayout);
+      if (config.wowza.rtmpBase) return await this.startWowza(c, by, currentLayout);
+      throw new OpsError('Chưa cấu hình ghi hình (RECORDER_URL + RECORDER_API_TOKEN trong server/.env)');
+    } finally {
+      this.startingConfs.delete(c.name);
+    }
+  }
+
+  private async startRecorder(c: Conference, by: string, preferredLayout?: string) {
+    const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+    const sessionId = `${stamp}-${randomUUID().slice(0, 8)}`;
+    const { dialUri } = await recorder.createSession({
+      sessionId,
+      conferenceName: c.name,
+      startedBy: by,
+      maxMinutes: config.recorder.maxMinutes,
+    });
+    const ctl: RecCtl = { sessionId, confName: c.name, dialUri, attempts: 0, connected: false, stopping: false, preferredLayout };
+    this.recCtl.set(sessionId, ctl);
+    this.setRecording(c.name, { sessionId, participantId: '', startedAt: Date.now(), startedBy: by, status: 'starting', mode: 'recorder' });
+    try {
+      await this.dialRecorder(ctl);
+    } catch (e) {
+      this.recCtl.delete(sessionId);
+      this.setRecording(c.name, null);
+      await recorder.stopSession(sessionId).catch(() => {});
+      throw e;
+    }
+    this.emitter.alert('info', `Đang gọi máy chủ Recording để ghi: ${c.name}`, { conferenceId: c.id });
+    this.deps.refreshSoon(500);
+  }
+
+  private async dialRecorder(ctl: RecCtl) {
+    const c = this.store.confByName.get(ctl.confName);
+    if (!c) throw new OpsError('Cuộc họp không còn tồn tại');
+    ctl.connected = false;
+    const pid = await this.deps.dialOne(
+      c.alias,
+      c.name,
+      { alias: ctl.dialUri, protocol: 'sip', displayName: 'Ghi hình', role: 'guest', source: 'alias' },
+      { routing: 'manual', protocol: 'sip', streaming: 'yes' },
+    );
+    this.updateRecording(ctl.confName, { participantId: pid });
+    clearTimeout(ctl.watchdog);
+    ctl.watchdog = setTimeout(() => {
+      if (!ctl.connected && !ctl.stopping) this.recorderDropped(ctl, 'Pexip không kết nối được tới máy chủ Recording');
+    }, 45_000);
+  }
+
+  private recorderDropped(ctl: RecCtl, reason: string) {
+    if (ctl.stopping || !this.recCtl.has(ctl.sessionId)) return;
+    clearTimeout(ctl.watchdog);
+    const c = this.store.confByName.get(ctl.confName);
+    if (!c) { void this.finishRecorder(ctl.sessionId, 'cuộc họp kết thúc'); return; }
+    if (ctl.attempts >= config.recorder.maxRedials) {
+      this.emitter.alert('error', `Ghi hình ${c.name} dừng: ${reason} (đã gọi lại ${ctl.attempts} lần)`, { conferenceId: c.id });
+      audit({ user: 'system', action: 'recording.failed', target: c.name, detail: `${ctl.sessionId}: ${reason}` });
+      void this.finishRecorder(ctl.sessionId, reason);
+      return;
+    }
+    ctl.attempts++;
+    this.updateRecording(ctl.confName, { status: 'reconnecting', participantId: '' });
+    this.emitter.alert(
+      'warning',
+      `Ghi hình ${c.name} gián đoạn (${reason}) — gọi lại lần ${ctl.attempts}/${config.recorder.maxRedials}`,
+      { conferenceId: c.id },
+    );
+    clearTimeout(ctl.redialTimer);
+    ctl.redialTimer = setTimeout(() => {
+      this.dialRecorder(ctl).catch((e) => this.recorderDropped(ctl, (e as Error).message));
+    }, 5000);
+  }
+
+  async finishRecorder(sessionId: string, reason: string, currentLayout?: string) {
+    const ctl = this.recCtl.get(sessionId);
+    if (ctl) {
+      ctl.stopping = true;
+      clearTimeout(ctl.watchdog);
+      clearTimeout(ctl.redialTimer);
+      this.recCtl.delete(sessionId);
+    }
+    const confName = ctl?.confName;
+    const c = confName ? this.store.confByName.get(confName) : undefined;
+    const rec = confName ? this.store.extras.get(confName)?.recording : undefined;
+    if (confName && rec?.sessionId === sessionId) this.setRecording(confName, null);
+    if (c) await this.setRecIndicator(c, false, currentLayout ?? ctl?.preferredLayout);
+    void recorder.stopSession(sessionId).catch((e) => this.emitter.alert('error', `Recorder: ${(e as Error).message}`));
+    if (c && rec?.participantId && this.store.live.has(rec.participantId)) {
+      const pid = rec.participantId;
+      const t = setTimeout(() => {
+        this.disconnectTimers.delete(t);
+        if (this.store.live.has(pid)) {
+          void mgmt.command('participant/disconnect', { participant_id: pid }).catch(() => {});
+        }
+      }, 3000);
+      t.unref();
+      this.disconnectTimers.add(t);
+    }
+    console.log(`[ghi hình] dừng ${sessionId}: ${reason}`);
+    this.deps.refreshSoon(500);
+  }
+
+  onRecorderEvent(e: RecorderEvent) {
+    const ctl = this.recCtl.get(e.sessionId);
+    const c = ctl ? this.store.confByName.get(ctl.confName) : undefined;
+    switch (e.type) {
+      case 'call_connected':
+        if (ctl) { ctl.connected = true; clearTimeout(ctl.watchdog); }
+        break;
+      case 'media_started':
+        if (!ctl || !c) break;
+        if (e.stream === 'main') {
+          const wasRecording = c.recording?.status === 'recording';
+          ctl.attempts = 0;
+          this.updateRecording(ctl.confName, { status: 'recording' });
+          void this.setRecIndicator(c, true, ctl.preferredLayout);
+          if (!wasRecording) this.emitter.alert('info', `Đang ghi hình Dual-Stream: ${c.name}`, { conferenceId: c.id });
+        } else {
+          this.updateRecording(ctl.confName, { hasSlides: true });
+        }
+        break;
+      case 'call_ended':
+        if (ctl && !ctl.stopping) this.recorderDropped(ctl, e.reason);
+        break;
+      case 'finalized': {
+        if (ctl) void this.finishRecorder(e.sessionId, 'recorder tự dừng');
+        const r = e.recording;
+        const mins = Math.round(r.durationSec / 60);
+        this.emitter.alert(
+          r.state === 'error' ? 'error' : 'info',
+          `Đã lưu bản ghi "${r.title}" (${mins} phút${r.hasSlides ? ', có trình chiếu riêng' : ''})${r.error ? ` — ${r.error}` : ''}`,
+        );
+        audit({ user: 'system', action: 'recording.saved', target: r.id, detail: `${r.conferenceName}, ${r.durationSec}s, ${r.segments.length} đoạn` });
+        break;
+      }
+      case 'error':
+        this.emitter.alert('error', `Recorder: ${e.message}`, c ? { conferenceId: c.id } : {});
+        break;
+    }
+  }
+
+  private async startWowza(c: Conference, by: string, preferredLayout?: string) {
+    const stream = `rec_${c.name.replace(/[^a-zA-Z0-9]+/g, '_')}_${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}`;
+    if (wowza.enabled()) await wowza.startRecorder(stream);
+    const base: ConferenceRecordingState = {
+      sessionId: stream,
+      participantId: '',
+      streamName: stream,
+      startedAt: Date.now(),
+      startedBy: by,
+      status: 'starting',
+      mode: 'wowza',
+    };
+    this.setRecording(c.name, base);
+    try {
+      const pid = await this.deps.dialOne(
+        c.alias,
+        c.name,
+        { alias: wowza.rtmpUrl(stream), protocol: 'rtmp', displayName: 'Ghi hình', role: 'guest', source: 'alias' },
+        { routing: 'manual', protocol: 'rtmp', streaming: 'yes' },
+      );
+      this.setRecording(c.name, { ...base, participantId: pid });
+      await this.setRecIndicator(c, true, preferredLayout);
+    } catch (e) {
+      this.setRecording(c.name, null);
+      if (wowza.enabled()) await wowza.stopRecorder(stream).catch(() => {});
+      throw e;
+    }
+    this.deps.refreshSoon(500);
+  }
+
+  async stopRecording(idOrAlias: string, currentLayout?: string) {
+    const c = this.store.requireConference(idOrAlias);
+    const rec = c.recording;
+    if (!rec) return;
+    if (rec.mode === 'recorder') {
+      await this.finishRecorder(rec.sessionId, 'operator dừng', currentLayout);
+      return;
+    }
+    this.setRecording(c.name, null);
+    if (wowza.enabled() && rec.streamName) {
+      await wowza.stopRecorder(rec.streamName).catch((e) => this.emitter.alert('warning', `Wowza: ${(e as Error).message}`));
+    }
+    if (rec.participantId && this.store.live.has(rec.participantId)) {
+      await mgmt.command('participant/disconnect', { participant_id: rec.participantId });
+    }
+    await this.setRecIndicator(c, false, currentLayout);
+    this.emitter.alert('info', `Dừng ghi: ${c.name} — file ${rec.streamName}.mp4 trên Wowza`, { conferenceId: c.id });
+    this.deps.refreshSoon(300);
+  }
+
+  async recoverRecordings() {
+    if (!recorder.enabled()) return;
+    let h;
+    try { h = await recorder.health(); } catch (e) {
+      this.emitter.alert('warning', `Không kết nối được recorder: ${(e as Error).message}`);
+      return;
+    }
+    for (const a of h.activeSessions) {
+      if (this.recCtl.has(a.id)) continue;
+      const c = this.store.confByName.get(a.conferenceName);
+      if (!c) { await recorder.stopSession(a.id).catch(() => {}); continue; }
+      const ctl: RecCtl = { sessionId: a.id, confName: c.name, dialUri: a.dialUri, attempts: 0, connected: a.inCall, stopping: false };
+      this.recCtl.set(a.id, ctl);
+      const pid = [...this.store.livePex.values()].find((p) => p.conference === c.name && (p.destination_alias ?? '').includes(`rec-${a.id}@`))?.id ?? '';
+      this.setRecording(c.name, {
+        sessionId: a.id,
+        participantId: pid,
+        startedAt: a.createdAt,
+        startedBy: a.startedBy,
+        status: a.inCall ? 'recording' : 'reconnecting',
+        mode: 'recorder',
+      });
+      if (!a.inCall) this.recorderDropped(ctl, 'backend khởi động lại');
+      console.log(`[ghi hình] nhận lại phiên ${a.id} (${c.name})`);
+    }
+  }
+
+  reconcileWowzaRecordings() {
+    for (const c of this.store.conferences.values()) {
+      const rec = c.recording;
+      if (!rec || !rec.participantId || rec.mode !== 'wowza') continue;
+      const p = this.store.live.get(rec.participantId);
+      if (p?.state === 'connected' && rec.status === 'starting') this.setRecording(c.name, { ...rec, status: 'recording' });
+      else if (!p && !this.store.pending.has(rec.participantId)) {
+        this.emitter.alert('error', `Mất kết nối ghi hình Wowza: ${c.name}`, { conferenceId: c.id });
+        this.setRecording(c.name, null);
+        void this.setRecIndicator(c, false);
+      }
+    }
+  }
+}

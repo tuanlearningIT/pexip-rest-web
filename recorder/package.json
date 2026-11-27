@@ -1,0 +1,21 @@
+{
+  "name": "pexip-rest-web-recorder",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Đầu cuối ghi hình SIP/BFCP Dual-Stream cho Pexip Infinity: tách riêng hình chính (H.264+AAC) và trình chiếu (H.264), lưu trữ và stream Range.",
+  "engines": {
+    "node": ">=20.6"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node --env-file=.env dist/recorder/src/main.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0"
+  },
+  "dependencies": {
+    "pexip-rest-web": "file:.."
+  }
+}

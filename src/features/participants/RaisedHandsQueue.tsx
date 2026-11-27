@@ -1,0 +1,116 @@
+import { memo, useMemo, type CSSProperties, type FC } from 'react';
+import { Hand, Mic, X } from 'lucide-react';
+import type { PexipParticipant } from '../../types/layout';
+
+interface RaisedHandsQueueProps {
+    participants: PexipParticipant[];
+    canControl: boolean;
+    busy?: boolean;
+    onGrantFloor: (uuid: string) => void;
+    onLowerHand: (uuid: string) => void;
+    onLowerAllHands: () => void;
+}
+
+const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
+    participants,
+    canControl,
+    busy = false,
+    onGrantFloor,
+    onLowerHand,
+    onLowerAllHands,
+}) => {
+    const raisedHands = useMemo(
+        () =>
+            participants
+                .filter((p) => (p.buzz_time ?? 0) > 0)
+                .sort((a, b) => (a.buzz_time ?? 0) - (b.buzz_time ?? 0)),
+        [participants]
+    );
+
+    if (raisedHands.length === 0) return null;
+
+    return (
+        <section style={styles.banner}>
+            <div className="ops-panel-header">
+                <div className="ops-header-left">
+                    <div className="ops-icon-box ops-icon-box--amber">
+                        <Hand size={14} color="#F59E0B" />
+                    </div>
+                    <strong style={{ fontSize: 12.5, color: 'var(--raised-banner-title)' }}>
+                        Yêu cầu phát biểu ({raisedHands.length} điểm cầu đang giơ tay)
+                    </strong>
+                </div>
+                {canControl && raisedHands.length > 1 && (
+                    <button
+                        type="button"
+                        disabled={busy}
+                        onClick={onLowerAllHands}
+                        className="ops-btn ops-btn--xs ops-btn--amber-soft"
+                    >
+                        Hạ tay tất cả
+                    </button>
+                )}
+            </div>
+
+            <div style={styles.queueRow}>
+                {raisedHands.map((p, idx) => (
+                    <div key={p.uuid} style={styles.handChip}>
+                        <span className="ops-badge ops-badge--amber ops-tabular">#{idx + 1}</span>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
+                            {p.overlay_text || p.display_name}
+                        </span>
+                        {canControl && (
+                            <div style={{ display: 'inline-flex', gap: 5, marginLeft: 4 }}>
+                                <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => onGrantFloor(p.uuid)}
+                                    className="ops-btn ops-btn--xs ops-btn--success"
+                                    title="Mở mic + Spotlight + Hạ tay trong 1 click"
+                                >
+                                    <Mic size={11} /> Cho phát biểu
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => onLowerHand(p.uuid)}
+                                    className="ops-btn ops-btn--xs"
+                                    style={{ width: 24, padding: 0 }}
+                                    title="Hạ tay (clearbuzz)"
+                                >
+                                    <X size={12} />
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                ))}
+            </div>
+        </section>
+    );
+};
+
+export const RaisedHandsQueue = memo(RaisedHandsQueueComponent);
+
+const styles: Record<string, CSSProperties> = {
+    banner: {
+        background: 'var(--raised-banner-bg)',
+        border: '1px solid var(--raised-banner-border)',
+        borderRadius: 12,
+        padding: '10px 14px',
+        marginBottom: 12,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 9,
+        boxShadow: 'var(--raised-banner-shadow)',
+    },
+    queueRow: { display: 'flex', flexWrap: 'wrap', gap: 8 },
+    handChip: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 7,
+        backgroundColor: 'var(--surface-card)',
+        border: '1px solid var(--badge-amber-border)',
+        borderRadius: 9,
+        padding: '5px 9px',
+    },
+};

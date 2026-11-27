@@ -1,0 +1,161 @@
+// Facade hợp nhất điều phối 6 Application Service trên cùng ClusterRuntimeStore + DiffEmitter.
+// Giữ nguyên toàn bộ public contract để tầng HTTP Routes và MeetingScheduler gọi sạch sẽ, không circular dependency.
+
+import type {
+  AddressEntry,
+  AddressGroup,
+  Alert,
+  BrandingConfig,
+  Conference,
+  ConferenceTemplate,
+  DialTarget,
+  OpsSettings,
+  Role,
+  ServerEvent,
+} from '../../../shared/cluster.ts';
+import type { RecorderEvent } from '../../../shared/recording.ts';
+import { config } from '../config.ts';
+import { ClusterRuntimeStore } from '../domain/clusterStore.ts';
+import { DiffEmitter } from '../domain/diffEmitter.ts';
+import { OpsError } from '../domain/errors.ts';
+import type { BrandingLogoStore, OpsRepository } from '../domain/ports.ts';
+import { isAllowedProxyNode } from '../domain/proxyPolicy.ts';
+import { ControlSessions } from '../infra/pexip/clientApi.ts';
+import { mgmt } from '../infra/pexip/mgmt.ts';
+import { DiskBrandingLogoStore } from '../infra/storage/brandingStorage.ts';
+import { ClusterQueryService, type ServerClusterRoomOverview, type ServerQosSummary } from './clusterQueryService.ts';
+import { ClusterSyncService } from './clusterSyncService.ts';
+import { ConferenceControlService } from './conferenceControlService.ts';
+import { LocalDirectoryService } from './localDirectoryService.ts';
+import { RecordingOrchestrator } from './recordingOrchestrator.ts';
+import { VmrCdrService } from './vmrCdrService.ts';
+
+export { OpsError, type ServerClusterRoomOverview, type ServerQosSummary };
+
+export class OpsState {
+  private readonly store: ClusterRuntimeStore;
+  private readonly emitter = new DiffEmitter();
+  private readonly sessions = new ControlSessions();
+
+  readonly sync: ClusterSyncService;
+  readonly query: ClusterQueryService;
+  readonly controlSvc: ConferenceControlService;
+  readonly recording: RecordingOrchestrator;
+  readonly vmrCdr: VmrCdrService;
+  readonly directory: LocalDirectoryService;
+
+  constructor(repo: OpsRepository, logoStore: BrandingLogoStore = new DiskBrandingLogoStore()) {
+    this.store = new ClusterRuntimeStore({
+      platformName: config.pexip.name,
+      managementNode: config.pexip.host,
+      fallbackNodes: config.pexip.fallbackNodes,
+      dialLocation: config.pexip.dialLocation,
+    });
+
+    this.recording = new RecordingOrchestrator(this.store, this.emitter, {
+      dialOne: (alias, name, target, extra) => this.controlSvc.dialOne(alias, name, target, extra),
+      postControl: (c, path, body) => this.controlSvc.control(c).post(path, body),
+      refreshSoon: (delayMs) => this.sync.refreshSoon(delayMs),
+    });
+
+    this.sync = new ClusterSyncService(repo, this.store, this.emitter, this.sessions, {
+      onFirstConnected: () => this.recording.recoverRecordings(),
+      onConferenceEndedRecording: (sessionId) => this.recording.finishRecorder(sessionId, 'cuộc họp kết thúc'),
+      onReconcileWowza: () => this.recording.reconcileWowzaRecordings(),
+    });
+
+    this.controlSvc = new ConferenceControlService(repo, this.store, this.emitter, this.sessions, {
+      refreshSoon: (delayMs) => this.sync.refreshSoon(delayMs),
+      endParticipant: (p) => this.sync.endParticipant(p),
+      startRecording: (id, by, layout) => this.recording.startRecording(id, by, layout),
+      stopRecording: (id, layout) => this.recording.stopRecording(id, layout),
+    });
+
+    this.query = new ClusterQueryService(repo, this.store, () => this.sync.refresh());
+    this.vmrCdr = new VmrCdrService(this.store, (delayMs) => this.sync.refreshSoon(delayMs));
+    this.directory = new LocalDirectoryService(repo, this.emitter, logoStore);
+  }
+
+  // --- Lifecycle & Sync ---
+  start(emit: (e: ServerEvent) => void) { return this.sync.start(emit); }
+  stop() {
+    this.recording.stop();
+    return this.sync.stop();
+  }
+  refresh() { return this.sync.refresh(); }
+  refreshSoon(delayMs = 200) { return this.sync.refreshSoon(delayMs); }
+  onEventSink(body: unknown) { return this.sync.onEventSink(body); }
+  snapshot() { return this.sync.snapshot(); }
+  stats() { return this.sync.stats(); }
+  alert(level: Alert['level'], text: string, extra: Partial<Alert> = {}) { return this.emitter.alert(level, text, extra); }
+
+  // --- Lookups & Proxy Policy ---
+  findConference(idOrAlias: string) { return this.store.findConference(idOrAlias); }
+  nodeForConference(c?: Conference) { return this.store.nodeForConference(c); }
+  control(c: Conference) { return this.controlSvc.control(c); }
+  noteProxyLayoutChange(alias: string, layout: string) { return this.controlSvc.noteProxyLayoutChange(alias, layout); }
+  isAllowedProxyNode(host: string): boolean {
+    return isAllowedProxyNode({
+      host,
+      managementHost: config.pexip.host,
+      fallbackNodes: config.pexip.fallbackNodes,
+      knownWorkerIps: this.store.workerIps.values(),
+      workers: this.store.workers,
+      mgmtConfigured: mgmt.configured(),
+    });
+  }
+
+  // --- Cluster Queries ---
+  fetchClusterRoomsOverview() { return this.query.fetchClusterRoomsOverview(); }
+  fetchConferenceQos(participantUuids: string[]) { return this.query.fetchConferenceQos(participantUuids); }
+  monitorTicket(conferenceIdOrAlias: string, role: 'host' | 'guest') { return this.query.monitorTicket(conferenceIdOrAlias, role); }
+  auditTarget(params: Record<string, string>, body: Record<string, unknown>) { return this.query.auditTarget(params, body); }
+
+  // --- Conference & Participant Control ---
+  dialOne(conferenceAlias: string, conferenceName: string, t: DialTarget, extra: Record<string, unknown> = {}) {
+    return this.controlSvc.dialOne(conferenceAlias, conferenceName, t, extra);
+  }
+  dial(conferenceIdOrAlias: string, targets: DialTarget[]) { return this.controlSvc.dial(conferenceIdOrAlias, targets); }
+  invite(conferenceIdOrAlias: string, targets: DialTarget[], saveToGuests: boolean) {
+    return this.controlSvc.invite(conferenceIdOrAlias, targets, saveToGuests);
+  }
+  disconnect(ids: string[]) { return this.controlSvc.disconnect(ids); }
+  reconnect(ids: string[]) { return this.controlSvc.reconnect(ids); }
+  removeFromList(ids: string[]) { return this.controlSvc.removeFromList(ids); }
+  transfer(ids: string[], targetConferenceIdOrAlias: string) { return this.controlSvc.transfer(ids, targetConferenceIdOrAlias); }
+  setAudioMute(ids: string[], muted: boolean) { return this.controlSvc.setAudioMute(ids, muted); }
+  setVideoMute(ids: string[], muted: boolean) { return this.controlSvc.setVideoMute(ids, muted); }
+  setRole(ids: string[], role: Role) { return this.controlSvc.setRole(ids, role); }
+  setLocked(idOrAlias: string, locked: boolean) { return this.controlSvc.setLocked(idOrAlias, locked); }
+  setGuestsMuted(idOrAlias: string, muted: boolean) { return this.controlSvc.setGuestsMuted(idOrAlias, muted); }
+  endConference(idOrAlias: string) { return this.controlSvc.endConference(idOrAlias); }
+  startFromTemplate(templateId: string, actorName = 'operator') { return this.controlSvc.startFromTemplate(templateId, actorName); }
+
+  // --- Recording ---
+  startRecording(idOrAlias: string, by: string, currentLayout?: string) { return this.recording.startRecording(idOrAlias, by, currentLayout); }
+  stopRecording(idOrAlias: string, currentLayout?: string) { return this.recording.stopRecording(idOrAlias, currentLayout); }
+  onRecorderEvent(e: RecorderEvent) { return this.recording.onRecorderEvent(e); }
+
+  // --- Local Directory / Settings / Branding ---
+  saveSettings(s: OpsSettings) { return this.directory.saveSettings(s); }
+  saveBranding(b: BrandingConfig) { return this.directory.saveBranding(b); }
+  getBranding() { return this.directory.getBranding(); }
+  updateBrandingFromPayload(body: Record<string, unknown>) { return this.directory.updateBrandingFromPayload(body); }
+  resolveBrandingLogoPath(filename: string) { return this.directory.resolveBrandingLogoPath(filename); }
+  upsertAddressGroup(g: AddressGroup) { return this.directory.upsertAddressGroup(g); }
+  deleteAddressGroup(id: string) { return this.directory.deleteAddressGroup(id); }
+  upsertAddressEntry(e: AddressEntry) { return this.directory.upsertAddressEntry(e); }
+  deleteAddressEntry(id: string) { return this.directory.deleteAddressEntry(id); }
+  listTemplates() { return this.directory.listTemplates(); }
+  upsertTemplate(t: ConferenceTemplate) { return this.directory.upsertTemplate(t); }
+  deleteTemplate(id: string) { return this.directory.deleteTemplate(id); }
+
+  // --- VMR CRUD & CDR ---
+  listVmrs() { return this.vmrCdr.listVmrs(); }
+  createVmr(payload: Record<string, unknown>) { return this.vmrCdr.createVmr(payload); }
+  updateVmr(id: string, payload: Record<string, unknown>) { return this.vmrCdr.updateVmr(id, payload); }
+  deleteVmr(id: string) { return this.vmrCdr.deleteVmr(id); }
+  listIvrThemes() { return this.vmrCdr.listIvrThemes(); }
+  queryCdrConferences(params: { from?: string; to?: string; q?: string; limit?: number }) { return this.vmrCdr.queryCdrConferences(params); }
+  queryCdrParticipants(params: { conferenceName?: string; from?: string; to?: string; limit?: number }) { return this.vmrCdr.queryCdrParticipants(params); }
+}

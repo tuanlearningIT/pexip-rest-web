@@ -1,0 +1,119 @@
+// Composition Root duy nhất của Backend hợp nhất (giữ nguyên entrypoint dist/server/src/server.js).
+// Khởi tạo hạ tầng, dịch vụ nghiệp vụ, bộ định tuyến HTTP, Pexip Proxy, WebSocket /ws và vòng đời shutdown.
+
+import http from 'node:http';
+import { clientIp, sendJson } from '../../shared/node/http.ts';
+import { Auth } from './application/auth/authService.ts';
+import { sessionToken } from './application/auth/cookie.ts';
+import { OpsState } from './application/opsState.ts';
+import { MeetingScheduler } from './application/scheduler.ts';
+import { config } from './config.ts';
+import { handleHttpError } from './http/errorHandler.ts';
+import { handlePexipProxy } from './http/pexipProxy.ts';
+import { ApiRouter } from './http/router.ts';
+import { registerAdminRoutes } from './http/routes/adminRoutes.ts';
+import { registerAuthRoutes } from './http/routes/authRoutes.ts';
+import { registerClusterRoutes } from './http/routes/clusterRoutes.ts';
+import { registerConferenceRoutes } from './http/routes/conferenceRoutes.ts';
+import { registerDirectoryRoutes } from './http/routes/directoryRoutes.ts';
+import { handleRecordingFileStream, registerRecordingRoutes } from './http/routes/recordingRoutes.ts';
+import { registerScheduleRoutes } from './http/routes/scheduleRoutes.ts';
+import { tryHandleSystemEndpoint } from './http/routes/webhookRoutes.ts';
+import { serveBrandingLogo, serveStatic } from './http/staticSpa.ts';
+import { DiskBrandingLogoStore } from './infra/storage/brandingStorage.ts';
+import { JsonFileRepository } from './infra/storage/jsonRepository.ts';
+import { createWsHub } from './ws/wsHub.ts';
+
+const repo = new JsonFileRepository();
+const logoStore = new DiskBrandingLogoStore();
+const state = new OpsState(repo, logoStore);
+const scheduler = new MeetingScheduler(repo, state);
+const auth = new Auth();
+await auth.init();
+
+const router = new ApiRouter();
+registerAuthRoutes(router, auth, state);
+registerClusterRoutes(router, state);
+registerAdminRoutes(router, auth, state);
+registerRecordingRoutes(router);
+registerConferenceRoutes(router, state);
+registerDirectoryRoutes(router, state);
+registerScheduleRoutes(router, scheduler);
+
+const server = http.createServer(async (req, res) => {
+  let path = '/';
+  try {
+    const url = new URL(req.url ?? '/', 'http://local');
+    path = url.pathname;
+    if (await tryHandleSystemEndpoint(req, res, path, state)) return;
+
+    // Phục vụ logo Branding công khai (hiển thị cả trên trang Login)
+    const logoMatch = path.match(/^\/api\/branding\/logo\/(logo\.(?:png|jpg|webp|svg))$/);
+    if (logoMatch && (req.method === 'GET' || req.method === 'HEAD')) {
+      serveBrandingLogo(logoMatch[1], state, res, req.method === 'HEAD');
+      return;
+    }
+
+    const token = sessionToken(req.headers.cookie);
+    const user = auth.resolve(token);
+
+    // Unified Pexip Proxy (REST + Streaming SSE) và Monitor Proxy tương thích ngược
+    const pexProxy = path.match(/^\/api\/(?:pexip-proxy|monitor\/proxy)\/([^/]+)(\/.*)$/);
+    if (pexProxy) {
+      const authed = auth.require(user, 'console');
+      let targetNode: string;
+      try {
+        targetNode = decodeURIComponent(pexProxy[1]);
+      } catch {
+        sendJson(res, 400, { message: 'Tên node không hợp lệ' });
+        return;
+      }
+      await handlePexipProxy(req, res, state, authed, targetNode, pexProxy[2] + url.search, clientIp(req));
+      return;
+    }
+
+    // Stream file bản ghi hình (HTTP Range)
+    const recFile = path.match(/^\/api\/recordings\/([\w-]+)\/files\/([\w.-]+)$/);
+    if (recFile && (req.method === 'GET' || req.method === 'HEAD')) {
+      await handleRecordingFileStream(req, res, auth, user, recFile[1], recFile[2], url.searchParams.get('download') === '1');
+      return;
+    }
+
+    if (path.startsWith('/api/')) {
+      await router.dispatch(req, res, url, auth, state, user, token);
+      return;
+    }
+
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      serveStatic(path, res, req.method === 'HEAD');
+      return;
+    }
+    sendJson(res, 405, { message: 'Method not allowed' });
+  } catch (e) {
+    handleHttpError(req, res, path, e);
+  }
+});
+
+const wsHub = createWsHub(server, auth, state);
+
+server.listen(config.port, config.host, () => {
+  console.log(
+    `Pexip Ops Unified Backend: http://${config.host}:${config.port}  (Pexip: ${config.pexip.host || 'chưa đặt'}, Recorder: ${config.recorder.url || 'tắt'}, auth: ${config.auth.disabled ? 'DISABLED' : 'RBAC'})`,
+  );
+  state.start(wsHub.broadcast);
+  scheduler.start();
+});
+
+let shuttingDown = false;
+const shutdown = async () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log('Đang dừng backend…');
+  scheduler.stop();
+  await state.stop();
+  wsHub.close();
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 3000).unref();
+};
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

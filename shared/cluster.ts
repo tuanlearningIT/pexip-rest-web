@@ -1,0 +1,276 @@
+// Hợp đồng dữ liệu cụm, trạng thái cuộc họp, danh bạ, lịch họp, VMR, CDR và branding
+// dùng chung giữa Frontend (src/) và Backend (server/).
+
+export type Protocol = 'sip' | 'h323' | 'webrtc' | 'rtmp' | 'mssip' | 'auto';
+export type Role = 'chair' | 'guest';
+
+/** 'disconnected' / 'failed': dòng được giữ lại trong bảng (Reconnect) đến hết thời gian cấu hình. */
+export type CallState = 'connecting' | 'connected' | 'waiting' | 'disconnected' | 'failed';
+
+export interface ConferencingNode {
+    id: string;
+    name: string;
+    ip?: string;
+    location: string;
+    role: 'transcoding' | 'proxying';
+    mediaLoad: number; // 0-100 (%)
+    maintenance: boolean;
+}
+
+export interface Platform {
+    id: string;
+    name: string;
+    managementNode: string;
+    version: string;
+    connected: boolean;
+    nodes: ConferencingNode[];
+}
+
+export interface ConferenceRecordingState {
+    /** Id phiên ghi = id bản ghi trên recorder (chế độ recorder). */
+    sessionId: string;
+    /** Participant của recorder/Wowza trong cuộc họp (rỗng khi đang gọi lại). */
+    participantId: string;
+    startedAt: number;
+    startedBy: string | null;
+    /** starting: đang gọi recorder; recording: đã có hình; reconnecting: rớt, đang gọi lại. */
+    status: 'starting' | 'recording' | 'reconnecting' | 'error';
+    mode: 'recorder' | 'wowza';
+    streamName?: string;
+    hasSlides?: boolean;
+}
+
+export interface Conference {
+    id: string;
+    platformId: string;
+    name: string;
+    alias: string;
+    serviceType: 'conference' | 'lecture' | 'gateway';
+    startTime: number; // epoch ms
+    locked: boolean;
+    guestsMuted: boolean;
+    layout: string;
+    pins: (string | null)[];
+    recording: ConferenceRecordingState | null;
+    tag?: string;
+}
+
+export interface OpsParticipant {
+    id: string; // participant_uuid của Pexip
+    conferenceId: string;
+    displayName: string;
+    alias: string;
+    protocol: Protocol;
+    role: Role;
+    state: CallState;
+    direction: 'in' | 'out';
+    audioMuted: boolean;
+    videoMuted: boolean;
+    presenting: boolean;
+    isStreaming: boolean;
+    connectTime: number;
+    rxBitrate: number;
+    txBitrate: number;
+    packetLoss: number; // %
+    vendor: string;
+    node: string;
+    endedAt?: number;
+    failReason?: string;
+    dtmf?: string;
+    isControlSession?: boolean;
+}
+
+export interface AddressEntry {
+    id: string;
+    groupId: string | null;
+    name: string;
+    alias: string;
+    protocol: Protocol;
+    defaultRole: Role;
+    source: 'ldap' | 'local' | 'guest' | 'pexip';
+    lastInvited?: number;
+    dtmf?: string;
+}
+
+export interface AddressGroup {
+    id: string;
+    name: string;
+}
+
+export interface OpsSettings {
+    /** Giữ dòng điểm đã ngắt/rớt bao nhiêu phút; 0 = đến khi cuộc họp kết thúc. */
+    retentionMinutes: number;
+}
+
+export interface BrandingConfig {
+    appName: string;
+    orgName: string;
+    subtitle: string;
+    accentColor: string;
+    logoUrl: string; // URL tương đối /api/branding/logo hoặc data URI / rỗng
+    defaultIvrThemeId?: number | null;
+}
+
+export interface ConferenceTemplate {
+    id: string;
+    name: string;
+    vmrAlias: string;
+    layout: string;
+    pinnedSlotMap?: Record<number, string>;
+    bannerText?: string;
+    clockPayload?: Record<string, unknown> | null;
+    participantIds: string[]; // AddressEntry ids
+    record: boolean;
+    updatedAt?: number;
+}
+
+export interface Alert {
+    id: string;
+    time: number;
+    level: 'info' | 'warning' | 'error';
+    text: string;
+    conferenceId?: string;
+    participantId?: string;
+}
+
+export interface LicenseStatus {
+    portsTotal: number;
+    portsUsed: number;
+    audioTotal: number;
+    audioUsed: number;
+}
+
+export interface Registration {
+    alias: string;
+    protocol: 'sip' | 'h323' | 'webrtc';
+    displayName: string;
+    remoteAddress: string;
+    node: string;
+}
+
+export interface DialTarget {
+    alias: string;
+    protocol: Protocol;
+    displayName: string;
+    role: Role;
+    source?: 'ip' | 'alias' | 'registered' | 'addressbook';
+    callType?: 'video' | 'audio';
+    dtmf?: string;
+}
+
+export interface MonitorTicket {
+    clientApiBase: string;
+    nodeIp: string;
+    conferenceAlias: string;
+    pin: string | null;
+    displayName: string;
+    callTag: string;
+}
+
+export type ScheduledMeetingStatus = 'scheduled' | 'active' | 'completed' | 'cancelled' | 'error';
+
+export interface ScheduledMeeting {
+    id: string;
+    title: string;
+    description: string;
+    vmrAlias: string;
+    autoCreateVmr: boolean;
+    hostPin?: string;
+    guestPin?: string;
+    startAt: number; // epoch ms
+    endAt: number; // epoch ms
+    layout: string;
+    bannerText?: string;
+    templateId?: string;
+    inviteTargets: DialTarget[];
+    autoRecord: boolean;
+    autoEnd: boolean;
+    status: ScheduledMeetingStatus;
+    createdBy: string;
+    createdAt: number;
+    lastError?: string;
+    startedAtActual?: number;
+    endedAtActual?: number;
+}
+
+export interface VmrConfigItem {
+    id: number;
+    name: string;
+    description: string;
+    service_type: string;
+    aliases: string[];
+    pin: string;
+    guest_pin: string;
+    allow_guests: boolean;
+    host_view: string;
+    guest_view: string;
+    enable_chat: string;
+    max_callrate_in: number | null;
+    max_callrate_out: number | null;
+    ivr_theme: string | null;
+    tag: string;
+}
+
+export interface PexipIvrTheme {
+    id: number;
+    name: string;
+    uuid?: string;
+}
+
+export interface CdrConferenceRecord {
+    id: string;
+    name: string;
+    service_type: string;
+    start_time: string;
+    end_time: string;
+    duration: number;
+    participant_count: number;
+    tag?: string;
+}
+
+export interface CdrParticipantRecord {
+    id: string;
+    conference_name: string;
+    display_name: string;
+    remote_alias: string;
+    protocol: string;
+    role: string;
+    call_direction: string;
+    start_time: string;
+    end_time: string;
+    duration: number;
+    disconnect_reason: string;
+    system_location: string;
+    media_node: string;
+}
+
+export interface Snapshot {
+    platforms: Platform[];
+    conferences: Conference[];
+    participants: OpsParticipant[];
+    addressGroups: AddressGroup[];
+    addressEntries: AddressEntry[];
+    templates: ConferenceTemplate[];
+    registrations: Registration[];
+    settings: OpsSettings;
+    branding: BrandingConfig;
+    license: LicenseStatus;
+}
+
+export type ServerEvent =
+    | { type: 'snapshot'; data: Snapshot }
+    | { type: 'conference_upsert'; conference: Conference }
+    | { type: 'conference_remove'; id: string }
+    | { type: 'participant_upsert'; participant: OpsParticipant }
+    | { type: 'participant_remove'; id: string }
+    | { type: 'platform_upsert'; platform: Platform }
+    | { type: 'address_upsert'; entry: AddressEntry }
+    | { type: 'address_remove'; id: string }
+    | { type: 'address_groups'; groups: AddressGroup[] }
+    | { type: 'templates'; templates: ConferenceTemplate[] }
+    | { type: 'registrations'; registrations: Registration[] }
+    | { type: 'settings'; settings: OpsSettings }
+    | { type: 'branding'; branding: BrandingConfig }
+    | { type: 'license'; license: LicenseStatus }
+    | { type: 'alert'; alert: Alert }
+    | { type: 'connection'; connected: boolean };

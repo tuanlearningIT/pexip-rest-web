@@ -1,0 +1,45 @@
+// Xử lý webhook nội bộ (Pexip Event Sink & Recorder Events) và /api/health.
+
+import type http from 'node:http';
+import { readJsonBody, sendJson } from '../../../../shared/node/http.ts';
+import { verifyBasicAuth } from '../../../../shared/node/security.ts';
+import type { RecorderEvent } from '../../../../shared/recording.ts';
+import type { OpsState } from '../../application/opsState.ts';
+import { config } from '../../config.ts';
+import { recorder } from '../../infra/gateways/recorderClient.ts';
+
+export async function tryHandleSystemEndpoint(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  path: string,
+  state: OpsState,
+): Promise<boolean> {
+  if (path === '/pexip/events' && req.method === 'POST') {
+    const { eventSinkUsername: u, eventSinkPassword: pw } = config.pexip;
+    if (!verifyBasicAuth(req.headers.authorization, u, pw)) {
+      sendJson(res, 401, { message: 'unauthorized' });
+      return true;
+    }
+    const body = await readJsonBody(req).catch(() => ({}));
+    state.onEventSink(body);
+    sendJson(res, 200, { status: 'ok' });
+    return true;
+  }
+
+  if (path === '/api/recorder/events' && req.method === 'POST') {
+    if (!recorder.authorizedEvent(req.headers.authorization)) {
+      sendJson(res, 401, { message: 'unauthorized' });
+      return true;
+    }
+    state.onRecorderEvent((await readJsonBody(req)) as unknown as RecorderEvent);
+    sendJson(res, 200, { ok: true });
+    return true;
+  }
+
+  if (path === '/api/health' && req.method === 'GET') {
+    sendJson(res, 200, state.stats());
+    return true;
+  }
+
+  return false;
+}

@@ -1,0 +1,113 @@
+// Gọi HTTP API của máy recorder (Bearer token dùng chung).
+
+import http from 'node:http';
+import https from 'node:https';
+import type { RecordingInfo } from '../../../../shared/recording.ts';
+import { verifyBearerToken } from '../../../../shared/node/security.ts';
+import { config } from '../../config.ts';
+import { RecorderError } from '../../domain/errors.ts';
+
+export { RecorderError };
+
+function request(
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+): Promise<http.IncomingMessage> {
+  const u = new URL(path, config.recorder.url);
+  const lib = u.protocol === 'https:' ? https : http;
+  const data = body === undefined ? undefined : JSON.stringify(body);
+  return new Promise((resolve, reject) => {
+    const req = lib.request(
+      u,
+      {
+        method,
+        headers: {
+          Authorization: `Bearer ${config.recorder.token}`,
+          ...(data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {}),
+          ...headers,
+        },
+        timeout: 30_000,
+      },
+      resolve,
+    );
+    req.on('timeout', () => req.destroy(new Error('Recorder không phản hồi')));
+    req.on('error', (e) => reject(new RecorderError(502, `Không kết nối được recorder (${config.recorder.url}): ${e.message}`)));
+    req.end(data);
+  });
+}
+
+async function json<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await request(method, path, body);
+  const chunks: Buffer[] = [];
+  for await (const c of res) chunks.push(c as Buffer);
+  const text = Buffer.concat(chunks).toString('utf8');
+  let j: unknown = null;
+  try { j = JSON.parse(text); } catch { /* không phải JSON */ }
+  if ((res.statusCode ?? 500) >= 400) {
+    throw new RecorderError(
+      res.statusCode === 404 ? 404 : res.statusCode === 409 ? 409 : 502,
+      (j as { message?: string } | null)?.message ?? `Recorder trả về ${res.statusCode}`,
+    );
+  }
+  return j as T;
+}
+
+export const recorder = {
+  enabled: () => !!config.recorder.url && !!config.recorder.token,
+
+  createSession: (b: { sessionId: string; conferenceName: string; title?: string; startedBy?: string | null; maxMinutes?: number }) =>
+    json<{ dialUri: string; recording: RecordingInfo }>('POST', '/sessions', b),
+  stopSession: (id: string) => json<RecordingInfo>('POST', `/sessions/${encodeURIComponent(id)}/stop`),
+  keyframe: (id: string) => json('POST', `/sessions/${encodeURIComponent(id)}/keyframe`),
+  health: () =>
+    json<{
+      ok: boolean;
+      freePercent: number;
+      activeSessions: {
+        id: string;
+        state: string;
+        segments: number;
+        conferenceName: string;
+        startedBy: string | null;
+        createdAt: number;
+        inCall: boolean;
+        dialUri: string;
+      }[];
+    }>('GET', '/health'),
+
+  list: () => json<RecordingInfo[]>('GET', '/recordings'),
+  get: (id: string) => json<RecordingInfo>('GET', `/recordings/${encodeURIComponent(id)}`),
+  update: (id: string, b: { title?: string; description?: string }) =>
+    json<RecordingInfo>('PATCH', `/recordings/${encodeURIComponent(id)}`, b),
+  remove: (id: string) => json('DELETE', `/recordings/${encodeURIComponent(id)}`),
+
+  async pipeFile(id: string, name: string, req: http.IncomingMessage, res: http.ServerResponse, download: boolean) {
+    const headers: Record<string, string> = {};
+    if (typeof req.headers.range === 'string') headers.Range = req.headers.range;
+    const up = await request(
+      req.method === 'HEAD' ? 'HEAD' : 'GET',
+      `/recordings/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}`,
+      undefined,
+      headers,
+    );
+    const out: Record<string, string | number> = { 'Cache-Control': 'private, no-store' };
+    for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
+      const v = up.headers[h];
+      if (typeof v === 'string') out[h] = v;
+    }
+    if (download && (up.statusCode ?? 500) < 300) out['Content-Disposition'] = `attachment; filename="${name}"`;
+    res.writeHead(up.statusCode ?? 502, out);
+    up.on('error', () => {
+      if (!res.writableEnded) res.end();
+    });
+    res.on('error', () => up.destroy());
+    req.on('close', () => up.destroy());
+    up.pipe(res);
+  },
+
+  authorizedEvent(header: string | undefined) {
+    return verifyBearerToken(header, config.recorder.token);
+  },
+};

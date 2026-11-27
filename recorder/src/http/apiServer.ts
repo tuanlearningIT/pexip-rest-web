@@ -1,0 +1,156 @@
+// HTTP API nội bộ giữa backend và recorder (Bearer token dùng chung + Range streaming).
+
+import http from 'node:http';
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { HttpBodyError, readJsonBody, sendJson } from '../../../shared/node/http.ts';
+import { verifyBearerToken } from '../../../shared/node/security.ts';
+import { recordingsDir, type SessionManager } from '../application/sessionManager.ts';
+import { config } from '../config.ts';
+
+class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+function serveFile(req: http.IncomingMessage, res: http.ServerResponse, path: string) {
+  const size = statSync(path).size;
+  const type = path.endsWith('.mp4') ? 'video/mp4' : path.endsWith('.json') ? 'application/json' : 'application/octet-stream';
+  const headOnly = req.method === 'HEAD';
+  const pipeStream = (stream: ReturnType<typeof createReadStream>) => {
+    stream.on('error', () => {
+      if (!res.headersSent) res.writeHead(500).end();
+      else if (!res.writableEnded) res.end();
+    });
+    res.on('close', () => stream.destroy());
+    stream.pipe(res);
+  };
+  const range = req.headers.range?.match(/^bytes=(\d*)-(\d*)$/);
+  if (range && (range[1] || range[2])) {
+    let start = range[1] ? Number(range[1]) : size - Number(range[2]);
+    let end = range[1] && range[2] ? Number(range[2]) : size - 1;
+    start = Math.max(0, start);
+    end = Math.min(end, size - 1);
+    if (start > end) {
+      res.writeHead(416, { 'Content-Range': `bytes */${size}` });
+      res.end();
+      return;
+    }
+    res.writeHead(206, {
+      'Content-Type': type,
+      'Content-Length': end - start + 1,
+      'Content-Range': `bytes ${start}-${end}/${size}`,
+      'Accept-Ranges': 'bytes',
+    });
+    if (headOnly) { res.end(); return; }
+    pipeStream(createReadStream(path, { start, end }));
+    return;
+  }
+  res.writeHead(200, { 'Content-Type': type, 'Content-Length': size, 'Accept-Ranges': 'bytes' });
+  if (headOnly) { res.end(); return; }
+  pipeStream(createReadStream(path));
+}
+
+const dialUri = (id: string) => `rec-${id}@${config.publicIp}${config.sipPort === 5060 ? '' : `:${config.sipPort}`}`;
+
+export function startApi(store: SessionManager) {
+  const server = http.createServer(async (req, res) => {
+    try {
+      let url: URL;
+      try {
+        url = new URL(req.url ?? '/', 'http://local');
+      } catch {
+        throw new HttpError(400, 'URL không hợp lệ');
+      }
+      const p = url.pathname.replace(/\/+$/, '') || '/';
+      if (!verifyBearerToken(req.headers.authorization, config.apiToken)) throw new HttpError(401, 'Sai token');
+      if (p === '/health' && req.method === 'GET') {
+        return sendJson(res, 200, {
+          ok: true,
+          freePercent: store.freePercent(),
+          activeSessions: store.activeSessions().map((s) => ({
+            id: s.id,
+            state: s.info.state,
+            segments: s.info.segments.length,
+            conferenceName: s.info.conferenceName,
+            startedBy: s.info.startedBy,
+            createdAt: s.info.createdAt,
+            inCall: !!s.call,
+            dialUri: dialUri(s.id),
+          })),
+        });
+      }
+      if (p === '/sessions' && req.method === 'POST') {
+        const b = await readJsonBody(req, 100_000, 'Dữ liệu quá lớn');
+        if (typeof b.sessionId !== 'string' || typeof b.conferenceName !== 'string') {
+          throw new HttpError(400, 'Thiếu sessionId / conferenceName');
+        }
+        let s;
+        try {
+          s = store.create({
+            sessionId: b.sessionId,
+            conferenceName: b.conferenceName,
+            title: typeof b.title === 'string' ? b.title : undefined,
+            startedBy: typeof b.startedBy === 'string' ? b.startedBy : null,
+            maxMinutes: typeof b.maxMinutes === 'number' ? b.maxMinutes : undefined,
+          });
+        } catch (e) {
+          throw new HttpError(409, (e as Error).message);
+        }
+        return sendJson(res, 200, { dialUri: dialUri(s.id), recording: s.info });
+      }
+      const stopMatch = p.match(/^\/sessions\/([\w-]+)\/stop$/);
+      if (stopMatch && req.method === 'POST') {
+        return sendJson(res, 200, await store.stop(stopMatch[1]));
+      }
+      const keyframeMatch = p.match(/^\/sessions\/([\w-]+)\/keyframe$/);
+      if (keyframeMatch && req.method === 'POST') {
+        store.get(keyframeMatch[1])?.call?.requestKeyframes();
+        return sendJson(res, 200, { ok: true });
+      }
+      if (p === '/recordings' && req.method === 'GET') return sendJson(res, 200, store.listFromDisk());
+      const recMatch = p.match(/^\/recordings\/([\w-]+)$/);
+      if (recMatch) {
+        if (req.method === 'GET') {
+          const info = store.read(recMatch[1]);
+          if (!info) throw new HttpError(404, 'Không tìm thấy bản ghi');
+          return sendJson(res, 200, info);
+        }
+        if (req.method === 'PATCH') {
+          const b = await readJsonBody(req, 100_000, 'Dữ liệu quá lớn');
+          return sendJson(res, 200, store.update(recMatch[1], {
+            title: typeof b.title === 'string' ? b.title : undefined,
+            description: typeof b.description === 'string' ? b.description : undefined,
+          }));
+        }
+        if (req.method === 'DELETE') {
+          try { store.remove(recMatch[1]); } catch (e) {
+            throw new HttpError(/Không tìm thấy/.test((e as Error).message) ? 404 : 409, (e as Error).message);
+          }
+          return sendJson(res, 200, { ok: true });
+        }
+      }
+      const fileMatch = p.match(/^\/recordings\/([\w-]+)\/files\/([\w.-]+)$/);
+      if (fileMatch && (req.method === 'GET' || req.method === 'HEAD')) {
+        const info = store.read(fileMatch[1]);
+        const allowed = info?.segments.flatMap((s) => [s.main?.name, s.slides?.name]).filter(Boolean) ?? [];
+        if (!info || !allowed.includes(fileMatch[2])) throw new HttpError(404, 'Không có file này');
+        const path = join(recordingsDir(), fileMatch[1], fileMatch[2]);
+        if (!existsSync(path)) throw new HttpError(404, 'File đã bị xóa khỏi ổ đĩa');
+        return serveFile(req, res, path);
+      }
+      throw new HttpError(404, 'Không có API này');
+    } catch (e) {
+      const status = e instanceof HttpError || e instanceof HttpBodyError ? e.status : 500;
+      if (status === 500) console.error(e);
+      if (!res.headersSent) sendJson(res, status, { message: (e as Error).message });
+    }
+  });
+  server.on('error', (err) => console.error('[recorder-api] Lỗi HTTP server:', err.message));
+  server.listen(config.httpPort, config.httpHost, () => console.log(`Recorder API: http://${config.httpHost}:${config.httpPort}`));
+  return server;
+}

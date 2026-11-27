@@ -1,0 +1,1052 @@
+import {
+    forwardRef,
+    lazy,
+    memo,
+    Suspense,
+    useCallback,
+    useEffect,
+    useImperativeHandle,
+    useMemo,
+    useRef,
+    useState,
+    type CSSProperties,
+} from 'react';
+import { Code2, LayoutGrid, SlidersHorizontal, Users, X } from 'lucide-react';
+import type { DialTarget, Role } from '@contracts/cluster';
+import { DEFAULT_SELECTED_ENDPOINT } from '@/constants/endpoints';
+import {
+    useConferenceByAlias,
+    useOpsAuth,
+    useOpsDirectory,
+    useParticipantsForConference,
+} from '@/context/OpsBackendContext';
+import { usePexipLiveMonitor } from '@/hooks/usePexipLiveMonitor';
+import { usePexipRestSession } from '@/hooks/session/usePexipRestSession';
+import { opsApi } from '@/services';
+import type {
+    ApiEndpointDef,
+    ClusterRoomOverview,
+    HttpMethod,
+    NodeHealthResult,
+    RoomTabSummary,
+    RoomWorkspaceHandle,
+} from '@/types/pexip';
+import { formatTimeVi, getErrorMessage } from '@/utils/formatters';
+import { ParticipantGroupPanel } from '@/features/participants/ParticipantGroupPanel';
+import { RaisedHandsQueue } from '@/features/participants/RaisedHandsQueue';
+import { SlotStageView } from '@/features/stage';
+import { ConnectionBar } from '@/features/workspace/connection/ConnectionBar';
+import { useAutoMcuProbe } from '@/features/workspace/hooks/useAutoMcuProbe';
+import { usePinningController } from '@/features/workspace/hooks/usePinningController';
+import { findMatchingEndpoint, useRoomCommands } from '@/features/workspace/hooks/useRoomCommands';
+import { useRoomQosPolling } from '@/features/workspace/hooks/useRoomQosPolling';
+import { useRoomShortcuts } from '@/features/workspace/hooks/useRoomShortcuts';
+import { RoomCommandStrip } from '@/features/workspace/quick-bar/RoomCommandStrip';
+import { RightStudioRail, type RightStudioTab } from './RightStudioRail';
+
+const LazyDevStudioPanel = lazy(() =>
+    import('@/features/dev-studio/DevStudioPanel').then((m) => ({ default: m.DevStudioPanel }))
+);
+const LazyInviteDialog = lazy(() =>
+    import('@/features/operations/InviteDialog').then((m) => ({ default: m.InviteDialog }))
+);
+const LazyMeetingOpsToolbar = lazy(() =>
+    import('@/features/ops-toolbar/MeetingOpsToolbar').then((m) => ({ default: m.MeetingOpsToolbar }))
+);
+
+const FALLBACK_QUICK_LAYOUTS = ['1:0', '1:7', '2:21', '2x2', '3x3', '4x4', 'ac'];
+
+type WorkbenchTab = 'participants' | 'slots' | 'ops' | 'dev';
+
+interface RoomWorkspaceProps {
+    tabId: string;
+    roomLabel?: string;
+    isActive: boolean;
+    initialNodeAddress: string;
+    initialConferenceAlias: string;
+    initialDisplayName: string;
+    initialPin: string;
+    autoConnect?: boolean;
+    mgmtNode: string;
+    mgmtUser: string;
+    mgmtPass: string;
+    nodeHealthResults: NodeHealthResult[];
+    checkingHealth: boolean;
+    availableRooms: ClusterRoomOverview[];
+    onCheckHealth: () => void;
+    onSummaryChange: (tabId: string, summary: RoomTabSummary) => void;
+}
+
+const RoomWorkspaceInner = forwardRef<RoomWorkspaceHandle, RoomWorkspaceProps>(
+    (
+        {
+            tabId,
+            roomLabel,
+            isActive,
+            initialNodeAddress,
+            initialConferenceAlias,
+            initialDisplayName,
+            initialPin,
+            autoConnect = false,
+            mgmtNode,
+            mgmtUser,
+            mgmtPass,
+            nodeHealthResults,
+            checkingHealth,
+            availableRooms,
+            onCheckHealth,
+            onSummaryChange,
+        },
+        ref
+    ) => {
+        const { backendOnline, recorderEnabled } = useOpsAuth();
+        const { addressGroups, addressEntries, templates, registrations } = useOpsDirectory();
+
+        const [nodeAddress, setNodeAddress] = useState(initialNodeAddress);
+        const [conferenceAlias, setConferenceAlias] = useState(initialConferenceAlias);
+        const [displayName, setDisplayName] = useState(initialDisplayName);
+        const [pin, setPin] = useState(initialPin);
+
+        const session = usePexipRestSession(nodeAddress, conferenceAlias);
+        const {
+            token,
+            setToken,
+            connectedNode,
+            selfUuid,
+            role,
+            sseConnected,
+            sseRetryCount,
+            reconnectingAttempt,
+            participants,
+            breakoutUuid,
+            setBreakoutUuid,
+            subscribeSseEvents,
+            getSseEventsSnapshot,
+            clearSseEvents,
+            requestToken,
+            toggleSSE,
+            resyncSSE,
+            releaseToken,
+            syncState,
+            conferenceStatus,
+            presenter,
+            presentationFrameTick,
+            disconnectNotice,
+            clearDisconnectNotice,
+            connectTiming,
+            markMcuSyncFinished,
+            setMcuProbeActive,
+            clearLayoutParticipants,
+            subscribeLayoutParticipants,
+            getLatestLayoutParticipants,
+            registerWebRtcSignalHandler,
+            snapshot,
+            currentView,
+            layoutGeometries,
+            activeGeometry,
+            availableLayouts,
+            pinnedSlotMap,
+            setPinnedSlotMap,
+            overflowParticipants,
+            applyLayoutUpdate,
+            patchParticipantLocal,
+            refreshParticipants,
+        } = session;
+
+        const [selectedUuid, setSelectedUuid] = useState('');
+        const [selectedApi, setSelectedApi] = useState<ApiEndpointDef>(DEFAULT_SELECTED_ENDPOINT);
+        const [customMethod, setCustomMethod] = useState<HttpMethod>(DEFAULT_SELECTED_ENDPOINT.method);
+        const [customPath, setCustomPath] = useState<string>(DEFAULT_SELECTED_ENDPOINT.path);
+        const [requestBody, setRequestBody] = useState<string>(DEFAULT_SELECTED_ENDPOINT.defaultBody || '');
+        const [lastResponse, setLastResponse] = useState<string>(
+            '// Kết quả JSON từ Pexip sẽ hiển thị ở đây...'
+        );
+        const [loading, setLoading] = useState(false);
+        const [showInviteModal, setShowInviteModal] = useState(false);
+        const [showConnEditor, setShowConnEditor] = useState(false);
+
+        const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('participants');
+        const [rightPanelOpen, setRightPanelOpen] = useState<boolean>(() =>
+            typeof window === 'undefined' ? true : window.innerWidth >= 1200
+        );
+        const [rightTab, setRightTab] = useState<RightStudioTab>('monitor');
+
+        const resolvedNode = connectedNode || nodeAddress;
+        const liveMonitor = usePexipLiveMonitor({
+            nodeAddress: resolvedNode,
+            conferenceAlias,
+            token,
+            selfUuid,
+            presenter,
+            presentationFrameTick,
+            registerWebRtcSignalHandler,
+            onMonitorStopped: clearLayoutParticipants,
+            onProbeStateChange: setMcuProbeActive,
+            subscribeLayoutParticipants,
+            getLatestLayoutParticipants,
+        });
+
+        const pinnedSlotMapRef = useRef(pinnedSlotMap);
+        const participantsRef = useRef(participants);
+        const snapshotRef = useRef(snapshot);
+        const didAutoConnectRef = useRef(false);
+
+        useEffect(() => {
+            pinnedSlotMapRef.current = pinnedSlotMap;
+        }, [pinnedSlotMap]);
+
+        useEffect(() => {
+            participantsRef.current = participants;
+        }, [participants]);
+
+        useEffect(() => {
+            snapshotRef.current = snapshot;
+        }, [snapshot]);
+
+        const qos = useRoomQosPolling({
+            token,
+            isActive,
+            backendOnline,
+            mgmtNode,
+            mgmtUser,
+            mgmtPass,
+            participantsRef,
+        });
+
+        const activeLayoutName = snapshot?.layout ?? '';
+        const participantCount = participants.length;
+        const isConnected = Boolean(token);
+
+        const backendConf = useConferenceByAlias(conferenceAlias, backendOnline);
+        const opsParticipants = useParticipantsForConference(conferenceAlias, backendOnline);
+
+        const disconnectedCount = useMemo(
+            () => opsParticipants.filter((p) => p.state === 'disconnected' || p.state === 'failed').length,
+            [opsParticipants]
+        );
+
+        useEffect(() => {
+            onSummaryChange(tabId, {
+                alias: conferenceAlias.trim(),
+                label: roomLabel || conferenceAlias.trim(),
+                nodeAddress: resolvedNode,
+                displayName: displayName.trim(),
+                connected: isConnected,
+                sseConnected,
+                role,
+                layout: activeLayoutName,
+                participantCount,
+            });
+        }, [
+            activeLayoutName,
+            conferenceAlias,
+            displayName,
+            isConnected,
+            onSummaryChange,
+            participantCount,
+            resolvedNode,
+            role,
+            roomLabel,
+            sseConnected,
+            tabId,
+        ]);
+
+        useEffect(() => {
+            if (!disconnectNotice) return;
+            const msg = `// [${disconnectNotice.at}] Tự động ngắt phiên: ${disconnectNotice.reason}`;
+            queueMicrotask(() => setLastResponse(msg));
+        }, [disconnectNotice]);
+
+        const {
+            status: liveMonitorStatus,
+            startMonitor,
+            stopMonitor,
+            syncLayoutOnce,
+        } = liveMonitor;
+        const { resetQos } = qos;
+
+        useImperativeHandle(
+            ref,
+            () => ({
+                disconnectAndRelease: async () => {
+                    await stopMonitor();
+                    await releaseToken();
+                },
+                setExternalLog: (text: string) => setLastResponse(text),
+            }),
+            [releaseToken, stopMonitor]
+        );
+
+        const syncCalledEndpoint = useCallback(
+            (method: HttpMethod, calledPath: string, calledBody?: string) => {
+                const matched = findMatchingEndpoint(method, calledPath);
+                if (matched) setSelectedApi(matched);
+                setCustomMethod(method);
+                setCustomPath(calledPath);
+                if (calledBody !== undefined) setRequestBody(calledBody);
+                else if (method === 'GET' || method === 'DELETE') setRequestBody('');
+
+                const uuidMatch = calledPath.match(/^participants\/([^/]+)\//);
+                if (uuidMatch?.[1] && uuidMatch[1] !== '{uuid}') {
+                    setSelectedUuid(decodeURIComponent(uuidMatch[1]));
+                }
+            },
+            []
+        );
+
+        const pinning = usePinningController({
+            token,
+            role,
+            selfUuid,
+            displayName,
+            conferenceAlias,
+            resolvedNode,
+            currentView,
+            layoutGeometries,
+            pinnedSlotMapRef,
+            participantsRef,
+            snapshotRef,
+            setPinnedSlotMap,
+            patchParticipantLocal,
+            refreshParticipants,
+            syncCalledEndpoint,
+            setLastResponse,
+        });
+
+        const commands = useRoomCommands({
+            token,
+            selfUuid,
+            sseConnected,
+            conferenceAlias,
+            resolvedNode,
+            currentView,
+            selectedUuid,
+            breakoutUuid,
+            mgmtNode,
+            mgmtUser,
+            mgmtPass,
+            snapshotRef,
+            pinnedSlotMapRef,
+            participantsRef,
+            lastKnownLayoutRef: pinning.lastKnownLayoutRef,
+            setToken,
+            setPinnedSlotMap,
+            setLoading,
+            setLastResponse,
+            setDragNotice: pinning.setDragNotice,
+            syncCalledEndpoint,
+            applyLayoutUpdate,
+            patchParticipantLocal,
+            refreshParticipants,
+            syncReflowPinningForLayout: pinning.syncReflowPinningForLayout,
+        });
+
+        const { setDragNotice } = pinning;
+        const { runEndpoint, handleDialOut } = commands;
+
+        const handleRequestToken = useCallback(async () => {
+            setLoading(true);
+            try {
+                await stopMonitor();
+                const json = await requestToken(displayName, pin);
+                setLastResponse(JSON.stringify(json, null, 2));
+                setShowConnEditor(false);
+            } catch (err: unknown) {
+                setLastResponse(`Error: ${getErrorMessage(err)}`);
+            } finally {
+                setLoading(false);
+            }
+        }, [displayName, pin, requestToken, stopMonitor]);
+
+        useEffect(() => {
+            if (!autoConnect || didAutoConnectRef.current) return;
+            didAutoConnectRef.current = true;
+            if (!nodeAddress.trim() || !conferenceAlias.trim() || !displayName.trim()) {
+                const msg = `// Đã điền sẵn Alias "${conferenceAlias}". Hãy nhập đủ Node IP và Display Name rồi bấm "Kết nối".`;
+                queueMicrotask(() => setLastResponse(msg));
+                return;
+            }
+            queueMicrotask(() => {
+                void handleRequestToken();
+            });
+        }, [autoConnect, conferenceAlias, displayName, handleRequestToken, nodeAddress]);
+
+        const handleReleaseToken = useCallback(async () => {
+            await stopMonitor();
+            resetQos();
+            syncCalledEndpoint('POST', 'release_token', '');
+            await releaseToken();
+            setLastResponse('// Token released.');
+        }, [releaseToken, resetQos, stopMonitor, syncCalledEndpoint]);
+
+        const handleRequestTokenClick = useCallback(() => {
+            void handleRequestToken();
+        }, [handleRequestToken]);
+
+        const handleReleaseTokenClick = useCallback(() => {
+            void handleReleaseToken();
+        }, [handleReleaseToken]);
+
+        const handleSelectEndpoint = useCallback((ep: ApiEndpointDef) => {
+            setSelectedApi(ep);
+            setCustomMethod(ep.method);
+            setCustomPath(ep.path);
+            setRequestBody(ep.defaultBody || '');
+        }, []);
+
+        const handleExecuteEndpoint = useCallback(() => {
+            void runEndpoint(customMethod, customPath, requestBody);
+        }, [customMethod, customPath, requestBody, runEndpoint]);
+
+        const handleManualRefresh = useCallback(() => {
+            syncCalledEndpoint('GET', 'participants');
+            void refreshParticipants(true);
+        }, [refreshParticipants, syncCalledEndpoint]);
+
+        const handleStartRecording = useCallback(async () => {
+            setLoading(true);
+            try {
+                const targetId = backendConf?.id ?? conferenceAlias.trim();
+                await opsApi.startRecording(targetId, snapshotRef.current?.layout || currentView);
+                setDragNotice({
+                    tone: 'info',
+                    text: 'Đã gửi lệnh ghi hình Dual-Stream tới máy chủ Recording...',
+                });
+            } catch (err) {
+                setDragNotice({ tone: 'error', text: `Lỗi bật ghi hình: ${getErrorMessage(err)}` });
+            } finally {
+                setLoading(false);
+            }
+        }, [backendConf?.id, conferenceAlias, currentView, setDragNotice]);
+
+        const handleStopRecording = useCallback(async () => {
+            setLoading(true);
+            try {
+                const targetId = backendConf?.id ?? conferenceAlias.trim();
+                await opsApi.stopRecording(targetId, snapshotRef.current?.layout || currentView);
+                setDragNotice({
+                    tone: 'info',
+                    text: 'Đã dừng ghi hình Dual-Stream — máy chủ Recording đang chốt file MP4.',
+                });
+            } catch (err) {
+                setDragNotice({ tone: 'error', text: `Lỗi dừng ghi hình: ${getErrorMessage(err)}` });
+            } finally {
+                setLoading(false);
+            }
+        }, [backendConf?.id, conferenceAlias, currentView, setDragNotice]);
+
+        const handleEndConference = useCallback(async () => {
+            setLoading(true);
+            try {
+                if (backendOnline) {
+                    const targetId = backendConf?.id ?? conferenceAlias.trim();
+                    await opsApi.endConference(targetId);
+                } else {
+                    await runEndpoint('POST', 'disconnect', '{}');
+                }
+                setDragNotice({ tone: 'info', text: `Đã kết thúc phòng họp ${conferenceAlias}.` });
+            } catch (err) {
+                setDragNotice({ tone: 'error', text: `Lỗi kết thúc phòng: ${getErrorMessage(err)}` });
+            } finally {
+                setLoading(false);
+            }
+        }, [backendConf?.id, backendOnline, conferenceAlias, runEndpoint, setDragNotice]);
+
+        const handleInviteSubmit = useCallback(
+            async (targets: DialTarget[], saveToGuests: boolean) => {
+                if (backendOnline) {
+                    const targetId = backendConf?.id ?? conferenceAlias.trim();
+                    await opsApi.inviteParticipants(targetId, targets, saveToGuests);
+                    setDragNotice({
+                        tone: 'info',
+                        text: `Đã gửi lệnh mời ${targets.length} đầu cuối vào phòng ${conferenceAlias}.`,
+                    });
+                    return;
+                }
+                for (const t of targets) {
+                    const proto =
+                        t.protocol === 'h323' || t.protocol === 'rtmp' || t.protocol === 'mssip'
+                            ? t.protocol
+                            : 'sip';
+                    handleDialOut({
+                        destination: t.alias,
+                        protocol: proto,
+                        role: t.role === 'chair' ? 'HOST' : 'GUEST',
+                        sourceDisplayName: t.displayName,
+                    });
+                }
+            },
+            [backendConf?.id, backendOnline, conferenceAlias, handleDialOut, setDragNotice]
+        );
+
+        const handleDialFromDrawer = useCallback(
+            (target: DialTarget) => {
+                void handleInviteSubmit([target], false).catch((err) => {
+                    setDragNotice({ tone: 'error', text: `Lỗi gọi ra: ${getErrorMessage(err)}` });
+                });
+            },
+            [handleInviteSubmit, setDragNotice]
+        );
+
+        const handleStartTemplateFromDrawer = useCallback(
+            (templateId: string) => {
+                setLoading(true);
+                void opsApi
+                    .startTemplate(templateId)
+                    .then(() => {
+                        setDragNotice({ tone: 'info', text: 'Đã khởi chạy mẫu cuộc họp thành công.' });
+                    })
+                    .catch((err) => {
+                        setDragNotice({ tone: 'error', text: `Lỗi chạy mẫu: ${getErrorMessage(err)}` });
+                    })
+                    .finally(() => setLoading(false));
+            },
+            [setDragNotice]
+        );
+
+        const handleReconnectParticipants = useCallback(
+            (uuids: string[]) => {
+                if (!backendOnline || uuids.length === 0) return;
+                setLoading(true);
+                void opsApi
+                    .reconnectParticipants(uuids)
+                    .then(() => {
+                        setDragNotice({ tone: 'info', text: `Đã gửi lệnh gọi lại ${uuids.length} điểm cầu.` });
+                    })
+                    .catch((err) => {
+                        setDragNotice({ tone: 'error', text: `Lỗi gọi lại: ${getErrorMessage(err)}` });
+                    })
+                    .finally(() => setLoading(false));
+            },
+            [backendOnline, setDragNotice]
+        );
+
+        const handleRemoveKeptParticipants = useCallback(
+            (uuids: string[]) => {
+                if (!backendOnline || uuids.length === 0) return;
+                void opsApi.removeKeptParticipants(uuids).catch(() => undefined);
+            },
+            [backendOnline]
+        );
+
+        const handleSetRoleParticipants = useCallback(
+            (uuids: string[], nextRole: Role) => {
+                if (!backendOnline || uuids.length === 0) return;
+                setLoading(true);
+                void opsApi
+                    .setParticipantsRole(uuids, nextRole)
+                    .then(() => {
+                        for (const id of uuids) patchParticipantLocal(id, { role: nextRole });
+                    })
+                    .catch((err) => {
+                        setDragNotice({ tone: 'error', text: `Lỗi đổi vai trò: ${getErrorMessage(err)}` });
+                    })
+                    .finally(() => setLoading(false));
+            },
+            [backendOnline, patchParticipantLocal, setDragNotice]
+        );
+
+        const handleOpenInvite = useCallback(() => setShowInviteModal(true), []);
+        const handleCloseInvite = useCallback(() => setShowInviteModal(false), []);
+        const handleFocusParticipantsSearch = useCallback(() => {
+            setWorkbenchTab('participants');
+        }, []);
+
+        useRoomShortcuts({
+            isActive,
+            isConnected,
+            role,
+            backendOnline,
+            opsParticipants,
+            onOpenInvite: handleOpenInvite,
+            onFocusParticipantsSearch: handleFocusParticipantsSearch,
+            onReconnectDropped: handleReconnectParticipants,
+        });
+
+        const syncedSessionUuid = useAutoMcuProbe({
+            isConnected,
+            selfUuid,
+            sseConnected,
+            participantsCount: participants.length,
+            pinnedSlotCount: Object.keys(pinnedSlotMap).length,
+            liveMonitorStatus,
+            syncLayoutOnce,
+            markMcuSyncFinished,
+            setDragNotice,
+        });
+
+        const handleSyncMcuLayout = useCallback(async () => {
+            setDragNotice({
+                tone: 'info',
+                text: 'Đang lấy thứ tự vị trí slot từ MCU (~1s)...',
+            });
+            const result = await syncLayoutOnce();
+            markMcuSyncFinished();
+            setDragNotice({
+                tone: result.ok ? 'info' : 'error',
+                text: result.message,
+            });
+        }, [markMcuSyncFinished, setDragNotice, syncLayoutOnce]);
+
+        const handleSyncMcuLayoutClick = useCallback(() => {
+            void handleSyncMcuLayout();
+        }, [handleSyncMcuLayout]);
+
+        const handleStartLiveMonitorFromStage = useCallback(() => {
+            setRightPanelOpen(true);
+            setRightTab('monitor');
+            void startMonitor();
+        }, [startMonitor]);
+
+        const handleStartRecordingClick = useCallback(() => {
+            void handleStartRecording();
+        }, [handleStartRecording]);
+        const handleStopRecordingClick = useCallback(() => {
+            void handleStopRecording();
+        }, [handleStopRecording]);
+        const handleEndConferenceClick = useCallback(() => {
+            void handleEndConference();
+        }, [handleEndConference]);
+        const handleToggleRightPanel = useCallback(() => setRightPanelOpen((v) => !v), []);
+        const handleToggleConnEditor = useCallback(() => setShowConnEditor((v) => !v), []);
+        const handleCloseDirectory = useCallback(() => setRightTab('monitor'), []);
+
+        const canControlSlots = Boolean(token) && role === 'HOST';
+        const quickLayouts = availableLayouts.length > 0 ? availableLayouts : FALLBACK_QUICK_LAYOUTS;
+        const busy = loading || pinning.isReordering;
+        const isLiveMonitorActive =
+            liveMonitor.status === 'live' || liveMonitor.status === 'connecting';
+        const isWaitingInitialLayoutSync =
+            Boolean(token) &&
+            Boolean(selfUuid) &&
+            participants.length > 0 &&
+            Object.keys(pinnedSlotMap).length === 0 &&
+            liveMonitorStatus === 'idle' &&
+            syncedSessionUuid !== selfUuid;
+        const isLayoutSyncing = liveMonitor.isSyncingLayout || isWaitingInitialLayoutSync;
+
+        return (
+            <div className="cockpit-workspace" style={{ display: isActive ? 'flex' : 'none' }}>
+                {!isConnected ? (
+                    <div style={styles.disconnectedCanvas}>
+                        <div style={styles.connectCardWrap}>
+                            <div style={styles.connectHeroHead}>
+                                <strong style={{ fontSize: 15, color: 'var(--text-primary)' }}>
+                                    Kết nối Phòng họp Pexip
+                                </strong>
+                                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                                    Chọn nhanh phòng đang họp ở thanh bên trái hoặc nhập thông tin kết nối bên dưới.
+                                </span>
+                            </div>
+                            <ConnectionBar
+                                nodeAddress={nodeAddress}
+                                setNodeAddress={setNodeAddress}
+                                conferenceAlias={conferenceAlias}
+                                setConferenceAlias={setConferenceAlias}
+                                displayName={displayName}
+                                setDisplayName={setDisplayName}
+                                pin={pin}
+                                setPin={setPin}
+                                token={token}
+                                connectedNode={connectedNode}
+                                selfUuid={selfUuid}
+                                role={role}
+                                sseConnected={sseConnected}
+                                sseRetryCount={sseRetryCount}
+                                reconnectingAttempt={reconnectingAttempt}
+                                syncState={syncState}
+                                loading={loading}
+                                mgmtNode={mgmtNode}
+                                nodeHealthResults={nodeHealthResults}
+                                checkingHealth={checkingHealth}
+                                disconnectNotice={disconnectNotice}
+                                onDismissDisconnectNotice={clearDisconnectNotice}
+                                onCheckHealth={onCheckHealth}
+                                onRequestToken={handleRequestTokenClick}
+                                onToggleSSE={toggleSSE}
+                                onResyncSSE={resyncSSE}
+                                onReleaseToken={handleReleaseTokenClick}
+                            />
+                        </div>
+                    </div>
+                ) : (
+                    <>
+                        <RoomCommandStrip
+                            canControl={canControlSlots}
+                            busy={busy}
+                            conferenceAlias={conferenceAlias}
+                            roomLabel={roomLabel}
+                            nodeLabel={resolvedNode}
+                            role={role}
+                            selfUuid={selfUuid}
+                            token={token}
+                            sseConnected={sseConnected}
+                            sseRetryCount={sseRetryCount}
+                            syncState={syncState}
+                            connectTiming={connectTiming}
+                            lastLayoutSource={snapshot?.last_layout_triggered_by ?? undefined}
+                            lastLayoutAt={
+                                snapshot?.last_layout_triggered_at
+                                    ? formatTimeVi(snapshot.last_layout_triggered_at)
+                                    : undefined
+                            }
+                            currentLayout={snapshot?.layout || currentView}
+                            quickLayouts={quickLayouts}
+                            conferenceStatus={conferenceStatus}
+                            recording={backendConf?.recording ?? null}
+                            backendOnline={backendOnline}
+                            recorderEnabled={recorderEnabled}
+                            rightPanelOpen={rightPanelOpen}
+                            liveMonitorActive={isLiveMonitorActive}
+                            onSelectLayout={commands.handleQuickLayout}
+                            onOpenInvite={handleOpenInvite}
+                            onToggleLock={commands.handleToggleLock}
+                            onToggleMuteGuests={commands.handleToggleMuteGuests}
+                            onStartRecording={handleStartRecordingClick}
+                            onStopRecording={handleStopRecordingClick}
+                            onEndConference={handleEndConferenceClick}
+                            onToggleRightPanel={handleToggleRightPanel}
+                            onResyncSSE={resyncSSE}
+                            onEditConnection={handleToggleConnEditor}
+                            onReleaseToken={handleReleaseTokenClick}
+                        />
+
+                        {showConnEditor && (
+                            <div style={styles.inlineConnEditor}>
+                                <ConnectionBar
+                                    nodeAddress={nodeAddress}
+                                    setNodeAddress={setNodeAddress}
+                                    conferenceAlias={conferenceAlias}
+                                    setConferenceAlias={setConferenceAlias}
+                                    displayName={displayName}
+                                    setDisplayName={setDisplayName}
+                                    pin={pin}
+                                    setPin={setPin}
+                                    token=""
+                                    connectedNode={connectedNode}
+                                    selfUuid={selfUuid}
+                                    role={role}
+                                    sseConnected={sseConnected}
+                                    loading={loading}
+                                    mgmtNode={mgmtNode}
+                                    nodeHealthResults={nodeHealthResults}
+                                    checkingHealth={checkingHealth}
+                                    onCheckHealth={onCheckHealth}
+                                    onRequestToken={handleRequestTokenClick}
+                                    onToggleSSE={toggleSSE}
+                                    onResyncSSE={resyncSSE}
+                                    onReleaseToken={handleReleaseTokenClick}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowConnEditor(false)}
+                                    className="ops-icon-btn"
+                                    style={styles.closeEditorBtn}
+                                    title="Đóng form sửa kết nối"
+                                >
+                                    <X size={13} />
+                                </button>
+                            </div>
+                        )}
+
+                        <div className={`cockpit-room-grid${rightPanelOpen ? '' : ' cockpit-room-grid--solo'}`}>
+                            <div className="cockpit-center">
+                                <RaisedHandsQueue
+                                    participants={participants}
+                                    canControl={canControlSlots}
+                                    busy={busy}
+                                    onGrantFloor={commands.handleGrantFloor}
+                                    onLowerHand={commands.handleLowerHand}
+                                    onLowerAllHands={commands.handleLowerAllHands}
+                                />
+
+                                <section className="ops-panel" style={styles.heroStagePanel}>
+                                    <SlotStageView
+                                        renderMode="stage"
+                                        snapshot={snapshot}
+                                        geometry={activeGeometry}
+                                        canControl={canControlSlots}
+                                        isTabActive={isActive}
+                                        isSyncing={pinning.isReordering || isLayoutSyncing}
+                                        isLayoutSyncing={isLayoutSyncing}
+                                        isSyncingMcu={liveMonitor.isSyncingLayout}
+                                        dragNotice={pinning.dragNotice}
+                                        connectTiming={connectTiming}
+                                        pinnedSlotMap={pinnedSlotMap}
+                                        overflowParticipants={overflowParticipants}
+                                        qosByUuid={qos.qosByUuid}
+                                        liveMonitorActive={isLiveMonitorActive}
+                                        onSyncMcuLayout={handleSyncMcuLayoutClick}
+                                        onRefresh={handleManualRefresh}
+                                        onStartLiveMonitor={handleStartLiveMonitorFromStage}
+                                        onSwitchLayout={commands.handleQuickLayout}
+                                        onToggleSpotlight={commands.handleToggleSpotlight}
+                                        onToggleMute={commands.handleToggleMute}
+                                        onToggleVideoMute={commands.handleToggleVideoMute}
+                                        onDisconnectParticipant={commands.handleDisconnectParticipant}
+                                        onReorderSlot={pinning.handleReorderSlot}
+                                        onClearSpotlights={pinning.handleClearSpotlights}
+                                    />
+                                </section>
+
+                                <section className="ops-panel" style={styles.workbenchPanel}>
+                                    <div className="ops-workbench-tabs" role="tablist">
+                                        <button
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={workbenchTab === 'participants'}
+                                            onClick={() => setWorkbenchTab('participants')}
+                                            className={`ops-workbench-tab${workbenchTab === 'participants' ? ' ops-workbench-tab--active' : ''}`}
+                                        >
+                                            <Users size={13} />
+                                            <span>Điểm cầu</span>
+                                            <span className="ops-badge ops-tabular">{participants.length}</span>
+                                            {disconnectedCount > 0 && (
+                                                <span className="ops-badge ops-badge--red ops-tabular">
+                                                    {disconnectedCount} ngắt
+                                                </span>
+                                            )}
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={workbenchTab === 'slots'}
+                                            onClick={() => setWorkbenchTab('slots')}
+                                            className={`ops-workbench-tab${workbenchTab === 'slots' ? ' ops-workbench-tab--active' : ''}`}
+                                        >
+                                            <LayoutGrid size={13} />
+                                            <span>Thẻ Slot</span>
+                                            <span className="ops-badge ops-tabular">
+                                                {snapshot?.active_slots.length ?? 0}
+                                            </span>
+                                        </button>
+
+                                        {canControlSlots && (
+                                            <button
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={workbenchTab === 'ops'}
+                                                onClick={() => setWorkbenchTab('ops')}
+                                                className={`ops-workbench-tab${workbenchTab === 'ops' ? ' ops-workbench-tab--active' : ''}`}
+                                            >
+                                                <SlidersHorizontal size={13} />
+                                                <span>Banner · Đồng hồ · Chia sẻ</span>
+                                                {qos.qosEnabled && (
+                                                    <span className="ops-badge ops-badge--emerald">QoS</span>
+                                                )}
+                                            </button>
+                                        )}
+
+                                        <button
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={workbenchTab === 'dev'}
+                                            onClick={() => setWorkbenchTab('dev')}
+                                            className={`ops-workbench-tab${workbenchTab === 'dev' ? ' ops-workbench-tab--active' : ''}`}
+                                            style={{ marginLeft: 'auto' }}
+                                        >
+                                            <Code2 size={13} />
+                                            <span>Dev Studio</span>
+                                        </button>
+                                    </div>
+
+                                    <div style={styles.workbenchBody}>
+                                        {workbenchTab === 'participants' && (
+                                            <ParticipantGroupPanel
+                                                embedded
+                                                participants={participants}
+                                                opsParticipants={opsParticipants}
+                                                canControl={canControlSlots}
+                                                busy={busy}
+                                                qosByUuid={qos.qosByUuid}
+                                                availableRooms={availableRooms}
+                                                currentAlias={conferenceAlias}
+                                                onBatchAction={commands.handleBatchAction}
+                                                onBatchTransfer={commands.handleBatchTransfer}
+                                                onReconnectParticipants={
+                                                    backendOnline ? handleReconnectParticipants : undefined
+                                                }
+                                                onRemoveKeptParticipants={
+                                                    backendOnline ? handleRemoveKeptParticipants : undefined
+                                                }
+                                                onSetRoleParticipants={
+                                                    backendOnline ? handleSetRoleParticipants : undefined
+                                                }
+                                            />
+                                        )}
+
+                                        {workbenchTab === 'slots' && (
+                                            <SlotStageView
+                                                renderMode="cards"
+                                                snapshot={snapshot}
+                                                geometry={activeGeometry}
+                                                canControl={canControlSlots}
+                                                isTabActive={isActive}
+                                                isSyncing={pinning.isReordering || isLayoutSyncing}
+                                                isLayoutSyncing={isLayoutSyncing}
+                                                pinnedSlotMap={pinnedSlotMap}
+                                                qosByUuid={qos.qosByUuid}
+                                                liveMonitorActive={isLiveMonitorActive}
+                                                onToggleSpotlight={commands.handleToggleSpotlight}
+                                                onToggleMute={commands.handleToggleMute}
+                                                onToggleVideoMute={commands.handleToggleVideoMute}
+                                                onDisconnectParticipant={commands.handleDisconnectParticipant}
+                                                onReorderSlot={pinning.handleReorderSlot}
+                                            />
+                                        )}
+
+                                        {workbenchTab === 'ops' && canControlSlots && (
+                                            <Suspense fallback={null}>
+                                                <LazyMeetingOpsToolbar
+                                                    embedded
+                                                    canControl={canControlSlots}
+                                                    busy={busy}
+                                                    currentLayout={snapshot?.layout || currentView}
+                                                    pinnedSlotMap={pinnedSlotMap}
+                                                    conferenceStatus={conferenceStatus}
+                                                    presenter={presenter}
+                                                    qosEnabled={qos.qosEnabled}
+                                                    qosLoading={qos.qosLoading}
+                                                    hasMgmtAuth={qos.hasMgmtAuth}
+                                                    onToggleQos={qos.toggleQos}
+                                                    onSetBanner={commands.handleSetBanner}
+                                                    onSetClock={commands.handleSetClock}
+                                                    onDialOut={commands.handleDialOut}
+                                                    onToggleLock={commands.handleToggleLock}
+                                                    onToggleMuteGuests={commands.handleToggleMuteGuests}
+                                                    onToggleGuestsCanPresent={commands.handleToggleGuestsCanPresent}
+                                                    onStopPresentation={commands.handleStopPresentation}
+                                                    onApplyPreset={commands.handleApplyPreset}
+                                                />
+                                            </Suspense>
+                                        )}
+
+                                        {workbenchTab === 'dev' && (
+                                            <Suspense fallback={null}>
+                                                <LazyDevStudioPanel
+                                                    embedded
+                                                    participants={participants}
+                                                    selectedUuid={selectedUuid}
+                                                    setSelectedUuid={setSelectedUuid}
+                                                    breakoutUuid={breakoutUuid}
+                                                    setBreakoutUuid={setBreakoutUuid}
+                                                    selectedApi={selectedApi}
+                                                    onSelectEndpoint={handleSelectEndpoint}
+                                                    customMethod={customMethod}
+                                                    setCustomMethod={setCustomMethod}
+                                                    customPath={customPath}
+                                                    setCustomPath={setCustomPath}
+                                                    requestBody={requestBody}
+                                                    setRequestBody={setRequestBody}
+                                                    lastResponse={lastResponse}
+                                                    loading={loading}
+                                                    mgmtNode={mgmtNode}
+                                                    subscribeSseEvents={subscribeSseEvents}
+                                                    getSseEventsSnapshot={getSseEventsSnapshot}
+                                                    onExecuteEndpoint={handleExecuteEndpoint}
+                                                    onClearSseEvents={clearSseEvents}
+                                                />
+                                            </Suspense>
+                                        )}
+                                    </div>
+                                </section>
+                            </div>
+
+                            {rightPanelOpen && (
+                                <RightStudioRail
+                                    rightTab={rightTab}
+                                    onSelectTab={setRightTab}
+                                    onCloseRail={handleToggleRightPanel}
+                                    backendOnline={backendOnline}
+                                    isConnected={isConnected}
+                                    isLiveMonitorActive={isLiveMonitorActive}
+                                    liveMonitorStatus={liveMonitor.status}
+                                    liveMonitorError={liveMonitor.error}
+                                    remoteStream={liveMonitor.remoteStream}
+                                    presenter={presenter}
+                                    presentationImageUrl={liveMonitor.presentationImageUrl}
+                                    onStartMonitor={liveMonitor.startMonitor}
+                                    onStopMonitor={liveMonitor.stopMonitor}
+                                    addressGroups={addressGroups}
+                                    addressEntries={addressEntries}
+                                    templates={templates}
+                                    registrations={registrations}
+                                    conferenceAlias={conferenceAlias}
+                                    busy={busy}
+                                    onCloseDirectory={handleCloseDirectory}
+                                    onDialTarget={handleDialFromDrawer}
+                                    onStartTemplate={handleStartTemplateFromDrawer}
+                                />
+                            )}
+                        </div>
+                    </>
+                )}
+
+                {showInviteModal && (
+                    <Suspense fallback={null}>
+                        <LazyInviteDialog
+                            conferenceAlias={conferenceAlias}
+                            registrations={registrations}
+                            backendOnline={backendOnline}
+                            busy={busy}
+                            onClose={handleCloseInvite}
+                            onSubmit={handleInviteSubmit}
+                        />
+                    </Suspense>
+                )}
+            </div>
+        );
+    }
+);
+
+export const RoomWorkspace = memo(RoomWorkspaceInner);
+
+const styles: Record<string, CSSProperties> = {
+    disconnectedCanvas: {
+        flex: 1,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 20,
+        overflowY: 'auto',
+    },
+    connectCardWrap: {
+        width: '100%',
+        maxWidth: 880,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 10,
+    },
+    connectHeroHead: {
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 3,
+        paddingLeft: 2,
+    },
+    inlineConnEditor: {
+        position: 'relative',
+        padding: '8px 12px 0',
+        backgroundColor: 'var(--surface-sub)',
+        borderBottom: '1px solid var(--border-subtle)',
+    },
+    closeEditorBtn: {
+        position: 'absolute',
+        top: 14,
+        right: 18,
+    },
+    heroStagePanel: {
+        padding: '10px 12px',
+        minWidth: 0,
+        flexShrink: 0,
+    },
+    workbenchPanel: {
+        minWidth: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        flexShrink: 0,
+    },
+    workbenchBody: {
+        padding: '10px 12px',
+    },
+};

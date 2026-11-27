@@ -1,0 +1,341 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: 1.44;
+  letter-spacing: -0.005em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease,
+    opacity 0.14s ease;
+}
+
+button:focus-visible,
+input:not(.ops-bare-input):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--text-accent);
+  box-shadow: 0 0 0 2px var(--accent-ring);
+}
+
+.ops-bare-input,
+.ops-bare-input:focus,
+.ops-bare-input:focus-visible,
+.ops-input-group input:focus,
+.ops-input-group input:focus-visible,
+.ops-search-box input:focus,
+.ops-search-box input:focus-visible {
+  outline: none;
+  border: none;
+  box-shadow: none;
+}
+
+button:not(:disabled):hover {
+  filter: brightness(1.06);
+}
+
+:root[data-theme='light'] button:not(:disabled):hover {
+  filter: brightness(0.97);
+}
+
+button:not(:disabled):active {
+  transform: translateY(0.5px);
+}
+
+button:disabled {
+  opacity: 0.44;
+  cursor: not-allowed;
+  filter: none;
+  transform: none;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-dim);
+}
+
+/* ============================================================================
+   3-Pane Mission-Control Cockpit Shell (Fixed 100vh on Desktop)
+   ============================================================================ */
+.ops-cockpit-shell {
+  height: 100vh;
+  width: 100%;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: var(--topbar-h) minmax(0, 1fr) var(--footer-h);
+  background-color: var(--bg-canvas);
+}
+
+.cockpit-body {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cockpit-left {
+  width: var(--left-rail-w);
+  flex-shrink: 0;
+  border-right: 1px solid var(--border-subtle);
+  background-color: var(--surface-rail);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  contain: layout style;
+}
+
+.cockpit-left--collapsed {
+  width: var(--topbar-h);
+}
+
+.cockpit-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cockpit-workspace {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cockpit-room-grid {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--right-rail-w);
+  overflow: hidden;
+}
+
+.cockpit-room-grid--solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cockpit-center {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  gap: var(--space-3);
+  contain: layout style;
+}
+
+.cockpit-right {
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--border-subtle);
+  background-color: var(--surface-rail);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  contain: layout style;
+}
+
+.cockpit-right-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-3);
+}
+
+.ops-panel {
+  background: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-panel), var(--highlight-inset);
+}
+
+.ops-subpanel {
+  background: var(--surface-sub);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.ops-slot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
+  gap: var(--space-3);
+}
+
+.ops-api-studio {
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+}
+
+.ops-api-grid {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.ops-api-grid > * {
+  min-width: 0;
+}
+
+.ops-api-grid > :last-child {
+  grid-column: 1 / -1;
+}
+
+@container (min-width: 1080px) {
+  .ops-api-grid {
+    grid-template-columns: 280px minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+  .ops-api-grid > :last-child {
+    grid-column: auto;
+  }
+}
+
+@container (max-width: 620px) {
+  .ops-api-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ops-api-grid > :last-child {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 1280px) {
+  :root {
+    --left-rail-w: 228px;
+    --right-rail-w: 328px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .ops-cockpit-shell {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .cockpit-body {
+    flex-direction: column;
+    overflow: visible;
+  }
+  .cockpit-left,
+  .cockpit-left--collapsed {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+    max-height: 220px;
+  }
+  .cockpit-room-grid {
+    grid-template-columns: 1fr;
+    overflow: visible;
+  }
+  .cockpit-center,
+  .cockpit-right {
+    overflow: visible;
+  }
+  .cockpit-right {
+    border-left: none;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .ops-api-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 860px) {
+  .ops-slot-grid {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  }
+}
+
+@keyframes speakingPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--status-success-ring);
+  }
+  50% {
+    box-shadow: 0 0 0 5px transparent;
+  }
+}
+
+.slot-speaking {
+  animation: speakingPulse 1.8s infinite;
+}
+
+@keyframes liveDotPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+
+.ops-live-dot {
+  animation: liveDotPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes opsSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ops-spin {
+  animation: opsSpin 0.95s linear infinite;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: var(--radius-full);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}

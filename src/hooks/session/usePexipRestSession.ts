@@ -1,0 +1,1076 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+    refreshTokenApi,
+    releaseTokenApi,
+    requestTokenApi,
+    sendRawPexipRequest,
+} from '@/services';
+import type {
+    LayoutGeometry,
+    PexipLayoutEvent,
+    PexipParticipant,
+    PexipStageItem,
+    RoomSlotsSnapshot,
+} from '@/types/layout';
+import type {
+    ActivePresenterInfo,
+    ConferenceStatusState,
+    ParticipantSyncState,
+    SessionDisconnectNotice,
+    WebRtcSignalHandler,
+} from '@/types/pexip';
+import { formatTimeVi, isPexipApiSuccess } from '@/utils/formatters';
+import {
+    calculateRoomSlots,
+    extractRequestedLayouts,
+    getMaxSlotsForLayout,
+    getSpotlightTimestamp,
+    isInternalApiBot,
+    isParticipantVideoOff,
+    parsePinningConfigToSlotMap,
+} from '@/utils/layout';
+import {
+    cacheNodeLayoutAssets,
+    getFreshNodeLayoutAssets,
+    mergeConferenceStatus,
+    parseAvailableLayoutsResult,
+    parseLayoutSvgsResult,
+} from './roomAssetCache';
+import {
+    computeParticipantSyncDiff,
+    deriveOverflowParticipants,
+    prunePinnedSlotMap,
+} from './stageOrderHelpers';
+import { useConnectTiming } from './useConnectTiming';
+import { usePexipSseStream } from './usePexipSseStream';
+import { usePexipTokenLifecycle } from './usePexipTokenLifecycle';
+import { useStageOrderState } from './useStageOrderState';
+
+const DEFAULT_GEOMETRY: LayoutGeometry = { maxSlots: 8, rects: [] };
+
+interface TriggerMeta {
+    count: number;
+    isSameLayout: boolean;
+    lastTriggeredAt: string | null;
+    lastTriggeredBy: string | null;
+}
+
+const INITIAL_TRIGGER_META: TriggerMeta = {
+    count: 0,
+    isSameLayout: false,
+    lastTriggeredAt: null,
+    lastTriggeredBy: null,
+};
+
+const INITIAL_CONFERENCE_STATUS: ConferenceStatusState = {
+    locked: false,
+    guestsMuted: false,
+    guestsCanPresent: true,
+};
+
+const INITIAL_SYNC_STATE: ParticipantSyncState = {
+    status: 'idle',
+    syncCount: 0,
+    inFlightCount: 0,
+    lastSyncAt: null,
+    lastSummary: null,
+};
+
+export function usePexipRestSession(nodeAddress: string, conferenceAlias: string) {
+    const [token, setTokenState] = useState('');
+    const [connectedNode, setConnectedNode] = useState(nodeAddress);
+    const [selfUuid, setSelfUuid] = useState('');
+    const [role, setRole] = useState('');
+    const [botDisplayName, setBotDisplayName] = useState('');
+
+    const [participants, setParticipants] = useState<Record<string, PexipParticipant>>({});
+    const [currentView, setCurrentView] = useState<string>('executive_stage');
+    const [layoutGeometries, setLayoutGeometries] = useState<Record<string, LayoutGeometry>>({});
+    const [availableLayouts, setAvailableLayouts] = useState<string[]>([]);
+    const [pinnedSlotMap, setPinnedSlotMap] = useState<Record<number, string>>({});
+    const [triggerMeta, setTriggerMeta] = useState<TriggerMeta>(INITIAL_TRIGGER_META);
+
+    const [breakoutUuid, setBreakoutUuid] = useState('');
+    const [syncState, setSyncState] = useState<ParticipantSyncState>(INITIAL_SYNC_STATE);
+    const [conferenceStatus, setConferenceStatus] =
+        useState<ConferenceStatusState>(INITIAL_CONFERENCE_STATUS);
+    const [presenter, setPresenter] = useState<ActivePresenterInfo | null>(null);
+    const [presentationFrameTick, setPresentationFrameTick] = useState(0);
+    const [disconnectNotice, setDisconnectNotice] = useState<SessionDisconnectNotice | null>(null);
+    const [reconnectingAttempt, setReconnectingAttempt] = useState(0);
+
+    const tokenRef = useRef('');
+    const lastCredentialsRef = useRef<{ displayName: string; pin: string } | null>(null);
+    const manualDisconnectRef = useRef(false);
+    const autoReconnectTimerRef = useRef<number | null>(null);
+    const autoReconnectAttemptRef = useRef(0);
+    const isRecoveringRef = useRef(false);
+    const recoverSessionRef = useRef<(reason: string, immediate?: boolean) => void>(() => undefined);
+    const scheduleFullReconnectRef = useRef<(reason: string, immediate?: boolean) => void>(
+        () => undefined
+    );
+    const requestTokenRef = useRef<
+        (displayName: string, pin: string, isAutoReconnect?: boolean) => Promise<Record<string, unknown>>
+    >(async () => ({ status: 'failed' }));
+    const activeNodeRef = useRef(nodeAddress);
+    const activeAliasRef = useRef(conferenceAlias);
+    const botDisplayNameRef = useRef('');
+    const selfUuidRef = useRef('');
+    const roleRef = useRef('');
+    const currentViewRef = useRef('executive_stage');
+    const layoutGeometriesRef = useRef<Record<string, LayoutGeometry>>({});
+
+    const isSyncingRef = useRef(false);
+    const hasSseSyncedSessionRef = useRef(false);
+    const pendingPresentationFrameRef = useRef(false);
+    const syncFallbackTimerRef = useRef<number | null>(null);
+    const syncCountThrottleTimerRef = useRef<number | null>(null);
+    const participantsBufferRef = useRef<Record<string, PexipParticipant>>({});
+    const prevSyncSnapshotRef = useRef<Record<string, PexipParticipant>>({});
+    const webRtcSignalHandlerRef = useRef<WebRtcSignalHandler | null>(null);
+    const resetSessionStateRef = useRef<(noticeReason?: string) => void>(() => undefined);
+
+    const {
+        connectTiming,
+        startTiming,
+        recordTokenMs,
+        recordInitialDataMs,
+        recordSseOpenMs,
+        recordLayoutEventTiming,
+        markMcuSyncFinished,
+        resetTiming,
+    } = useConnectTiming(activeAliasRef);
+    const {
+        stageList,
+        layoutParticipants,
+        restoredOrderUuids,
+        videoDemotedUuids,
+        stickyRecencyMap,
+        preserveVisualOrderOnUnspotlight,
+        demoteVideoOffParticipant,
+        clearVideoDemotedParticipant,
+        pruneDeletedParticipant,
+        pruneSyncedParticipants,
+        handleStageSseEvent,
+        handleLayoutParticipantsSseEvent,
+        handleWebRtcCallDisconnected,
+        restoreForRoom,
+        persistVisualOrder,
+        clearVisualOrderRef,
+        setMcuProbeActive,
+        clearLayoutParticipants,
+        subscribeLayoutParticipants,
+        getLatestLayoutParticipants,
+        resetStageOrder,
+    } = useStageOrderState({
+        activeNodeRef,
+        activeAliasRef,
+        currentViewRef,
+        layoutGeometriesRef,
+        participantsBufferRef,
+    });
+
+    const mountedRef = useRef(true);
+    const sessionGenRef = useRef(0);
+
+    useEffect(() => {
+        if (!tokenRef.current) {
+            activeAliasRef.current = conferenceAlias;
+        }
+    }, [conferenceAlias]);
+
+    useEffect(() => {
+        layoutGeometriesRef.current = layoutGeometries;
+    }, [layoutGeometries]);
+
+    useEffect(() => {
+        const handleVisibility = () => {
+            if (document.visibilityState === 'visible' && pendingPresentationFrameRef.current) {
+                pendingPresentationFrameRef.current = false;
+                setPresentationFrameTick(Date.now());
+            }
+        };
+        document.addEventListener('visibilitychange', handleVisibility);
+        return () => document.removeEventListener('visibilitychange', handleVisibility);
+    }, []);
+
+    const setToken = useCallback((nextToken: string) => {
+        tokenRef.current = nextToken;
+        setTokenState(nextToken);
+    }, []);
+
+    const clearSyncTimers = useCallback(() => {
+        if (syncFallbackTimerRef.current) {
+            window.clearTimeout(syncFallbackTimerRef.current);
+            syncFallbackTimerRef.current = null;
+        }
+        if (syncCountThrottleTimerRef.current) {
+            window.clearTimeout(syncCountThrottleTimerRef.current);
+            syncCountThrottleTimerRef.current = null;
+        }
+        isSyncingRef.current = false;
+    }, []);
+
+    const applyLayoutUpdate = useCallback(
+        (newLayout: string, _guestLayout?: string, source = 'external', allowSingleLayout = false) => {
+            if (!newLayout) return;
+            if (newLayout === '1:0' && source !== 'local_api' && !allowSingleLayout) return;
+
+            const isSameLayout = currentViewRef.current === newLayout;
+            if (source !== 'local_api' && isSameLayout) return;
+
+            currentViewRef.current = newLayout;
+            setCurrentView(newLayout);
+            setTriggerMeta((prev) => ({
+                count: prev.count + 1,
+                isSameLayout,
+                lastTriggeredAt: new Date().toISOString(),
+                lastTriggeredBy: source,
+            }));
+        },
+        []
+    );
+
+    const disconnectParticipant = useCallback(
+        (node: string, activeToken: string, uuid: string) => {
+            void sendRawPexipRequest({
+                nodeAddress: node,
+                conferenceAlias,
+                token: activeToken,
+                method: 'POST',
+                path: `participants/${encodeURIComponent(uuid)}/disconnect`,
+                body: '{}',
+            }).catch(() => undefined);
+        },
+        [conferenceAlias]
+    );
+
+    const purgeStaleBotSessions = useCallback(
+        (map: Record<string, PexipParticipant>) => {
+            if (roleRef.current !== 'HOST' || !tokenRef.current) return;
+            const myName = botDisplayNameRef.current;
+            const myUuid = selfUuidRef.current;
+            for (const p of Object.values(map)) {
+                if (p.uuid !== myUuid && myName && p.display_name === myName) {
+                    disconnectParticipant(activeNodeRef.current, tokenRef.current, p.uuid);
+                }
+            }
+        },
+        [disconnectParticipant]
+    );
+
+    const applyParticipantsList = useCallback(
+        (
+            list: PexipParticipant[],
+            myUuid: string,
+            myName: string,
+            purgeCtx?: { node: string; token: string; role: string }
+        ): PexipParticipant[] => {
+            const nextMap: Record<string, PexipParticipant> = {};
+            for (const p of list) {
+                if (purgeCtx && p.uuid !== myUuid && myName && p.display_name === myName) {
+                    if (purgeCtx.role === 'HOST') {
+                        disconnectParticipant(purgeCtx.node, purgeCtx.token, p.uuid);
+                    }
+                    continue;
+                }
+                if (isInternalApiBot(p, myUuid, myName)) continue;
+                nextMap[p.uuid] = p;
+            }
+            participantsBufferRef.current = nextMap;
+            setParticipants(nextMap);
+            return Object.values(nextMap);
+        },
+        [disconnectParticipant]
+    );
+
+    const fetchInitialRoomData = useCallback(
+        async (node: string, activeToken: string, myUuid: string, myName: string, myRole: string) => {
+            const cachedAssets = getFreshNodeLayoutAssets(node);
+            const hasFreshAssets = Boolean(cachedAssets);
+
+            if (cachedAssets) {
+                setLayoutGeometries(cachedAssets.geometries);
+                setAvailableLayouts(cachedAssets.availableLayouts);
+            }
+
+            const [svgsRes, participantsRes, layoutsRes, pinningRes, statusRes] = await Promise.all([
+                hasFreshAssets
+                    ? Promise.resolve(null)
+                    : sendRawPexipRequest({ nodeAddress: node, conferenceAlias, token: activeToken, method: 'GET', path: 'layout_svgs' }).catch(() => null),
+                sendRawPexipRequest({ nodeAddress: node, conferenceAlias, token: activeToken, method: 'GET', path: 'participants' }).catch(() => null),
+                hasFreshAssets
+                    ? Promise.resolve(null)
+                    : sendRawPexipRequest({ nodeAddress: node, conferenceAlias, token: activeToken, method: 'GET', path: 'available_layouts' }).catch(() => null),
+                sendRawPexipRequest({ nodeAddress: node, conferenceAlias, token: activeToken, method: 'GET', path: 'get_pinning_config' }).catch(() => null),
+                sendRawPexipRequest({ nodeAddress: node, conferenceAlias, token: activeToken, method: 'GET', path: 'conference_status' }).catch(() => null),
+            ]);
+
+            if (isPexipApiSuccess(statusRes) && statusRes.data.result && typeof statusRes.data.result === 'object') {
+                const st = statusRes.data.result as {
+                    locked?: unknown;
+                    guests_muted?: unknown;
+                    guests_can_present?: unknown;
+                };
+                setConferenceStatus((prev) => mergeConferenceStatus(prev, st, false));
+            }
+
+            let parsedGeometries: Record<string, LayoutGeometry> | null = cachedAssets?.geometries ?? null;
+            if (isPexipApiSuccess(svgsRes) && svgsRes.data.result && typeof svgsRes.data.result === 'object') {
+                parsedGeometries = parseLayoutSvgsResult(svgsRes.data.result as Record<string, string>);
+                setLayoutGeometries(parsedGeometries);
+            }
+
+            let parsedLayouts: string[] | null = cachedAssets?.availableLayouts ?? null;
+            if (isPexipApiSuccess(layoutsRes) && Array.isArray(layoutsRes.data.result)) {
+                parsedLayouts = parseAvailableLayoutsResult(layoutsRes.data.result);
+                setAvailableLayouts(parsedLayouts);
+            }
+
+            if (!hasFreshAssets && parsedGeometries && parsedLayouts) {
+                cacheNodeLayoutAssets(node, parsedGeometries, parsedLayouts);
+            }
+
+            let loadedParticipants: PexipParticipant[] = Object.values(participantsBufferRef.current);
+            if (
+                !isSyncingRef.current &&
+                !hasSseSyncedSessionRef.current &&
+                isPexipApiSuccess(participantsRes) &&
+                Array.isArray(participantsRes.data.result)
+            ) {
+                loadedParticipants = applyParticipantsList(
+                    participantsRes.data.result as PexipParticipant[],
+                    myUuid,
+                    myName,
+                    { node, token: activeToken, role: myRole }
+                );
+            }
+
+            if (isPexipApiSuccess(pinningRes)) {
+                setPinnedSlotMap(parsePinningConfigToSlotMap(pinningRes.data.result, loadedParticipants));
+            }
+        },
+        [applyParticipantsList, conferenceAlias]
+    );
+
+    const refreshParticipants = useCallback(
+        async (includePinning = false) => {
+            const activeToken = tokenRef.current;
+            if (!activeToken) return;
+            const [participantsRes, pinningRes] = await Promise.all([
+                sendRawPexipRequest({
+                    nodeAddress: activeNodeRef.current,
+                    conferenceAlias,
+                    token: activeToken,
+                    method: 'GET',
+                    path: 'participants',
+                }).catch(() => null),
+                includePinning
+                    ? sendRawPexipRequest({
+                          nodeAddress: activeNodeRef.current,
+                          conferenceAlias,
+                          token: activeToken,
+                          method: 'GET',
+                          path: 'get_pinning_config',
+                      }).catch(() => null)
+                    : Promise.resolve(null),
+            ]);
+
+            let loadedParticipants: PexipParticipant[] = Object.values(participantsBufferRef.current);
+            if (isPexipApiSuccess(participantsRes) && Array.isArray(participantsRes.data.result)) {
+                loadedParticipants = applyParticipantsList(
+                    participantsRes.data.result as PexipParticipant[],
+                    selfUuidRef.current,
+                    botDisplayNameRef.current
+                );
+            }
+
+            if (isPexipApiSuccess(pinningRes)) {
+                setPinnedSlotMap(parsePinningConfigToSlotMap(pinningRes.data.result, loadedParticipants));
+            }
+        },
+        [applyParticipantsList, conferenceAlias]
+    );
+
+    const patchParticipantLocal = useCallback(
+        (uuid: string | '*', patch: Partial<PexipParticipant>) => {
+            const current = participantsBufferRef.current;
+            const next: Record<string, PexipParticipant> = { ...current };
+            const unspotlightedUuids: string[] = [];
+            const turnedVideoOffUuids: string[] = [];
+            const turnedVideoOnUuids: string[] = [];
+
+            if (uuid === '*') {
+                if (patch.spotlight === 0) {
+                    const prevSpotlit = Object.values(current)
+                        .filter((p) => getSpotlightTimestamp(p) > 0)
+                        .sort((a, b) => getSpotlightTimestamp(a) - getSpotlightTimestamp(b));
+                    for (const p of prevSpotlit) unspotlightedUuids.push(p.uuid);
+                }
+                for (const key of Object.keys(next)) {
+                    next[key] = { ...next[key], ...patch };
+                }
+            } else if (next[uuid]) {
+                const prevP = next[uuid];
+                const updatedP = { ...prevP, ...patch };
+                if (patch.spotlight === 0 && getSpotlightTimestamp(prevP) > 0) {
+                    unspotlightedUuids.push(uuid);
+                }
+                if (!isParticipantVideoOff(prevP) && isParticipantVideoOff(updatedP)) {
+                    turnedVideoOffUuids.push(uuid);
+                } else if (isParticipantVideoOff(prevP) && !isParticipantVideoOff(updatedP)) {
+                    turnedVideoOnUuids.push(uuid);
+                }
+                next[uuid] = updatedP;
+            }
+            participantsBufferRef.current = next;
+            setParticipants(next);
+
+            if (unspotlightedUuids.length > 0) {
+                preserveVisualOrderOnUnspotlight(unspotlightedUuids);
+            }
+            for (const id of turnedVideoOffUuids) demoteVideoOffParticipant(id);
+            for (const id of turnedVideoOnUuids) clearVideoDemotedParticipant(id);
+        },
+        [clearVideoDemotedParticipant, demoteVideoOffParticipant, preserveVisualOrderOnUnspotlight]
+    );
+
+    const finalizeParticipantSync = useCallback(() => {
+        clearSyncTimers();
+        hasSseSyncedSessionRef.current = true;
+        const synced = { ...participantsBufferRef.current };
+        const syncedUuids = new Set(Object.keys(synced));
+        const diff = computeParticipantSyncDiff(prevSyncSnapshotRef.current, synced);
+
+        setParticipants(synced);
+        pruneSyncedParticipants(syncedUuids);
+        setPinnedSlotMap((prev) => prunePinnedSlotMap(prev, (id) => syncedUuids.has(id)));
+
+        setSyncState((prev) => ({
+            status: 'synced',
+            syncCount: prev.syncCount + 1,
+            inFlightCount: diff.total,
+            lastSyncAt: formatTimeVi(),
+            lastSummary: diff,
+        }));
+
+        purgeStaleBotSessions(synced);
+    }, [clearSyncTimers, pruneSyncedParticipants, purgeStaleBotSessions]);
+
+    const handleSseEvent = useCallback(
+        (evtName: string, parsed: unknown) => {
+            if (evtName === 'participant_sync_begin') {
+                prevSyncSnapshotRef.current = { ...participantsBufferRef.current };
+                isSyncingRef.current = true;
+                participantsBufferRef.current = {};
+                setSyncState((prev) => ({ ...prev, status: 'syncing', inFlightCount: 0 }));
+
+                if (syncFallbackTimerRef.current) window.clearTimeout(syncFallbackTimerRef.current);
+                syncFallbackTimerRef.current = window.setTimeout(() => {
+                    syncFallbackTimerRef.current = null;
+                    if (isSyncingRef.current) finalizeParticipantSync();
+                }, 3000);
+                return;
+            }
+
+            if (evtName === 'participant_sync_end') {
+                finalizeParticipantSync();
+                return;
+            }
+
+            if (
+                (evtName === 'participant_create' || evtName === 'participant_update') &&
+                parsed &&
+                typeof parsed === 'object' &&
+                'uuid' in parsed
+            ) {
+                const p = parsed as PexipParticipant;
+                const myName = botDisplayNameRef.current;
+                const myUuid = selfUuidRef.current;
+
+                if (evtName === 'participant_create' && p.uuid !== myUuid && myName && p.display_name === myName) {
+                    if (roleRef.current === 'HOST' && tokenRef.current) {
+                        disconnectParticipant(activeNodeRef.current, tokenRef.current, p.uuid);
+                    }
+                    return;
+                }
+                if (isInternalApiBot(p, myUuid, myName)) return;
+
+                if (isSyncingRef.current) {
+                    participantsBufferRef.current[p.uuid] = p;
+                    if (!syncCountThrottleTimerRef.current) {
+                        syncCountThrottleTimerRef.current = window.setTimeout(() => {
+                            syncCountThrottleTimerRef.current = null;
+                            if (isSyncingRef.current) {
+                                const count = Object.keys(participantsBufferRef.current).length;
+                                setSyncState((prev) => ({ ...prev, inFlightCount: count }));
+                            }
+                        }, 80);
+                    }
+                    return;
+                }
+
+                const prevParticipant = participantsBufferRef.current[p.uuid];
+                const wasSpotlightTurnedOff =
+                    evtName === 'participant_update' &&
+                    Boolean(prevParticipant && getSpotlightTimestamp(prevParticipant) > 0) &&
+                    getSpotlightTimestamp(p) === 0;
+                const wasVideoTurnedOff =
+                    evtName === 'participant_update' &&
+                    Boolean(prevParticipant && !isParticipantVideoOff(prevParticipant)) &&
+                    isParticipantVideoOff(p);
+                const wasVideoTurnedOn =
+                    evtName === 'participant_update' &&
+                    Boolean(prevParticipant && isParticipantVideoOff(prevParticipant)) &&
+                    !isParticipantVideoOff(p);
+
+                participantsBufferRef.current = {
+                    ...participantsBufferRef.current,
+                    [p.uuid]: p,
+                };
+                setParticipants(participantsBufferRef.current);
+                if (wasSpotlightTurnedOff) preserveVisualOrderOnUnspotlight([p.uuid]);
+                if (wasVideoTurnedOff) demoteVideoOffParticipant(p.uuid);
+                else if (wasVideoTurnedOn) clearVideoDemotedParticipant(p.uuid);
+                return;
+            }
+
+            if (evtName === 'participant_delete' && parsed && typeof parsed === 'object' && 'uuid' in parsed) {
+                const { uuid } = parsed as { uuid: string };
+                const next = { ...participantsBufferRef.current };
+                delete next[uuid];
+                participantsBufferRef.current = next;
+                if (!isSyncingRef.current) {
+                    setParticipants(next);
+                    pruneDeletedParticipant(uuid);
+                    setPinnedSlotMap((prev) => prunePinnedSlotMap(prev, (id) => id !== uuid));
+                }
+                return;
+            }
+
+            if (evtName === 'stage' && Array.isArray(parsed)) {
+                handleStageSseEvent(parsed as PexipStageItem[]);
+                return;
+            }
+
+            if (evtName === 'layout' && parsed && typeof parsed === 'object') {
+                const data = parsed as PexipLayoutEvent;
+                const clean = Array.isArray(data.participants)
+                    ? data.participants.filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+                    : null;
+                recordLayoutEventTiming(Boolean(clean && clean.length > 0));
+                if (clean) {
+                    handleLayoutParticipantsSseEvent(clean);
+                }
+                const { chairLayout, guestLayout } = extractRequestedLayouts(data.requested_layout);
+                const resolvedLayout = (data.view && data.view !== '1:0' ? data.view : '') || chairLayout;
+                if (resolvedLayout) {
+                    applyLayoutUpdate(resolvedLayout, guestLayout, 'sse:layout', Boolean(chairLayout));
+                }
+                return;
+            }
+
+            if (evtName === 'conference_update' && parsed && typeof parsed === 'object') {
+                const props = parsed as {
+                    layout?: string;
+                    view?: string;
+                    locked?: boolean;
+                    guests_muted?: boolean;
+                    guests_can_present?: boolean;
+                    transforms?: { layout?: string; guest_layout?: string };
+                };
+                setConferenceStatus((prev) => mergeConferenceStatus(prev, props, true));
+                const explicitTransformLayout = props.transforms?.layout;
+                const newLayout = explicitTransformLayout || props.layout || props.view;
+                if (newLayout && (newLayout !== '1:0' || Boolean(explicitTransformLayout))) {
+                    applyLayoutUpdate(
+                        newLayout,
+                        props.transforms?.guest_layout,
+                        'sse:conference_update',
+                        Boolean(explicitTransformLayout)
+                    );
+                }
+                return;
+            }
+
+            if (evtName === 'presentation_start' && parsed && typeof parsed === 'object') {
+                const info = parsed as { presenter_name?: string; presenter_uri?: string };
+                setPresenter({ name: info.presenter_name || 'Đang chia sẻ', uri: info.presenter_uri || '' });
+                setPresentationFrameTick(Date.now());
+                return;
+            }
+
+            if (evtName === 'presentation_stop') {
+                pendingPresentationFrameRef.current = false;
+                setPresenter(null);
+                return;
+            }
+
+            if (evtName === 'presentation_frame') {
+                if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+                    pendingPresentationFrameRef.current = false;
+                    setPresentationFrameTick(Date.now());
+                } else {
+                    pendingPresentationFrameRef.current = true;
+                }
+                return;
+            }
+
+            if (evtName === 'new_candidate' || evtName === 'call_disconnected') {
+                if (evtName === 'call_disconnected') {
+                    handleWebRtcCallDisconnected();
+                }
+                webRtcSignalHandlerRef.current?.(evtName, parsed);
+                return;
+            }
+
+            if (evtName === 'disconnect') {
+                const reasonText =
+                    parsed &&
+                    typeof parsed === 'object' &&
+                    'reason' in parsed &&
+                    typeof (parsed as { reason?: unknown }).reason === 'string'
+                        ? String((parsed as { reason: string }).reason)
+                        : 'Phiên bị ngắt từ máy chủ Pexip';
+                manualDisconnectRef.current = true;
+                resetSessionStateRef.current(`Pexip đã ngắt phiên: ${reasonText}`);
+                return;
+            }
+
+            if (
+                evtName === 'breakout_begin' &&
+                parsed &&
+                typeof parsed === 'object' &&
+                'breakout_uuid' in parsed
+            ) {
+                setBreakoutUuid(String((parsed as { breakout_uuid: string }).breakout_uuid));
+            }
+        },
+        [
+            applyLayoutUpdate,
+            clearVideoDemotedParticipant,
+            demoteVideoOffParticipant,
+            disconnectParticipant,
+            finalizeParticipantSync,
+            handleLayoutParticipantsSseEvent,
+            handleStageSseEvent,
+            handleWebRtcCallDisconnected,
+            preserveVisualOrderOnUnspotlight,
+            pruneDeletedParticipant,
+            recordLayoutEventTiming,
+        ]
+    );
+
+    const sse = usePexipSseStream({
+        conferenceAlias,
+        tokenRef,
+        activeNodeRef,
+        onEvent: handleSseEvent,
+        onOpen: recordSseOpenMs,
+        onSessionRecoveryNeeded: (reason) => recoverSessionRef.current(reason),
+        onErrorCleanupSync: clearSyncTimers,
+    });
+
+    const tokenLifecycle = usePexipTokenLifecycle({
+        tokenRef,
+        activeNodeRef,
+        activeAliasRef,
+        onTokenUpdated: setToken,
+        onAutoDisconnect: (reason) => recoverSessionRef.current(reason),
+        onNetworkOnline: () => {
+            if (!manualDisconnectRef.current && lastCredentialsRef.current && !tokenRef.current) {
+                recoverSessionRef.current('Mạng vừa kết nối lại', true);
+            }
+        },
+        onUnloadCleanup: sse.forceCloseForUnload,
+    });
+
+    const clearAutoReconnectTimer = useCallback(() => {
+        if (autoReconnectTimerRef.current) {
+            window.clearTimeout(autoReconnectTimerRef.current);
+            autoReconnectTimerRef.current = null;
+        }
+        autoReconnectAttemptRef.current = 0;
+        isRecoveringRef.current = false;
+        setReconnectingAttempt(0);
+    }, []);
+
+    const resetSessionState = useCallback(
+        (noticeReason?: string) => {
+            clearAutoReconnectTimer();
+            sse.resetSseState();
+            tokenLifecycle.resetLifecycle();
+            clearSyncTimers();
+            resetStageOrder();
+            resetTiming();
+            participantsBufferRef.current = {};
+            prevSyncSnapshotRef.current = {};
+            hasSseSyncedSessionRef.current = false;
+            pendingPresentationFrameRef.current = false;
+            currentViewRef.current = 'executive_stage';
+            selfUuidRef.current = '';
+            roleRef.current = '';
+            botDisplayNameRef.current = '';
+
+            setToken('');
+            setSelfUuid('');
+            setRole('');
+            setBotDisplayName('');
+            setParticipants({});
+            setCurrentView('executive_stage');
+            setAvailableLayouts([]);
+            setPinnedSlotMap({});
+            setTriggerMeta(INITIAL_TRIGGER_META);
+            setSyncState(INITIAL_SYNC_STATE);
+            setConferenceStatus(INITIAL_CONFERENCE_STATUS);
+            setPresenter(null);
+            setPresentationFrameTick(0);
+
+            if (noticeReason) {
+                setDisconnectNotice({ reason: noticeReason, at: formatTimeVi() });
+            }
+        },
+        [
+            clearAutoReconnectTimer,
+            clearSyncTimers,
+            resetStageOrder,
+            resetTiming,
+            setToken,
+            sse,
+            tokenLifecycle,
+        ]
+    );
+
+    useEffect(() => {
+        resetSessionStateRef.current = resetSessionState;
+    }, [resetSessionState]);
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+            sessionGenRef.current += 1;
+            clearSyncTimers();
+            clearAutoReconnectTimer();
+        };
+    }, [clearAutoReconnectTimer, clearSyncTimers]);
+
+    const requestToken = useCallback(
+        async (displayName: string, pin: string, isAutoReconnect = false) => {
+            const gen = ++sessionGenRef.current;
+            const targetAlias = conferenceAlias;
+            manualDisconnectRef.current = false;
+            lastCredentialsRef.current = { displayName, pin };
+            if (!isAutoReconnect) {
+                clearAutoReconnectTimer();
+                setDisconnectNotice(null);
+            }
+
+            const prevToken = tokenRef.current;
+            if (prevToken) {
+                const prevNode = activeNodeRef.current;
+                const prevAlias = activeAliasRef.current;
+                sse.resetSseState();
+                tokenLifecycle.resetLifecycle();
+                clearSyncTimers();
+                setToken('');
+                await releaseTokenApi(prevNode, prevAlias, prevToken).catch(() => undefined);
+            }
+
+            if (!mountedRef.current || sessionGenRef.current !== gen || manualDisconnectRef.current) {
+                return { status: 'cancelled' };
+            }
+
+            const t0 = startTiming();
+            const res = await requestTokenApi(nodeAddress, targetAlias, displayName, pin);
+            if (res.ok && res.json.status === 'success' && res.json.result) {
+                const result = res.json.result as {
+                    token: string;
+                    participant_uuid: string;
+                    role: string;
+                    expires?: string;
+                };
+                if (!mountedRef.current || sessionGenRef.current !== gen || manualDisconnectRef.current) {
+                    if (result.token) {
+                        void releaseTokenApi(res.node, targetAlias, result.token, !mountedRef.current);
+                    }
+                    return res.json;
+                }
+
+                clearAutoReconnectTimer();
+                setDisconnectNotice(null);
+                recordTokenMs(t0);
+
+                const cleanName = displayName.trim();
+                activeNodeRef.current = res.node;
+                activeAliasRef.current = targetAlias;
+                botDisplayNameRef.current = cleanName;
+                selfUuidRef.current = result.participant_uuid;
+                roleRef.current = result.role;
+
+                restoreForRoom(res.node, targetAlias);
+                hasSseSyncedSessionRef.current = false;
+                pendingPresentationFrameRef.current = false;
+
+                setConnectedNode(res.node);
+                setToken(result.token);
+                setSelfUuid(result.participant_uuid);
+                setRole(result.role);
+                setBotDisplayName(cleanName);
+
+                const expiresSec = parseInt(result.expires || '120', 10) || 120;
+                tokenLifecycle.startRefreshLoop(expiresSec);
+
+                sse.openSSE(res.node, result.token, targetAlias);
+                await fetchInitialRoomData(res.node, result.token, result.participant_uuid, cleanName, result.role);
+                if (mountedRef.current && sessionGenRef.current === gen) {
+                    recordInitialDataMs(t0);
+                }
+            }
+            return res.json;
+        },
+        [
+            clearAutoReconnectTimer,
+            clearSyncTimers,
+            conferenceAlias,
+            fetchInitialRoomData,
+            nodeAddress,
+            recordInitialDataMs,
+            recordTokenMs,
+            restoreForRoom,
+            setToken,
+            sse,
+            startTiming,
+            tokenLifecycle,
+        ]
+    );
+
+    useEffect(() => {
+        requestTokenRef.current = requestToken;
+    }, [requestToken]);
+
+    const scheduleFullReconnect = useCallback(
+        (reason: string, immediate = false) => {
+            if (manualDisconnectRef.current) return;
+            const creds = lastCredentialsRef.current;
+            if (!creds) {
+                resetSessionState(reason);
+                return;
+            }
+            if (autoReconnectTimerRef.current) {
+                if (!immediate) return;
+                window.clearTimeout(autoReconnectTimerRef.current);
+                autoReconnectTimerRef.current = null;
+            }
+
+            const attempt = autoReconnectAttemptRef.current + 1;
+            autoReconnectAttemptRef.current = attempt;
+            setReconnectingAttempt(attempt);
+
+            sse.resetSseState();
+            tokenLifecycle.resetLifecycle();
+            clearSyncTimers();
+            setToken('');
+
+            const delayMs = immediate
+                ? 200
+                : Math.min(15_000, 1500 * Math.pow(2, Math.min(attempt - 1, 3)));
+
+            setDisconnectNotice({
+                reason: `${reason} — Đang tự động kết nối lại phiên (lần #${attempt}, sau ${Math.round(
+                    delayMs / 1000
+                )}s)...`,
+                at: formatTimeVi(),
+            });
+
+            autoReconnectTimerRef.current = window.setTimeout(async () => {
+                autoReconnectTimerRef.current = null;
+                if (manualDisconnectRef.current) return;
+                try {
+                    const json = await requestTokenRef.current(creds.displayName, creds.pin, true);
+                    if (json && json.status === 'success') return;
+                    const errHint =
+                        typeof json?.result === 'string' ? json.result : 'Không thể lấy token mới';
+                    scheduleFullReconnectRef.current(errHint);
+                } catch {
+                    scheduleFullReconnectRef.current('Mất kết nối tới Conferencing Node');
+                }
+            }, delayMs);
+        },
+        [clearSyncTimers, resetSessionState, setToken, sse, tokenLifecycle]
+    );
+
+    useEffect(() => {
+        scheduleFullReconnectRef.current = scheduleFullReconnect;
+    }, [scheduleFullReconnect]);
+
+    const recoverSession = useCallback(
+        async (reason: string, immediate = false) => {
+            if (manualDisconnectRef.current || isRecoveringRef.current) return;
+            isRecoveringRef.current = true;
+            try {
+                const currentToken = tokenRef.current;
+                if (currentToken && !immediate) {
+                    try {
+                        const refRes = await refreshTokenApi(
+                            activeNodeRef.current,
+                            activeAliasRef.current,
+                            currentToken
+                        );
+                        if (manualDisconnectRef.current) return;
+                        if (refRes.ok && refRes.token) {
+                            setToken(refRes.token);
+                            setReconnectingAttempt(0);
+                            setDisconnectNotice(null);
+                            sse.openSSE(activeNodeRef.current, refRes.token, activeAliasRef.current);
+                            void refreshParticipants(true);
+                            return;
+                        }
+                    } catch {
+                        // Tiếp tục chuyển sang cấp lại token mới (full reconnect)
+                    }
+                }
+                scheduleFullReconnect(reason, immediate);
+            } finally {
+                isRecoveringRef.current = false;
+            }
+        },
+        [refreshParticipants, scheduleFullReconnect, setToken, sse]
+    );
+
+    useEffect(() => {
+        recoverSessionRef.current = (reason: string, immediate?: boolean) => {
+            void recoverSession(reason, immediate);
+        };
+    }, [recoverSession]);
+
+    const releaseToken = useCallback(async () => {
+        sessionGenRef.current += 1;
+        manualDisconnectRef.current = true;
+        const activeToken = tokenRef.current;
+        const activeNode = activeNodeRef.current;
+        const activeAlias = activeAliasRef.current;
+        setDisconnectNotice(null);
+        resetSessionState();
+        if (activeToken) {
+            await releaseTokenApi(activeNode, activeAlias, activeToken);
+        }
+    }, [resetSessionState]);
+
+    const clearDisconnectNotice = useCallback(() => setDisconnectNotice(null), []);
+    const registerWebRtcSignalHandler = useCallback((handler: WebRtcSignalHandler | null) => {
+        webRtcSignalHandlerRef.current = handler;
+    }, []);
+
+    const activeGeometry = useMemo<LayoutGeometry>(() => {
+        const matched = layoutGeometries[currentView];
+        if (matched && matched.maxSlots > 0) return matched;
+        const knownMax = getMaxSlotsForLayout(currentView);
+        if (knownMax) return { maxSlots: knownMax, rects: [] };
+        return DEFAULT_GEOMETRY;
+    }, [layoutGeometries, currentView]);
+
+    const participantList = useMemo(() => Object.values(participants), [participants]);
+
+    const snapshot = useMemo<RoomSlotsSnapshot | null>(() => {
+        if (!token) return null;
+        return calculateRoomSlots({
+            conferenceAlias,
+            participants: participantList,
+            stageList,
+            currentView,
+            geometry: activeGeometry,
+            pinnedSlotMap,
+            layoutParticipants,
+            restoredOrderUuids,
+            videoDemotedUuids,
+            stickyRecencyMap,
+            selfUuid,
+            botDisplayName,
+            layoutTriggerCount: triggerMeta.count,
+            isSameLayout: triggerMeta.isSameLayout,
+            lastLayoutTriggeredAt: triggerMeta.lastTriggeredAt,
+            lastLayoutTriggeredBy: triggerMeta.lastTriggeredBy,
+        });
+    }, [
+        token,
+        conferenceAlias,
+        participantList,
+        stageList,
+        layoutParticipants,
+        restoredOrderUuids,
+        videoDemotedUuids,
+        stickyRecencyMap,
+        currentView,
+        activeGeometry,
+        pinnedSlotMap,
+        selfUuid,
+        botDisplayName,
+        triggerMeta,
+    ]);
+
+    useEffect(() => {
+        if (!snapshot) {
+            clearVisualOrderRef();
+            return;
+        }
+        persistVisualOrder(snapshot.active_slots.map((s) => s.uuid));
+    }, [clearVisualOrderRef, persistVisualOrder, snapshot]);
+
+    const overflowParticipants = useMemo(
+        () =>
+            deriveOverflowParticipants(
+                snapshot,
+                participantList,
+                pinnedSlotMap,
+                selfUuid,
+                botDisplayName
+            ),
+        [botDisplayName, participantList, pinnedSlotMap, snapshot, selfUuid]
+    );
+
+    return {
+        token,
+        setToken,
+        connectedNode,
+        selfUuid,
+        role,
+        sseConnected: sse.sseConnected,
+        sseRetryCount: sse.sseRetryCount,
+        reconnectingAttempt,
+        participants: participantList,
+        breakoutUuid,
+        setBreakoutUuid,
+        subscribeSseEvents: sse.subscribeSseEvents,
+        getSseEventsSnapshot: sse.getSseEventsSnapshot,
+        clearSseEvents: sse.clearSseEvents,
+        requestToken,
+        toggleSSE: sse.toggleSSE,
+        resyncSSE: sse.resyncSSE,
+        releaseToken,
+        syncState,
+        conferenceStatus,
+        presenter,
+        presentationFrameTick,
+        disconnectNotice,
+        clearDisconnectNotice,
+        connectTiming,
+        markMcuSyncFinished,
+        setMcuProbeActive,
+        clearLayoutParticipants,
+        subscribeLayoutParticipants,
+        getLatestLayoutParticipants,
+        registerWebRtcSignalHandler,
+        snapshot,
+        currentView,
+        layoutGeometries,
+        activeGeometry,
+        availableLayouts,
+        pinnedSlotMap,
+        setPinnedSlotMap,
+        overflowParticipants,
+        applyLayoutUpdate,
+        patchParticipantLocal,
+        refreshParticipants,
+    };
+}

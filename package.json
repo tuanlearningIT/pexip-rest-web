@@ -1,0 +1,39 @@
+{
+  "name": "pexip-rest-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:server": "npm --prefix server run dev",
+    "start": "node scripts/start-all.mjs",
+    "start:server": "npm --prefix server start",
+    "start:recorder": "npm --prefix recorder start",
+    "build": "tsc -b && vite build",
+    "build:server": "npm --prefix server run build",
+    "build:recorder": "npm --prefix recorder run build",
+    "build:all": "npm run build && npm run build:server && npm run build:recorder",
+    "check:server": "npm --prefix server run check",
+    "lint": "eslint .",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "lucide-react": "^1.77.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.2",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "eslint": "^10.14.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.7",
+    "globals": "^17.13.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.72.1",
+    "vite": "^8.3.6"
+  }
+}
