@@ -307,6 +307,8 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                 sendRawPexipRequest({ nodeAddress: node, conferenceAlias, token: activeToken, method: 'GET', path: 'conference_status' }).catch(() => null),
             ]);
 
+            if (!mountedRef.current || tokenRef.current !== activeToken) return;
+
             if (isPexipApiSuccess(statusRes) && statusRes.data.result && typeof statusRes.data.result === 'object') {
                 const st = statusRes.data.result as {
                     locked?: unknown;
@@ -376,6 +378,8 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                       }).catch(() => null)
                     : Promise.resolve(null),
             ]);
+
+            if (!mountedRef.current || tokenRef.current !== activeToken) return;
 
             let loadedParticipants: PexipParticipant[] = Object.values(participantsBufferRef.current);
             if (isPexipApiSuccess(participantsRes) && Array.isArray(participantsRes.data.result)) {
@@ -862,7 +866,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
 
     const scheduleFullReconnect = useCallback(
         (reason: string, immediate = false) => {
-            if (manualDisconnectRef.current) return;
+            if (!mountedRef.current || manualDisconnectRef.current) return;
             const creds = lastCredentialsRef.current;
             if (!creds) {
                 resetSessionState(reason);
@@ -897,15 +901,22 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             autoReconnectTimerRef.current = window.setTimeout(async () => {
                 autoReconnectTimerRef.current = null;
                 if (!mountedRef.current || manualDisconnectRef.current) return;
+                const reconnectGen = sessionGenRef.current;
                 try {
                     const json = await requestTokenRef.current(creds.displayName, creds.pin, true);
                     if (!mountedRef.current || manualDisconnectRef.current) return;
-                    if (json && json.status === 'success') return;
+                    if (json && (json.status === 'success' || json.status === 'cancelled')) return;
+                    if (sessionGenRef.current !== reconnectGen + 1 && sessionGenRef.current !== reconnectGen) {
+                        return;
+                    }
                     const errHint =
                         typeof json?.result === 'string' ? json.result : 'Không thể lấy token mới';
                     scheduleFullReconnectRef.current(errHint);
                 } catch {
                     if (!mountedRef.current || manualDisconnectRef.current) return;
+                    if (sessionGenRef.current !== reconnectGen + 1 && sessionGenRef.current !== reconnectGen) {
+                        return;
+                    }
                     scheduleFullReconnectRef.current('Mất kết nối tới Conferencing Node');
                 }
             }, delayMs);
@@ -919,8 +930,9 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
 
     const recoverSession = useCallback(
         async (reason: string, immediate = false) => {
-            if (manualDisconnectRef.current || isRecoveringRef.current) return;
+            if (!mountedRef.current || manualDisconnectRef.current || isRecoveringRef.current) return;
             isRecoveringRef.current = true;
+            const recoverGen = sessionGenRef.current;
             try {
                 const currentToken = tokenRef.current;
                 if (currentToken && !immediate) {
@@ -930,7 +942,14 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                             activeAliasRef.current,
                             currentToken
                         );
-                        if (manualDisconnectRef.current) return;
+                        if (
+                            !mountedRef.current ||
+                            manualDisconnectRef.current ||
+                            sessionGenRef.current !== recoverGen ||
+                            tokenRef.current !== currentToken
+                        ) {
+                            return;
+                        }
                         if (refRes.ok && refRes.token) {
                             setToken(refRes.token);
                             setReconnectingAttempt(0);
@@ -942,6 +961,13 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                     } catch {
                         // Tiếp tục chuyển sang cấp lại token mới (full reconnect)
                     }
+                }
+                if (
+                    !mountedRef.current ||
+                    manualDisconnectRef.current ||
+                    sessionGenRef.current !== recoverGen
+                ) {
+                    return;
                 }
                 scheduleFullReconnect(reason, immediate);
             } finally {

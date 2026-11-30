@@ -36,17 +36,20 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
         const video = videoRef.current;
         if (!video) return;
         video.srcObject = remoteStream;
+        return () => {
+            video.srcObject = null;
+        };
     }, [collapsed, isActive, remoteStream]);
 
     const statusLabel = !connected
-        ? 'Chưa kết nối phòng'
+        ? 'Chờ kết nối'
         : status === 'live'
-            ? 'LIVE · WebRTC'
+            ? 'LIVE'
             : status === 'connecting'
-                ? 'Đang kết nối...'
+                ? 'Đang nối...'
                 : status === 'error'
                     ? 'Lỗi WebRTC'
-                    : 'Chưa giám sát';
+                    : 'Sẵn sàng';
 
     const content = (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
@@ -86,7 +89,9 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                         <button
                             type="button"
                             disabled={!isActive || collapsed}
-                            onClick={() => void videoRef.current?.requestFullscreen?.()}
+                            onClick={() =>
+                                void videoRef.current?.requestFullscreen?.()?.catch(() => undefined)
+                            }
                             style={styles.frameIconBtn}
                             title="Phóng to toàn màn hình"
                         >
@@ -215,9 +220,9 @@ const styles: Record<string, CSSProperties> = {
         fontSize: 11,
     },
     videoFrame: {
-        borderRadius: 'var(--radius-md)',
+        borderRadius: 0,
         overflow: 'hidden',
-        border: '1px solid var(--border-default)',
+        border: 'none',
         backgroundColor: 'var(--surface-media)',
     },
     frameLabel: {
@@ -225,10 +230,10 @@ const styles: Record<string, CSSProperties> = {
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 6,
-        height: 26,
+        height: 28,
         padding: '0 8px',
         fontSize: 11,
-        fontWeight: 700,
+        fontWeight: 600,
         color: 'var(--rmx-brandbar-fg)',
         background: 'var(--rmx-brandbar-bg)',
         borderBottom: '1px solid var(--rmx-brandbar-border)',
@@ -258,26 +263,27 @@ const styles: Record<string, CSSProperties> = {
         cursor: 'pointer',
     },
     standbyStage: {
-        height: 100,
+        height: 92,
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
         gap: 4,
-        padding: '8px 12px',
+        padding: '10px 14px',
         backgroundColor: 'var(--surface-media)',
         textAlign: 'center',
     },
     standbyTitle: {
         fontSize: 11.5,
-        fontWeight: 600,
+        fontWeight: 500,
         color: 'var(--text-on-media)',
-        lineHeight: 1.35,
+        lineHeight: 1.4,
     },
     standbySub: {
         fontSize: 10.5,
         color: 'var(--text-on-media-muted)',
-        lineHeight: 1.3,
+        lineHeight: 1.35,
+        opacity: 0.8,
     },
     mediaEl: {
         width: '100%',

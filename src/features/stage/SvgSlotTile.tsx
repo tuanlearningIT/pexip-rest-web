@@ -111,7 +111,6 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
 
         return (
             <div
-                className={occupant?.is_speaking ? 'slot-speaking' : undefined}
                 draggable={Boolean(occupant && canDrag)}
                 onDragStart={(e) => occupant && onDragStart(e, occupant.uuid)}
                 onDragEnd={onDragEnd}
@@ -131,6 +130,7 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                 }}
             >
                 <div
+                    className={occupant?.is_speaking ? 'slot-speaking' : undefined}
                     title={
                         occupant
                             ? `${slotRoleLabel}: ${occupant.name}${
@@ -156,9 +156,11 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                         overflow: 'hidden',
                         background: isHovered
                             ? 'var(--surface-hover-drop)'
-                            : occupant
-                                ? 'var(--surface-panel)'
-                                : 'var(--surface-stage-tile-empty)',
+                            : occupant?.is_speaking
+                                ? 'color-mix(in srgb, var(--status-success) 10%, var(--surface-panel))'
+                                : occupant
+                                    ? 'var(--surface-panel)'
+                                    : 'var(--surface-stage-tile-empty)',
                         border: tileBorder,
                         transition: 'background 0.12s ease, border-color 0.12s ease',
                     }}

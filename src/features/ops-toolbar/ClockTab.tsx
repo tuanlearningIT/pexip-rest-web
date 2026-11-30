@@ -184,7 +184,7 @@ interface ClockTabProps {
 
 function computeRemainingSec(endAtMs: number | null): number | null {
     if (endAtMs === null) return null;
-    return Math.max(0, Math.floor((endAtMs - Date.now()) / 1000));
+    return Math.max(0, Math.ceil((endAtMs - Date.now()) / 1000));
 }
 
 export const ClockTab: FC<ClockTabProps> = memo(
@@ -218,7 +218,7 @@ export const ClockTab: FC<ClockTabProps> = memo(
 
         const liveRemainingSec =
             activeMode === 'remaining' && countdownEndAtMs !== null
-                ? Math.max(0, Math.floor((countdownEndAtMs - tickNowMs) / 1000))
+                ? Math.max(0, Math.ceil((countdownEndAtMs - tickNowMs) / 1000))
                 : null;
 
         const isCountdownRunning =

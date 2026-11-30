@@ -244,7 +244,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                 <div
                     style={
                         embedded
-                            ? { display: 'flex', flexDirection: 'column', gap: 6 }
+                            ? { display: 'flex', flexDirection: 'column', gap: 0 }
                             : styles.groupsGrid
                     }
                 >
@@ -258,17 +258,17 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                     className="rmx-tree-header"
                                 >
                                     {isCollapsed ? (
-                                        <ChevronRight size={12} color="var(--text-muted)" />
+                                        <ChevronRight size={11} color="var(--text-dim)" />
                                     ) : (
-                                        <ChevronDown size={12} color="var(--text-muted)" />
+                                        <ChevronDown size={11} color="var(--text-dim)" />
                                     )}
                                     {isCollapsed ? (
-                                        <Folder size={12} color="var(--status-warning)" />
+                                        <Folder size={12} color="var(--text-muted)" />
                                     ) : (
-                                        <FolderOpen size={12} color="var(--status-warning)" />
+                                        <FolderOpen size={12} color="var(--text-muted)" />
                                     )}
                                     <span style={styles.groupName}>{group.name}</span>
-                                    <span className="ops-badge ops-tabular" style={{ marginLeft: 'auto' }}>
+                                    <span className="ops-tabular" style={styles.groupCount}>
                                         {entries.length}
                                     </span>
                                 </button>
@@ -307,6 +307,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                 return (
                                                     <div
                                                         key={entry.id}
+                                                        className="rmx-entry-row"
                                                         draggable={canDrag}
                                                         onDragStart={
                                                             canDrag
@@ -314,7 +315,6 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                                 : undefined
                                                         }
                                                         style={{
-                                                            ...styles.entryRow,
                                                             ...(isConnectedInRoom
                                                                 ? styles.entryRowConnected
                                                                 : undefined),
@@ -357,7 +357,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                                     <strong style={styles.entryName} title={entry.name}>
                                                                         {entry.name}
                                                                     </strong>
-                                                                    <span className="ops-badge" style={{ fontSize: 9.5, padding: '0 4px' }}>
+                                                                    <span style={styles.protoTag}>
                                                                         {entry.protocol.toUpperCase()}
                                                                     </span>
                                                                 </div>
@@ -410,8 +410,8 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                                 type="button"
                                                                 disabled={busy || !canDialInRoom}
                                                                 onClick={() => onDialTarget(dialPayload)}
-                                                                className="ops-btn ops-btn--xs ops-btn--emerald-soft"
-                                                                style={{ flexShrink: 0 }}
+                                                                className="ops-btn ops-btn--xs"
+                                                                style={styles.dialBtn}
                                                                 title={
                                                                     canDialInRoom
                                                                         ? `Gọi mời vào phòng ${activeConferenceAlias}`
@@ -530,16 +530,16 @@ const styles: Record<string, CSSProperties> = {
         overflow: 'hidden',
     },
     embeddedTopControls: {
-        padding: '6px 7px 5px',
+        padding: '6px 8px 5px',
         borderBottom: '1px solid var(--border-subtle)',
         flexShrink: 0,
-        backgroundColor: 'var(--surface-rail)',
+        backgroundColor: 'var(--surface-panel)',
     },
     embeddedScroll: {
         flex: 1,
         minHeight: 0,
         overflowY: 'auto',
-        padding: '6px 7px 10px',
+        padding: 0,
     },
     searchInput: {
         border: 'none',
@@ -567,40 +567,53 @@ const styles: Record<string, CSSProperties> = {
         overflow: 'hidden',
         textOverflow: 'ellipsis',
     },
-    entryRow: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 5,
-        padding: '4px 6px',
-        borderRadius: 0,
-        backgroundColor: 'var(--surface-card)',
-        border: '1px solid var(--border-subtle)',
+    groupCount: {
+        marginLeft: 'auto',
+        fontSize: 10.5,
+        fontWeight: 600,
+        color: 'var(--text-dim)',
     },
     entryRowConnected: {
-        borderColor: 'var(--badge-emerald-border)',
         backgroundColor: 'var(--surface-sub)',
     },
     entryMain: {
         display: 'flex',
         alignItems: 'center',
-        gap: 4,
+        gap: 5,
         minWidth: 0,
         flex: 1,
     },
     entryName: {
-        fontSize: 11,
+        fontSize: 11.5,
+        fontWeight: 600,
         color: 'var(--text-primary)',
         whiteSpace: 'nowrap',
         overflow: 'hidden',
         textOverflow: 'ellipsis',
     },
+    protoTag: {
+        fontSize: 9.5,
+        fontWeight: 600,
+        padding: '1px 4px',
+        color: 'var(--text-muted)',
+        backgroundColor: 'var(--surface-sub)',
+        flexShrink: 0,
+        letterSpacing: '0.02em',
+    },
     entryAlias: {
-        fontSize: 10,
-        color: 'var(--text-dim)',
+        fontSize: 10.5,
+        color: 'var(--text-muted)',
         whiteSpace: 'nowrap',
         overflow: 'hidden',
         textOverflow: 'ellipsis',
+        marginTop: 1,
+    },
+    dialBtn: {
+        flexShrink: 0,
+        height: 22,
+        padding: '0 8px',
+        fontSize: 11,
+        fontWeight: 500,
     },
     inRoomBtn: {
         flexShrink: 0,

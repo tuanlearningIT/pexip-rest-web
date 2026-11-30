@@ -149,6 +149,7 @@ export function useRoomCommands({
     syncReflowPinningForLayout,
 }: UseRoomCommandsParams) {
     const [batchProgress, setBatchProgress] = useState<BatchProgressState | null>(null);
+    const batchRunIdRef = useRef(0);
     const mountedRef = useRef(true);
     useEffect(() => {
         mountedRef.current = true;
@@ -230,6 +231,13 @@ export function useRoomCommands({
                     body: resolvedBody,
                 });
 
+                if (
+                    !mountedRef.current ||
+                    (!isManagementApi && ctxRef.current.conferenceAlias !== ctx.conferenceAlias)
+                ) {
+                    return { ok: false, status: res.status, error: 'Phiên đã thay đổi.' };
+                }
+
                 if (res.isJson) {
                     setLastResponse(JSON.stringify(res.data, null, 2));
                     const isOkSuccess = isPexipApiSuccess(res);
@@ -305,7 +313,7 @@ export function useRoomCommands({
                 setLastResponse(`Request Error: ${msg}`);
                 return { ok: false, status: 0, error: msg };
             } finally {
-                if (trackLoading) setLoading(false);
+                if (trackLoading && mountedRef.current) setLoading(false);
             }
         },
         [
@@ -501,6 +509,14 @@ export function useRoomCommands({
         async (uuids: string[], action: BatchParticipantAction) => {
             const ctx = ctxRef.current;
             if (!ctx.token || uuids.length === 0) return;
+            const runId = ++batchRunIdRef.current;
+            const targetAliasScope = ctx.conferenceAlias;
+            const isStale = () =>
+                !mountedRef.current ||
+                !ctxRef.current.token ||
+                ctxRef.current.conferenceAlias !== targetAliasScope ||
+                batchRunIdRef.current !== runId;
+
             const actionLabel = BATCH_ACTION_LABELS[action] ?? action;
             if (uuids.length > 1) {
                 setBatchProgress({ label: actionLabel, completed: 0, total: uuids.length, failed: 0 });
@@ -514,11 +530,15 @@ export function useRoomCommands({
                     uuids,
                     BATCH_CONCURRENCY,
                     async (uuid) => {
+                        const liveCtx = ctxRef.current;
+                        if (!liveCtx.token) {
+                            return { ok: false, result: { uuid, status: 0, data: 'Đã ngắt kết nối' } };
+                        }
                         try {
                             const res = await sendRawPexipRequest({
-                                nodeAddress: ctx.resolvedNode,
-                                conferenceAlias: ctx.conferenceAlias,
-                                token: ctx.token,
+                                nodeAddress: liveCtx.resolvedNode,
+                                conferenceAlias: targetAliasScope,
+                                token: liveCtx.token,
                                 method: 'POST',
                                 path: `participants/${encodeURIComponent(uuid)}/${action}`,
                                 body: '{}',
@@ -534,10 +554,10 @@ export function useRoomCommands({
                         }
                     },
                     {
-                        shouldAbort: () => !mountedRef.current || ctxRef.current.token !== ctx.token,
+                        shouldAbort: isStale,
                         onProgress: (completed, failed) => {
                             failedCount = failed;
-                            if (!mountedRef.current || ctxRef.current.token !== ctx.token || uuids.length <= 1) return;
+                            if (isStale() || uuids.length <= 1) return;
                             const now = Date.now();
                             if (completed === uuids.length || now - lastProgressTs >= 80) {
                                 lastProgressTs = now;
@@ -552,7 +572,7 @@ export function useRoomCommands({
                     }
                 );
 
-                if (!mountedRef.current || ctxRef.current.token !== ctx.token) return;
+                if (isStale()) return;
 
                 if (succeededUuids.length > 0) {
                     if (action === 'mute') {
@@ -595,7 +615,7 @@ export function useRoomCommands({
                     void refreshParticipants();
                 }
             } finally {
-                if (mountedRef.current) {
+                if (mountedRef.current && batchRunIdRef.current === runId) {
                     setBatchProgress(null);
                 }
             }
@@ -607,6 +627,14 @@ export function useRoomCommands({
         async (uuids: string[], targetAlias: string, targetRole: 'guest' | 'chair') => {
             const ctx = ctxRef.current;
             if (!ctx.token || uuids.length === 0 || !targetAlias) return;
+            const runId = ++batchRunIdRef.current;
+            const targetAliasScope = ctx.conferenceAlias;
+            const isStale = () =>
+                !mountedRef.current ||
+                !ctxRef.current.token ||
+                ctxRef.current.conferenceAlias !== targetAliasScope ||
+                batchRunIdRef.current !== runId;
+
             const transferLabel = `Chuyển → ${targetAlias}`;
             if (uuids.length > 1) {
                 setBatchProgress({
@@ -626,11 +654,18 @@ export function useRoomCommands({
                     uuids,
                     BATCH_CONCURRENCY,
                     async (uuid) => {
+                        const liveCtx = ctxRef.current;
+                        if (!liveCtx.token) {
+                            return {
+                                ok: false,
+                                result: { uuid, target: targetAlias, status: 0, data: 'Đã ngắt kết nối' },
+                            };
+                        }
                         try {
                             const res = await sendRawPexipRequest({
-                                nodeAddress: ctx.resolvedNode,
-                                conferenceAlias: ctx.conferenceAlias,
-                                token: ctx.token,
+                                nodeAddress: liveCtx.resolvedNode,
+                                conferenceAlias: targetAliasScope,
+                                token: liveCtx.token,
                                 method: 'POST',
                                 path: `participants/${encodeURIComponent(uuid)}/transfer`,
                                 body,
@@ -654,10 +689,10 @@ export function useRoomCommands({
                         }
                     },
                     {
-                        shouldAbort: () => !mountedRef.current || ctxRef.current.token !== ctx.token,
+                        shouldAbort: isStale,
                         onProgress: (completed, failed) => {
                             failedCount = failed;
-                            if (!mountedRef.current || ctxRef.current.token !== ctx.token || uuids.length <= 1) return;
+                            if (isStale() || uuids.length <= 1) return;
                             const now = Date.now();
                             if (completed === uuids.length || now - lastProgressTs >= 80) {
                                 lastProgressTs = now;
@@ -672,7 +707,7 @@ export function useRoomCommands({
                     }
                 );
 
-                if (!mountedRef.current || ctxRef.current.token !== ctx.token) return;
+                if (isStale()) return;
 
                 const previewResults = results.length > 50 ? results.slice(0, 50) : results;
                 const truncatedHint =
@@ -700,7 +735,7 @@ export function useRoomCommands({
                 }
                 void refreshParticipants();
             } finally {
-                if (mountedRef.current) {
+                if (mountedRef.current && batchRunIdRef.current === runId) {
                     setBatchProgress(null);
                 }
             }
@@ -710,7 +745,12 @@ export function useRoomCommands({
 
     const handleApplyPreset = useCallback(
         async (preset: MeetingPreset, dialContacts: boolean) => {
-            if (!token) return;
+            const initialAlias = ctxRef.current.conferenceAlias;
+            const canContinue = () =>
+                mountedRef.current &&
+                Boolean(ctxRef.current.token) &&
+                ctxRef.current.conferenceAlias === initialAlias;
+            if (!canContinue()) return;
             if (preset.layout) {
                 await runEndpoint(
                     'POST',
@@ -722,6 +762,7 @@ export function useRoomCommands({
                     )
                 );
             }
+            if (!canContinue()) return;
             if (preset.pinnedSlotMap && Object.keys(preset.pinnedSlotMap).length > 0) {
                 const presentSet = new Set(participantsRef.current.map((p) => p.uuid));
                 const matchedPins: Record<number, string> = {};
@@ -735,6 +776,7 @@ export function useRoomCommands({
                     await runEndpoint('POST', 'set_pinning_config', bodyJson);
                 }
             }
+            if (!canContinue()) return;
             if (preset.bannerText) {
                 await runEndpoint(
                     'POST',
@@ -742,11 +784,13 @@ export function useRoomCommands({
                     JSON.stringify({ text: preset.bannerText }, null, 2)
                 );
             }
+            if (!canContinue()) return;
             if (preset.clockPayload) {
                 await runEndpoint('POST', 'set_clock', JSON.stringify(preset.clockPayload, null, 2));
             }
             if (dialContacts && preset.dialContacts.length > 0) {
                 for (const contact of preset.dialContacts) {
+                    if (!canContinue()) return;
                     await runEndpoint(
                         'POST',
                         'dial',
@@ -764,7 +808,7 @@ export function useRoomCommands({
                 }
             }
         },
-        [participantsRef, pinnedSlotMapRef, runEndpoint, setPinnedSlotMap, token]
+        [participantsRef, pinnedSlotMapRef, runEndpoint, setPinnedSlotMap]
     );
 
     return useMemo(

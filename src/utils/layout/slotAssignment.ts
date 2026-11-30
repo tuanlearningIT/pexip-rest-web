@@ -82,13 +82,14 @@ export function calculateRoomSlots({
 
     // Chuẩn hóa mảng `stage` thật từ SSE theo đúng `stage_index` tăng dần (0 -> N-1 -> N...)
     const sortedStage = [...stageList]
-        .filter((item) => eligibleByUuid.has(item.participant_uuid))
+        .filter((item) => eligibleByLowerUuid.has(item.participant_uuid.trim().toLowerCase()))
         .sort((a, b) => (a.stage_index ?? Number.MAX_SAFE_INTEGER) - (b.stage_index ?? Number.MAX_SAFE_INTEGER));
 
     const stageMap = new Map<string, { item: PexipStageItem; rank: number }>();
     sortedStage.forEach((item, idx) => {
-        if (!stageMap.has(item.participant_uuid)) {
-            stageMap.set(item.participant_uuid, {
+        const matched = eligibleByLowerUuid.get(item.participant_uuid.trim().toLowerCase());
+        if (matched && !stageMap.has(matched.uuid)) {
+            stageMap.set(matched.uuid, {
                 item,
                 rank: item.stage_index ?? idx,
             });
@@ -134,14 +135,14 @@ export function calculateRoomSlots({
 
         const spokenA =
             typeof a.last_spoken_time === 'number' &&
-            Number.isFinite(a.last_spoken_time) &&
-            a.last_spoken_time >= 0
+                Number.isFinite(a.last_spoken_time) &&
+                a.last_spoken_time >= 0
                 ? a.last_spoken_time
                 : Number.POSITIVE_INFINITY;
         const spokenB =
             typeof b.last_spoken_time === 'number' &&
-            Number.isFinite(b.last_spoken_time) &&
-            b.last_spoken_time >= 0
+                Number.isFinite(b.last_spoken_time) &&
+                b.last_spoken_time >= 0
                 ? b.last_spoken_time
                 : Number.POSITIVE_INFINITY;
         if (spokenA !== spokenB) return spokenA - spokenB;
@@ -163,8 +164,8 @@ export function calculateRoomSlots({
     const allValidPinnedEntries = adaptive
         ? []
         : Object.entries(pinnedSlotMap ?? {})
-              .map(([idxStr, uuid]) => [Number(idxStr), uuid] as const)
-              .filter(([idx, uuid]) => Number.isInteger(idx) && idx >= 0 && eligibleByUuid.has(uuid));
+            .map(([idxStr, uuid]) => [Number(idxStr), uuid] as const)
+            .filter(([idx, uuid]) => Number.isInteger(idx) && idx >= 0 && eligibleByUuid.has(uuid));
 
     // Bước 1: Xác định vị trí từng ô (`slotIndex -> { participant, baseSource }`) thuần từ dữ liệu MCU
     const assignedSlots = new Map<
@@ -327,8 +328,8 @@ export function calculateRoomSlots({
 
     const queuedSpotlitParticipants = allMainSlotsSpotlit
         ? eligible
-              .filter((p) => getSpotlightTimestamp(p) > 0 && !mainSlotUuidSet.has(p.uuid))
-              .sort((a, b) => getSpotlightTimestamp(a) - getSpotlightTimestamp(b))
+            .filter((p) => getSpotlightTimestamp(p) > 0 && !mainSlotUuidSet.has(p.uuid))
+            .sort((a, b) => getSpotlightTimestamp(a) - getSpotlightTimestamp(b))
         : [];
 
     const queuedSpotlightUuids = queuedSpotlitParticipants.map((p) => p.uuid);
@@ -383,7 +384,9 @@ export function calculateRoomSlots({
             protocol: p.protocol ?? null,
             role: p.role,
             reason,
-            is_speaking: stageEntry ? stageEntry.vad === 100 : false,
+            is_speaking:
+                (stageEntry ? Number(stageEntry.vad ?? 0) > 0 : false) ||
+                Number(p.vad ?? 0) > 0,
             is_muted: p.is_muted === 'YES' || Boolean(p.is_client_muted),
             is_video_muted: isParticipantVideoOff(p),
             is_spotlighted: isSpotlit,

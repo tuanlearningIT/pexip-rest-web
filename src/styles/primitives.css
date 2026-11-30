@@ -670,6 +670,10 @@
   background-color: var(--rmx-table-row-selected);
 }
 
+.rmx-table tbody tr.rmx-row--speaking {
+  background-color: color-mix(in srgb, var(--status-success) 10%, transparent);
+}
+
 .rmx-table tbody tr.rmx-row--waiting {
   background-color: color-mix(in srgb, var(--badge-amber-bg) 55%, transparent);
 }
@@ -690,10 +694,8 @@
 }
 
 .rmx-tree-group {
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background-color: var(--surface-sub);
-  overflow: hidden;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: transparent;
 }
 
 .rmx-tree-header {
@@ -701,26 +703,45 @@
   align-items: center;
   gap: 6px;
   width: 100%;
-  padding: 6px 8px;
+  padding: 5px 8px;
   border: none;
-  background-color: var(--rmx-table-head-bg);
-  color: var(--text-primary);
-  font-size: 11.5px;
-  font-weight: 700;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--surface-sub);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
   cursor: pointer;
   text-align: left;
+  transition: background-color 0.12s ease;
 }
 
 .rmx-tree-header:hover {
   filter: none;
   background-color: var(--surface-tab-hover);
+  color: var(--text-primary);
 }
 
 .rmx-tree-branch {
-  padding: 4px 6px 6px 14px;
-  border-left: 1px dashed var(--border-default);
-  margin-left: 12px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  background-color: var(--surface-panel);
+}
+
+.rmx-entry-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: transparent;
+  transition: background-color 0.1s ease;
+}
+
+.rmx-entry-row:last-child {
+  border-bottom: none;
+}
+
+.rmx-entry-row:hover {
+  background-color: var(--surface-row-hover);
 }

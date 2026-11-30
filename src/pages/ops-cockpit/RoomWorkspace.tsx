@@ -468,7 +468,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         });
 
         const { setDragNotice } = pinning;
-        const { runEndpoint, handleDialOut } = commands;
+        const { runEndpoint, handleDialOut, handleApplyPreset } = commands;
 
         const handleRequestToken = useCallback(async () => {
             setLoading(true);
@@ -778,13 +778,13 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         }, [conferenceAlias, displayName, nodeAddress, pin, showConnEditor]);
 
         const handleApplyPresetSafe = useCallback(
-            (preset: Parameters<typeof commands.handleApplyPreset>[0], dialContacts: boolean) => {
+            (preset: Parameters<typeof handleApplyPreset>[0], dialContacts: boolean) => {
                 setOpsToolbarBusy(true);
-                void commands
-                    .handleApplyPreset(preset, dialContacts)
+                void handleApplyPreset(preset, dialContacts)
+                    .catch(() => undefined)
                     .finally(() => setOpsToolbarBusy(false));
             },
-            [commands]
+            [handleApplyPreset]
         );
 
         const handleDraftReconnectClick = useCallback(() => {

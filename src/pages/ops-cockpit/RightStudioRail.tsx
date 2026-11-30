@@ -115,10 +115,10 @@ export const RightStudioRail = memo(RightStudioRailComponent);
 
 const styles: Record<string, CSSProperties> = {
     monitorSection: {
-        padding: '6px 7px',
+        padding: 0,
         borderBottom: '1px solid var(--border-default)',
         flexShrink: 0,
-        backgroundColor: 'var(--surface-rail)',
+        backgroundColor: 'var(--surface-panel)',
     },
     addressSection: {
         flex: '1 0 240px',
@@ -126,7 +126,7 @@ const styles: Record<string, CSSProperties> = {
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
-        backgroundColor: 'var(--surface-rail)',
+        backgroundColor: 'var(--surface-panel)',
     },
     addressBody: {
         flex: 1,

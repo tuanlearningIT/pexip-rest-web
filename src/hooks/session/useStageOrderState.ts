@@ -144,16 +144,18 @@ export function useStageOrderState({
             const activeSpeakerUuids: string[] = [];
             for (const item of nextStage) {
                 if (!item.participant_uuid) continue;
-                const vad = item.vad ?? 0;
-                vadByUuid.set(item.participant_uuid, vad);
-                if (vad === 100 && !activeSpeakerUuids.includes(item.participant_uuid)) {
-                    activeSpeakerUuids.push(item.participant_uuid);
+                const lowerUuid = item.participant_uuid.trim().toLowerCase();
+                const vad = Number(item.vad ?? 0);
+                vadByUuid.set(lowerUuid, vad);
+                if (vad > 0 && !activeSpeakerUuids.includes(lowerUuid)) {
+                    activeSpeakerUuids.push(lowerUuid);
                 }
             }
 
-            if (Date.now() < mcuSyncLockUntilRef.current && activeSpeakerUuids.length === 0) {
-                return;
-            }
+            // Khi đang trong cửa sổ mcuSyncLock (2.5s sau sự kiện layout từ MCU),
+            // vẫn cập nhật `vad` để đèn báo nói tắt/bật tức thì (mergeIncomingStageEvent giữ nguyên thứ tự khi không có activeSpeaker).
+            const effectiveActiveSpeakers =
+                Date.now() < mcuSyncLockUntilRef.current ? [] : activeSpeakerUuids;
 
             const activeGeom =
                 resolveLayoutGeometry(currentViewRef.current, layoutGeometriesRef.current) ?? undefined;
@@ -164,7 +166,7 @@ export function useStageOrderState({
                 mergeIncomingStageEvent(
                     prev,
                     nextStage,
-                    activeSpeakerUuids,
+                    effectiveActiveSpeakers,
                     vadByUuid,
                     mainSlotCount,
                     partMap

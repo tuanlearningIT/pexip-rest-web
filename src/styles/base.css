@@ -300,17 +300,19 @@ textarea::placeholder {
 }
 
 @keyframes speakingPulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 var(--status-success-ring);
+  0% {
+    box-shadow: 0 0 0 0 var(--status-success-ring), inset 0 0 0 1px var(--status-success);
   }
   50% {
-    box-shadow: 0 0 0 5px transparent;
+    box-shadow: 0 0 0 4px var(--status-success-ring), inset 0 0 0 1px var(--status-success);
+  }
+  100% {
+    box-shadow: 0 0 0 0 var(--status-success-ring), inset 0 0 0 1px var(--status-success);
   }
 }
 
 .slot-speaking {
-  animation: speakingPulse 1.8s infinite;
+  animation: speakingPulse 1.4s ease-in-out infinite;
 }
 
 @keyframes liveDotPulse {

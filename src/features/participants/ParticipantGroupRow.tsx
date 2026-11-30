@@ -124,7 +124,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
         const isVideoMuted = Boolean(p.is_video_muted);
         const isHost = p.role === 'chair';
         const isHandRaised = (p.buzz_time ?? 0) > 0 || Boolean(slotItem?.hand_raised);
-        const isSpeaking = Boolean(slotItem?.is_speaking);
+        const isSpeaking = Boolean(slotItem?.is_speaking) || Number(p.vad ?? 0) > 0;
         const isPresenting = Boolean(slotItem?.is_presenting);
         const isSpotlighted = Boolean(slotItem?.is_spotlighted || (p.spotlight ?? 0) > 0);
         const isQueuedSpotlight = !isAdaptive && slotItem?.spotlight_state === 'queued_pip';
@@ -143,9 +143,11 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
 
         const rowClass = isChecked
             ? 'rmx-row--selected'
-            : isWaiting
-                ? 'rmx-row--waiting'
-                : undefined;
+            : isSpeaking
+                ? 'rmx-row--speaking'
+                : isWaiting
+                    ? 'rmx-row--waiting'
+                    : undefined;
 
         return (
             <tr className={rowClass} style={styles.row}>

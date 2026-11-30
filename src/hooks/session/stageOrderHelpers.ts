@@ -11,11 +11,13 @@ export function buildStageListFromOrder(
     order: readonly string[],
     prevStage: readonly PexipStageItem[]
 ): PexipStageItem[] {
-    const vadByUuid = new Map(prevStage.map((item) => [item.participant_uuid, item.vad ?? 0]));
+    const vadByUuid = new Map(
+        prevStage.map((item) => [item.participant_uuid.trim().toLowerCase(), item.vad ?? 0])
+    );
     return order.map((u, idx) => ({
         participant_uuid: u,
         stage_index: idx,
-        vad: vadByUuid.get(u) ?? 0,
+        vad: vadByUuid.get(u.trim().toLowerCase()) ?? 0,
     }));
 }
 
@@ -37,10 +39,11 @@ export function mergeIncomingStageEvent(
     }
 
     const ordered: string[] = prev.map((item) => item.participant_uuid);
-    const seen = new Set(ordered);
+    const seen = new Set(ordered.map((u) => u.trim().toLowerCase()));
     for (const item of nextStage) {
-        if (item.participant_uuid && !seen.has(item.participant_uuid)) {
-            seen.add(item.participant_uuid);
+        const lower = item.participant_uuid?.trim().toLowerCase();
+        if (lower && !seen.has(lower)) {
+            seen.add(lower);
             ordered.push(item.participant_uuid);
         }
     }
@@ -52,18 +55,18 @@ export function mergeIncomingStageEvent(
                 (item, idx) =>
                     item.participant_uuid === ordered[idx] &&
                     item.stage_index === idx &&
-                    (item.vad ?? 0) === (vadByUuid.get(ordered[idx]) ?? 0)
+                    (item.vad ?? 0) === (vadByUuid.get(ordered[idx].trim().toLowerCase()) ?? 0)
             );
         if (unchanged) return prev;
         return ordered.map((u, idx) => ({
             participant_uuid: u,
             stage_index: idx,
-            vad: vadByUuid.get(u) ?? 0,
+            vad: vadByUuid.get(u.trim().toLowerCase()) ?? 0,
         }));
     }
 
     for (const speakerUuid of activeSpeakerUuids) {
-        const curIdx = ordered.indexOf(speakerUuid);
+        const curIdx = ordered.findIndex((u) => u.trim().toLowerCase() === speakerUuid);
         if (curIdx === -1 || curIdx < mainSlotCount) continue;
 
         const mainLimit = Math.min(mainSlotCount, ordered.length);
@@ -72,7 +75,7 @@ export function mergeIncomingStageEvent(
             const occUuid = ordered[i];
             const occPart = partMap[occUuid];
             const isOccSpotlit = occPart ? getSpotlightTimestamp(occPart) > 0 : false;
-            const isOccSpeaking = (vadByUuid.get(occUuid) ?? 0) === 100;
+            const isOccSpeaking = Number(vadByUuid.get(occUuid.trim().toLowerCase()) ?? 0) > 0;
             if (!isOccSpotlit && !isOccSpeaking) {
                 targetMainIdx = i;
                 break;
@@ -81,7 +84,8 @@ export function mergeIncomingStageEvent(
 
         if (targetMainIdx !== -1) {
             const displaced = ordered[targetMainIdx];
-            ordered[targetMainIdx] = speakerUuid;
+            const speakerActualUuid = ordered[curIdx];
+            ordered[targetMainIdx] = speakerActualUuid;
             ordered.splice(curIdx, 1);
             ordered.splice(Math.min(mainSlotCount, ordered.length), 0, displaced);
         }
@@ -90,7 +94,7 @@ export function mergeIncomingStageEvent(
     return ordered.map((u, idx) => ({
         participant_uuid: u,
         stage_index: idx,
-        vad: vadByUuid.get(u) ?? 0,
+        vad: vadByUuid.get(u.trim().toLowerCase()) ?? 0,
     }));
 }
 
