@@ -95,7 +95,6 @@ export function findMatchingEndpoint(method: HttpMethod, calledPath: string): Ap
 
 interface UseRoomCommandsParams {
     token: string;
-    selfUuid: string;
     sseConnected: boolean;
     conferenceAlias: string;
     resolvedNode: string;
@@ -123,7 +122,6 @@ interface UseRoomCommandsParams {
 
 export function useRoomCommands({
     token,
-    selfUuid,
     sseConnected,
     conferenceAlias,
     resolvedNode,
@@ -500,10 +498,13 @@ export function useRoomCommands({
     );
 
     const handleStopPresentation = useCallback(async () => {
-        if (!selfUuid) return;
-        await runEndpoint('POST', `participants/${encodeURIComponent(selfUuid)}/take_floor`, '{}');
-        await runEndpoint('POST', `participants/${encodeURIComponent(selfUuid)}/release_floor`, '{}');
-    }, [runEndpoint, selfUuid]);
+        if (!ctxRef.current.token) return;
+        const takeRes = await runEndpoint('POST', 'take_floor', '{}');
+        if (!mountedRef.current || !ctxRef.current.token) return;
+        if (takeRes.ok) {
+            await runEndpoint('POST', 'release_floor', '{}');
+        }
+    }, [runEndpoint]);
 
     const handleBatchAction = useCallback(
         async (uuids: string[], action: BatchParticipantAction) => {

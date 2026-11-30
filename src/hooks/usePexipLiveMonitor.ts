@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     ackWebRtcCallApi,
-    buildConferenceBaseUrl,
     createWebRtcCallApi,
     sendWebRtcCandidateApi,
 } from '@/services';
 import type { ActivePresenterInfo, WebRtcSignalHandler } from '@/types/pexip';
 import { getErrorMessage, isPexipApiSuccess } from '@/utils/formatters';
 import { useMcuLayoutProbe, type SyncMcuLayoutResult } from './webrtc/useMcuLayoutProbe';
+import {
+    usePresentationStream,
+    type PresentationStreamStatus,
+} from './webrtc/usePresentationStream';
 import {
     disconnectWebRtcCallSilently,
     flushLocalIceCandidates,
@@ -19,16 +22,16 @@ import {
     type WebRtcSessionCredentials,
 } from './webrtc/webrtcHelpers';
 
-export type { SyncMcuLayoutResult };
+export type { PresentationStreamStatus, SyncMcuLayoutResult };
 export type LiveMonitorStatus = 'idle' | 'connecting' | 'live' | 'error';
 
 interface UsePexipLiveMonitorParams {
+    isActive: boolean;
     nodeAddress: string;
     conferenceAlias: string;
     token: string;
     selfUuid: string;
     presenter: ActivePresenterInfo | null;
-    presentationFrameTick: number;
     registerWebRtcSignalHandler: (handler: WebRtcSignalHandler | null) => void;
     onMonitorStopped?: () => void;
     onProbeStateChange?: (active: boolean) => void;
@@ -37,12 +40,12 @@ interface UsePexipLiveMonitorParams {
 }
 
 export function usePexipLiveMonitor({
+    isActive,
     nodeAddress,
     conferenceAlias,
     token,
     selfUuid,
     presenter,
-    presentationFrameTick,
     registerWebRtcSignalHandler,
     onMonitorStopped,
     onProbeStateChange,
@@ -97,6 +100,21 @@ export function usePexipLiveMonitor({
             getLatestLayoutParticipants,
         });
 
+    const {
+        presentationStatus,
+        presentationError,
+        presentationStream,
+        startPresentationStream,
+        stopPresentationStream,
+        handlePresentationSignal,
+        cleanupPresentationOnUnload,
+    } = usePresentationStream({
+        isActive,
+        token,
+        presenter,
+        sessionCtxRef,
+    });
+
     const cleanupLocalPc = useCallback(() => {
         if (pcRef.current) {
             pcRef.current.ontrack = null;
@@ -118,21 +136,30 @@ export function usePexipLiveMonitor({
         setStatus('idle');
         setError(null);
 
-        if (activeCallUuid && token && selfUuid && nodeAddress && conferenceAlias) {
-            await disconnectWebRtcCallSilently(
-                { nodeAddress, conferenceAlias, token, selfUuid },
-                activeCallUuid
-            );
+        const ctx = sessionCtxRef.current;
+        if (activeCallUuid && ctx.token && ctx.selfUuid && ctx.nodeAddress && ctx.conferenceAlias) {
+            await disconnectWebRtcCallSilently(ctx, activeCallUuid);
         }
-    }, [cleanupLocalPc, conferenceAlias, nodeAddress, onMonitorStopped, selfUuid, token]);
+    }, [cleanupLocalPc, onMonitorStopped]);
+
+    const stopAllMedia = useCallback(async () => {
+        await Promise.all([stopMonitor(), stopPresentationStream()]);
+    }, [stopMonitor, stopPresentationStream]);
 
     useEffect(() => {
         const handler: WebRtcSignalHandler = (evtName, data) => {
+            if (handlePresentationSignal(evtName, data)) {
+                return;
+            }
             if (evtName === 'call_disconnected') {
                 const payload = data as { call_uuid?: string } | null;
-                if (!payload?.call_uuid || payload.call_uuid === callUuidRef.current) {
+                if (
+                    callUuidRef.current &&
+                    (!payload?.call_uuid || payload.call_uuid === callUuidRef.current)
+                ) {
                     callUuidRef.current = null;
                     cleanupLocalPc();
+                    onMonitorStopped?.();
                     setStatus('idle');
                     setError(null);
                 }
@@ -181,7 +208,13 @@ export function usePexipLiveMonitor({
 
         registerWebRtcSignalHandler(handler);
         return () => registerWebRtcSignalHandler(null);
-    }, [cleanupLocalPc, handleProbeCandidate, registerWebRtcSignalHandler]);
+    }, [
+        cleanupLocalPc,
+        handlePresentationSignal,
+        handleProbeCandidate,
+        onMonitorStopped,
+        registerWebRtcSignalHandler,
+    ]);
 
     useEffect(() => {
         if (!token && (pcRef.current || callUuidRef.current)) {
@@ -206,6 +239,7 @@ export function usePexipLiveMonitor({
             }
             cleanupLocalPc();
             cleanupProbeOnUnload();
+            cleanupPresentationOnUnload();
         };
 
         window.addEventListener('pagehide', handleUnload);
@@ -216,17 +250,18 @@ export function usePexipLiveMonitor({
             window.removeEventListener('beforeunload', handleUnload);
             handleUnload();
         };
-    }, [cleanupLocalPc, cleanupProbeOnUnload]);
+    }, [cleanupLocalPc, cleanupPresentationOnUnload, cleanupProbeOnUnload]);
 
     const startMonitor = useCallback(async () => {
-        if (!token || !selfUuid || !nodeAddress || !conferenceAlias) return;
+        const ctx = sessionCtxRef.current;
+        if (!ctx.token || !ctx.selfUuid || !ctx.nodeAddress || !ctx.conferenceAlias) return;
         if (typeof RTCPeerConnection === 'undefined') {
             setStatus('error');
             setError('Trình duyệt không hỗ trợ WebRTC RTCPeerConnection.');
             return;
         }
 
-        const creds: WebRtcSessionCredentials = { nodeAddress, conferenceAlias, token, selfUuid };
+        const creds: WebRtcSessionCredentials = { ...ctx };
         cleanupProbeOnUnload();
         await stopMonitor();
         const attemptId = ++attemptIdRef.current;
@@ -273,10 +308,10 @@ export function usePexipLiveMonitor({
                 };
                 if (callUuidRef.current) {
                     void sendWebRtcCandidateApi({
-                        nodeAddress,
-                        conferenceAlias,
-                        token,
-                        participantUuid: selfUuid,
+                        nodeAddress: creds.nodeAddress,
+                        conferenceAlias: creds.conferenceAlias,
+                        token: creds.token,
+                        participantUuid: creds.selfUuid,
                         callUuid: callUuidRef.current,
                         candidate: cand.candidate,
                         mid: cand.mid,
@@ -304,10 +339,10 @@ export function usePexipLiveMonitor({
 
             const localSdp = pc.localDescription?.sdp || offer.sdp || '';
             const res = await createWebRtcCallApi({
-                nodeAddress,
-                conferenceAlias,
-                token,
-                participantUuid: selfUuid,
+                nodeAddress: creds.nodeAddress,
+                conferenceAlias: creds.conferenceAlias,
+                token: creds.token,
+                participantUuid: creds.selfUuid,
                 sdp: localSdp,
             });
 
@@ -346,10 +381,10 @@ export function usePexipLiveMonitor({
             flushLocalIceCandidates(creds, createdCallUuid, queuedLocalCandidates);
 
             await ackWebRtcCallApi({
-                nodeAddress,
-                conferenceAlias,
-                token,
-                participantUuid: selfUuid,
+                nodeAddress: creds.nodeAddress,
+                conferenceAlias: creds.conferenceAlias,
+                token: creds.token,
+                participantUuid: creds.selfUuid,
                 callUuid: createdCallUuid,
             });
             if (!mountedRef.current || attemptIdRef.current !== attemptId) {
@@ -379,33 +414,37 @@ export function usePexipLiveMonitor({
                 pc?.close();
             }
         }
-    }, [cleanupLocalPc, cleanupProbeOnUnload, conferenceAlias, nodeAddress, selfUuid, stopMonitor, token]);
-
-    const presentationImageUrl = useMemo(() => {
-        if (!token || !presenter || !nodeAddress || !conferenceAlias) return null;
-        const base = buildConferenceBaseUrl(nodeAddress, conferenceAlias);
-        return `${base}/presentation.jpeg?token=${encodeURIComponent(token)}&t=${presentationFrameTick}`;
-    }, [conferenceAlias, nodeAddress, presentationFrameTick, presenter, token]);
+    }, [cleanupLocalPc, cleanupProbeOnUnload, stopMonitor]);
 
     return useMemo(
         () => ({
             status,
             error,
             remoteStream,
-            presentationImageUrl,
+            presentationStream,
+            presentationStatus,
+            presentationError,
             isSyncingLayout,
             startMonitor,
             stopMonitor,
+            stopAllMedia,
+            startPresentationStream,
+            stopPresentationStream,
             syncLayoutOnce,
         }),
         [
             error,
             isSyncingLayout,
-            presentationImageUrl,
+            presentationError,
+            presentationStatus,
+            presentationStream,
             remoteStream,
             startMonitor,
+            startPresentationStream,
             status,
+            stopAllMedia,
             stopMonitor,
+            stopPresentationStream,
             syncLayoutOnce,
         ]
     );

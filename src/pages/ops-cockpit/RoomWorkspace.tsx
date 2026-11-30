@@ -14,7 +14,7 @@ import {
 } from 'react';
 import { Code2, PhoneOutgoing, SlidersHorizontal, Users, X } from 'lucide-react';
 import type { DialTarget, Role } from '@contracts/cluster';
-import { isSameEndpointAlias } from '@contracts/constants';
+import { isSameEndpointAlias, normalizeEndpointAlias } from '@contracts/constants';
 import { DEFAULT_SELECTED_ENDPOINT } from '@/constants/endpoints';
 import {
     useConferenceByAlias,
@@ -151,7 +151,6 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             syncState,
             conferenceStatus,
             presenter,
-            presentationFrameTick,
             disconnectNotice,
             clearDisconnectNotice,
             connectTiming,
@@ -215,12 +214,12 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
 
         const resolvedNode = connectedNode || nodeAddress;
         const liveMonitor = usePexipLiveMonitor({
+            isActive,
             nodeAddress: resolvedNode,
             conferenceAlias,
             token,
             selfUuid,
             presenter,
-            presentationFrameTick,
             registerWebRtcSignalHandler,
             onMonitorStopped: clearLayoutParticipants,
             onProbeStateChange: setMcuProbeActive,
@@ -284,46 +283,84 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             [connectedAliasesKey]
         );
 
+        const connectedAliasIndex = useMemo(() => {
+            const fullSet = new Set<string>();
+            const shortSet = new Set<string>();
+            for (const raw of connectedAliases) {
+                const n = normalizeEndpointAlias(raw);
+                if (!n) continue;
+                fullSet.add(n);
+                const atIdx = n.indexOf('@');
+                shortSet.add(atIdx >= 0 ? n.slice(0, atIdx) : n);
+            }
+            return { fullSet, shortSet };
+        }, [connectedAliases]);
+
         const dialingAliasesKey = useMemo(() => {
+            const isConnectedAlias = (alias: string): boolean => {
+                const n = normalizeEndpointAlias(alias);
+                if (!n) return false;
+                if (connectedAliasIndex.fullSet.has(n)) return true;
+                if (!n.includes('@') && connectedAliasIndex.shortSet.has(n)) return true;
+                const atIdx = n.indexOf('@');
+                return atIdx >= 0 && connectedAliasIndex.fullSet.has(n.slice(0, atIdx));
+            };
             const list: string[] = [];
+            const seenNorm = new Set<string>();
             for (const op of opsParticipants) {
-                if (
-                    op.state === 'connecting' &&
-                    op.alias &&
-                    !connectedAliases.some((a) => isSameEndpointAlias(a, op.alias))
-                ) {
-                    list.push(op.alias);
+                if (op.state === 'connecting' && op.alias && !isConnectedAlias(op.alias)) {
+                    const n = normalizeEndpointAlias(op.alias);
+                    if (n && !seenNorm.has(n)) {
+                        seenNorm.add(n);
+                        list.push(op.alias);
+                    }
                 }
             }
             for (const alias of optimisticDialing) {
-                if (
-                    !connectedAliases.some((a) => isSameEndpointAlias(a, alias)) &&
-                    !list.some((a) => isSameEndpointAlias(a, alias))
-                ) {
-                    list.push(alias);
+                if (!isConnectedAlias(alias)) {
+                    const n = normalizeEndpointAlias(alias);
+                    if (n && !seenNorm.has(n)) {
+                        seenNorm.add(n);
+                        list.push(alias);
+                    }
                 }
             }
             return list.join('\u0001');
-        }, [connectedAliases, opsParticipants, optimisticDialing]);
+        }, [connectedAliasIndex, opsParticipants, optimisticDialing]);
 
         const dialingAliases = useMemo(
             () => (dialingAliasesKey ? dialingAliasesKey.split('\u0001') : []),
             [dialingAliasesKey]
         );
 
-        const disconnectedAliasesKey = useMemo(
-            () =>
-                opsParticipants
-                    .filter(
-                        (op) =>
-                            (op.state === 'disconnected' || op.state === 'failed') &&
-                            !connectedAliases.some((a) => isSameEndpointAlias(a, op.alias)) &&
-                            !dialingAliases.some((a) => isSameEndpointAlias(a, op.alias))
-                    )
-                    .map((op) => op.alias)
-                    .join('\u0001'),
-            [connectedAliases, dialingAliases, opsParticipants]
-        );
+        const disconnectedAliasesKey = useMemo(() => {
+            const dialingFull = new Set<string>();
+            const dialingShort = new Set<string>();
+            for (const raw of dialingAliases) {
+                const n = normalizeEndpointAlias(raw);
+                if (!n) continue;
+                dialingFull.add(n);
+                const atIdx = n.indexOf('@');
+                dialingShort.add(atIdx >= 0 ? n.slice(0, atIdx) : n);
+            }
+            const matchesSet = (alias: string, full: Set<string>, short: Set<string>): boolean => {
+                const n = normalizeEndpointAlias(alias);
+                if (!n) return false;
+                if (full.has(n)) return true;
+                if (!n.includes('@') && short.has(n)) return true;
+                const atIdx = n.indexOf('@');
+                return atIdx >= 0 && full.has(n.slice(0, atIdx));
+            };
+            return opsParticipants
+                .filter(
+                    (op) =>
+                        (op.state === 'disconnected' || op.state === 'failed') &&
+                        !matchesSet(op.alias, connectedAliasIndex.fullSet, connectedAliasIndex.shortSet) &&
+                        !matchesSet(op.alias, dialingFull, dialingShort)
+                )
+                .map((op) => op.alias)
+                .join('\u0001');
+        }, [connectedAliasIndex, dialingAliases, opsParticipants]);
 
         const disconnectedAliases = useMemo(
             () => (disconnectedAliasesKey ? disconnectedAliasesKey.split('\u0001') : []),
@@ -376,7 +413,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         const {
             status: liveMonitorStatus,
             startMonitor,
-            stopMonitor,
+            stopAllMedia,
             syncLayoutOnce,
         } = liveMonitor;
         const { resetQos } = qos;
@@ -394,14 +431,14 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             if (!onRegisterHandle) return;
             onRegisterHandle(tabId, {
                 disconnectAndRelease: async () => {
-                    await stopMonitor();
+                    await stopAllMedia();
                     await releaseToken();
                 },
                 setExternalLog: (text: string) => setLastResponse(text),
                 openDevStudio: () => setShowDevStudio(true),
             });
             return () => onRegisterHandle(tabId, null);
-        }, [onRegisterHandle, releaseToken, stopMonitor, tabId]);
+        }, [onRegisterHandle, releaseToken, stopAllMedia, tabId]);
 
         const syncCalledEndpoint = useCallback(
             (method: HttpMethod, calledPath: string, calledBody?: string) => {
@@ -441,7 +478,6 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
 
         const commands = useRoomCommands({
             token,
-            selfUuid,
             sseConnected,
             conferenceAlias,
             resolvedNode,
@@ -473,7 +509,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         const handleRequestToken = useCallback(async () => {
             setLoading(true);
             try {
-                await stopMonitor();
+                await stopAllMedia();
                 const json = await requestToken(displayName, pin);
                 setLastResponse(JSON.stringify(json, null, 2));
                 setShowConnEditor(false);
@@ -482,7 +518,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             } finally {
                 setLoading(false);
             }
-        }, [displayName, pin, requestToken, stopMonitor]);
+        }, [displayName, pin, requestToken, stopAllMedia]);
 
         useEffect(() => {
             if (!autoConnect || didAutoConnectRef.current) return;
@@ -498,12 +534,12 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         }, [autoConnect, conferenceAlias, displayName, handleRequestToken, nodeAddress]);
 
         const handleReleaseToken = useCallback(async () => {
-            await stopMonitor();
+            await stopAllMedia();
             resetQos();
             syncCalledEndpoint('POST', 'release_token', '');
             await releaseToken();
             setLastResponse('// Token released.');
-        }, [releaseToken, resetQos, stopMonitor, syncCalledEndpoint]);
+        }, [releaseToken, resetQos, stopAllMedia, syncCalledEndpoint]);
 
         const handleRequestTokenClick = useCallback(() => {
             void handleRequestToken();
@@ -1283,9 +1319,13 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                 liveMonitorError={liveMonitor.error}
                                 remoteStream={liveMonitor.remoteStream}
                                 presenter={presenter}
-                                presentationImageUrl={liveMonitor.presentationImageUrl}
+                                presentationStream={liveMonitor.presentationStream}
+                                presentationStatus={liveMonitor.presentationStatus}
+                                presentationError={liveMonitor.presentationError}
                                 onStartMonitor={liveMonitor.startMonitor}
                                 onStopMonitor={liveMonitor.stopMonitor}
+                                onStartPresentationStream={liveMonitor.startPresentationStream}
+                                onStopPresentationStream={liveMonitor.stopPresentationStream}
                                 conferenceAlias={conferenceAlias}
                                 connectedAliases={connectedAliases}
                                 dialingAliases={dialingAliases}

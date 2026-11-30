@@ -4,7 +4,10 @@ import type { DialTarget } from '@contracts/cluster';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
 import { AddressBookDrawer } from '@/features/addressbook/AddressBookDrawer';
 import { LiveMonitorPanel } from '@/features/monitor/LiveMonitorPanel';
-import type { LiveMonitorStatus } from '@/hooks/usePexipLiveMonitor';
+import type {
+    LiveMonitorStatus,
+    PresentationStreamStatus,
+} from '@/hooks/usePexipLiveMonitor';
 import type { ActivePresenterInfo } from '@/types/pexip';
 
 interface RightStudioRailProps {
@@ -16,9 +19,13 @@ interface RightStudioRailProps {
     liveMonitorError: string | null;
     remoteStream: MediaStream | null;
     presenter: ActivePresenterInfo | null;
-    presentationImageUrl: string | null;
+    presentationStream: MediaStream | null;
+    presentationStatus: PresentationStreamStatus;
+    presentationError: string | null;
     onStartMonitor: () => void;
     onStopMonitor: () => void;
+    onStartPresentationStream: () => void;
+    onStopPresentationStream: () => void;
     conferenceAlias: string;
     connectedAliases: readonly string[];
     dialingAliases: readonly string[];
@@ -37,9 +44,13 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
     liveMonitorError,
     remoteStream,
     presenter,
-    presentationImageUrl,
+    presentationStream,
+    presentationStatus,
+    presentationError,
     onStartMonitor,
     onStopMonitor,
+    onStartPresentationStream,
+    onStopPresentationStream,
     conferenceAlias,
     connectedAliases,
     dialingAliases,
@@ -61,9 +72,13 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                     error={liveMonitorError}
                     remoteStream={remoteStream}
                     presenter={presenter}
-                    presentationImageUrl={presentationImageUrl}
+                    presentationStream={presentationStream}
+                    presentationStatus={presentationStatus}
+                    presentationError={presentationError}
                     onStart={onStartMonitor}
                     onStop={onStopMonitor}
+                    onStartPresentationStream={onStartPresentationStream}
+                    onStopPresentationStream={onStopPresentationStream}
                 />
             </div>
 

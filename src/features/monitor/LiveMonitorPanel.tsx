@@ -1,6 +1,9 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
 import { ChevronDown, ChevronRight, Maximize2, Monitor, Play, Square, Volume2, VolumeX } from 'lucide-react';
-import type { LiveMonitorStatus } from '../../hooks/usePexipLiveMonitor';
+import type {
+    LiveMonitorStatus,
+    PresentationStreamStatus,
+} from '../../hooks/usePexipLiveMonitor';
 import type { ActivePresenterInfo } from '../../types/pexip';
 
 interface LiveMonitorPanelProps {
@@ -10,9 +13,13 @@ interface LiveMonitorPanelProps {
     error: string | null;
     remoteStream: MediaStream | null;
     presenter: ActivePresenterInfo | null;
-    presentationImageUrl: string | null;
+    presentationStream?: MediaStream | null;
+    presentationStatus?: PresentationStreamStatus;
+    presentationError?: string | null;
     onStart: () => void;
     onStop: () => void;
+    onStartPresentationStream?: () => void;
+    onStopPresentationStream?: () => void;
 }
 
 const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
@@ -22,15 +29,33 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
     error,
     remoteStream,
     presenter,
-    presentationImageUrl,
+    presentationStream = null,
+    presentationStatus = 'idle',
+    presentationError = null,
     onStart,
     onStop,
+    onStartPresentationStream,
+    onStopPresentationStream,
 }) => {
     const videoRef = useRef<HTMLVideoElement | null>(null);
+    const presVideoRef = useRef<HTMLVideoElement | null>(null);
     const [audioMuted, setAudioMuted] = useState(true);
     const [collapsed, setCollapsed] = useState(false);
 
     const isActive = connected && (status === 'live' || status === 'connecting');
+    const isPresVideoActive =
+        connected &&
+        Boolean(presenter) &&
+        (presentationStatus === 'live' || presentationStatus === 'connecting');
+
+    useEffect(() => {
+        const video = presVideoRef.current;
+        if (!video) return;
+        video.srcObject = presentationStream;
+        return () => {
+            video.srcObject = null;
+        };
+    }, [isPresVideoActive, presentationStream]);
 
     useEffect(() => {
         const video = videoRef.current;
@@ -178,22 +203,109 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                 <div style={styles.videoFrame}>
                     <div style={styles.frameLabel}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
-                            <Monitor size={11} color="var(--raw-sky-400)" />
+                            <Monitor size={11} color="var(--text-accent)" style={{ flexShrink: 0 }} />
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 Trình chiếu · {presenter.name}
                             </span>
                         </div>
-                        <span className="ops-badge ops-badge--sky" style={{ fontSize: 9.5 }}>SLIDE</span>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                            <span
+                                className={`ops-badge ${presentationStatus === 'live' ? 'ops-badge--emerald' : 'ops-badge--sky'}`}
+                                style={{ fontSize: 9.5 }}
+                            >
+                                {presentationStatus === 'live'
+                                    ? '30FPS'
+                                    : presentationStatus === 'connecting'
+                                        ? '...'
+                                        : 'SLIDE'}
+                            </span>
+                            <button
+                                type="button"
+                                disabled={!isPresVideoActive}
+                                onClick={() => {
+                                    void presVideoRef.current?.requestFullscreen?.()?.catch(() => undefined);
+                                }}
+                                style={styles.frameIconBtn}
+                                title="Phóng to trình chiếu toàn màn hình"
+                            >
+                                <Maximize2 size={11} />
+                            </button>
+                        </div>
                     </div>
-                    {presentationImageUrl ? (
-                        <img src={presentationImageUrl} alt="Presentation" style={styles.slideEl} />
+
+                    {isPresVideoActive ? (
+                        <video
+                            ref={presVideoRef}
+                            autoPlay
+                            playsInline
+                            muted
+                            onDoubleClick={() =>
+                                void presVideoRef.current?.requestFullscreen?.()?.catch(() => undefined)
+                            }
+                            style={{ ...styles.mediaEl, cursor: 'zoom-in' }}
+                            title="Nháy đúp để phóng to toàn màn hình"
+                        />
                     ) : (
                         <div style={{ ...styles.standbyStage, height: 84 }}>
                             <span style={{ fontSize: 11, color: 'var(--text-on-media-muted)' }}>
-                                Đang chờ khung hình trình chiếu...
+                                {presentationStatus === 'error'
+                                    ? 'Mất luồng trình chiếu 30fps — bấm Video 30fps để nối lại.'
+                                    : 'Đã dừng xem trình chiếu — bấm Video 30fps để xem lại.'}
                             </span>
                         </div>
                     )}
+
+                    {onStartPresentationStream && onStopPresentationStream && (
+                        <div style={styles.controlBar}>
+                            <span
+                                style={{
+                                    fontSize: 10.5,
+                                    fontWeight: 600,
+                                    color:
+                                        presentationStatus === 'live'
+                                            ? 'var(--text-success)'
+                                            : presentationStatus === 'error'
+                                                ? 'var(--badge-red-text)'
+                                                : 'var(--text-muted)',
+                                    flex: '1 1 0',
+                                    minWidth: 0,
+                                    whiteSpace: 'nowrap',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                }}
+                            >
+                                {presentationStatus === 'live'
+                                    ? 'LIVE · 30fps'
+                                    : presentationStatus === 'connecting'
+                                        ? 'Đang nối...'
+                                        : presentationStatus === 'error'
+                                            ? 'Lỗi luồng'
+                                            : 'Đã dừng'}
+                            </span>
+                            <button
+                                type="button"
+                                disabled={isPresVideoActive}
+                                onClick={onStartPresentationStream}
+                                className="ops-btn ops-btn--xs ops-btn--primary"
+                                style={{ flexShrink: 0 }}
+                                title="Mở luồng video WebRTC 30fps cho trình chiếu"
+                            >
+                                <Play size={10} /> Video 30fps
+                            </button>
+                            <button
+                                type="button"
+                                disabled={!isPresVideoActive}
+                                onClick={onStopPresentationStream}
+                                className={`ops-btn ops-btn--xs ${isPresVideoActive ? 'ops-btn--danger' : ''}`}
+                                style={{ flexShrink: 0 }}
+                                title="Dừng xem luồng trình chiếu 30fps"
+                            >
+                                <Square size={9} /> Dừng
+                            </button>
+                        </div>
+                    )}
+
+                    {presentationError && <div style={styles.errorBox}>{presentationError}</div>}
                 </div>
             )}
         </div>
@@ -288,13 +400,6 @@ const styles: Record<string, CSSProperties> = {
     mediaEl: {
         width: '100%',
         height: 156,
-        objectFit: 'contain',
-        display: 'block',
-        backgroundColor: 'var(--surface-video)',
-    },
-    slideEl: {
-        width: '100%',
-        height: 118,
         objectFit: 'contain',
         display: 'block',
         backgroundColor: 'var(--surface-video)',

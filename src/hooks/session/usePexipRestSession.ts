@@ -96,7 +96,6 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
     const [conferenceStatus, setConferenceStatus] =
         useState<ConferenceStatusState>(INITIAL_CONFERENCE_STATUS);
     const [presenter, setPresenter] = useState<ActivePresenterInfo | null>(null);
-    const [presentationFrameTick, setPresentationFrameTick] = useState(0);
     const [disconnectNotice, setDisconnectNotice] = useState<SessionDisconnectNotice | null>(null);
     const [reconnectingAttempt, setReconnectingAttempt] = useState(0);
 
@@ -123,8 +122,8 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
 
     const isSyncingRef = useRef(false);
     const hasSseSyncedSessionRef = useRef(false);
-    const pendingPresentationFrameRef = useRef(false);
     const syncFallbackTimerRef = useRef<number | null>(null);
+    const syncMaxTimerRef = useRef<number | null>(null);
     const syncCountThrottleTimerRef = useRef<number | null>(null);
     const participantsBufferRef = useRef<Record<string, PexipParticipant>>({});
     const prevSyncSnapshotRef = useRef<Record<string, PexipParticipant>>({});
@@ -154,7 +153,6 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
         pruneSyncedParticipants,
         handleStageSseEvent,
         handleLayoutParticipantsSseEvent,
-        handleWebRtcCallDisconnected,
         restoreForRoom,
         persistVisualOrder,
         clearVisualOrderRef,
@@ -184,17 +182,6 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
         layoutGeometriesRef.current = layoutGeometries;
     }, [layoutGeometries]);
 
-    useEffect(() => {
-        const handleVisibility = () => {
-            if (document.visibilityState === 'visible' && pendingPresentationFrameRef.current) {
-                pendingPresentationFrameRef.current = false;
-                setPresentationFrameTick(Date.now());
-            }
-        };
-        document.addEventListener('visibilitychange', handleVisibility);
-        return () => document.removeEventListener('visibilitychange', handleVisibility);
-    }, []);
-
     const setToken = useCallback((nextToken: string) => {
         tokenRef.current = nextToken;
         setTokenState(nextToken);
@@ -204,6 +191,10 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
         if (syncFallbackTimerRef.current) {
             window.clearTimeout(syncFallbackTimerRef.current);
             syncFallbackTimerRef.current = null;
+        }
+        if (syncMaxTimerRef.current) {
+            window.clearTimeout(syncMaxTimerRef.current);
+            syncMaxTimerRef.current = null;
         }
         if (syncCountThrottleTimerRef.current) {
             window.clearTimeout(syncCountThrottleTimerRef.current);
@@ -482,10 +473,15 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                 setSyncState((prev) => ({ ...prev, status: 'syncing', inFlightCount: 0 }));
 
                 if (syncFallbackTimerRef.current) window.clearTimeout(syncFallbackTimerRef.current);
+                if (syncMaxTimerRef.current) window.clearTimeout(syncMaxTimerRef.current);
                 syncFallbackTimerRef.current = window.setTimeout(() => {
                     syncFallbackTimerRef.current = null;
                     if (isSyncingRef.current) finalizeParticipantSync();
                 }, 3000);
+                syncMaxTimerRef.current = window.setTimeout(() => {
+                    syncMaxTimerRef.current = null;
+                    if (isSyncingRef.current) finalizeParticipantSync();
+                }, 15_000);
                 return;
             }
 
@@ -514,6 +510,12 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
 
                 if (isSyncingRef.current) {
                     participantsBufferRef.current[p.uuid] = p;
+                    // Sliding 3s inactivity timer cho phòng 1.000+ điểm cầu qua WAN
+                    if (syncFallbackTimerRef.current) window.clearTimeout(syncFallbackTimerRef.current);
+                    syncFallbackTimerRef.current = window.setTimeout(() => {
+                        syncFallbackTimerRef.current = null;
+                        if (isSyncingRef.current) finalizeParticipantSync();
+                    }, 3000);
                     if (!syncCountThrottleTimerRef.current) {
                         syncCountThrottleTimerRef.current = window.setTimeout(() => {
                             syncCountThrottleTimerRef.current = null;
@@ -611,30 +613,15 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             if (evtName === 'presentation_start' && parsed && typeof parsed === 'object') {
                 const info = parsed as { presenter_name?: string; presenter_uri?: string };
                 setPresenter({ name: info.presenter_name || 'Đang chia sẻ', uri: info.presenter_uri || '' });
-                setPresentationFrameTick(Date.now());
                 return;
             }
 
             if (evtName === 'presentation_stop') {
-                pendingPresentationFrameRef.current = false;
                 setPresenter(null);
                 return;
             }
 
-            if (evtName === 'presentation_frame') {
-                if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
-                    pendingPresentationFrameRef.current = false;
-                    setPresentationFrameTick(Date.now());
-                } else {
-                    pendingPresentationFrameRef.current = true;
-                }
-                return;
-            }
-
             if (evtName === 'new_candidate' || evtName === 'call_disconnected') {
-                if (evtName === 'call_disconnected') {
-                    handleWebRtcCallDisconnected();
-                }
                 webRtcSignalHandlerRef.current?.(evtName, parsed);
                 return;
             }
@@ -669,7 +656,6 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             finalizeParticipantSync,
             handleLayoutParticipantsSseEvent,
             handleStageSseEvent,
-            handleWebRtcCallDisconnected,
             preserveVisualOrderOnUnspotlight,
             pruneDeletedParticipant,
             recordLayoutEventTiming,
@@ -721,7 +707,6 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             participantsBufferRef.current = {};
             prevSyncSnapshotRef.current = {};
             hasSseSyncedSessionRef.current = false;
-            pendingPresentationFrameRef.current = false;
             currentViewRef.current = 'executive_stage';
             selfUuidRef.current = '';
             roleRef.current = '';
@@ -739,7 +724,6 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             setSyncState(INITIAL_SYNC_STATE);
             setConferenceStatus(INITIAL_CONFERENCE_STATUS);
             setPresenter(null);
-            setPresentationFrameTick(0);
 
             if (noticeReason) {
                 setDisconnectNotice({ reason: noticeReason, at: formatTimeVi() });
@@ -825,7 +809,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
 
                 restoreForRoom(res.node, targetAlias);
                 hasSseSyncedSessionRef.current = false;
-                pendingPresentationFrameRef.current = false;
+                setPresenter(null);
 
                 setConnectedNode(res.node);
                 setToken(result.token);
@@ -1090,7 +1074,6 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
         syncState,
         conferenceStatus,
         presenter,
-        presentationFrameTick,
         disconnectNotice,
         clearDisconnectNotice,
         connectTiming,

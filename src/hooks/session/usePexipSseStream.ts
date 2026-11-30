@@ -12,7 +12,7 @@ interface UsePexipSseStreamParams {
     conferenceAlias: string;
     tokenRef: RefObject<string>;
     activeNodeRef: RefObject<string>;
-    onEvent: (eventName: string, parsed: unknown) => void;
+    onEvent: (eventName: string, parsed: unknown, lastEventId?: string) => void;
     onOpen?: () => void;
     onSessionRecoveryNeeded: (reason: string) => void;
     onErrorCleanupSync: () => void;
@@ -184,7 +184,7 @@ export function usePexipSseStream({
                     } catch {
                         parsed = e.data;
                     }
-                    onEventRef.current(evtName, parsed);
+                    onEventRef.current(evtName, parsed, e.lastEventId || undefined);
                     pushSseEvent(evtName, parsed);
                 });
             });
