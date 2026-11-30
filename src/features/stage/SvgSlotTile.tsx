@@ -1,5 +1,5 @@
 import { memo, type DragEvent } from 'react';
-import { Clock, MicOff, Star, Volume2 } from 'lucide-react';
+import { AudioLines, Clock, MicOff, Star } from 'lucide-react';
 import type { ActiveSlotItem, SvgSlotRect } from '@/types/layout';
 
 export interface SvgSlotTileProps {
@@ -222,7 +222,7 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                     </span>
                                 )}
                                 {occupant.is_speaking && (
-                                    <Volume2 size={isCompactTile ? 9 : isSmallSlot ? 11 : 12} color="var(--badge-emerald-text)" />
+                                    <AudioLines size={isCompactTile ? 9 : isSmallSlot ? 11 : 12} color="var(--badge-emerald-text)" />
                                 )}
                                 {occupant.is_muted && (
                                     <MicOff size={isCompactTile ? 9 : isSmallSlot ? 11 : 12} color="var(--badge-red-text)" />

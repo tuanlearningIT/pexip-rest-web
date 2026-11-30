@@ -134,6 +134,7 @@ export function usePexipLiveMonitor({
                     callUuidRef.current = null;
                     cleanupLocalPc();
                     setStatus('idle');
+                    setError(null);
                 }
                 return;
             }
@@ -256,6 +257,7 @@ export function usePexipLiveMonitor({
                 const state = pc.connectionState;
                 if (state === 'connected') {
                     setStatus('live');
+                    setError(null);
                 } else if (state === 'failed' || state === 'disconnected') {
                     setError(`Kết nối WebRTC chuyển sang trạng thái: ${state}`);
                     setStatus('error');

@@ -1,5 +1,6 @@
 import { memo, useRef, type CSSProperties, type FC } from 'react';
 import {
+    AudioLines,
     Check,
     Clock,
     Copy,
@@ -13,7 +14,6 @@ import {
     Star,
     Video,
     VideoOff,
-    Volume2,
 } from 'lucide-react';
 import type { Role } from '@contracts/cluster';
 import { QOS_BADGE_STYLES } from '@/constants/qos';
@@ -124,7 +124,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
         const isVideoMuted = Boolean(p.is_video_muted);
         const isHost = p.role === 'chair';
         const isHandRaised = (p.buzz_time ?? 0) > 0 || Boolean(slotItem?.hand_raised);
-        const isSpeaking = Boolean(slotItem?.is_speaking) || Number(p.vad ?? 0) > 0;
+        const isSpeaking = !isMuted && (Boolean(slotItem?.is_speaking) || Number(p.vad ?? 0) > 0);
         const isPresenting = Boolean(slotItem?.is_presenting);
         const isSpotlighted = Boolean(slotItem?.is_spotlighted || (p.spotlight ?? 0) > 0);
         const isQueuedSpotlight = !isAdaptive && slotItem?.spotlight_state === 'queued_pip';
@@ -178,7 +178,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                         </strong>
                         {isSpeaking && (
                             <span title="Đang nói" style={{ display: 'inline-flex', color: 'var(--badge-emerald-text)' }}>
-                                <Volume2 size={11} />
+                                <AudioLines size={11} />
                             </span>
                         )}
                         {isQueuedSpotlight && (

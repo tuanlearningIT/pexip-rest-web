@@ -375,6 +375,7 @@ export function calculateRoomSlots({
             reason = 'participant_order';
         }
 
+        const isMuted = p.is_muted === 'YES' || Boolean(p.is_client_muted);
         const item: ActiveSlotItem = {
             slot: idx,
             slot_type,
@@ -385,9 +386,9 @@ export function calculateRoomSlots({
             role: p.role,
             reason,
             is_speaking:
-                (stageEntry ? Number(stageEntry.vad ?? 0) > 0 : false) ||
-                Number(p.vad ?? 0) > 0,
-            is_muted: p.is_muted === 'YES' || Boolean(p.is_client_muted),
+                !isMuted &&
+                ((stageEntry ? Number(stageEntry.vad ?? 0) > 0 : false) || Number(p.vad ?? 0) > 0),
+            is_muted: isMuted,
             is_video_muted: isParticipantVideoOff(p),
             is_spotlighted: isSpotlit,
             spotlight_state,
