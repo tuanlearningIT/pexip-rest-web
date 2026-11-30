@@ -23,8 +23,10 @@ import { isSameEndpointAlias } from '@contracts/constants';
 import type { ActiveSlotItem, PexipParticipant, RoomSlotsSnapshot } from '@/types/layout';
 import type {
     BatchParticipantAction,
+    BatchProgressState,
     ClusterRoomOverview,
     ParticipantQosSummary,
+    QuickSelectMode,
 } from '@/types/pexip';
 import { isAdaptiveLayout } from '@/utils/layout';
 import { BatchActionsBar } from './BatchActionsBar';
@@ -32,10 +34,18 @@ import { ParticipantGroupRow } from './ParticipantGroupRow';
 import { resolveParticipantQuality } from './participantQuality';
 import { TransferBar } from './TransferBar';
 
-type FilterChip = 'all' | 'connected' | 'disconnected' | 'muted' | 'poor';
+type FilterChip = 'all' | 'connected' | 'disconnected' | 'muted' | 'poor' | 'selected';
+
+type VirtualTableRow =
+    | { kind: 'live'; key: string; participant: PexipParticipant }
+    | { kind: 'connecting'; key: string; row: OpsParticipant }
+    | { kind: 'disconnected'; key: string; row: OpsParticipant };
 
 const EMPTY_OPS_PARTICIPANTS: OpsParticipant[] = [];
 const EMPTY_UUIDS: string[] = [];
+const VIRTUAL_THRESHOLD = 50;
+const VIRTUAL_ROW_HEIGHT = 31;
+const VIRTUAL_OVERSCAN = 10;
 
 interface ParticipantGroupPanelProps {
     embedded?: boolean;
@@ -45,6 +55,7 @@ interface ParticipantGroupPanelProps {
     isTabActive?: boolean;
     canControl: boolean;
     busy: boolean;
+    batchProgress?: BatchProgressState | null;
     qosByUuid: Record<string, ParticipantQosSummary>;
     availableRooms: ClusterRoomOverview[];
     currentAlias: string;
@@ -64,6 +75,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     isTabActive = true,
     canControl,
     busy,
+    batchProgress = null,
     qosByUuid,
     availableRooms,
     currentAlias,
@@ -79,7 +91,14 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     const [searchText, setSearchText] = useState('');
     const [filterChip, setFilterChip] = useState<FilterChip>('all');
     const [copiedUuid, setCopiedUuid] = useState<string | null>(null);
+    const [scrollTop, setScrollTop] = useState(0);
+    const [viewportHeight, setViewportHeight] = useState(380);
+
     const searchInputRef = useRef<HTMLInputElement | null>(null);
+    const headerCheckboxRef = useRef<HTMLInputElement | null>(null);
+    const tableWrapRef = useRef<HTMLDivElement | null>(null);
+    const scrollRafRef = useRef<number | null>(null);
+    const lastClickedUuidRef = useRef<string | null>(null);
     const copyTimerRef = useRef<number | null>(null);
 
     useEffect(() => {
@@ -103,6 +122,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     useEffect(
         () => () => {
             if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+            if (scrollRafRef.current !== null) window.cancelAnimationFrame(scrollRafRef.current);
         },
         []
     );
@@ -164,8 +184,10 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     const counts = useMemo(() => {
         let muted = 0;
         let poor = 0;
+        let selected = 0;
         for (const p of participants) {
             if (p.is_muted === 'YES' || p.is_client_muted) muted++;
+            if (selectedSet.has(p.uuid)) selected++;
             const quality = resolveParticipantQuality(
                 qosByUuid[p.uuid],
                 opsMetaById.get(p.uuid)?.packetLoss
@@ -180,13 +202,15 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
             disconnected: disconnectedRows.length,
             muted,
             poor,
+            selected,
         };
-    }, [connectingRows.length, disconnectedRows.length, opsMetaById, participants, qosByUuid]);
+    }, [connectingRows.length, disconnectedRows.length, opsMetaById, participants, qosByUuid, selectedSet]);
 
     const filteredLive = useMemo(() => {
         if (filterChip === 'disconnected') return [];
         const q = searchText.trim().toLowerCase();
         return participants.filter((p) => {
+            if (filterChip === 'selected' && !selectedSet.has(p.uuid)) return false;
             if (filterChip === 'muted' && p.is_muted !== 'YES' && !p.is_client_muted) return false;
             if (filterChip === 'poor') {
                 const quality = resolveParticipantQuality(
@@ -203,7 +227,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                 (op?.node || '').toLowerCase().includes(q)
             );
         });
-    }, [filterChip, opsMetaById, participants, qosByUuid, searchText]);
+    }, [filterChip, opsMetaById, participants, qosByUuid, searchText, selectedSet]);
 
     const filteredConnecting = useMemo(() => {
         if (filterChip !== 'all') return [];
@@ -229,6 +253,35 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
         );
     }, [disconnectedRows, filterChip, searchText]);
 
+    const quickStats = useMemo(() => {
+        let guests = 0;
+        let hosts = 0;
+        let unmuted = 0;
+        let poor = 0;
+        let raisedHand = 0;
+        for (const p of filteredLive) {
+            if (p.role === 'chair') hosts++;
+            else guests++;
+            if (p.is_muted !== 'YES' && !p.is_client_muted) unmuted++;
+            const quality = resolveParticipantQuality(
+                qosByUuid[p.uuid],
+                opsMetaById.get(p.uuid)?.packetLoss
+            );
+            if (quality === 'bad' || quality === 'terrible') poor++;
+            if ((p.buzz_time ?? 0) > 0 || Boolean(slotByUuid.get(p.uuid)?.hand_raised)) {
+                raisedHand++;
+            }
+        }
+        return {
+            filteredCount: filteredLive.length,
+            guests,
+            hosts,
+            unmuted,
+            poor,
+            raisedHand,
+        };
+    }, [filteredLive, opsMetaById, qosByUuid, slotByUuid]);
+
     const validSelectedUuids = useMemo(() => {
         if (selectedSet.size === 0) return EMPTY_UUIDS;
         const visibleIds = new Set(filteredLive.map((p) => p.uuid));
@@ -239,10 +292,34 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
         return valid.length > 0 ? valid : EMPTY_UUIDS;
     }, [filteredLive, selectedSet]);
 
-    const filteredLiveRef = useRef(filteredLive);
+    const tableRows = useMemo<VirtualTableRow[]>(() => {
+        const list: VirtualTableRow[] = [];
+        for (const p of filteredLive) {
+            list.push({ kind: 'live', key: p.uuid, participant: p });
+        }
+        for (const c of filteredConnecting) {
+            list.push({ kind: 'connecting', key: c.id, row: c });
+        }
+        for (const d of filteredDisconnected) {
+            list.push({ kind: 'disconnected', key: d.id, row: d });
+        }
+        return list;
+    }, [filteredConnecting, filteredDisconnected, filteredLive]);
+
+    const quickContextRef = useRef({
+        filteredLive,
+        opsMetaById,
+        qosByUuid,
+        slotByUuid,
+    });
     useEffect(() => {
-        filteredLiveRef.current = filteredLive;
-    }, [filteredLive]);
+        quickContextRef.current = {
+            filteredLive,
+            opsMetaById,
+            qosByUuid,
+            slotByUuid,
+        };
+    }, [filteredLive, opsMetaById, qosByUuid, slotByUuid]);
 
     const waitingCount = useMemo(() => {
         if (embedded) return 0;
@@ -267,9 +344,28 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
         [availableRooms, currentAlias]
     );
 
-    const toggleOne = useCallback((uuid: string) => {
+    const toggleOne = useCallback((uuid: string, shiftKey = false) => {
+        const liveList = quickContextRef.current.filteredLive;
+        const lastUuid = lastClickedUuidRef.current;
+        lastClickedUuidRef.current = uuid;
+
         setSelectedSet((prev) => {
             const next = new Set(prev);
+            if (shiftKey && lastUuid && lastUuid !== uuid) {
+                const fromIdx = liveList.findIndex((p) => p.uuid === lastUuid);
+                const toIdx = liveList.findIndex((p) => p.uuid === uuid);
+                if (fromIdx !== -1 && toIdx !== -1) {
+                    const start = Math.min(fromIdx, toIdx);
+                    const end = Math.max(fromIdx, toIdx);
+                    const targetChecked = !prev.has(uuid);
+                    for (let i = start; i <= end; i++) {
+                        const id = liveList[i].uuid;
+                        if (targetChecked) next.add(id);
+                        else next.delete(id);
+                    }
+                    return next;
+                }
+            }
             if (next.has(uuid)) next.delete(uuid);
             else next.add(uuid);
             return next;
@@ -277,17 +373,141 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     }, []);
 
     const selectAll = useCallback(
-        () => setSelectedSet(new Set(filteredLiveRef.current.map((p) => p.uuid))),
+        () => setSelectedSet(new Set(quickContextRef.current.filteredLive.map((p) => p.uuid))),
         []
     );
-    const selectGuests = useCallback(
-        () =>
-            setSelectedSet(
-                new Set(filteredLiveRef.current.filter((p) => p.role !== 'chair').map((p) => p.uuid))
-            ),
-        []
-    );
-    const clearSelection = useCallback(() => setSelectedSet(new Set()), []);
+
+    const handleQuickSelect = useCallback((mode: QuickSelectMode) => {
+        const {
+            filteredLive: liveList,
+            opsMetaById: opsMap,
+            qosByUuid: qosMap,
+            slotByUuid: slotMap,
+        } = quickContextRef.current;
+
+        if (mode === 'invert') {
+            setSelectedSet((prev) => {
+                const next = new Set(prev);
+                for (const p of liveList) {
+                    if (next.has(p.uuid)) next.delete(p.uuid);
+                    else next.add(p.uuid);
+                }
+                return next;
+            });
+            return;
+        }
+
+        const picked = new Set<string>();
+        for (const p of liveList) {
+            if (mode === 'all') {
+                picked.add(p.uuid);
+            } else if (mode === 'guests' && p.role !== 'chair') {
+                picked.add(p.uuid);
+            } else if (mode === 'hosts' && p.role === 'chair') {
+                picked.add(p.uuid);
+            } else if (mode === 'unmuted' && p.is_muted !== 'YES' && !p.is_client_muted) {
+                picked.add(p.uuid);
+            } else if (mode === 'poor') {
+                const q = resolveParticipantQuality(qosMap[p.uuid], opsMap.get(p.uuid)?.packetLoss);
+                if (q === 'bad' || q === 'terrible') picked.add(p.uuid);
+            } else if (
+                mode === 'raised_hand' &&
+                ((p.buzz_time ?? 0) > 0 || Boolean(slotMap.get(p.uuid)?.hand_raised))
+            ) {
+                picked.add(p.uuid);
+            }
+        }
+        setSelectedSet(picked);
+    }, []);
+
+    const clearSelection = useCallback(() => {
+        lastClickedUuidRef.current = null;
+        setSelectedSet(new Set());
+        setFilterChip((prev) => (prev === 'selected' ? 'all' : prev));
+    }, []);
+
+    const hasSelection = validSelectedUuids.length > 0;
+    const allFilteredSelected =
+        filteredLive.length > 0 && filteredLive.every((p) => selectedSet.has(p.uuid));
+
+    useEffect(() => {
+        if (headerCheckboxRef.current) {
+            headerCheckboxRef.current.indeterminate = hasSelection && !allFilteredSelected;
+        }
+    }, [allFilteredSelected, hasSelection]);
+
+    useEffect(() => {
+        if (!isTabActive || !hasSelection) return;
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape') return;
+            if (document.querySelector('.ops-modal-overlay, .ops-popover')) return;
+            const activeTag = document.activeElement?.tagName;
+            if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') {
+                return;
+            }
+            clearSelection();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [clearSelection, hasSelection, isTabActive]);
+
+    const isBodyOpen = embedded || expanded;
+    const isVirtualized = isBodyOpen && tableRows.length > VIRTUAL_THRESHOLD;
+
+    useEffect(() => {
+        const el = tableWrapRef.current;
+        if (!el || !isVirtualized || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver((entries) => {
+            const h = entries[0]?.contentRect.height;
+            if (typeof h === 'number' && h > 0) {
+                setViewportHeight(h);
+            }
+        });
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [isVirtualized]);
+
+    useEffect(() => {
+        if (tableWrapRef.current) {
+            tableWrapRef.current.scrollTop = 0;
+        }
+        queueMicrotask(() => setScrollTop(0));
+    }, [filterChip, searchText]);
+
+    const handleTableScroll = useCallback(() => {
+        if (scrollRafRef.current !== null) return;
+        scrollRafRef.current = window.requestAnimationFrame(() => {
+            scrollRafRef.current = null;
+            setScrollTop(tableWrapRef.current?.scrollTop ?? 0);
+        });
+    }, []);
+
+    const { visibleRows, topSpacerHeight, bottomSpacerHeight } = useMemo(() => {
+        if (!isVirtualized) {
+            return {
+                visibleRows: tableRows,
+                topSpacerHeight: 0,
+                bottomSpacerHeight: 0,
+            };
+        }
+        const total = tableRows.length;
+        const totalHeight = total * VIRTUAL_ROW_HEIGHT;
+        const maxScrollTop = Math.max(0, totalHeight - viewportHeight);
+        const effectiveTop = Math.min(scrollTop, maxScrollTop);
+
+        let start = Math.max(0, Math.floor(effectiveTop / VIRTUAL_ROW_HEIGHT) - VIRTUAL_OVERSCAN);
+        // Giữ nguyên tính chẵn/lẻ cho :nth-child(even) khi chèn 1 dòng đệm phía trên
+        if (start > 0 && start % 2 === 0) start -= 1;
+        const end = Math.min(
+            total,
+            Math.ceil((effectiveTop + viewportHeight) / VIRTUAL_ROW_HEIGHT) + VIRTUAL_OVERSCAN
+        );
+        return {
+            visibleRows: tableRows.slice(start, end),
+            topSpacerHeight: start * VIRTUAL_ROW_HEIGHT,
+            bottomSpacerHeight: Math.max(0, (total - end) * VIRTUAL_ROW_HEIGHT),
+        };
+    }, [isVirtualized, scrollTop, tableRows, viewportHeight]);
 
     if (participants.length === 0 && connectingRows.length === 0 && disconnectedRows.length === 0) {
         if (!embedded) return null;
@@ -298,11 +518,21 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
         );
     }
 
-    const hasSelection = validSelectedUuids.length > 0;
-    const allFilteredSelected =
-        filteredLive.length > 0 && filteredLive.every((p) => selectedSet.has(p.uuid));
-    const isBodyOpen = embedded || expanded;
     const totalColCount = canControl ? 9 : 7;
+    const progressPct = batchProgress
+        ? Math.min(100, Math.round((batchProgress.completed / Math.max(1, batchProgress.total)) * 100))
+        : 0;
+
+    const filterButtons: Array<[FilterChip, string]> = [
+        ['all', `Tất cả ${counts.all}`],
+        ['connected', `Kết nối ${counts.connected}`],
+        ['disconnected', `Ngắt ${counts.disconnected}`],
+        ['muted', `Tắt mic ${counts.muted}`],
+        ['poor', `Kém ${counts.poor}`],
+    ];
+    if (counts.selected > 0 || filterChip === 'selected') {
+        filterButtons.push(['selected', `Đã chọn ${counts.selected}`]);
+    }
 
     const bodyNode = (
         <div style={{ marginTop: embedded ? 0 : 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -311,7 +541,13 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                     <BatchActionsBar
                         busy={busy}
                         selectedUuids={validSelectedUuids}
-                        onSelectGuests={selectGuests}
+                        filteredCount={quickStats.filteredCount}
+                        guestCount={quickStats.guests}
+                        hostCount={quickStats.hosts}
+                        unmutedCount={quickStats.unmuted}
+                        poorCount={quickStats.poor}
+                        raisedHandCount={quickStats.raisedHand}
+                        onQuickSelect={handleQuickSelect}
                         onClearSelection={clearSelection}
                         onBatchAction={onBatchAction}
                         onSetRoleParticipants={onSetRoleParticipants}
@@ -359,15 +595,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                 </div>
 
                 <div className="ops-segmented" style={{ marginLeft: 'auto' }}>
-                    {(
-                        [
-                            ['all', `Tất cả ${counts.all}`],
-                            ['connected', `Kết nối ${counts.connected}`],
-                            ['disconnected', `Ngắt ${counts.disconnected}`],
-                            ['muted', `Tắt mic ${counts.muted}`],
-                            ['poor', `Kém ${counts.poor}`],
-                        ] as const
-                    ).map(([id, label]) => (
+                    {filterButtons.map(([id, label]) => (
                         <button
                             key={id}
                             type="button"
@@ -383,6 +611,31 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                 </div>
             </div>
 
+            {batchProgress && (
+                <div style={styles.progressWrap} role="status" aria-live="polite">
+                    <div style={styles.progressHead}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                            <Loader2 size={11} className="ops-spin" color="var(--text-accent)" />
+                            <strong>{batchProgress.label}:</strong>
+                            <span className="ops-tabular">
+                                {batchProgress.completed}/{batchProgress.total} điểm cầu
+                            </span>
+                            {batchProgress.failed > 0 && (
+                                <span style={{ color: 'var(--badge-red-text)' }}>
+                                    ({batchProgress.failed} lỗi)
+                                </span>
+                            )}
+                        </span>
+                        <span className="ops-mono ops-tabular" style={{ fontWeight: 700 }}>
+                            {progressPct}%
+                        </span>
+                    </div>
+                    <div style={styles.progressTrack}>
+                        <div style={{ ...styles.progressFill, width: `${progressPct}%` }} />
+                    </div>
+                </div>
+            )}
+
             {canControl && hasSelection && (
                 <div className="ops-subpanel" style={{ padding: '5px 8px' }}>
                     <TransferBar
@@ -395,13 +648,19 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                 </div>
             )}
 
-            <div className="rmx-table-wrap" style={embedded ? undefined : styles.tableMaxHeight}>
+            <div
+                ref={tableWrapRef}
+                onScroll={isVirtualized ? handleTableScroll : undefined}
+                className="rmx-table-wrap"
+                style={embedded ? styles.embeddedTableWrap : styles.tableMaxHeight}
+            >
                 <table className="rmx-table" aria-label="Bảng điểm cầu trong phòng họp">
                     <thead>
                         <tr>
                             {canControl && (
                                 <th style={{ width: 30, textAlign: 'center' }}>
                                     <input
+                                        ref={headerCheckboxRef}
                                         type="checkbox"
                                         disabled={filteredLive.length === 0}
                                         checked={allFilteredSelected}
@@ -409,6 +668,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                             allFilteredSelected ? clearSelection() : selectAll()
                                         }
                                         style={styles.headerCheckbox}
+                                        title="Chọn / bỏ chọn tất cả đang hiển thị (giữ Shift khi tick để chọn theo dải)"
                                         aria-label="Chọn tất cả điểm cầu đang hiển thị"
                                     />
                                 </th>
@@ -424,136 +684,195 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                         </tr>
                     </thead>
                     <tbody>
-                        {filteredLive.map((p) => {
-                            const op = opsMetaById.get(p.uuid);
+                        {topSpacerHeight > 0 && (
+                            <tr aria-hidden="true" style={{ height: topSpacerHeight }}>
+                                <td colSpan={totalColCount} style={styles.spacerCell} />
+                            </tr>
+                        )}
+
+                        {visibleRows.map((item) => {
+                            if (item.kind === 'live') {
+                                const p = item.participant;
+                                const op = opsMetaById.get(p.uuid);
+                                return (
+                                    <ParticipantGroupRow
+                                        key={item.key}
+                                        participant={p}
+                                        slotItem={slotByUuid.get(p.uuid)}
+                                        isAdaptive={isAdaptive}
+                                        isTabActive={isTabActive}
+                                        nodeName={op?.node}
+                                        packetLoss={op?.packetLoss}
+                                        isChecked={selectedSet.has(p.uuid)}
+                                        isCopied={copiedUuid === p.uuid}
+                                        canControl={canControl}
+                                        busy={busy}
+                                        qos={qosByUuid[p.uuid]}
+                                        onToggleSelect={toggleOne}
+                                        onSingleAction={onBatchAction}
+                                        onToggleRole={handleToggleSingleRole}
+                                        onToggleSpotlight={onToggleSpotlight}
+                                        onCopyUuid={handleCopyUuid}
+                                    />
+                                );
+                            }
+
+                            if (item.kind === 'connecting') {
+                                const c = item.row;
+                                return (
+                                    <tr key={item.key} style={styles.fixedRow}>
+                                        {canControl && <td />}
+                                        <td>
+                                            <strong style={{ color: 'var(--text-primary)' }}>
+                                                {c.displayName}
+                                            </strong>
+                                        </td>
+                                        <td className="ops-mono" style={{ color: 'var(--text-dim)' }}>
+                                            —
+                                        </td>
+                                        <td>
+                                            <span
+                                                style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: 4,
+                                                    fontSize: 11,
+                                                    fontWeight: 600,
+                                                    color: 'var(--text-accent)',
+                                                }}
+                                            >
+                                                <Loader2 size={10} className="ops-spin" /> Đang gọi...
+                                            </span>
+                                        </td>
+                                        <td style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                                            {c.role === 'chair' ? 'Host' : 'Guest'}
+                                        </td>
+                                        <td>
+                                            <span
+                                                className="ops-mono"
+                                                style={{ fontSize: 10.5, color: 'var(--text-muted)' }}
+                                            >
+                                                {c.alias}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span
+                                                className="ops-mono"
+                                                style={{ fontSize: 10.5, color: 'var(--text-muted)' }}
+                                            >
+                                                {c.protocol.toUpperCase()}
+                                            </span>
+                                        </td>
+                                        <td>{c.node || '—'}</td>
+                                        {canControl && <td />}
+                                    </tr>
+                                );
+                            }
+
+                            const d = item.row;
                             return (
-                                <ParticipantGroupRow
-                                    key={p.uuid}
-                                    participant={p}
-                                    slotItem={slotByUuid.get(p.uuid)}
-                                    isAdaptive={isAdaptive}
-                                    isTabActive={isTabActive}
-                                    nodeName={op?.node}
-                                    packetLoss={op?.packetLoss}
-                                    isChecked={selectedSet.has(p.uuid)}
-                                    isCopied={copiedUuid === p.uuid}
-                                    canControl={canControl}
-                                    busy={busy}
-                                    qos={qosByUuid[p.uuid]}
-                                    onToggleSelect={toggleOne}
-                                    onSingleAction={onBatchAction}
-                                    onToggleRole={handleToggleSingleRole}
-                                    onToggleSpotlight={onToggleSpotlight}
-                                    onCopyUuid={handleCopyUuid}
-                                />
+                                <tr
+                                    key={item.key}
+                                    className="rmx-row--disconnected"
+                                    style={styles.fixedRow}
+                                >
+                                    {canControl && <td />}
+                                    <td>
+                                        <div style={styles.disconnectedNameWrap}>
+                                            <strong style={{ color: 'var(--text-primary)' }}>
+                                                {d.displayName}
+                                            </strong>
+                                            {d.failReason && (
+                                                <span
+                                                    style={styles.failReasonText}
+                                                    title={d.failReason}
+                                                >
+                                                    ({d.failReason})
+                                                </span>
+                                            )}
+                                        </div>
+                                    </td>
+                                    <td className="ops-mono" style={{ color: 'var(--text-dim)' }}>
+                                        —
+                                    </td>
+                                    <td>
+                                        <span
+                                            style={{
+                                                fontSize: 11,
+                                                fontWeight: 600,
+                                                color: 'var(--badge-red-text)',
+                                            }}
+                                        >
+                                            {d.state === 'failed' ? 'Gọi lỗi' : 'Đã ngắt'}
+                                        </span>
+                                    </td>
+                                    <td style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                                        {d.role === 'chair' ? 'Host' : 'Guest'}
+                                    </td>
+                                    <td>
+                                        <span
+                                            className="ops-mono"
+                                            style={{ fontSize: 10.5, color: 'var(--text-muted)' }}
+                                        >
+                                            {d.alias}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <span
+                                            className="ops-mono"
+                                            style={{ fontSize: 10.5, color: 'var(--text-muted)' }}
+                                        >
+                                            {d.protocol.toUpperCase()}
+                                        </span>
+                                    </td>
+                                    <td style={{ color: 'var(--text-secondary)' }}>{d.node || '—'}</td>
+                                    {canControl && (
+                                        <td>
+                                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}>
+                                                {onReconnectParticipants && (
+                                                    <button
+                                                        type="button"
+                                                        disabled={busy}
+                                                        onClick={() => onReconnectParticipants([d.id])}
+                                                        className="ops-btn ops-btn--xs"
+                                                        title="Gọi lại điểm cầu này"
+                                                    >
+                                                        <RotateCw size={11} /> Gọi lại
+                                                    </button>
+                                                )}
+                                                {onRemoveKeptParticipants && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onRemoveKeptParticipants([d.id])}
+                                                        className="ops-btn ops-btn--xs"
+                                                        title="Xóa khỏi danh sách giữ lại"
+                                                    >
+                                                        <Trash2 size={11} />
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </td>
+                                    )}
+                                </tr>
                             );
                         })}
 
-                        {filteredConnecting.map((c) => (
-                            <tr key={c.id}>
-                                {canControl && <td />}
-                                <td>
-                                    <strong style={{ color: 'var(--text-primary)' }}>{c.displayName}</strong>
-                                </td>
-                                <td className="ops-mono" style={{ color: 'var(--text-dim)' }}>—</td>
-                                <td>
-                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 600, color: 'var(--text-accent)' }}>
-                                        <Loader2 size={10} className="ops-spin" /> Đang gọi...
-                                    </span>
-                                </td>
-                                <td style={{ color: 'var(--text-muted)', fontSize: 11 }}>
-                                    {c.role === 'chair' ? 'Host' : 'Guest'}
-                                </td>
-                                <td>
-                                    <span className="ops-mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                                        {c.alias}
-                                    </span>
-                                </td>
-                                <td>
-                                    <span className="ops-mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                                        {c.protocol.toUpperCase()}
-                                    </span>
-                                </td>
-                                <td>{c.node || '—'}</td>
-                                {canControl && <td />}
+                        {bottomSpacerHeight > 0 && (
+                            <tr aria-hidden="true" style={{ height: bottomSpacerHeight }}>
+                                <td colSpan={totalColCount} style={styles.spacerCell} />
                             </tr>
-                        ))}
+                        )}
 
-                        {filteredDisconnected.map((d) => (
-                            <tr key={d.id} className="rmx-row--disconnected">
-                                {canControl && <td />}
-                                <td>
-                                    <strong style={{ color: 'var(--text-primary)' }}>{d.displayName}</strong>
-                                    {d.failReason && (
-                                        <div style={{ fontSize: 10.5, color: 'var(--badge-red-text)' }}>
-                                            {d.failReason}
-                                        </div>
-                                    )}
+                        {tableRows.length === 0 && (
+                            <tr>
+                                <td
+                                    colSpan={totalColCount}
+                                    style={{ textAlign: 'center', padding: '14px 8px', color: 'var(--text-muted)' }}
+                                >
+                                    Không có điểm cầu nào khớp bộ lọc hiện tại.
                                 </td>
-                                <td className="ops-mono" style={{ color: 'var(--text-dim)' }}>—</td>
-                                <td>
-                                    <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--badge-red-text)' }}>
-                                        {d.state === 'failed' ? 'Gọi lỗi' : 'Đã ngắt'}
-                                    </span>
-                                </td>
-                                <td style={{ color: 'var(--text-muted)', fontSize: 11 }}>
-                                    {d.role === 'chair' ? 'Host' : 'Guest'}
-                                </td>
-                                <td>
-                                    <span className="ops-mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                                        {d.alias}
-                                    </span>
-                                </td>
-                                <td>
-                                    <span className="ops-mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                                        {d.protocol.toUpperCase()}
-                                    </span>
-                                </td>
-                                <td style={{ color: 'var(--text-secondary)' }}>
-                                    {d.node || '—'}
-                                </td>
-                                {canControl && (
-                                    <td>
-                                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}>
-                                            {onReconnectParticipants && (
-                                                <button
-                                                    type="button"
-                                                    disabled={busy}
-                                                    onClick={() => onReconnectParticipants([d.id])}
-                                                    className="ops-btn ops-btn--xs"
-                                                    title="Gọi lại điểm cầu này"
-                                                >
-                                                    <RotateCw size={11} /> Gọi lại
-                                                </button>
-                                            )}
-                                            {onRemoveKeptParticipants && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => onRemoveKeptParticipants([d.id])}
-                                                    className="ops-btn ops-btn--xs"
-                                                    title="Xóa khỏi danh sách giữ lại"
-                                                >
-                                                    <Trash2 size={11} />
-                                                </button>
-                                            )}
-                                        </div>
-                                    </td>
-                                )}
                             </tr>
-                        ))}
-
-                        {filteredLive.length === 0 &&
-                            filteredConnecting.length === 0 &&
-                            filteredDisconnected.length === 0 && (
-                                <tr>
-                                    <td
-                                        colSpan={totalColCount}
-                                        style={{ textAlign: 'center', padding: '14px 8px', color: 'var(--text-muted)' }}
-                                    >
-                                        Không có điểm cầu nào khớp bộ lọc hiện tại.
-                                    </td>
-                                </tr>
-                            )}
+                        )}
                     </tbody>
                 </table>
             </div>
@@ -631,8 +950,38 @@ const styles: Record<string, CSSProperties> = {
         outline: 'none',
         width: '100%',
     },
+    progressWrap: {
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 4,
+        padding: '5px 8px',
+        backgroundColor: 'var(--badge-sky-bg)',
+        border: '1px solid var(--badge-sky-border)',
+    },
+    progressHead: {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        fontSize: 11,
+        color: 'var(--badge-sky-text)',
+    },
+    progressTrack: {
+        height: 4,
+        width: '100%',
+        backgroundColor: 'var(--surface-panel)',
+        overflow: 'hidden',
+    },
+    progressFill: {
+        height: '100%',
+        backgroundColor: 'var(--accent-primary)',
+        transition: 'width 0.1s linear',
+    },
+    embeddedTableWrap: {
+        maxHeight: 'clamp(260px, calc(54vh / var(--ui-zoom, 1)), 600px)',
+        overflowY: 'auto',
+    },
     tableMaxHeight: {
-        maxHeight: 380,
+        maxHeight: 'calc(50vh / var(--ui-zoom, 1))',
         overflowY: 'auto',
     },
     headerCheckbox: {
@@ -641,5 +990,27 @@ const styles: Record<string, CSSProperties> = {
         accentColor: 'var(--accent-primary)',
         cursor: 'pointer',
         verticalAlign: 'middle',
+    },
+    fixedRow: {
+        height: VIRTUAL_ROW_HEIGHT,
+    },
+    spacerCell: {
+        padding: 0,
+        border: 'none',
+    },
+    disconnectedNameWrap: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 5,
+        minWidth: 0,
+        maxWidth: 220,
+    },
+    failReasonText: {
+        fontSize: 10.5,
+        color: 'var(--badge-red-text)',
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        minWidth: 0,
     },
 };

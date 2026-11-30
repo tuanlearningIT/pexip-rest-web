@@ -3,6 +3,7 @@ import type { LayoutGeometry, PexipParticipant, PexipStageItem } from '@/types/l
 import {
     getMainSlotCount,
     loadPersistedRoomOrder,
+    resolveLayoutGeometry,
     savePersistedRoomOrder,
 } from '@/utils/layout';
 import { buildStageListFromOrder, mergeIncomingStageEvent } from './stageOrderHelpers';
@@ -92,17 +93,25 @@ export function useStageOrderState({
         [markStickyParticipants]
     );
 
-    const demoteVideoOffParticipant = useCallback((uuid: string) => {
+    const demoteVideoOffParticipant = useCallback((uuid: string | readonly string[]) => {
+        const ids = Array.isArray(uuid) ? uuid : [uuid];
+        if (ids.length === 0) return;
+        const idSet = new Set(ids);
         setStageList((prev) =>
-            prev.some((item) => item.participant_uuid === uuid)
-                ? prev.filter((item) => item.participant_uuid !== uuid)
+            prev.some((item) => idSet.has(item.participant_uuid))
+                ? prev.filter((item) => !idSet.has(item.participant_uuid))
                 : prev
         );
-        setVideoDemotedUuids((prev) => [...prev.filter((id) => id !== uuid), uuid]);
+        setVideoDemotedUuids((prev) => [...prev.filter((id) => !idSet.has(id)), ...ids]);
     }, []);
 
-    const clearVideoDemotedParticipant = useCallback((uuid: string) => {
-        setVideoDemotedUuids((prev) => (prev.includes(uuid) ? prev.filter((id) => id !== uuid) : prev));
+    const clearVideoDemotedParticipant = useCallback((uuid: string | readonly string[]) => {
+        const ids = Array.isArray(uuid) ? uuid : [uuid];
+        if (ids.length === 0) return;
+        const idSet = new Set(ids);
+        setVideoDemotedUuids((prev) =>
+            prev.some((id) => idSet.has(id)) ? prev.filter((id) => !idSet.has(id)) : prev
+        );
     }, []);
 
     const pruneDeletedParticipant = useCallback((uuid: string) => {
@@ -146,7 +155,8 @@ export function useStageOrderState({
                 return;
             }
 
-            const activeGeom = layoutGeometriesRef.current[currentViewRef.current];
+            const activeGeom =
+                resolveLayoutGeometry(currentViewRef.current, layoutGeometriesRef.current) ?? undefined;
             const mainSlotCount = Math.max(1, getMainSlotCount(currentViewRef.current, activeGeom));
             const partMap = participantsBufferRef.current;
 

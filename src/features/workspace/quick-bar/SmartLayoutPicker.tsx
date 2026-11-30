@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type FC
 import { Check, ChevronDown, LayoutGrid, Sparkles } from 'lucide-react';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { LayoutGeometry } from '@/types/layout';
+import { getLayoutAliasNames, resolveLayoutGeometry } from '@/utils/layout';
 
 interface SmartLayoutPickerProps {
     busy: boolean;
@@ -85,13 +86,21 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
     const [open, setOpen] = useState(false);
     const wrapRef = useRef<HTMLDivElement | null>(null);
 
+    const currentAliases = useMemo(() => {
+        if (!currentLayout) return new Set<string>();
+        return new Set(getLayoutAliasNames(currentLayout).map((a) => a.trim().toLowerCase()));
+    }, [currentLayout]);
+
     const allLayouts = useMemo(() => {
         const list = [...quickLayouts];
-        if (currentLayout && !list.includes(currentLayout)) {
+        if (
+            currentLayout &&
+            !list.some((item) => currentAliases.has(item.trim().toLowerCase()))
+        ) {
             list.unshift(currentLayout);
         }
         return list;
-    }, [currentLayout, quickLayouts]);
+    }, [currentAliases, currentLayout, quickLayouts]);
 
     useEffect(() => {
         if (!open) return;
@@ -142,7 +151,7 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
                     </div>
                     <div style={styles.grid}>
                         {allLayouts.map((layout) => {
-                            const isSelected = layout === currentLayout;
+                            const isSelected = currentAliases.has(layout.trim().toLowerCase());
                             return (
                                 <button
                                     key={layout}
@@ -152,7 +161,7 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
                                     aria-checked={isSelected}
                                     onClick={() => {
                                         setOpen(false);
-                                        if (layout !== currentLayout) onSelectLayout(layout);
+                                        if (!isSelected) onSelectLayout(layout);
                                     }}
                                     style={{
                                         ...styles.tileBtn,
@@ -162,7 +171,7 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
                                 >
                                     <MiniLayoutGlyph
                                         layout={layout}
-                                        geometry={layoutGeometries?.[layout]}
+                                        geometry={resolveLayoutGeometry(layout, layoutGeometries) ?? undefined}
                                         active={isSelected}
                                     />
                                     <span style={styles.tileLabel}>

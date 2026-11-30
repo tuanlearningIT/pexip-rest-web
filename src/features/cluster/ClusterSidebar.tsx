@@ -94,7 +94,7 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
     }
 
     return (
-        <aside className="cockpit-left" aria-label="Máy chủ Node và Danh sách Phòng họp">
+        <aside className="cockpit-left" aria-label="MCUS và Danh sách Conferences">
             {/* TẦNG 1: Máy chủ Node */}
             <ClusterMcuPane
                 backendOnline={backendOnline}
@@ -140,12 +140,12 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                 </div>
             )}
 
-            {/* TẦNG 2 (FLEX: 1): Danh sách Phòng họp */}
-            <section style={styles.conferencesPane} aria-label="Danh sách Phòng họp">
+            {/* TẦNG 2 (FLEX: 1): Danh sách Conferences */}
+            <section style={styles.conferencesPane} aria-label="Conferences">
                 <div className="rmx-pane-header">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
                         <Radio size={11} />
-                        <span style={styles.paneTitle}>Phòng họp ({activeCount})</span>
+                        <span style={styles.paneTitle}>Conferences ({activeCount})</span>
                     </div>
                     {onAddTab && (
                         <button

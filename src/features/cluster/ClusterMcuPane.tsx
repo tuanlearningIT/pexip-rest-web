@@ -48,17 +48,17 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
     }, [nodes, searchText]);
 
     return (
-        <section style={styles.pane} aria-label="Máy chủ Node">
+        <section style={styles.pane} aria-label="MCUS">
             <div className="rmx-pane-header">
                 <button
                     type="button"
                     onClick={() => setCollapsed((v) => !v)}
                     style={styles.headerToggle}
-                    title={collapsed ? 'Mở rộng danh sách Máy chủ Node' : 'Thu gọn danh sách Máy chủ Node'}
+                    title={collapsed ? 'Mở rộng danh sách MCUS' : 'Thu gọn danh sách MCUS'}
                 >
                     {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
                     <Server size={11} />
-                    <span>Máy chủ Node ({nodes.length || (displayMgmt ? 1 : 0)})</span>
+                    <span>MCUS ({nodes.length || (displayMgmt ? 1 : 0)})</span>
                 </button>
                 <div style={styles.headerActions}>
                     {!backendOnline && (
@@ -122,9 +122,10 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                                 <table style={styles.miniTable}>
                                     <thead>
                                         <tr>
-                                            <th style={styles.th}>Tên Node / IP</th>
+                                            <th style={{ ...styles.th, minWidth: 96 }}>Tên Node</th>
+                                            <th style={{ ...styles.th, minWidth: 92 }}>IP</th>
                                             <th style={{ ...styles.th, textAlign: 'right', width: 42 }}>Tải</th>
-                                            <th style={{ ...styles.th, textAlign: 'right', width: 38 }}>Điểm</th>
+                                            <th style={{ ...styles.th, textAlign: 'right', width: 40 }}>Điểm</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -156,15 +157,13 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                                                                 }
                                                                 style={{ flexShrink: 0 }}
                                                             />
-                                                            <div style={{ minWidth: 0 }}>
-                                                                <div style={styles.nodeName}>{n.name}</div>
-                                                                {n.ip && (
-                                                                    <div className="ops-mono" style={styles.nodeIp}>
-                                                                        {n.ip}
-                                                                    </div>
-                                                                )}
-                                                            </div>
+                                                            <span style={styles.nodeName}>{n.name}</span>
                                                         </div>
+                                                    </td>
+                                                    <td style={styles.td}>
+                                                        <span className="ops-mono" style={styles.nodeIp}>
+                                                            {n.ip || '—'}
+                                                        </span>
                                                     </td>
                                                     <td style={{ ...styles.td, textAlign: 'right' }} className="ops-tabular">
                                                         <span style={{ color: loadColor, fontWeight: 700, fontSize: 10.5 }}>
@@ -265,14 +264,18 @@ const styles: Record<string, CSSProperties> = {
     body: {
         maxHeight: 150,
         overflowY: 'auto',
+        overflowX: 'auto',
     },
     miniTable: {
         width: '100%',
-        tableLayout: 'fixed',
+        minWidth: 270,
         borderCollapse: 'collapse',
         fontSize: 11,
     },
     th: {
+        position: 'sticky',
+        top: 0,
+        zIndex: 1,
         padding: '3px 7px',
         fontSize: 10,
         fontWeight: 700,
@@ -280,6 +283,7 @@ const styles: Record<string, CSSProperties> = {
         backgroundColor: 'var(--rmx-table-head-bg)',
         borderBottom: '1px solid var(--border-subtle)',
         textAlign: 'left',
+        whiteSpace: 'nowrap',
     },
     tr: {
         borderBottom: '1px solid var(--border-subtle)',
@@ -287,6 +291,7 @@ const styles: Record<string, CSSProperties> = {
     td: {
         padding: '4px 7px',
         verticalAlign: 'middle',
+        whiteSpace: 'nowrap',
     },
     nodeCell: {
         display: 'flex',

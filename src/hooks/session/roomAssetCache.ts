@@ -1,6 +1,6 @@
 import type { LayoutGeometry } from '@/types/layout';
 import type { ConferenceStatusState } from '@/types/pexip';
-import { parseSvgGeometry } from '@/utils/layout';
+import { getLayoutAliasNames, parseSvgGeometry } from '@/utils/layout';
 
 const LAYOUT_ASSETS_CACHE_TTL_MS = 10 * 60 * 1000;
 
@@ -37,6 +37,16 @@ export function parseLayoutSvgsResult(raw: Record<string, string>): Record<strin
     const parsed: Record<string, LayoutGeometry> = {};
     for (const [name, xml] of Object.entries(raw)) {
         parsed[name] = parseSvgGeometry(xml, name);
+    }
+    // Ánh xạ chéo các alias layout tương đương (VD: `2x2` <-> `4:0`, `3x3` <-> `9:0`, `4x4` <-> `16:0`)
+    // để khi Pexip SSE trả `view: "4:0"` lúc bật Live Monitor, Sân khấu SVG & Layout Picker vẫn tìm thấy geometry.
+    for (const [name, geom] of Object.entries(parsed)) {
+        if (geom.rects.length === 0) continue;
+        for (const alias of getLayoutAliasNames(name)) {
+            if (!parsed[alias] || parsed[alias].rects.length === 0) {
+                parsed[alias] = geom;
+            }
+        }
     }
     return parsed;
 }

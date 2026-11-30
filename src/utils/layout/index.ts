@@ -1,6 +1,7 @@
 export {
     PEXIP_OPS_CALL_TAG,
     extractRequestedLayouts,
+    getLayoutAliasNames,
     getMainSlotCount,
     getMaxSlotsForLayout,
     getSpotlightTimestamp,
@@ -9,6 +10,7 @@ export {
     isInternalApiBot,
     isMultiMainLayout,
     isParticipantVideoOff,
+    resolveLayoutGeometry,
 } from './layoutMetadata';
 export {
     loadPersistedRoomOrder,

@@ -3,6 +3,7 @@ import {
     useEffect,
     useMemo,
     useRef,
+    useState,
     type Dispatch,
     type RefObject,
     type SetStateAction,
@@ -13,6 +14,7 @@ import type { PexipParticipant, RoomSlotsSnapshot } from '@/types/layout';
 import type {
     ApiEndpointDef,
     BatchParticipantAction,
+    BatchProgressState,
     HttpMethod,
     MeetingPreset,
     StageNotice,
@@ -23,6 +25,51 @@ import {
     getSpotlightTimestamp,
     isAdaptiveLayout,
 } from '@/utils/layout';
+
+const BATCH_CONCURRENCY = 10;
+
+const BATCH_ACTION_LABELS: Readonly<Record<BatchParticipantAction, string>> = {
+    mute: 'Tắt tiếng',
+    unmute: 'Mở tiếng',
+    video_muted: 'Tắt hình',
+    video_unmuted: 'Mở hình',
+    allowrxpresentation: 'Cho nhận chia sẻ',
+    denyrxpresentation: 'Chặn nhận chia sẻ',
+    disconnect: 'Ngắt kết nối',
+    unlock: 'Duyệt vào phòng',
+};
+
+async function runWithConcurrency<T, R>(
+    items: readonly T[],
+    concurrency: number,
+    worker: (item: T) => Promise<{ ok: boolean; result: R }>,
+    options?: {
+        onProgress?: (completed: number, failed: number) => void;
+        shouldAbort?: () => boolean;
+    }
+): Promise<R[]> {
+    const results = new Array<R>(items.length);
+    let cursor = 0;
+    let completed = 0;
+    let failed = 0;
+    const workerCount = Math.min(Math.max(1, concurrency), items.length);
+
+    const runWorker = async () => {
+        while (true) {
+            if (options?.shouldAbort?.()) return;
+            const idx = cursor++;
+            if (idx >= items.length) return;
+            const res = await worker(items[idx]);
+            results[idx] = res.result;
+            completed += 1;
+            if (!res.ok) failed += 1;
+            options?.onProgress?.(completed, failed);
+        }
+    };
+
+    await Promise.all(Array.from({ length: workerCount }, runWorker));
+    return results;
+}
 
 const COMPILED_ENDPOINT_MATCHERS = PEXIP_V42_ENDPOINTS.map((ep) => {
     const cleanEp = ep.path.trim().replace(/^\/+/, '');
@@ -69,7 +116,7 @@ interface UseRoomCommandsParams {
     setDragNotice: Dispatch<SetStateAction<StageNotice | null>>;
     syncCalledEndpoint: (method: HttpMethod, path: string, body?: string) => void;
     applyLayoutUpdate: (layout: string, source?: string, allowSingleLayout?: boolean) => void;
-    patchParticipantLocal: (uuid: string | '*', patch: Partial<PexipParticipant>) => void;
+    patchParticipantLocal: (uuid: string | string[] | '*', patch: Partial<PexipParticipant>) => void;
     refreshParticipants: (includePinning?: boolean) => Promise<void>;
     syncReflowPinningForLayout: (layout: string, sourceLabel?: 'local' | 'sse') => Promise<void>;
 }
@@ -101,6 +148,15 @@ export function useRoomCommands({
     refreshParticipants,
     syncReflowPinningForLayout,
 }: UseRoomCommandsParams) {
+    const [batchProgress, setBatchProgress] = useState<BatchProgressState | null>(null);
+    const mountedRef = useRef(true);
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
+
     const ctxRef = useRef({
         token,
         sseConnected,
@@ -141,9 +197,15 @@ export function useRoomCommands({
     ]);
 
     const runEndpoint = useCallback(
-        async (method: HttpMethod, rawPath: string, rawBody?: string) => {
+        async (
+            method: HttpMethod,
+            rawPath: string,
+            rawBody?: string,
+            options?: { trackLoading?: boolean }
+        ): Promise<{ ok: boolean; status: number; data?: unknown; error?: string }> => {
             const ctx = ctxRef.current;
-            setLoading(true);
+            const trackLoading = Boolean(options?.trackLoading);
+            if (trackLoading) setLoading(true);
             try {
                 const resolvedPath = rawPath
                     .replace(/\{uuid\}/g, ctx.selectedUuid.trim())
@@ -221,14 +283,29 @@ export function useRoomCommands({
                             patchParticipantLocal('*', { spotlight: 0 });
                             if (!ctxRef.current.sseConnected) void refreshParticipants();
                         }
+                        return { ok: true, status: res.status, data: res.data };
                     }
-                } else {
-                    setLastResponse(`HTTP ${res.status}:\n${String(res.data)}`);
+
+                    const errText =
+                        typeof res.data.result === 'string'
+                            ? res.data.result
+                            : `HTTP ${res.status} (${String(res.data.status ?? 'failed')})`;
+                    return { ok: false, status: res.status, data: res.data, error: errText };
                 }
+
+                setLastResponse(`HTTP ${res.status}:\n${String(res.data)}`);
+                return {
+                    ok: false,
+                    status: res.status,
+                    data: res.data,
+                    error: `HTTP ${res.status}: ${String(res.data)}`,
+                };
             } catch (err: unknown) {
-                setLastResponse(`Request Error: ${getErrorMessage(err)}`);
+                const msg = getErrorMessage(err);
+                setLastResponse(`Request Error: ${msg}`);
+                return { ok: false, status: 0, error: msg };
             } finally {
-                setLoading(false);
+                if (trackLoading) setLoading(false);
             }
         },
         [
@@ -335,11 +412,46 @@ export function useRoomCommands({
     );
 
     const handleSetClock = useCallback(
-        (payload: Record<string, unknown>) => {
-            void runEndpoint('POST', 'set_clock', JSON.stringify(payload, null, 2));
-        },
+        (payload: Record<string, unknown>) =>
+            runEndpoint('POST', 'set_clock', JSON.stringify(payload, null, 2)),
         [runEndpoint]
     );
+
+    const handleGetClock = useCallback(async (): Promise<{
+        ok: boolean;
+        clock?: Record<string, unknown> | null;
+        error?: string;
+    }> => {
+        const ctx = ctxRef.current;
+        if (!ctx.token) return { ok: false, error: 'Chưa có token phòng họp.' };
+        try {
+            const res = await sendRawPexipRequest({
+                nodeAddress: ctx.resolvedNode,
+                conferenceAlias: ctx.conferenceAlias,
+                token: ctx.token,
+                method: 'GET',
+                path: 'get_clock',
+            });
+            if (isPexipApiSuccess(res)) {
+                const rawResult = res.data.result;
+                const clockObj =
+                    rawResult && typeof rawResult === 'object' && !Array.isArray(rawResult)
+                        ? (rawResult as Record<string, unknown>)
+                        : null;
+                return {
+                    ok: true,
+                    clock: clockObj && typeof clockObj.type === 'string' ? clockObj : null,
+                };
+            }
+            const errText =
+                res.isJson && typeof res.data.result === 'string'
+                    ? res.data.result
+                    : `HTTP ${res.status}`;
+            return { ok: false, error: errText };
+        } catch (err: unknown) {
+            return { ok: false, error: getErrorMessage(err) };
+        }
+    }, []);
 
     const handleDialOut = useCallback(
         (params: {
@@ -387,88 +499,213 @@ export function useRoomCommands({
 
     const handleBatchAction = useCallback(
         async (uuids: string[], action: BatchParticipantAction) => {
-            if (!token || uuids.length === 0) return;
-            setLoading(true);
+            const ctx = ctxRef.current;
+            if (!ctx.token || uuids.length === 0) return;
+            const actionLabel = BATCH_ACTION_LABELS[action] ?? action;
+            if (uuids.length > 1) {
+                setBatchProgress({ label: actionLabel, completed: 0, total: uuids.length, failed: 0 });
+            }
+            let lastProgressTs = 0;
+            const succeededUuids: string[] = [];
+            let failedCount = 0;
+
             try {
-                const results = await Promise.all(
-                    uuids.map(async (uuid) => {
-                        const res = await sendRawPexipRequest({
-                            nodeAddress: resolvedNode,
-                            conferenceAlias,
-                            token,
-                            method: 'POST',
-                            path: `participants/${encodeURIComponent(uuid)}/${action}`,
-                            body: '{}',
-                        });
-                        if (res.status >= 200 && res.status < 300) {
-                            if (action === 'mute') patchParticipantLocal(uuid, { is_muted: 'YES' });
-                            else if (action === 'unmute') patchParticipantLocal(uuid, { is_muted: 'NO' });
-                            else if (action === 'video_muted')
-                                patchParticipantLocal(uuid, { is_video_muted: true });
-                            else if (action === 'video_unmuted')
-                                patchParticipantLocal(uuid, { is_video_muted: false });
+                const results = await runWithConcurrency(
+                    uuids,
+                    BATCH_CONCURRENCY,
+                    async (uuid) => {
+                        try {
+                            const res = await sendRawPexipRequest({
+                                nodeAddress: ctx.resolvedNode,
+                                conferenceAlias: ctx.conferenceAlias,
+                                token: ctx.token,
+                                method: 'POST',
+                                path: `participants/${encodeURIComponent(uuid)}/${action}`,
+                                body: '{}',
+                            });
+                            const ok = isPexipApiSuccess(res);
+                            if (ok) succeededUuids.push(uuid);
+                            return { ok, result: { uuid, status: res.status, data: res.data } };
+                        } catch (err: unknown) {
+                            return {
+                                ok: false,
+                                result: { uuid, status: 0, data: getErrorMessage(err) },
+                            };
                         }
-                        return { uuid, status: res.status, data: res.data };
-                    })
+                    },
+                    {
+                        shouldAbort: () => !mountedRef.current || ctxRef.current.token !== ctx.token,
+                        onProgress: (completed, failed) => {
+                            failedCount = failed;
+                            if (!mountedRef.current || ctxRef.current.token !== ctx.token || uuids.length <= 1) return;
+                            const now = Date.now();
+                            if (completed === uuids.length || now - lastProgressTs >= 80) {
+                                lastProgressTs = now;
+                                setBatchProgress({
+                                    label: actionLabel,
+                                    completed,
+                                    total: uuids.length,
+                                    failed,
+                                });
+                            }
+                        },
+                    }
                 );
+
+                if (!mountedRef.current || ctxRef.current.token !== ctx.token) return;
+
+                if (succeededUuids.length > 0) {
+                    if (action === 'mute') {
+                        patchParticipantLocal(succeededUuids, { is_muted: 'YES' });
+                    } else if (action === 'unmute') {
+                        patchParticipantLocal(succeededUuids, { is_muted: 'NO' });
+                    } else if (action === 'video_muted') {
+                        patchParticipantLocal(succeededUuids, { is_video_muted: true });
+                    } else if (action === 'video_unmuted') {
+                        patchParticipantLocal(succeededUuids, { is_video_muted: false });
+                    }
+                }
+
+                const previewResults = results.length > 50 ? results.slice(0, 50) : results;
+                const truncatedHint =
+                    results.length > 50
+                        ? `\n... (hiển thị 50/${results.length} bản ghi đầu tiên)`
+                        : '';
                 setLastResponse(
-                    `Batch POST /participants/{uuid}/${action} (${uuids.length} điểm cầu):\n${JSON.stringify(
-                        results,
+                    `Batch POST /participants/{uuid}/${action} (${succeededUuids.length}/${uuids.length} thành công, ${failedCount} lỗi):\n${JSON.stringify(
+                        previewResults,
                         null,
                         2
-                    )}`
+                    )}${truncatedHint}`
                 );
-                if (!sseConnected || action === 'disconnect' || action === 'unlock') {
+
+                if (failedCount > 0) {
+                    setDragNotice({
+                        tone: 'error',
+                        text: `${actionLabel}: ${succeededUuids.length}/${uuids.length} điểm cầu thành công (${failedCount} lỗi).`,
+                    });
+                } else if (uuids.length >= 10) {
+                    setDragNotice({
+                        tone: 'info',
+                        text: `Đã ${actionLabel.toLowerCase()} ${succeededUuids.length}/${uuids.length} điểm cầu.`,
+                    });
+                }
+
+                if (!ctx.sseConnected || action === 'disconnect' || action === 'unlock') {
                     void refreshParticipants();
                 }
             } finally {
-                setLoading(false);
+                if (mountedRef.current) {
+                    setBatchProgress(null);
+                }
             }
         },
-        [
-            conferenceAlias,
-            patchParticipantLocal,
-            refreshParticipants,
-            resolvedNode,
-            setLastResponse,
-            setLoading,
-            sseConnected,
-            token,
-        ]
+        [patchParticipantLocal, refreshParticipants, setDragNotice, setLastResponse]
     );
 
     const handleBatchTransfer = useCallback(
         async (uuids: string[], targetAlias: string, targetRole: 'guest' | 'chair') => {
-            if (!token || uuids.length === 0 || !targetAlias) return;
-            setLoading(true);
+            const ctx = ctxRef.current;
+            if (!ctx.token || uuids.length === 0 || !targetAlias) return;
+            const transferLabel = `Chuyển → ${targetAlias}`;
+            if (uuids.length > 1) {
+                setBatchProgress({
+                    label: transferLabel,
+                    completed: 0,
+                    total: uuids.length,
+                    failed: 0,
+                });
+            }
             const body = JSON.stringify({ conference_alias: targetAlias, role: targetRole, pin: '' });
+            let lastProgressTs = 0;
+            let succeededCount = 0;
+            let failedCount = 0;
+
             try {
-                const results = await Promise.all(
-                    uuids.map(async (uuid) => {
-                        const res = await sendRawPexipRequest({
-                            nodeAddress: resolvedNode,
-                            conferenceAlias,
-                            token,
-                            method: 'POST',
-                            path: `participants/${encodeURIComponent(uuid)}/transfer`,
-                            body,
-                        });
-                        return { uuid, target: targetAlias, status: res.status, data: res.data };
-                    })
+                const results = await runWithConcurrency(
+                    uuids,
+                    BATCH_CONCURRENCY,
+                    async (uuid) => {
+                        try {
+                            const res = await sendRawPexipRequest({
+                                nodeAddress: ctx.resolvedNode,
+                                conferenceAlias: ctx.conferenceAlias,
+                                token: ctx.token,
+                                method: 'POST',
+                                path: `participants/${encodeURIComponent(uuid)}/transfer`,
+                                body,
+                            });
+                            const ok = isPexipApiSuccess(res);
+                            if (ok) succeededCount += 1;
+                            return {
+                                ok,
+                                result: { uuid, target: targetAlias, status: res.status, data: res.data },
+                            };
+                        } catch (err: unknown) {
+                            return {
+                                ok: false,
+                                result: {
+                                    uuid,
+                                    target: targetAlias,
+                                    status: 0,
+                                    data: getErrorMessage(err),
+                                },
+                            };
+                        }
+                    },
+                    {
+                        shouldAbort: () => !mountedRef.current || ctxRef.current.token !== ctx.token,
+                        onProgress: (completed, failed) => {
+                            failedCount = failed;
+                            if (!mountedRef.current || ctxRef.current.token !== ctx.token || uuids.length <= 1) return;
+                            const now = Date.now();
+                            if (completed === uuids.length || now - lastProgressTs >= 80) {
+                                lastProgressTs = now;
+                                setBatchProgress({
+                                    label: transferLabel,
+                                    completed,
+                                    total: uuids.length,
+                                    failed,
+                                });
+                            }
+                        },
+                    }
                 );
+
+                if (!mountedRef.current || ctxRef.current.token !== ctx.token) return;
+
+                const previewResults = results.length > 50 ? results.slice(0, 50) : results;
+                const truncatedHint =
+                    results.length > 50
+                        ? `\n... (hiển thị 50/${results.length} bản ghi đầu tiên)`
+                        : '';
                 setLastResponse(
-                    `Batch Transfer → ${targetAlias} (${uuids.length} điểm cầu):\n${JSON.stringify(
-                        results,
+                    `Batch Transfer → ${targetAlias} (${succeededCount}/${uuids.length} thành công, ${failedCount} lỗi):\n${JSON.stringify(
+                        previewResults,
                         null,
                         2
-                    )}`
+                    )}${truncatedHint}`
                 );
+
+                if (failedCount > 0) {
+                    setDragNotice({
+                        tone: 'error',
+                        text: `Điều chuyển sang "${targetAlias}": ${succeededCount}/${uuids.length} thành công (${failedCount} lỗi).`,
+                    });
+                } else {
+                    setDragNotice({
+                        tone: 'info',
+                        text: `Đã điều chuyển ${succeededCount} điểm cầu sang phòng "${targetAlias}".`,
+                    });
+                }
                 void refreshParticipants();
             } finally {
-                setLoading(false);
+                if (mountedRef.current) {
+                    setBatchProgress(null);
+                }
             }
         },
-        [conferenceAlias, refreshParticipants, resolvedNode, setLastResponse, setLoading, token]
+        [refreshParticipants, setDragNotice, setLastResponse]
     );
 
     const handleApplyPreset = useCallback(
@@ -532,6 +769,7 @@ export function useRoomCommands({
 
     return useMemo(
         () => ({
+            batchProgress,
             runEndpoint,
             handleQuickLayout,
             handleToggleSpotlight,
@@ -543,6 +781,7 @@ export function useRoomCommands({
             handleLowerAllHands,
             handleSetBanner,
             handleSetClock,
+            handleGetClock,
             handleDialOut,
             handleToggleLock,
             handleToggleMuteGuests,
@@ -553,6 +792,7 @@ export function useRoomCommands({
             handleApplyPreset,
         }),
         [
+            batchProgress,
             handleApplyPreset,
             handleBatchAction,
             handleBatchTransfer,
@@ -564,6 +804,7 @@ export function useRoomCommands({
             handleQuickLayout,
             handleSetBanner,
             handleSetClock,
+            handleGetClock,
             handleStopPresentation,
             handleToggleGuestsCanPresent,
             handleToggleLock,

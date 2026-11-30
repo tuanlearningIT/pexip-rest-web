@@ -206,6 +206,22 @@ export type BatchParticipantAction =
     | 'disconnect'
     | 'unlock';
 
+export interface BatchProgressState {
+    label: string;
+    completed: number;
+    total: number;
+    failed: number;
+}
+
+export type QuickSelectMode =
+    | 'all'
+    | 'guests'
+    | 'hosts'
+    | 'unmuted'
+    | 'poor'
+    | 'raised_hand'
+    | 'invert';
+
 export interface RoomTabItem {
     id: string;
     roomLabel?: string;

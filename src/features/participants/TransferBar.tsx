@@ -2,6 +2,8 @@ import { memo, useState, type FC } from 'react';
 import { ArrowRightLeft } from 'lucide-react';
 import type { ClusterRoomOverview } from '@/types/pexip';
 
+const LARGE_TRANSFER_CONFIRM_THRESHOLD = 20;
+
 interface TransferBarProps {
     busy: boolean;
     selectedUuids: string[];
@@ -15,6 +17,21 @@ export const TransferBar: FC<TransferBarProps> = memo(
         const [transferTarget, setTransferTarget] = useState('');
         const [transferRole, setTransferRole] = useState<'guest' | 'chair'>('guest');
         const hasSelection = selectedUuids.length > 0;
+        const cleanTarget = transferTarget.trim();
+
+        const handleSubmit = () => {
+            if (!hasSelection || !cleanTarget) return;
+            if (
+                selectedUuids.length >= LARGE_TRANSFER_CONFIRM_THRESHOLD &&
+                !window.confirm(
+                    `Xác nhận điều chuyển ${selectedUuids.length} điểm cầu sang phòng "${cleanTarget}"?`
+                )
+            ) {
+                return;
+            }
+            onBatchTransfer(selectedUuids, cleanTarget, transferRole);
+            onClearSelection();
+        };
 
         return (
             <div
@@ -23,15 +40,27 @@ export const TransferBar: FC<TransferBarProps> = memo(
                     alignItems: 'center',
                     gap: 6,
                     flexWrap: 'wrap',
+                    minWidth: 0,
                 }}
             >
-                <ArrowRightLeft size={13} color="var(--text-accent)" />
-                <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 600 }}>
+                <span
+                    style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        fontSize: 11,
+                        color: 'var(--text-muted)',
+                        fontWeight: 600,
+                        whiteSpace: 'nowrap',
+                    }}
+                >
+                    <ArrowRightLeft size={12} color="var(--text-accent)" />
                     Điều chuyển nhóm sang phòng khác:
                 </span>
                 {otherRooms.length > 0 && (
                     <select
                         className="ops-select ops-select--sm"
+                        style={{ minWidth: 115, maxWidth: 185 }}
                         value={
                             otherRooms.some((r) => r.primaryAlias === transferTarget)
                                 ? transferTarget
@@ -49,13 +78,14 @@ export const TransferBar: FC<TransferBarProps> = memo(
                 )}
                 <input
                     className="ops-input ops-input--sm"
-                    style={{ width: 185 }}
+                    style={{ flex: '1 1 130px', minWidth: 110, maxWidth: 185 }}
                     value={transferTarget}
                     onChange={(e) => setTransferTarget(e.target.value)}
                     placeholder="Hoặc nhập alias phòng đích"
                 />
                 <select
                     className="ops-select ops-select--sm"
+                    style={{ minWidth: 105 }}
                     value={transferRole}
                     onChange={(e) => setTransferRole(e.target.value as 'guest' | 'chair')}
                 >
@@ -64,14 +94,12 @@ export const TransferBar: FC<TransferBarProps> = memo(
                 </select>
                 <button
                     type="button"
-                    disabled={busy || !hasSelection || !transferTarget.trim()}
-                    onClick={() => {
-                        onBatchTransfer(selectedUuids, transferTarget.trim(), transferRole);
-                        onClearSelection();
-                    }}
+                    disabled={busy || !hasSelection || !cleanTarget}
+                    onClick={handleSubmit}
                     className="ops-btn ops-btn--sm ops-btn--primary"
+                    title="Chuyển nhóm điểm cầu đã chọn sang phòng đích"
                 >
-                    Chuyển {hasSelection ? `(${selectedUuids.length})` : ''} sang phòng đích
+                    Chuyển{hasSelection ? ` (${selectedUuids.length})` : ''}
                 </button>
             </div>
         );

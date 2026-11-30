@@ -1,4 +1,4 @@
-import { memo, type CSSProperties, type FC } from 'react';
+import { memo, useRef, type CSSProperties, type FC } from 'react';
 import {
     Check,
     Clock,
@@ -35,7 +35,7 @@ interface ParticipantGroupRowProps {
     canControl: boolean;
     busy: boolean;
     qos?: ParticipantQosSummary;
-    onToggleSelect: (uuid: string) => void;
+    onToggleSelect: (uuid: string, shiftKey?: boolean) => void;
     onSingleAction: (uuids: string[], action: BatchParticipantAction) => void;
     onToggleRole?: (uuid: string, nextRole: Role) => void;
     onToggleSpotlight?: (uuid: string, enabled: boolean) => void;
@@ -116,6 +116,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
         onToggleSpotlight,
         onCopyUuid,
     }) => {
+        const lastShiftRef = useRef(false);
         const startTime = slotItem?.start_time ?? p.start_time;
 
         const isWaiting = String(p.service_type ?? '').toLowerCase() === 'waiting_room';
@@ -147,13 +148,20 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                 : undefined;
 
         return (
-            <tr className={rowClass}>
+            <tr className={rowClass} style={styles.row}>
                 {canControl && (
                     <td style={styles.checkCell}>
                         <input
                             type="checkbox"
                             checked={isChecked}
-                            onChange={() => onToggleSelect(p.uuid)}
+                            onClick={(e) => {
+                                lastShiftRef.current = e.shiftKey;
+                            }}
+                            onChange={() => {
+                                const shiftKey = lastShiftRef.current;
+                                lastShiftRef.current = false;
+                                onToggleSelect(p.uuid, shiftKey);
+                            }}
                             style={styles.checkbox}
                             aria-label={`Chọn ${displayName}`}
                         />
@@ -163,27 +171,12 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                 {/* Tên điểm cầu + icon trạng thái nhanh */}
                 <td>
                     <div style={styles.nameCell}>
-                        <span
-                            className={isSpeaking ? 'ops-live-dot' : undefined}
-                            style={{
-                                ...styles.statusDot,
-                                backgroundColor: isWaiting
-                                    ? 'var(--status-warning)'
-                                    : qualityDotColor,
-                            }}
-                            title={isWaiting ? 'Đang ở phòng chờ' : qualityTooltip}
-                        />
                         <strong style={styles.nameText} title={displayName}>
                             {displayName}
                         </strong>
                         {isSpeaking && (
                             <span title="Đang nói" style={{ display: 'inline-flex', color: 'var(--badge-emerald-text)' }}>
                                 <Volume2 size={11} />
-                            </span>
-                        )}
-                        {!isAdaptive && isSpotlighted && !isQueuedSpotlight && (
-                            <span title="Đang Spotlight" style={{ display: 'inline-flex', color: 'var(--badge-amber-text)' }}>
-                                <Star size={11} />
                             </span>
                         )}
                         {isQueuedSpotlight && (
@@ -385,6 +378,9 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
 );
 
 const styles: Record<string, CSSProperties> = {
+    row: {
+        height: 31,
+    },
     checkCell: {
         width: 30,
         textAlign: 'center',
@@ -401,12 +397,6 @@ const styles: Record<string, CSSProperties> = {
         alignItems: 'center',
         gap: 5,
         minWidth: 0,
-    },
-    statusDot: {
-        width: 7,
-        height: 7,
-        borderRadius: '50%',
-        flexShrink: 0,
     },
     nameText: {
         fontSize: 12,

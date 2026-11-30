@@ -1,4 +1,4 @@
-import { memo, useState, type FC, type ReactNode } from 'react';
+import { memo, useCallback, useState, type FC, type ReactNode } from 'react';
 import {
     Activity,
     Bookmark,
@@ -18,6 +18,11 @@ import type {
 } from '../../types/pexip';
 import { BannerTab } from './BannerTab';
 import { ClockTab } from './ClockTab';
+import {
+    DEFAULT_CLOCK_DRAFT,
+    type ClockDraftState,
+    type ClockMode,
+} from './clockTypes';
 import { DialOutTab } from './DialOutTab';
 import { PresetsTab } from './PresetsTab';
 import { RoomControlsTab } from './RoomControlsTab';
@@ -35,7 +40,12 @@ export interface MeetingOpsToolbarProps {
     hasMgmtAuth: boolean;
     onToggleQos: () => void;
     onSetBanner: (text: string) => void;
-    onSetClock: (payload: Record<string, unknown>) => void;
+    onSetClock: (payload: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
+    onGetClock?: () => Promise<{
+        ok: boolean;
+        clock?: Record<string, unknown> | null;
+        error?: string;
+    }>;
     onDialOut: (params: {
         destination: string;
         protocol: 'sip' | 'h323' | 'rtmp' | 'mssip';
@@ -65,6 +75,7 @@ const MeetingOpsToolbarComponent: FC<MeetingOpsToolbarProps> = ({
     onToggleQos,
     onSetBanner,
     onSetClock,
+    onGetClock,
     onDialOut,
     onToggleLock,
     onToggleMuteGuests,
@@ -76,6 +87,18 @@ const MeetingOpsToolbarComponent: FC<MeetingOpsToolbarProps> = ({
     const [activeTab, setActiveTab] = useState<OpsTabKey>('banner');
     const [bannerText, setBannerText] = useState('');
     const [lastClockPayload, setLastClockPayload] = useState<Record<string, unknown> | null>(null);
+    const [clockDraft, setClockDraft] = useState<ClockDraftState>(DEFAULT_CLOCK_DRAFT);
+    const [clockSyncedOnce, setClockSyncedOnce] = useState(false);
+    const [activeClockMode, setActiveClockMode] = useState<ClockMode | null>(null);
+    const [countdownEndAtMs, setCountdownEndAtMs] = useState<number | null>(null);
+    const handleActiveClockStateChange = useCallback(
+        (mode: ClockMode | null, synced: boolean, nextEndAtMs?: number | null) => {
+            setActiveClockMode(mode);
+            if (synced) setClockSyncedOnce(true);
+            if (nextEndAtMs !== undefined) setCountdownEndAtMs(nextEndAtMs);
+        },
+        []
+    );
     const { contacts, presets, updateContacts, updatePresets } = useOpsStorage();
 
     if (!canControl) return null;
@@ -175,7 +198,14 @@ const MeetingOpsToolbarComponent: FC<MeetingOpsToolbarProps> = ({
                     {activeTab === 'clock' && (
                         <ClockTab
                             busy={busy}
+                            draft={clockDraft}
+                            hasSyncedOnce={clockSyncedOnce}
+                            activeMode={activeClockMode}
+                            countdownEndAtMs={countdownEndAtMs}
+                            onDraftChange={setClockDraft}
+                            onActiveStateChange={handleActiveClockStateChange}
                             onSetClock={onSetClock}
+                            onGetClock={onGetClock}
                             onClockPayloadChange={setLastClockPayload}
                         />
                     )}

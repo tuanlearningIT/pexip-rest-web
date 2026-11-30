@@ -183,6 +183,10 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             '// Kết quả JSON từ Pexip sẽ hiển thị ở đây...'
         );
         const [loading, setLoading] = useState(false);
+        const [roomActionBusy, setRoomActionBusy] = useState(false);
+        const [drawerBusy, setDrawerBusy] = useState(false);
+        const [participantsActionBusy, setParticipantsActionBusy] = useState(false);
+        const [opsToolbarBusy, setOpsToolbarBusy] = useState(false);
         const [showInviteModal, setShowInviteModal] = useState(false);
         const [showDevStudio, setShowDevStudio] = useState(false);
         const [showConnEditor, setShowConnEditor] = useState(false);
@@ -198,6 +202,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         );
 
         const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('participants');
+        const [opsTabMounted, setOpsTabMounted] = useState(false);
         const [stageVisible, setStageVisible] = useState(true);
         const [rightPanelOpen, setRightPanelOpen] = useState<boolean>(true);
         const [isDragDialOver, setIsDragDialOver] = useState(false);
@@ -516,11 +521,11 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         }, []);
 
         const handleExecuteEndpoint = useCallback(() => {
-            void runEndpoint(customMethod, customPath, requestBody);
+            void runEndpoint(customMethod, customPath, requestBody, { trackLoading: true });
         }, [customMethod, customPath, requestBody, runEndpoint]);
 
         const handleStartRecording = useCallback(async () => {
-            setLoading(true);
+            setRoomActionBusy(true);
             try {
                 const targetId = backendConfId ?? conferenceAlias.trim();
                 await opsApi.startRecording(targetId, snapshotRef.current?.layout || currentView);
@@ -531,12 +536,12 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             } catch (err) {
                 setDragNotice({ tone: 'error', text: `Lỗi bật ghi hình: ${getErrorMessage(err)}` });
             } finally {
-                setLoading(false);
+                setRoomActionBusy(false);
             }
         }, [backendConfId, conferenceAlias, currentView, setDragNotice]);
 
         const handleStopRecording = useCallback(async () => {
-            setLoading(true);
+            setRoomActionBusy(true);
             try {
                 const targetId = backendConfId ?? conferenceAlias.trim();
                 await opsApi.stopRecording(targetId, snapshotRef.current?.layout || currentView);
@@ -547,12 +552,12 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             } catch (err) {
                 setDragNotice({ tone: 'error', text: `Lỗi dừng ghi hình: ${getErrorMessage(err)}` });
             } finally {
-                setLoading(false);
+                setRoomActionBusy(false);
             }
         }, [backendConfId, conferenceAlias, currentView, setDragNotice]);
 
         const handleEndConference = useCallback(async () => {
-            setLoading(true);
+            setRoomActionBusy(true);
             try {
                 if (backendOnline) {
                     const targetId = backendConfId ?? conferenceAlias.trim();
@@ -564,7 +569,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             } catch (err) {
                 setDragNotice({ tone: 'error', text: `Lỗi kết thúc phòng: ${getErrorMessage(err)}` });
             } finally {
-                setLoading(false);
+                setRoomActionBusy(false);
             }
         }, [backendConfId, backendOnline, conferenceAlias, runEndpoint, setDragNotice]);
 
@@ -644,7 +649,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
 
         const handleStartTemplateFromDrawer = useCallback(
             (templateId: string) => {
-                setLoading(true);
+                setDrawerBusy(true);
                 void opsApi
                     .startTemplate(templateId)
                     .then(() => {
@@ -653,7 +658,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                     .catch((err) => {
                         setDragNotice({ tone: 'error', text: `Lỗi chạy mẫu: ${getErrorMessage(err)}` });
                     })
-                    .finally(() => setLoading(false));
+                    .finally(() => setDrawerBusy(false));
             },
             [setDragNotice]
         );
@@ -661,7 +666,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         const handleReconnectParticipants = useCallback(
             (uuids: string[]) => {
                 if (!backendOnline || uuids.length === 0) return;
-                setLoading(true);
+                setParticipantsActionBusy(true);
                 void opsApi
                     .reconnectParticipants(uuids)
                     .then(() => {
@@ -670,7 +675,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                     .catch((err) => {
                         setDragNotice({ tone: 'error', text: `Lỗi gọi lại: ${getErrorMessage(err)}` });
                     })
-                    .finally(() => setLoading(false));
+                    .finally(() => setParticipantsActionBusy(false));
             },
             [backendOnline, setDragNotice]
         );
@@ -686,16 +691,16 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         const handleSetRoleParticipants = useCallback(
             (uuids: string[], nextRole: Role) => {
                 if (!backendOnline || uuids.length === 0) return;
-                setLoading(true);
+                setParticipantsActionBusy(true);
                 void opsApi
                     .setParticipantsRole(uuids, nextRole)
                     .then(() => {
-                        for (const id of uuids) patchParticipantLocal(id, { role: nextRole });
+                        patchParticipantLocal(uuids, { role: nextRole });
                     })
                     .catch((err) => {
                         setDragNotice({ tone: 'error', text: `Lỗi đổi vai trò: ${getErrorMessage(err)}` });
                     })
-                    .finally(() => setLoading(false));
+                    .finally(() => setParticipantsActionBusy(false));
             },
             [backendOnline, patchParticipantLocal, setDragNotice]
         );
@@ -763,16 +768,24 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         const handleToggleRightPanel = useCallback(() => setRightPanelOpen((v) => !v), []);
         const handleToggleStage = useCallback(() => setStageVisible((v) => !v), []);
         const handleToggleConnEditor = useCallback(() => {
-            setShowConnEditor((prev) => {
-                if (!prev) {
-                    setDraftNode(nodeAddress);
-                    setDraftAlias(conferenceAlias);
-                    setDraftDisplayName(displayName);
-                    setDraftPin(pin);
-                }
-                return !prev;
-            });
-        }, [conferenceAlias, displayName, nodeAddress, pin]);
+            if (!showConnEditor) {
+                setDraftNode(nodeAddress);
+                setDraftAlias(conferenceAlias);
+                setDraftDisplayName(displayName);
+                setDraftPin(pin);
+            }
+            setShowConnEditor((prev) => !prev);
+        }, [conferenceAlias, displayName, nodeAddress, pin, showConnEditor]);
+
+        const handleApplyPresetSafe = useCallback(
+            (preset: Parameters<typeof commands.handleApplyPreset>[0], dialContacts: boolean) => {
+                setOpsToolbarBusy(true);
+                void commands
+                    .handleApplyPreset(preset, dialContacts)
+                    .finally(() => setOpsToolbarBusy(false));
+            },
+            [commands]
+        );
 
         const handleDraftReconnectClick = useCallback(() => {
             const unchanged =
@@ -898,7 +911,8 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             [canControlSlots, handleDialFromDrawer]
         );
         const quickLayouts = availableLayouts.length > 0 ? availableLayouts : FALLBACK_QUICK_LAYOUTS;
-        const busy = loading || pinning.isReordering;
+        const roomStripBusy = roomActionBusy || pinning.isReordering;
+        const participantsBusy = participantsActionBusy || Boolean(commands.batchProgress);
         const isLiveMonitorActive =
             liveMonitor.status === 'live' || liveMonitor.status === 'connecting';
         const isWaitingInitialLayoutSync =
@@ -969,7 +983,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                     inspectorOpen={effectiveInspectorOpen}
                     onCloseInspector={closeInspector}
                     canControl={canControlSlots}
-                    busy={busy}
+                    busy={roomStripBusy}
                     conferenceAlias={conferenceAlias}
                     nodeLabel={resolvedNode}
                     selfUuid={selfUuid}
@@ -1116,7 +1130,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                             <RaisedHandsQueue
                                 participants={participants}
                                 canControl={canControlSlots}
-                                busy={busy}
+                                busy={participantsBusy}
                                 onGrantFloor={commands.handleGrantFloor}
                                 onLowerHand={commands.handleLowerHand}
                                 onLowerAllHands={commands.handleLowerAllHands}
@@ -1168,7 +1182,10 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                             type="button"
                                             role="tab"
                                             aria-selected={workbenchTab === 'ops'}
-                                            onClick={() => setWorkbenchTab('ops')}
+                                            onClick={() => {
+                                                setOpsTabMounted(true);
+                                                setWorkbenchTab('ops');
+                                            }}
                                             className={`ops-workbench-tab${workbenchTab === 'ops' ? ' ops-workbench-tab--active' : ''}`}
                                         >
                                             <SlidersHorizontal size={13} />
@@ -1189,7 +1206,8 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                             snapshot={snapshot}
                                             isTabActive={isActive}
                                             canControl={canControlSlots}
-                                            busy={busy}
+                                            busy={participantsBusy}
+                                            batchProgress={commands.batchProgress}
                                             qosByUuid={qos.qosByUuid}
                                             availableRooms={availableRooms}
                                             currentAlias={conferenceAlias}
@@ -1208,30 +1226,37 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                         />
                                     )}
 
-                                    {workbenchTab === 'ops' && canControlSlots && (
-                                        <Suspense fallback={null}>
-                                            <LazyMeetingOpsToolbar
-                                                embedded
-                                                canControl={canControlSlots}
-                                                busy={busy}
-                                                currentLayout={snapshot?.layout || currentView}
-                                                pinnedSlotMap={pinnedSlotMap}
-                                                conferenceStatus={conferenceStatus}
-                                                presenter={presenter}
-                                                qosEnabled={qos.qosEnabled}
-                                                qosLoading={qos.qosLoading}
-                                                hasMgmtAuth={qos.hasMgmtAuth}
-                                                onToggleQos={qos.toggleQos}
-                                                onSetBanner={commands.handleSetBanner}
-                                                onSetClock={commands.handleSetClock}
-                                                onDialOut={commands.handleDialOut}
-                                                onToggleLock={commands.handleToggleLock}
-                                                onToggleMuteGuests={commands.handleToggleMuteGuests}
-                                                onToggleGuestsCanPresent={commands.handleToggleGuestsCanPresent}
-                                                onStopPresentation={commands.handleStopPresentation}
-                                                onApplyPreset={commands.handleApplyPreset}
-                                            />
-                                        </Suspense>
+                                    {opsTabMounted && canControlSlots && (
+                                        <div
+                                            style={{
+                                                display: workbenchTab === 'ops' ? 'block' : 'none',
+                                            }}
+                                        >
+                                            <Suspense fallback={null}>
+                                                <LazyMeetingOpsToolbar
+                                                    embedded
+                                                    canControl={canControlSlots}
+                                                    busy={opsToolbarBusy}
+                                                    currentLayout={snapshot?.layout || currentView}
+                                                    pinnedSlotMap={pinnedSlotMap}
+                                                    conferenceStatus={conferenceStatus}
+                                                    presenter={presenter}
+                                                    qosEnabled={qos.qosEnabled}
+                                                    qosLoading={qos.qosLoading}
+                                                    hasMgmtAuth={qos.hasMgmtAuth}
+                                                    onToggleQos={qos.toggleQos}
+                                                    onSetBanner={commands.handleSetBanner}
+                                                    onSetClock={commands.handleSetClock}
+                                                    onGetClock={commands.handleGetClock}
+                                                    onDialOut={commands.handleDialOut}
+                                                    onToggleLock={commands.handleToggleLock}
+                                                    onToggleMuteGuests={commands.handleToggleMuteGuests}
+                                                    onToggleGuestsCanPresent={commands.handleToggleGuestsCanPresent}
+                                                    onStopPresentation={commands.handleStopPresentation}
+                                                    onApplyPreset={handleApplyPresetSafe}
+                                                />
+                                            </Suspense>
+                                        </div>
                                     )}
                                 </div>
                             </section>
@@ -1265,7 +1290,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                 connectedAliases={connectedAliases}
                                 dialingAliases={dialingAliases}
                                 disconnectedAliases={disconnectedAliases}
-                                busy={busy}
+                                busy={drawerBusy}
                                 onDialTarget={handleDialFromDrawer}
                                 onStartTemplate={handleStartTemplateFromDrawer}
                             />
@@ -1280,7 +1305,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                             connectedAliases={connectedAliases}
                             dialingAliases={dialingAliases}
                             backendOnline={backendOnline}
-                            busy={busy}
+                            busy={drawerBusy}
                             onClose={handleCloseInvite}
                             onSubmit={handleInviteSubmit}
                         />

@@ -28,6 +28,7 @@ import {
     isInternalApiBot,
     isParticipantVideoOff,
     parsePinningConfigToSlotMap,
+    resolveLayoutGeometry,
 } from '@/utils/layout';
 import {
     cacheNodeLayoutAssets,
@@ -393,12 +394,27 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
     );
 
     const patchParticipantLocal = useCallback(
-        (uuid: string | '*', patch: Partial<PexipParticipant>) => {
+        (uuid: string | string[] | '*', patch: Partial<PexipParticipant>) => {
             const current = participantsBufferRef.current;
             const next: Record<string, PexipParticipant> = { ...current };
             const unspotlightedUuids: string[] = [];
             const turnedVideoOffUuids: string[] = [];
             const turnedVideoOnUuids: string[] = [];
+
+            const applyToOne = (targetId: string) => {
+                const prevP = next[targetId];
+                if (!prevP) return;
+                const updatedP = { ...prevP, ...patch };
+                if (patch.spotlight === 0 && getSpotlightTimestamp(prevP) > 0) {
+                    unspotlightedUuids.push(targetId);
+                }
+                if (!isParticipantVideoOff(prevP) && isParticipantVideoOff(updatedP)) {
+                    turnedVideoOffUuids.push(targetId);
+                } else if (isParticipantVideoOff(prevP) && !isParticipantVideoOff(updatedP)) {
+                    turnedVideoOnUuids.push(targetId);
+                }
+                next[targetId] = updatedP;
+            };
 
             if (uuid === '*') {
                 if (patch.spotlight === 0) {
@@ -410,18 +426,10 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                 for (const key of Object.keys(next)) {
                     next[key] = { ...next[key], ...patch };
                 }
-            } else if (next[uuid]) {
-                const prevP = next[uuid];
-                const updatedP = { ...prevP, ...patch };
-                if (patch.spotlight === 0 && getSpotlightTimestamp(prevP) > 0) {
-                    unspotlightedUuids.push(uuid);
-                }
-                if (!isParticipantVideoOff(prevP) && isParticipantVideoOff(updatedP)) {
-                    turnedVideoOffUuids.push(uuid);
-                } else if (isParticipantVideoOff(prevP) && !isParticipantVideoOff(updatedP)) {
-                    turnedVideoOnUuids.push(uuid);
-                }
-                next[uuid] = updatedP;
+            } else if (Array.isArray(uuid)) {
+                for (const id of uuid) applyToOne(id);
+            } else {
+                applyToOne(uuid);
             }
             participantsBufferRef.current = next;
             setParticipants(next);
@@ -429,8 +437,12 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             if (unspotlightedUuids.length > 0) {
                 preserveVisualOrderOnUnspotlight(unspotlightedUuids);
             }
-            for (const id of turnedVideoOffUuids) demoteVideoOffParticipant(id);
-            for (const id of turnedVideoOnUuids) clearVideoDemotedParticipant(id);
+            if (turnedVideoOffUuids.length > 0) {
+                demoteVideoOffParticipant(turnedVideoOffUuids);
+            }
+            if (turnedVideoOnUuids.length > 0) {
+                clearVideoDemotedParticipant(turnedVideoOnUuids);
+            }
         },
         [clearVideoDemotedParticipant, demoteVideoOffParticipant, preserveVisualOrderOnUnspotlight]
     );
@@ -884,14 +896,16 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
 
             autoReconnectTimerRef.current = window.setTimeout(async () => {
                 autoReconnectTimerRef.current = null;
-                if (manualDisconnectRef.current) return;
+                if (!mountedRef.current || manualDisconnectRef.current) return;
                 try {
                     const json = await requestTokenRef.current(creds.displayName, creds.pin, true);
+                    if (!mountedRef.current || manualDisconnectRef.current) return;
                     if (json && json.status === 'success') return;
                     const errHint =
                         typeof json?.result === 'string' ? json.result : 'Không thể lấy token mới';
                     scheduleFullReconnectRef.current(errHint);
                 } catch {
+                    if (!mountedRef.current || manualDisconnectRef.current) return;
                     scheduleFullReconnectRef.current('Mất kết nối tới Conferencing Node');
                 }
             }, delayMs);
@@ -962,7 +976,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
     }, []);
 
     const activeGeometry = useMemo<LayoutGeometry>(() => {
-        const matched = layoutGeometries[currentView];
+        const matched = resolveLayoutGeometry(currentView, layoutGeometries);
         if (matched && matched.maxSlots > 0) return matched;
         const knownMax = getMaxSlotsForLayout(currentView);
         if (knownMax) return { maxSlots: knownMax, rects: [] };

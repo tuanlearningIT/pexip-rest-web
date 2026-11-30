@@ -1,4 +1,4 @@
-import { isInternalCallTag, PEXIP_OPS_CALL_TAG } from '../../../shared/constants';
+import { isInternalCallTag, PEXIP_OPS_CALL_TAG } from '@contracts/constants';
 import type { LayoutGeometry, PexipParticipant, RequestedLayoutObject } from '../../types/layout';
 
 const KNOWN_LAYOUT_MAX_SLOTS: Readonly<Record<string, number>> = {
@@ -55,6 +55,107 @@ const ADAPTIVE_LAYOUTS = new Set([
 
 const ELIGIBLE_SERVICE_TYPES = new Set(['conference', 'lecture', 'gateway']);
 
+// Pexip MCU thường trả về tên layout dạng tỉ lệ (`4:0`, `9:0`, `16:0`, `25:0`) trong SSE `layout`
+// khi có WebRTC Live Monitor, trong khi `layout_svgs` lại dùng tên lưới (`2x2`, `3x3`, `4x4`, `5x5`).
+const LAYOUT_ALIAS_GROUPS: ReadonlyArray<readonly string[]> = [
+    ['1:0', 'one_main_zero_pips'],
+    ['1:1', 'two_mains_zero_pips'],
+    ['4:0', '2x2', 'four_mains_zero_pips'],
+    ['9:0', '3x3', 'nine_mains_zero_pips'],
+    ['16:0', '4x4', 'sixteen_mains_zero_pips'],
+    ['25:0', '5x5', 'twentyfive_mains_zero_pips'],
+    ['1:7', 'one_main_seven_pips'],
+    ['1:21', 'one_main_twentyone_pips'],
+    ['2:21', 'two_mains_twentyone_pips'],
+    ['1:33', 'one_main_thirtythree_pips'],
+];
+
+const LAYOUT_ALIASES_MAP: ReadonlyMap<string, readonly string[]> = (() => {
+    const map = new Map<string, readonly string[]>();
+    for (const group of LAYOUT_ALIAS_GROUPS) {
+        for (const name of group) {
+            map.set(name, group);
+        }
+    }
+    return map;
+})();
+
+const FALLBACK_GRID_DIMS: Readonly<Record<string, [cols: number, rows: number]>> = {
+    '1:0': [1, 1],
+    one_main_zero_pips: [1, 1],
+    '1:1': [2, 1],
+    two_mains_zero_pips: [2, 1],
+    '4:0': [2, 2],
+    '2x2': [2, 2],
+    four_mains_zero_pips: [2, 2],
+    '9:0': [3, 3],
+    '3x3': [3, 3],
+    nine_mains_zero_pips: [3, 3],
+    '16:0': [4, 4],
+    '4x4': [4, 4],
+    sixteen_mains_zero_pips: [4, 4],
+    '25:0': [5, 5],
+    '5x5': [5, 5],
+    twentyfive_mains_zero_pips: [5, 5],
+};
+
+export function getLayoutAliasNames(layoutName: string): readonly string[] {
+    const normalized = layoutName.trim().toLowerCase();
+    return LAYOUT_ALIASES_MAP.get(normalized) ?? [layoutName];
+}
+
+function buildFallbackGridGeometry(layoutName: string): LayoutGeometry | null {
+    const dims = FALLBACK_GRID_DIMS[layoutName.trim().toLowerCase()];
+    if (!dims) return null;
+    const [cols, rows] = dims;
+    const canvasWidth = 1600;
+    const canvasHeight = 900;
+    const padX = 40;
+    const padY = 30;
+    const gap = 16;
+    const cellW = (canvasWidth - padX * 2 - gap * (cols - 1)) / cols;
+    const cellH = (canvasHeight - padY * 2 - gap * (rows - 1)) / rows;
+    const rects = [];
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+            rects.push({
+                slot: r * cols + c,
+                x: Math.round(padX + c * (cellW + gap)),
+                y: Math.round(padY + r * (cellH + gap)),
+                width: Math.round(cellW),
+                height: Math.round(cellH),
+            });
+        }
+    }
+    return {
+        maxSlots: cols * rows,
+        canvasX: 0,
+        canvasY: 0,
+        canvasWidth,
+        canvasHeight,
+        rects,
+    };
+}
+
+export function resolveLayoutGeometry(
+    layoutName: string,
+    layoutGeometries?: Record<string, LayoutGeometry>
+): LayoutGeometry | null {
+    if (!layoutName) return null;
+    if (layoutGeometries) {
+        const direct = layoutGeometries[layoutName];
+        if (direct && direct.maxSlots > 0 && direct.rects.length > 0) return direct;
+
+        for (const alias of getLayoutAliasNames(layoutName)) {
+            const candidate = layoutGeometries[alias];
+            if (candidate && candidate.maxSlots > 0 && candidate.rects.length > 0) {
+                return candidate;
+            }
+        }
+    }
+    return buildFallbackGridGeometry(layoutName);
+}
+
 export { PEXIP_OPS_CALL_TAG };
 
 export function isAdaptiveLayout(layoutName: string): boolean {
@@ -62,9 +163,10 @@ export function isAdaptiveLayout(layoutName: string): boolean {
 }
 
 export function getMainSlotCount(layoutName: string, geometry?: LayoutGeometry): number {
-    const normalized = layoutName.trim().toLowerCase();
-    const known = KNOWN_MAIN_SLOT_COUNTS[normalized];
-    if (typeof known === 'number' && known > 0) return known;
+    for (const alias of getLayoutAliasNames(layoutName)) {
+        const known = KNOWN_MAIN_SLOT_COUNTS[alias.trim().toLowerCase()];
+        if (typeof known === 'number' && known > 0) return known;
+    }
 
     if (geometry && geometry.rects.length > 0) {
         const areas = geometry.rects.map((r) => Math.max(0, r.width * r.height));
@@ -86,10 +188,13 @@ export function getMaxSlotsForLayout(
     layoutName: string,
     layoutGeometries?: Record<string, LayoutGeometry>
 ): number | null {
-    const geom = layoutGeometries?.[layoutName];
+    const geom = resolveLayoutGeometry(layoutName, layoutGeometries);
     if (geom && geom.maxSlots > 0) return geom.maxSlots;
-    const known = KNOWN_LAYOUT_MAX_SLOTS[layoutName];
-    return typeof known === 'number' && known > 0 ? known : null;
+    for (const alias of getLayoutAliasNames(layoutName)) {
+        const known = KNOWN_LAYOUT_MAX_SLOTS[alias.trim().toLowerCase()];
+        if (typeof known === 'number' && known > 0) return known;
+    }
+    return null;
 }
 
 export function extractRequestedLayouts(requestedLayout: unknown): {
