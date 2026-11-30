@@ -214,12 +214,10 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
 
         const resolvedNode = connectedNode || nodeAddress;
         const liveMonitor = usePexipLiveMonitor({
-            isActive,
             nodeAddress: resolvedNode,
             conferenceAlias,
             token,
             selfUuid,
-            presenter,
             registerWebRtcSignalHandler,
             onMonitorStopped: clearLayoutParticipants,
             onProbeStateChange: setMcuProbeActive,
@@ -1320,12 +1318,8 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                 remoteStream={liveMonitor.remoteStream}
                                 presenter={presenter}
                                 presentationStream={liveMonitor.presentationStream}
-                                presentationStatus={liveMonitor.presentationStatus}
-                                presentationError={liveMonitor.presentationError}
                                 onStartMonitor={liveMonitor.startMonitor}
                                 onStopMonitor={liveMonitor.stopMonitor}
-                                onStartPresentationStream={liveMonitor.startPresentationStream}
-                                onStopPresentationStream={liveMonitor.stopPresentationStream}
                                 conferenceAlias={conferenceAlias}
                                 connectedAliases={connectedAliases}
                                 dialingAliases={dialingAliases}

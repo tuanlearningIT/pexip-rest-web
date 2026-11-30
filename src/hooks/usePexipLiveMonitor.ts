@@ -4,13 +4,9 @@ import {
     createWebRtcCallApi,
     sendWebRtcCandidateApi,
 } from '@/services';
-import type { ActivePresenterInfo, WebRtcSignalHandler } from '@/types/pexip';
+import type { WebRtcSignalHandler } from '@/types/pexip';
 import { getErrorMessage, isPexipApiSuccess } from '@/utils/formatters';
 import { useMcuLayoutProbe, type SyncMcuLayoutResult } from './webrtc/useMcuLayoutProbe';
-import {
-    usePresentationStream,
-    type PresentationStreamStatus,
-} from './webrtc/usePresentationStream';
 import {
     disconnectWebRtcCallSilently,
     flushLocalIceCandidates,
@@ -22,16 +18,54 @@ import {
     type WebRtcSessionCredentials,
 } from './webrtc/webrtcHelpers';
 
-export type { PresentationStreamStatus, SyncMcuLayoutResult };
+export type { SyncMcuLayoutResult };
 export type LiveMonitorStatus = 'idle' | 'connecting' | 'live' | 'error';
 
+/**
+ * Ưu tiên codec H.264 để trình duyệt giải mã bằng GPU (hardware decode),
+ * giảm giật/lag và tiết kiệm CPU khi giám sát video + trình chiếu.
+ */
+function preferH264Codec(transceiver: RTCRtpTransceiver): void {
+    if (
+        typeof RTCRtpReceiver === 'undefined' ||
+        typeof RTCRtpReceiver.getCapabilities !== 'function' ||
+        typeof transceiver.setCodecPreferences !== 'function'
+    ) {
+        return;
+    }
+    try {
+        const caps = RTCRtpReceiver.getCapabilities('video');
+        if (!caps || caps.codecs.length === 0) return;
+        const h264 = caps.codecs.filter((c) => c.mimeType.toLowerCase() === 'video/h264');
+        if (h264.length === 0) return;
+        const rest = caps.codecs.filter((c) => c.mimeType.toLowerCase() !== 'video/h264');
+        transceiver.setCodecPreferences([...h264, ...rest]);
+    } catch {
+        // Bỏ qua nếu trình duyệt không cho phép thay đổi codec preferences
+    }
+}
+
+/**
+ * Pexip Client REST API v2 hỗ trợ 1 kết nối WebRTC Unified Plan gồm 3 phần media:
+ * `m=audio` (âm thanh tổng), `m=video` #1 (camera chính), `m=video` #2 (`a=content:slides` trình chiếu).
+ * Chèn `a=content:slides` ngay trước dòng `a=` đầu tiên của khối `m=video` thứ 2 (đúng chuẩn RFC 4566).
+ */
+function injectSecondVideoSlidesAttribute(sdp: string): string {
+    const matches = Array.from(sdp.matchAll(/^m=video\b/gm));
+    if (matches.length < 2) return sdp;
+    const secondVideoIdx = matches[1].index;
+    if (secondVideoIdx === undefined) return sdp;
+    const before = sdp.slice(0, secondVideoIdx);
+    const slidesSection = sdp.slice(secondVideoIdx);
+    if (/^a=content:slides\b/m.test(slidesSection)) return sdp;
+    return before + slidesSection.replace(/(^a=)/m, 'a=content:slides\r\n$1');
+}
+
 interface UsePexipLiveMonitorParams {
-    isActive: boolean;
     nodeAddress: string;
     conferenceAlias: string;
     token: string;
     selfUuid: string;
-    presenter: ActivePresenterInfo | null;
     registerWebRtcSignalHandler: (handler: WebRtcSignalHandler | null) => void;
     onMonitorStopped?: () => void;
     onProbeStateChange?: (active: boolean) => void;
@@ -40,12 +74,10 @@ interface UsePexipLiveMonitorParams {
 }
 
 export function usePexipLiveMonitor({
-    isActive,
     nodeAddress,
     conferenceAlias,
     token,
     selfUuid,
-    presenter,
     registerWebRtcSignalHandler,
     onMonitorStopped,
     onProbeStateChange,
@@ -55,6 +87,7 @@ export function usePexipLiveMonitor({
     const [status, setStatus] = useState<LiveMonitorStatus>('idle');
     const [error, setError] = useState<string | null>(null);
     const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+    const [presentationStream, setPresentationStream] = useState<MediaStream | null>(null);
 
     const pcRef = useRef<RTCPeerConnection | null>(null);
     const callUuidRef = useRef<string | null>(null);
@@ -100,21 +133,6 @@ export function usePexipLiveMonitor({
             getLatestLayoutParticipants,
         });
 
-    const {
-        presentationStatus,
-        presentationError,
-        presentationStream,
-        startPresentationStream,
-        stopPresentationStream,
-        handlePresentationSignal,
-        cleanupPresentationOnUnload,
-    } = usePresentationStream({
-        isActive,
-        token,
-        presenter,
-        sessionCtxRef,
-    });
-
     const cleanupLocalPc = useCallback(() => {
         if (pcRef.current) {
             pcRef.current.ontrack = null;
@@ -125,6 +143,7 @@ export function usePexipLiveMonitor({
         }
         pendingRemoteCandidatesRef.current = [];
         setRemoteStream(null);
+        setPresentationStream(null);
     }, []);
 
     const stopMonitor = useCallback(async () => {
@@ -142,15 +161,8 @@ export function usePexipLiveMonitor({
         }
     }, [cleanupLocalPc, onMonitorStopped]);
 
-    const stopAllMedia = useCallback(async () => {
-        await Promise.all([stopMonitor(), stopPresentationStream()]);
-    }, [stopMonitor, stopPresentationStream]);
-
     useEffect(() => {
         const handler: WebRtcSignalHandler = (evtName, data) => {
-            if (handlePresentationSignal(evtName, data)) {
-                return;
-            }
             if (evtName === 'call_disconnected') {
                 const payload = data as { call_uuid?: string } | null;
                 if (
@@ -210,7 +222,6 @@ export function usePexipLiveMonitor({
         return () => registerWebRtcSignalHandler(null);
     }, [
         cleanupLocalPc,
-        handlePresentationSignal,
         handleProbeCandidate,
         onMonitorStopped,
         registerWebRtcSignalHandler,
@@ -239,7 +250,6 @@ export function usePexipLiveMonitor({
             }
             cleanupLocalPc();
             cleanupProbeOnUnload();
-            cleanupPresentationOnUnload();
         };
 
         window.addEventListener('pagehide', handleUnload);
@@ -250,7 +260,7 @@ export function usePexipLiveMonitor({
             window.removeEventListener('beforeunload', handleUnload);
             handleUnload();
         };
-    }, [cleanupLocalPc, cleanupPresentationOnUnload, cleanupProbeOnUnload]);
+    }, [cleanupLocalPc, cleanupProbeOnUnload]);
 
     const startMonitor = useCallback(async () => {
         const ctx = sessionCtxRef.current;
@@ -276,15 +286,43 @@ export function usePexipLiveMonitor({
             pc = new RTCPeerConnection({ iceServers: [] });
             pcRef.current = pc;
 
-            const mediaStream = new MediaStream();
+            // 1 kết nối WebRTC Unified Plan BUNDLE duy nhất gồm 3 luồng:
+            // audio (âm thanh tổng), video #1 (camera chính), video #2 (trình chiếu a=content:slides)
+            pc.addTransceiver('audio', { direction: 'recvonly' });
+            const mainVideoTransceiver = pc.addTransceiver('video', { direction: 'recvonly' });
+            const slidesVideoTransceiver = pc.addTransceiver('video', { direction: 'recvonly' });
+            preferH264Codec(mainVideoTransceiver);
+            preferH264Codec(slidesVideoTransceiver);
+
+            let audioTrack: MediaStreamTrack | null = null;
+            let mainVideoTrack: MediaStreamTrack | null = null;
+            let slidesVideoTrack: MediaStreamTrack | null = null;
+
+            const syncStreams = () => {
+                if (attemptIdRef.current !== attemptId) return;
+                const mainTracks: MediaStreamTrack[] = [];
+                if (audioTrack) mainTracks.push(audioTrack);
+                if (mainVideoTrack) mainTracks.push(mainVideoTrack);
+                setRemoteStream(mainTracks.length > 0 ? new MediaStream(mainTracks) : null);
+
+                const slidesTracks: MediaStreamTrack[] = [];
+                if (audioTrack) slidesTracks.push(audioTrack);
+                if (slidesVideoTrack) slidesTracks.push(slidesVideoTrack);
+                setPresentationStream(slidesVideoTrack ? new MediaStream(slidesTracks) : null);
+            };
+
             pc.ontrack = (event) => {
                 if (attemptIdRef.current !== attemptId) return;
-                if (event.streams[0]) {
-                    setRemoteStream(event.streams[0]);
+                if (event.track.kind === 'audio') {
+                    audioTrack = event.track;
+                } else if (event.transceiver === slidesVideoTransceiver) {
+                    slidesVideoTrack = event.track;
+                } else if (event.transceiver === mainVideoTransceiver || !mainVideoTrack) {
+                    mainVideoTrack = event.track;
                 } else {
-                    mediaStream.addTrack(event.track);
-                    setRemoteStream(new MediaStream(mediaStream.getTracks()));
+                    slidesVideoTrack = event.track;
                 }
+                syncStreams();
             };
 
             pc.onconnectionstatechange = () => {
@@ -321,9 +359,6 @@ export function usePexipLiveMonitor({
                 }
             };
 
-            pc.addTransceiver('audio', { direction: 'recvonly' });
-            pc.addTransceiver('video', { direction: 'recvonly' });
-
             const offer = await pc.createOffer();
             if (!mountedRef.current || attemptIdRef.current !== attemptId) {
                 pc.close();
@@ -337,7 +372,8 @@ export function usePexipLiveMonitor({
                 return;
             }
 
-            const localSdp = pc.localDescription?.sdp || offer.sdp || '';
+            const rawLocalSdp = pc.localDescription?.sdp || offer.sdp || '';
+            const localSdp = injectSecondVideoSlidesAttribute(rawLocalSdp);
             const res = await createWebRtcCallApi({
                 nodeAddress: creds.nodeAddress,
                 conferenceAlias: creds.conferenceAlias,
@@ -422,29 +458,20 @@ export function usePexipLiveMonitor({
             error,
             remoteStream,
             presentationStream,
-            presentationStatus,
-            presentationError,
             isSyncingLayout,
             startMonitor,
             stopMonitor,
-            stopAllMedia,
-            startPresentationStream,
-            stopPresentationStream,
+            stopAllMedia: stopMonitor,
             syncLayoutOnce,
         }),
         [
             error,
             isSyncingLayout,
-            presentationError,
-            presentationStatus,
             presentationStream,
             remoteStream,
             startMonitor,
-            startPresentationStream,
             status,
-            stopAllMedia,
             stopMonitor,
-            stopPresentationStream,
             syncLayoutOnce,
         ]
     );
