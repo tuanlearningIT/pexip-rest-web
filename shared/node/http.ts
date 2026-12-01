@@ -35,7 +35,7 @@ export async function readJsonBody(
   if (!buf.length) return {};
   try {
     const v = JSON.parse(buf.toString('utf8')) as unknown;
-    if (typeof v !== 'object' || v === null) throw new Error();
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new Error();
     return v as Record<string, unknown>;
   } catch {
     throw new HttpBodyError(400, 'JSON không hợp lệ');

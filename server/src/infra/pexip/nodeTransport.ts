@@ -16,6 +16,7 @@ export type ReqOpts = {
   headers?: Record<string, string>;
   body?: string | Buffer;
   timeoutMs?: number;
+  maxBytes?: number;
 };
 
 const ca = config.pexip.caFile ? readFileSync(config.pexip.caFile) : undefined;
@@ -51,7 +52,16 @@ export function rawOnce(url: string, opts: ReqOpts): Promise<RawResponse> {
       },
       (res) => {
         const chunks: Buffer[] = [];
-        res.on('data', (c: Buffer) => chunks.push(c));
+        let totalBytes = 0;
+        const maxBytes = opts.maxBytes;
+        res.on('data', (c: Buffer) => {
+          totalBytes += c.length;
+          if (maxBytes && totalBytes > maxBytes) {
+            req.destroy(new Error(`Phản hồi vượt quá giới hạn ${maxBytes} bytes`));
+            return;
+          }
+          chunks.push(c);
+        });
         res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));
         res.on('error', reject);
       },

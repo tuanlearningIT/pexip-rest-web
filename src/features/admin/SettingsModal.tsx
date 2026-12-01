@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type FC } from 'react';
+import { useEffect, useState, type CSSProperties, type FC } from 'react';
 import { Save, Settings, X } from 'lucide-react';
 import { useOpsAuth } from '@/context/OpsBackendContext';
 import { opsApi } from '@/services';
@@ -14,6 +14,14 @@ export const SettingsModal: FC<SettingsModalProps> = ({ onClose }) => {
     const [retentionMinutes, setRetentionMinutes] = useState(String(settings.retentionMinutes));
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [onClose]);
 
     const handleSave = async () => {
         const val = Number(retentionMinutes);
@@ -34,7 +42,14 @@ export const SettingsModal: FC<SettingsModalProps> = ({ onClose }) => {
     };
 
     return (
-        <div style={styles.overlay} onClick={onClose}>
+        <div
+            className="ops-modal-overlay"
+            style={{ zIndex: Z_INDEX.dialog }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Cài đặt Vận hành"
+            onClick={onClose}
+        >
             <div className="ops-panel" style={styles.modal} onClick={(e) => e.stopPropagation()}>
                 <div style={styles.header}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -43,7 +58,7 @@ export const SettingsModal: FC<SettingsModalProps> = ({ onClose }) => {
                             Cài đặt Vận hành
                         </strong>
                     </div>
-                    <button type="button" onClick={onClose} className="ops-btn ops-btn--xs">
+                    <button type="button" onClick={onClose} className="ops-btn ops-btn--xs" aria-label="Đóng">
                         <X size={13} />
                     </button>
                 </div>
@@ -65,7 +80,7 @@ export const SettingsModal: FC<SettingsModalProps> = ({ onClose }) => {
                     </span>
                 </div>
 
-                {error && <div style={styles.errorBox}>{error}</div>}
+                {error && <div className="ops-error-box">{error}</div>}
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                     <button type="button" onClick={onClose} className="ops-btn ops-btn--sm">
@@ -86,16 +101,6 @@ export const SettingsModal: FC<SettingsModalProps> = ({ onClose }) => {
 };
 
 const styles: Record<string, CSSProperties> = {
-    overlay: {
-        position: 'fixed',
-        inset: 0,
-        zIndex: Z_INDEX.dialog,
-        backgroundColor: 'var(--surface-overlay)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 'var(--space-4)',
-    },
     modal: {
         width: '100%',
         maxWidth: 440,
@@ -107,12 +112,4 @@ const styles: Record<string, CSSProperties> = {
         gap: 'var(--space-3)',
     },
     header: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' },
-    errorBox: {
-        padding: 'var(--space-2) var(--space-3)',
-        borderRadius: 'var(--radius-md)',
-        backgroundColor: 'var(--badge-red-bg)',
-        border: '1px solid var(--badge-red-border)',
-        color: 'var(--badge-red-text)',
-        fontSize: 'var(--text-sm)',
-    },
 };

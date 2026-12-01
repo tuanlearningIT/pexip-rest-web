@@ -217,6 +217,34 @@ export interface PexipIvrTheme {
     uuid?: string;
 }
 
+export interface PexipCustomLayoutSlot {
+    start_x: number;
+    start_y: number;
+    width: number;
+    is_speaker_slot?: boolean;
+}
+
+export interface PexipCustomLayoutMode {
+    grid_size: [number, number];
+    constraints: { min_slots: number; max_slots: number };
+    slot_padding?: number;
+    slots: PexipCustomLayoutSlot[];
+}
+
+export interface PexipCustomLayoutDefinition {
+    name: string;
+    modes: PexipCustomLayoutMode[];
+    themeName?: string;
+}
+
+export interface CustomLayoutsSyncResponse {
+    layouts: PexipCustomLayoutDefinition[];
+    syncedAt: number;
+    source: 'disk' | 'cache';
+    themeCount: number;
+    warnings?: string[];
+}
+
 export interface CdrConferenceRecord {
     id: string;
     name: string;

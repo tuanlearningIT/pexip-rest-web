@@ -612,8 +612,8 @@
 
 .rmx-menu-trigger:hover,
 .rmx-menu-trigger--open {
-  background-color: rgba(255, 255, 255, 0.12);
-  border-color: rgba(56, 189, 248, 0.45);
+  background-color: var(--rmx-brandbar-hover-bg);
+  border-color: var(--rmx-brandbar-hover-border);
   color: var(--rmx-brandbar-fg);
   opacity: 1;
   filter: none;

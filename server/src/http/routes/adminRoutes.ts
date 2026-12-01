@@ -54,6 +54,16 @@ export function registerAdminRoutes(router: ApiRouter, auth: Auth, state: OpsSta
     return r;
   });
   router.route('GET', '/api/admin/ivr-themes', 'admin', () => state.listIvrThemes());
+  router.route('POST', '/api/admin/custom-layouts', 'admin', (c) => {
+    const def = state.saveCustomLayout(c.body);
+    audit({ user: c.user!.username, action: 'custom_layout.save', target: def.name, ip: c.ip });
+    return def;
+  });
+  router.route('DELETE', '/api/admin/custom-layouts/:name', 'admin', (c) => {
+    const r = state.deleteCustomLayout(c.params.name);
+    audit({ user: c.user!.username, action: 'custom_layout.delete', target: c.params.name, ip: c.ip });
+    return r;
+  });
 
   // --- Lịch sử Cuộc họp / CDR ---
   router.route('GET', '/api/admin/cdr/conferences', 'audit.view', (c) =>

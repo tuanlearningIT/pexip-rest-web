@@ -16,6 +16,7 @@ interface ListResponse<T> {
 
 export class PexipManagement {
   private token: { value: string; expiresAt: number } | null = null;
+  private tokenPromise: Promise<string> | null = null;
   private key: KeyObject | null = null;
   private window: number[] = [];
   private authFailure: { error: Error; until: number } | null = null;
@@ -50,12 +51,16 @@ export class PexipManagement {
     }
     if (this.token && this.token.expiresAt - 60_000 > Date.now()) return `Bearer ${this.token.value}`;
     if (this.authFailure && this.authFailure.until > Date.now()) throw this.authFailure.error;
-    try {
-      return await this.fetchToken();
-    } catch (e) {
-      this.authFailure = { error: e as Error, until: Date.now() + 15_000 };
-      throw e;
-    }
+    if (this.tokenPromise) return this.tokenPromise;
+    this.tokenPromise = this.fetchToken()
+      .catch((e) => {
+        this.authFailure = { error: e as Error, until: Date.now() + 15_000 };
+        throw e;
+      })
+      .finally(() => {
+        this.tokenPromise = null;
+      });
+    return this.tokenPromise;
   }
 
   private async fetchToken(): Promise<string> {

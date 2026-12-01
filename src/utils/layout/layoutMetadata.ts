@@ -1,5 +1,6 @@
 import { isInternalCallTag, PEXIP_OPS_CALL_TAG } from '@contracts/constants';
 import type { LayoutGeometry, PexipParticipant, RequestedLayoutObject } from '../../types/layout';
+import { getCustomLayoutMaxSlots, resolveCustomLayoutModeGeometry } from './customLayoutModes';
 
 const KNOWN_LAYOUT_MAX_SLOTS: Readonly<Record<string, number>> = {
     '1:0': 1,
@@ -139,9 +140,16 @@ function buildFallbackGridGeometry(layoutName: string): LayoutGeometry | null {
 
 export function resolveLayoutGeometry(
     layoutName: string,
-    layoutGeometries?: Record<string, LayoutGeometry>
+    layoutGeometries?: Record<string, LayoutGeometry>,
+    activeParticipantCount?: number
 ): LayoutGeometry | null {
     if (!layoutName) return null;
+
+    const customModeGeometry = resolveCustomLayoutModeGeometry(layoutName, activeParticipantCount);
+    if (customModeGeometry && customModeGeometry.maxSlots > 0 && customModeGeometry.rects.length > 0) {
+        return customModeGeometry;
+    }
+
     if (layoutGeometries) {
         const direct = layoutGeometries[layoutName];
         if (direct && direct.maxSlots > 0 && direct.rects.length > 0) return direct;
@@ -160,6 +168,16 @@ export { PEXIP_OPS_CALL_TAG };
 
 export function isAdaptiveLayout(layoutName: string): boolean {
     return ADAPTIVE_LAYOUTS.has(layoutName.trim().toLowerCase());
+}
+
+export function isBuiltInStaticLayout(layoutName: string): boolean {
+    const normalized = layoutName.trim().toLowerCase();
+    if (!normalized) return false;
+    return (
+        ADAPTIVE_LAYOUTS.has(normalized) ||
+        LAYOUT_ALIASES_MAP.has(normalized) ||
+        Object.prototype.hasOwnProperty.call(KNOWN_LAYOUT_MAX_SLOTS, normalized)
+    );
 }
 
 export function getMainSlotCount(layoutName: string, geometry?: LayoutGeometry): number {
@@ -190,6 +208,8 @@ export function getMaxSlotsForLayout(
 ): number | null {
     const geom = resolveLayoutGeometry(layoutName, layoutGeometries);
     if (geom && geom.maxSlots > 0) return geom.maxSlots;
+    const customMax = getCustomLayoutMaxSlots(layoutName);
+    if (customMax && customMax > 0) return customMax;
     for (const alias of getLayoutAliasNames(layoutName)) {
         const known = KNOWN_LAYOUT_MAX_SLOTS[alias.trim().toLowerCase()];
         if (typeof known === 'number' && known > 0) return known;

@@ -12,9 +12,9 @@ import {
     type FC,
     type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { Code2, PhoneOutgoing, SlidersHorizontal, Users, X } from 'lucide-react';
+import { PhoneOutgoing, SlidersHorizontal, Users, X } from 'lucide-react';
 import type { DialTarget, Role } from '@contracts/cluster';
-import { isSameEndpointAlias, normalizeEndpointAlias } from '@contracts/constants';
+import { DIAL_DRAG_MIME, isSameEndpointAlias, normalizeEndpointAlias } from '@contracts/constants';
 import { DEFAULT_SELECTED_ENDPOINT } from '@/constants/endpoints';
 import {
     useConferenceByAlias,
@@ -44,12 +44,10 @@ import { findMatchingEndpoint, useRoomCommands } from '@/features/workspace/hook
 import { useRoomQosPolling } from '@/features/workspace/hooks/useRoomQosPolling';
 import { useRoomShortcuts } from '@/features/workspace/hooks/useRoomShortcuts';
 import { RoomCommandStrip } from '@/features/workspace/quick-bar/RoomCommandStrip';
+import { DevStudioModal } from './DevStudioModal';
 import { RightStudioRail } from './RightStudioRail';
 import { WorkspaceTabBar } from './WorkspaceTabBar';
 
-const LazyDevStudioPanel = lazy(() =>
-    import('@/features/dev-studio/DevStudioPanel').then((m) => ({ default: m.DevStudioPanel }))
-);
 const LazyInviteDialog = lazy(() =>
     import('@/features/operations/InviteDialog').then((m) => ({ default: m.InviteDialog }))
 );
@@ -58,7 +56,6 @@ const LazyMeetingOpsToolbar = lazy(() =>
 );
 
 const FALLBACK_QUICK_LAYOUTS = ['1:0', '1:7', '2:21', '2x2', '3x3', '4x4', 'ac'];
-const DIAL_DRAG_MIME = 'application/x-pexip-dial-target';
 
 type WorkbenchTab = 'participants' | 'ops';
 
@@ -1347,56 +1344,30 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                 )}
 
                 {showDevStudio && (
-                    <div className="ops-modal-overlay" onClick={() => setShowDevStudio(false)}>
-                        <div
-                            className="ops-panel"
-                            style={styles.devStudioModal}
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            <div style={styles.devStudioHeader}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                    <Code2 size={14} color="var(--text-accent)" />
-                                    <strong style={{ fontSize: 13.5, color: 'var(--text-primary)' }}>
-                                        Dev Studio (API &amp; SSE) — {roomLabel || conferenceAlias || 'Phiên hiện tại'}
-                                    </strong>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowDevStudio(false)}
-                                    className="ops-btn ops-btn--xs"
-                                >
-                                    <X size={13} /> Esc
-                                </button>
-                            </div>
-                            <div style={styles.devStudioBody}>
-                                <Suspense fallback={null}>
-                                    <LazyDevStudioPanel
-                                        embedded
-                                        participants={participants}
-                                        selectedUuid={selectedUuid}
-                                        setSelectedUuid={setSelectedUuid}
-                                        breakoutUuid={breakoutUuid}
-                                        setBreakoutUuid={setBreakoutUuid}
-                                        selectedApi={selectedApi}
-                                        onSelectEndpoint={handleSelectEndpoint}
-                                        customMethod={customMethod}
-                                        setCustomMethod={setCustomMethod}
-                                        customPath={customPath}
-                                        setCustomPath={setCustomPath}
-                                        requestBody={requestBody}
-                                        setRequestBody={setRequestBody}
-                                        lastResponse={lastResponse}
-                                        loading={loading}
-                                        mgmtNode={mgmtNode}
-                                        subscribeSseEvents={subscribeSseEvents}
-                                        getSseEventsSnapshot={getSseEventsSnapshot}
-                                        onExecuteEndpoint={handleExecuteEndpoint}
-                                        onClearSseEvents={clearSseEvents}
-                                    />
-                                </Suspense>
-                            </div>
-                        </div>
-                    </div>
+                    <DevStudioModal
+                        roomTitle={roomLabel || conferenceAlias || 'Phiên hiện tại'}
+                        participants={participants}
+                        selectedUuid={selectedUuid}
+                        setSelectedUuid={setSelectedUuid}
+                        breakoutUuid={breakoutUuid}
+                        setBreakoutUuid={setBreakoutUuid}
+                        selectedApi={selectedApi}
+                        onSelectEndpoint={handleSelectEndpoint}
+                        customMethod={customMethod}
+                        setCustomMethod={setCustomMethod}
+                        customPath={customPath}
+                        setCustomPath={setCustomPath}
+                        requestBody={requestBody}
+                        setRequestBody={setRequestBody}
+                        lastResponse={lastResponse}
+                        loading={loading}
+                        mgmtNode={mgmtNode}
+                        subscribeSseEvents={subscribeSseEvents}
+                        getSseEventsSnapshot={getSseEventsSnapshot}
+                        onExecuteEndpoint={handleExecuteEndpoint}
+                        onClearSseEvents={clearSseEvents}
+                        onClose={() => setShowDevStudio(false)}
+                    />
                 )}
             </div>
         );
@@ -1464,30 +1435,5 @@ const styles: Record<string, CSSProperties> = {
         fontSize: 12.5,
         fontWeight: 600,
         flexShrink: 0,
-    },
-    devStudioModal: {
-        width: '100%',
-        maxWidth: 1280,
-        height: 'calc(86vh / var(--ui-zoom, 1))',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        boxShadow: 'var(--shadow-popover)',
-    },
-    devStudioHeader: {
-        height: 44,
-        padding: '0 14px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        borderBottom: '1px solid var(--border-subtle)',
-        backgroundColor: 'var(--surface-sub)',
-        flexShrink: 0,
-    },
-    devStudioBody: {
-        flex: 1,
-        minHeight: 0,
-        overflowY: 'auto',
-        padding: 14,
     },
 };

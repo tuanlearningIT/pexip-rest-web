@@ -11,7 +11,6 @@ export default defineConfig([
     'server/dist',
     'recorder/dist',
     'tests/dist',
-    'src/pexip-ops-console',
     'playwright-report',
     'test-results',
     'cypress/videos',

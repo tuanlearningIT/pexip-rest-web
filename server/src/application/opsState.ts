@@ -26,6 +26,7 @@ import { DiskBrandingLogoStore } from '../infra/storage/brandingStorage.ts';
 import { ClusterQueryService, type ServerClusterRoomOverview, type ServerQosSummary } from './clusterQueryService.ts';
 import { ClusterSyncService } from './clusterSyncService.ts';
 import { ConferenceControlService } from './conferenceControlService.ts';
+import { CustomLayoutService } from './customLayoutService.ts';
 import { LocalDirectoryService } from './localDirectoryService.ts';
 import { RecordingOrchestrator } from './recordingOrchestrator.ts';
 import { VmrCdrService } from './vmrCdrService.ts';
@@ -43,6 +44,7 @@ export class OpsState {
   readonly recording: RecordingOrchestrator;
   readonly vmrCdr: VmrCdrService;
   readonly directory: LocalDirectoryService;
+  readonly customLayouts = new CustomLayoutService();
 
   constructor(repo: OpsRepository, logoStore: BrandingLogoStore = new DiskBrandingLogoStore()) {
     this.store = new ClusterRuntimeStore({
@@ -109,6 +111,9 @@ export class OpsState {
   // --- Cluster Queries ---
   fetchClusterRoomsOverview() { return this.query.fetchClusterRoomsOverview(); }
   fetchConferenceQos(participantUuids: string[]) { return this.query.fetchConferenceQos(participantUuids); }
+  fetchCustomLayouts(forceRefresh = false) { return this.customLayouts.getCustomLayouts({ forceRefresh }); }
+  saveCustomLayout(payload: unknown) { return this.customLayouts.saveCustomLayout(payload); }
+  deleteCustomLayout(name: string) { return this.customLayouts.deleteCustomLayout(name); }
   monitorTicket(conferenceIdOrAlias: string, role: 'host' | 'guest') { return this.query.monitorTicket(conferenceIdOrAlias, role); }
   auditTarget(params: Record<string, string>, body: Record<string, unknown>) { return this.query.auditTarget(params, body); }
 

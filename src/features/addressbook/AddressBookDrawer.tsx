@@ -24,7 +24,12 @@ import {
     Search,
     X,
 } from 'lucide-react';
-import { isSameEndpointAlias, PEXIP_DEVICES_GROUP_ID } from '@contracts/constants';
+import {
+    DIAL_DRAG_MIME,
+    GUEST_GROUP_ID,
+    normalizeEndpointAlias,
+    PEXIP_DEVICES_GROUP_ID,
+} from '@contracts/constants';
 import type {
     AddressEntry,
     AddressGroup,
@@ -33,7 +38,30 @@ import type {
     Registration,
 } from '@contracts/cluster';
 
-const DIAL_DRAG_MIME = 'application/x-pexip-dial-target';
+function buildAliasIndex(aliases: readonly string[]): { full: Set<string>; short: Set<string> } {
+    const full = new Set<string>();
+    const short = new Set<string>();
+    for (const raw of aliases) {
+        const norm = normalizeEndpointAlias(raw);
+        if (!norm) continue;
+        full.add(norm);
+        const atIdx = norm.indexOf('@');
+        if (atIdx > 0) short.add(norm.slice(0, atIdx));
+    }
+    return { full, short };
+}
+
+function matchesAliasIndex(
+    rawAlias: string,
+    index: { full: Set<string>; short: Set<string> }
+): boolean {
+    const norm = normalizeEndpointAlias(rawAlias);
+    if (!norm) return false;
+    if (index.full.has(norm)) return true;
+    const atIdx = norm.indexOf('@');
+    if (atIdx > 0) return index.full.has(norm.slice(0, atIdx));
+    return index.short.has(norm);
+}
 
 interface AddressBookDrawerProps {
     embedded?: boolean;
@@ -86,13 +114,16 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
     );
 
     const entryStatusById = useMemo(() => {
+        const connectedIdx = buildAliasIndex(connectedAliases);
+        const dialingIdx = buildAliasIndex(dialingAliases);
+        const droppedIdx = buildAliasIndex(disconnectedAliases);
         const statusMap = new Map<string, 'connected' | 'dialing' | 'dropped' | 'idle'>();
         for (const entry of addressEntries) {
-            if (connectedAliases.some((a) => isSameEndpointAlias(a, entry.alias))) {
+            if (matchesAliasIndex(entry.alias, connectedIdx)) {
                 statusMap.set(entry.id, 'connected');
-            } else if (dialingAliases.some((a) => isSameEndpointAlias(a, entry.alias))) {
+            } else if (matchesAliasIndex(entry.alias, dialingIdx)) {
                 statusMap.set(entry.id, 'dialing');
-            } else if (disconnectedAliases.some((a) => isSameEndpointAlias(a, entry.alias))) {
+            } else if (matchesAliasIndex(entry.alias, droppedIdx)) {
                 statusMap.set(entry.id, 'dropped');
             } else {
                 statusMap.set(entry.id, 'idle');
@@ -108,7 +139,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
             if (q && !e.name.toLowerCase().includes(q) && !e.alias.toLowerCase().includes(q)) {
                 continue;
             }
-            const gid = e.groupId ?? 'g-guest';
+            const gid = e.groupId ?? GUEST_GROUP_ID;
             const list = byGroup.get(gid);
             if (list) list.push(e);
             else byGroup.set(gid, [e]);

@@ -2,6 +2,7 @@
 // Hỗ trợ CẢ Client REST API v2 lẫn Streaming SSE (/events) + đồng bộ layout + Audit Log tự động.
 
 import type http from 'node:http';
+import path from 'node:path';
 import { readBodyBuffer, sendJson } from '../../../shared/node/http.ts';
 import { can, type UserInfo } from '../../../shared/recording.ts';
 import { audit } from '../application/auditService.ts';
@@ -22,8 +23,18 @@ export async function handlePexipProxy(
   if (!state.isAllowedProxyNode(node)) {
     return sendJson(res, 403, { message: `Node ${node} không thuộc danh sách Pexip được phép` });
   }
-  const isClientApi = rest.startsWith('/api/client/v2/');
-  const isAdminApi = rest.startsWith('/api/admin/');
+
+  const qIdx = rest.indexOf('?');
+  const rawPath = qIdx >= 0 ? rest.slice(0, qIdx) : rest;
+  const queryPart = qIdx >= 0 ? rest.slice(qIdx) : '';
+  if (rawPath.includes('\\') || /%2e|%2f|%5c/i.test(rawPath) || rawPath.split('/').includes('..')) {
+    return sendJson(res, 400, { message: 'Đường dẫn proxy không hợp lệ' });
+  }
+  const pathOnly = path.posix.normalize(rawPath);
+  const normalizedRest = `${pathOnly}${queryPart}`;
+
+  const isClientApi = pathOnly.startsWith('/api/client/v2/');
+  const isAdminApi = pathOnly.startsWith('/api/admin/');
   if (!isClientApi && !isAdminApi) {
     return sendJson(res, 403, { message: 'Chỉ cho phép chuyển tiếp Pexip Client API v2 hoặc Admin API' });
   }
@@ -32,7 +43,6 @@ export async function handlePexipProxy(
   }
 
   const method = (req.method ?? 'GET').toUpperCase();
-  const pathOnly = rest.split('?')[0];
   const isSse =
     method === 'GET' &&
     (/(?:^|\/)events$/.test(pathOnly) || String(req.headers.accept ?? '').includes('text/event-stream'));
@@ -43,7 +53,7 @@ export async function handlePexipProxy(
     if (typeof v === 'string' && v.length > 0) fwd[h] = v;
   }
 
-  const targetUrl = `${config.pexip.scheme}://${node}${rest}`;
+  const targetUrl = `${config.pexip.scheme}://${node}${normalizedRest}`;
 
   if (isSse) {
     try {
@@ -78,7 +88,12 @@ export async function handlePexipProxy(
   if (r.status >= 200 && r.status < 300 && method === 'POST' && isClientApi) {
     const confMatch = pathOnly.match(/^\/api\/client\/v2\/conferences\/([^/]+)(\/.*)$/);
     if (confMatch) {
-      const confAlias = decodeURIComponent(confMatch[1]);
+      let confAlias = confMatch[1];
+      try {
+        confAlias = decodeURIComponent(confMatch[1]);
+      } catch {
+        /* giữ nguyên chuỗi gốc nếu percent-encoding không chuẩn */
+      }
       const actionPath = confMatch[2];
       if (actionPath === '/transform_layout' && body) {
         try {

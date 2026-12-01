@@ -17,12 +17,16 @@ export const ChangePasswordModal: FC<ChangePasswordModalProps> = ({ onClose }) =
     const [done, setDone] = useState(false);
     const closeTimerRef = useRef<number | null>(null);
 
-    useEffect(
-        () => () => {
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => {
+            window.removeEventListener('keydown', onKey);
             if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
-        },
-        []
-    );
+        };
+    }, [onClose]);
 
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
@@ -48,7 +52,14 @@ export const ChangePasswordModal: FC<ChangePasswordModalProps> = ({ onClose }) =
     };
 
     return (
-        <div style={styles.overlay} onClick={onClose}>
+        <div
+            className="ops-modal-overlay"
+            style={{ zIndex: Z_INDEX.dialog }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Đổi mật khẩu"
+            onClick={onClose}
+        >
             <form
                 onSubmit={(e) => void handleSubmit(e)}
                 onClick={(e) => e.stopPropagation()}
@@ -60,7 +71,7 @@ export const ChangePasswordModal: FC<ChangePasswordModalProps> = ({ onClose }) =
                         <KeyRound size={15} color="var(--text-accent)" />
                         <strong style={{ fontSize: 14, color: 'var(--text-primary)' }}>Đổi mật khẩu</strong>
                     </div>
-                    <button type="button" onClick={onClose} className="ops-btn ops-btn--xs">
+                    <button type="button" onClick={onClose} className="ops-btn ops-btn--xs" aria-label="Đóng">
                         <X size={13} />
                     </button>
                 </div>
@@ -94,7 +105,7 @@ export const ChangePasswordModal: FC<ChangePasswordModalProps> = ({ onClose }) =
                     />
                 </div>
 
-                {error && <div style={styles.errorBox}>{error}</div>}
+                {error && <div className="ops-error-box">{error}</div>}
                 {done && <div style={styles.okBox}>Đã đổi mật khẩu thành công!</div>}
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
@@ -115,16 +126,6 @@ export const ChangePasswordModal: FC<ChangePasswordModalProps> = ({ onClose }) =
 };
 
 const styles: Record<string, CSSProperties> = {
-    overlay: {
-        position: 'fixed',
-        inset: 0,
-        zIndex: Z_INDEX.dialog,
-        backgroundColor: 'var(--surface-overlay)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 'var(--space-4)',
-    },
     modal: {
         width: '100%',
         maxWidth: 400,
@@ -138,14 +139,6 @@ const styles: Record<string, CSSProperties> = {
     header: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' },
     field: { display: 'flex', flexDirection: 'column', gap: 5 },
     label: { fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--text-secondary)' },
-    errorBox: {
-        padding: 'var(--space-2) var(--space-3)',
-        borderRadius: 'var(--radius-md)',
-        backgroundColor: 'var(--badge-red-bg)',
-        border: '1px solid var(--badge-red-border)',
-        color: 'var(--badge-red-text)',
-        fontSize: 'var(--text-sm)',
-    },
     okBox: {
         padding: 'var(--space-2) var(--space-3)',
         borderRadius: 'var(--radius-md)',

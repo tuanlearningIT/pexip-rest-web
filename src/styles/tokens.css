@@ -131,7 +131,7 @@
   --text-primary: #f1f5f9;
   --text-secondary: #cbd5e1;
   --text-muted: #8b9bb4;
-  --text-dim: #64748b;
+  --text-dim: #7c8fa8;
   --text-accent: var(--brand-accent, var(--raw-sky-400));
   --text-accent-strong: color-mix(in srgb, var(--text-accent) 75%, #ffffff);
   --text-success: var(--raw-emerald-400);
@@ -197,6 +197,17 @@
   --rmx-brandbar-fg: #f8fafc;
   --rmx-brandbar-muted: #94a3b8;
   --rmx-brandbar-border: rgba(148, 163, 184, 0.16);
+  --rmx-brandbar-btn-bg: rgba(255, 255, 255, 0.06);
+  --rmx-brandbar-btn-border: rgba(255, 255, 255, 0.14);
+  --rmx-brandbar-hover-bg: rgba(255, 255, 255, 0.12);
+  --rmx-brandbar-hover-border: color-mix(in srgb, var(--accent-primary) 48%, transparent);
+  --rmx-brandbar-divider: rgba(148, 163, 184, 0.24);
+  --rmx-brandbar-emblem-bg: color-mix(in srgb, var(--accent-primary) 18%, transparent);
+  --rmx-brandbar-emblem-border: color-mix(in srgb, var(--accent-primary) 42%, transparent);
+  --rmx-brandbar-emblem-fg: var(--text-accent);
+  --rmx-brandbar-avatar-bg: color-mix(in srgb, var(--accent-primary) 26%, transparent);
+  --rmx-brandbar-avatar-border: color-mix(in srgb, var(--accent-primary) 52%, transparent);
+  --rmx-brandbar-avatar-fg: var(--text-accent-strong);
   --rmx-pane-head-bg: linear-gradient(180deg, #1b2842 0%, #131d31 100%);
   --rmx-pane-head-fg: #e2e8f0;
   --rmx-pane-head-accent: linear-gradient(180deg, #991b1b 0%, #6f1414 100%);
@@ -259,7 +270,7 @@
   --text-primary: #0f172a;
   --text-secondary: #334155;
   --text-muted: #64748b;
-  --text-dim: #7c8ba1;
+  --text-dim: #5b6b82;
   --text-accent: var(--accent-primary);
   --text-accent-strong: var(--accent-primary-end);
   --text-success: var(--raw-emerald-600);
@@ -321,17 +332,28 @@
   --btn-teal-text: #0f766e;
 
   /* RMX Workstation Surface & Header Tokens (Light Precision) */
-  --rmx-brandbar-bg: linear-gradient(180deg, #2b3547 0%, #1c2433 100%);
-  --rmx-brandbar-fg: #f8fafc;
-  --rmx-brandbar-muted: #cbd5e1;
-  --rmx-brandbar-border: rgba(15, 23, 42, 0.25);
+  --rmx-brandbar-bg: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+  --rmx-brandbar-fg: #0f172a;
+  --rmx-brandbar-muted: #475569;
+  --rmx-brandbar-border: rgba(15, 23, 42, 0.14);
+  --rmx-brandbar-btn-bg: #ffffff;
+  --rmx-brandbar-btn-border: rgba(15, 23, 42, 0.14);
+  --rmx-brandbar-hover-bg: color-mix(in srgb, var(--accent-primary) 9%, #ffffff);
+  --rmx-brandbar-hover-border: color-mix(in srgb, var(--accent-primary) 34%, #ffffff);
+  --rmx-brandbar-divider: rgba(15, 23, 42, 0.14);
+  --rmx-brandbar-emblem-bg: color-mix(in srgb, var(--accent-primary) 12%, #ffffff);
+  --rmx-brandbar-emblem-border: color-mix(in srgb, var(--accent-primary) 34%, #ffffff);
+  --rmx-brandbar-emblem-fg: var(--accent-primary);
+  --rmx-brandbar-avatar-bg: color-mix(in srgb, var(--accent-primary) 14%, #ffffff);
+  --rmx-brandbar-avatar-border: color-mix(in srgb, var(--accent-primary) 38%, #ffffff);
+  --rmx-brandbar-avatar-fg: var(--accent-primary-end);
   --rmx-pane-head-bg: linear-gradient(180deg, #dde6f3 0%, #c8d7eb 100%);
   --rmx-pane-head-fg: #0f172a;
   --rmx-pane-head-accent: linear-gradient(180deg, #b91c1c 0%, #8e1515 100%);
   --rmx-pane-head-accent-fg: #ffffff;
   --rmx-table-head-bg: #eaf0f7;
   --rmx-table-stripe: #f8fafd;
-  --rmx-table-row-selected: #dbeafe;
+  --rmx-table-row-selected: color-mix(in srgb, var(--accent-primary) 13%, #ffffff);
 
   /* Elevation & Scrollbars */
   --shadow-panel: 0 1px 2px rgba(15, 23, 42, 0.04);

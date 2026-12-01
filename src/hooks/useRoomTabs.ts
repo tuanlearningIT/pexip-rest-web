@@ -186,25 +186,30 @@ export function useRoomTabs() {
             return next;
         });
 
-        const prevTabs = tabsRef.current;
-        const idx = prevTabs.findIndex((t) => t.id === tabId);
-        const remaining = prevTabs.filter((t) => t.id !== tabId);
+        let nextFocusId: string | null = null;
+        setTabs((prevTabs) => {
+            const idx = prevTabs.findIndex((t) => t.id === tabId);
+            const remaining = prevTabs.filter((t) => t.id !== tabId);
 
-        if (remaining.length === 0) {
-            const freshId = `room-${++nextTabSeqRef.current}`;
-            const freshTab = createInitialTab(freshId, {
-                initialConferenceAlias: '',
-                autoConnect: false,
-            });
-            setTabs([freshTab]);
-            setActiveTabId(freshId);
-            return;
-        }
+            if (remaining.length === 0) {
+                const freshId = `room-${++nextTabSeqRef.current}`;
+                const freshTab = createInitialTab(freshId, {
+                    initialConferenceAlias: '',
+                    autoConnect: false,
+                });
+                nextFocusId = freshId;
+                return [freshTab];
+            }
 
-        setTabs(remaining);
-        if (activeTabIdRef.current === tabId) {
-            const nextFocus = remaining[Math.max(0, idx - 1)] ?? remaining[0];
-            setActiveTabId(nextFocus.id);
+            if (activeTabIdRef.current === tabId) {
+                const nextFocus = remaining[Math.max(0, idx - 1)] ?? remaining[0];
+                nextFocusId = nextFocus.id;
+            }
+            return remaining;
+        });
+
+        if (nextFocusId) {
+            setActiveTabId(nextFocusId);
         }
     }, []);
 

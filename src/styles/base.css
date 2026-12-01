@@ -344,6 +344,14 @@ textarea::placeholder {
   animation: opsSpin 0.95s linear infinite;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .slot-speaking,
+  .ops-live-dot,
+  .ops-spin {
+    animation: none;
+  }
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

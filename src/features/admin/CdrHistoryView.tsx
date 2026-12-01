@@ -62,13 +62,17 @@ export const CdrHistoryView: FC = () => {
         };
     }, []);
 
+    const detailReqSeqRef = useRef(0);
+
     const openDetails = async (confName: string) => {
+        const reqSeq = ++detailReqSeqRef.current;
         setSelectedConfName(confName);
         setError(null);
         try {
-            setParts(await opsApi.queryCdrParticipants({ conferenceName: confName, limit: 200 }));
+            const list = await opsApi.queryCdrParticipants({ conferenceName: confName, limit: 200 });
+            if (detailReqSeqRef.current === reqSeq) setParts(list);
         } catch (err) {
-            setError(getErrorMessage(err));
+            if (detailReqSeqRef.current === reqSeq) setError(getErrorMessage(err));
         }
     };
 

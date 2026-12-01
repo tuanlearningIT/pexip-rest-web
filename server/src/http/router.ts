@@ -76,12 +76,17 @@ export class ApiRouter {
         auth.require(user, r.perm);
       }
 
-      const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(mm[i + 1])]));
+      let params: Record<string, string>;
+      try {
+        params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(mm[i + 1])]));
+      } catch {
+        throw new AuthError(400, 'Tham số URL không hợp lệ');
+      }
       const body = req.method === 'GET' || req.method === 'DELETE' ? {} : await readJsonBody(req);
       const ctx: RouteCtx = { params, body, query: url.searchParams, user, token, ip: clientIp(req), req, res };
       const result = await r.fn(ctx);
 
-      if (r.audit && user && !r.audit.endsWith('/layouts')) {
+      if (r.audit && user) {
         const detail = JSON.stringify(body);
         audit({
           user: user.username,

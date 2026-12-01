@@ -22,6 +22,7 @@ export function createOpsWsConnection({
 }: OpsWsClientOptions): OpsWsConnection {
     let disposed = false;
     let retryTimer: number | null = null;
+    let retryAttempt = 0;
     let ws: WebSocket | null = null;
 
     const connect = () => {
@@ -31,6 +32,7 @@ export function createOpsWsConnection({
         ws = socket;
 
         socket.onopen = () => {
+            retryAttempt = 0;
             if (!disposed) onOpen();
         };
 
@@ -52,7 +54,10 @@ export function createOpsWsConnection({
                 onUnauthorized();
                 return;
             }
-            retryTimer = window.setTimeout(connect, reconnectDelayMs);
+            const baseDelay = Math.min(30_000, reconnectDelayMs * Math.pow(2, Math.min(retryAttempt, 4)));
+            const jitter = Math.round(Math.random() * 500);
+            retryAttempt += 1;
+            retryTimer = window.setTimeout(connect, baseDelay + jitter);
         };
     };
 

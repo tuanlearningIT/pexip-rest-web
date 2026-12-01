@@ -27,5 +27,5 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src", "shared"],
-  "exclude": ["src/pexip-ops-console", "shared/node"]
+  "exclude": ["shared/node"]
 }

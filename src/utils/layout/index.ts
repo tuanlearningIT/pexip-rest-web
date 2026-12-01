@@ -23,5 +23,16 @@ export {
     reflowPinnedSlotMapForLayout,
     type ReflowPinnedResult,
 } from './pinningUtils';
+export {
+    ensureCustomLayoutSynced,
+    getCustomLayoutMaxSlots,
+    getCustomLayoutsVersion,
+    resolveCustomLayoutModeGeometry,
+    subscribeCustomLayouts,
+    syncCustomLayoutsFromBackend,
+    type PexipCustomLayoutDefinition,
+    type PexipCustomLayoutMode,
+    type PexipCustomLayoutSlot,
+} from './customLayoutModes';
 export { parseSvgGeometry } from './svgGeometryParser';
 export { calculateRoomSlots, type CalculateRoomSlotsParams } from './slotAssignment';

@@ -56,7 +56,7 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
                         aria-selected={tab === 'recordings'}
                         onClick={() => setTab('recordings')}
                         className={`ops-workbench-tab${tab === 'recordings' ? ' ops-workbench-tab--active' : ''}`}
-                        style={{ height: 48 }}
+                        style={{ height: '100%' }}
                     >
                         <Film size={13} /> Bản ghi hình
                     </button>
@@ -68,7 +68,7 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
                                 aria-selected={tab === 'audit'}
                                 onClick={() => setTab('audit')}
                                 className={`ops-workbench-tab${tab === 'audit' ? ' ops-workbench-tab--active' : ''}`}
-                                style={{ height: 48 }}
+                                style={{ height: '100%' }}
                             >
                                 <FileClock size={13} /> Nhật ký kiểm toán
                             </button>
@@ -78,7 +78,7 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
                                 aria-selected={tab === 'cdr'}
                                 onClick={() => setTab('cdr')}
                                 className={`ops-workbench-tab${tab === 'cdr' ? ' ops-workbench-tab--active' : ''}`}
-                                style={{ height: 48 }}
+                                style={{ height: '100%' }}
                             >
                                 <History size={13} /> Lịch sử CDR
                             </button>
@@ -166,7 +166,7 @@ const styles: Record<string, CSSProperties> = {
         gap: 14,
     },
     brandLeft: { display: 'flex', alignItems: 'center', gap: 'var(--space-2)' },
-    navTabs: { display: 'flex', alignItems: 'center', gap: 'var(--space-1)' },
+    navTabs: { display: 'flex', alignItems: 'center', height: '100%', gap: 'var(--space-1)' },
     rightActions: { display: 'flex', alignItems: 'center', gap: 'var(--space-2)' },
     emblem: {
         width: 28,

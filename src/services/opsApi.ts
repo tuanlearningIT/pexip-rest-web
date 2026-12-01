@@ -7,6 +7,7 @@ import type {
     CdrConferenceRecord,
     CdrParticipantRecord,
     ConferenceTemplate,
+    CustomLayoutsSyncResponse,
     DialTarget,
     MonitorTicket,
     OpsSettings,
@@ -14,8 +15,8 @@ import type {
     Role,
     ScheduledMeeting,
     VmrConfigItem,
-} from '../../shared/cluster';
-import type { AuditEntry, Permission, RecordingInfo, UserInfo, UserRole } from '../../shared/recording';
+} from '@contracts/cluster';
+import type { AuditEntry, Permission, RecordingInfo, UserInfo, UserRole } from '@contracts/recording';
 import type { ParticipantQosSummary } from '../types/pexip';
 
 export class OpsApiError extends Error {
@@ -111,6 +112,13 @@ export const opsApi = {
         ),
     fetchClusterQos: (participantUuids: string[]) =>
         req<Record<string, ParticipantQosSummary>>('POST', '/api/cluster/qos', { participantUuids }),
+    fetchCustomLayouts: (refresh = false) =>
+        req<CustomLayoutsSyncResponse>(
+            'GET',
+            `/api/cluster/custom-layouts${refresh ? '?refresh=1' : ''}`,
+            undefined,
+            { silentAuth: true }
+        ),
     monitorTicket: (conferenceId: string, role: 'host' | 'guest') =>
         req<MonitorTicket>('POST', '/api/monitor/ticket', { conferenceId, role }),
 

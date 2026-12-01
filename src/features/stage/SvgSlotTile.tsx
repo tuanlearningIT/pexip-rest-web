@@ -84,8 +84,7 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
         const topPct = ((rect.y - canvasY) / canvasH) * 100;
         const widthPct = (rect.width / canvasW) * 100;
         const heightPct = (rect.height / canvasH) * 100;
-        const isCompactTile = heightPct < 16 || widthPct < 15;
-        const isSmallSlot = isCompactTile;
+        const isCompactTile = heightPct < 18 || widthPct < 17;
         const isPinned = occupant?.reason === 'pinned';
         const isQueuedSpotlight = occupant?.spotlight_state === 'queued_pip';
         const isMainSpotlight = occupant?.spotlight_state === 'active_main';
@@ -123,7 +122,7 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                     top: `${topPct}%`,
                     width: `${widthPct}%`,
                     height: `${heightPct}%`,
-                    padding: isDense ? 2 : 4,
+                    padding: isCompactTile ? 1.5 : isDense ? 2 : 4,
                     cursor: occupant && canDrag ? 'grab' : 'default',
                     opacity: isDragging ? 0.45 : 1,
                     transition: 'opacity 0.12s ease',
@@ -148,11 +147,11 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                         width: '100%',
                         height: '100%',
                         borderRadius: 0,
-                        padding: isCompactTile ? '2px 4px' : isSmallSlot ? '4px 6px' : '5px 7px',
+                        padding: isCompactTile ? '1px 3px' : '5px 7px',
                         display: 'flex',
                         flexDirection: 'column',
                         justifyContent: 'space-between',
-                        gap: isCompactTile ? 1 : 2,
+                        gap: isCompactTile ? 0 : 2,
                         overflow: 'hidden',
                         background: isHovered
                             ? 'var(--surface-hover-drop)'
@@ -173,7 +172,7 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                             gap: 3,
                             minHeight: 0,
                             flexShrink: 0,
-                            fontSize: isCompactTile ? 8.5 : isSmallSlot ? 9 : 9.5,
+                            fontSize: isCompactTile ? 8.5 : 9.5,
                             lineHeight: 1.1,
                             color: isHovered
                                 ? 'var(--text-accent)'
@@ -193,17 +192,17 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                 style={{
                                     backgroundColor: 'var(--surface-sub)',
                                     border: '1px solid var(--border-subtle)',
-                                    padding: isSmallSlot ? '1px 3px' : '1px 4px',
+                                    padding: '1px 4px',
                                     borderRadius: 0,
                                 }}
                             >
-                                {isMainSlot && !isSmallSlot ? `MAIN #${rect.slot + 1}` : `#${rect.slot + 1}`}
+                                {isMainSlot ? `MAIN #${rect.slot + 1}` : `#${rect.slot + 1}`}
                             </span>
                         )}
                         {occupant && (
                             <span style={{ display: 'flex', gap: 3, alignItems: 'center', flexShrink: 0 }}>
                                 {hasSpotlightFlag && (
-                                    <Star size={isCompactTile ? 9 : isSmallSlot ? 11 : 12} color="var(--badge-amber-text)" />
+                                    <Star size={isCompactTile ? 9 : 12} color="var(--badge-amber-text)" />
                                 )}
                                 {isQueuedSpotlight && (
                                     <span
@@ -222,10 +221,10 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                     </span>
                                 )}
                                 {occupant.is_speaking && (
-                                    <AudioLines size={isCompactTile ? 9 : isSmallSlot ? 11 : 12} color="var(--badge-emerald-text)" />
+                                    <AudioLines size={isCompactTile ? 9 : 12} color="var(--badge-emerald-text)" />
                                 )}
                                 {occupant.is_muted && (
-                                    <MicOff size={isCompactTile ? 9 : isSmallSlot ? 11 : 12} color="var(--badge-red-text)" />
+                                    <MicOff size={isCompactTile ? 9 : 12} color="var(--badge-red-text)" />
                                 )}
                             </span>
                         )}
@@ -238,7 +237,7 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                     : isCompactTile
                                         ? 9.5
                                         : 11.5,
-                            lineHeight: 1.15,
+                            lineHeight: isCompactTile ? 1.05 : 1.15,
                             fontWeight: occupant ? 600 : 500,
                             color: isHovered
                                 ? 'var(--text-accent-strong)'

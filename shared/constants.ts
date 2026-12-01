@@ -23,6 +23,13 @@ export const GUEST_GROUP_ID = 'g-guest';
 /** Nhóm chỉ đọc chứa Device aliases đồng bộ tự động từ Pexip Management API. */
 export const PEXIP_DEVICES_GROUP_ID = 'g-pexip-devices';
 
+/** Hằng số mặc định dùng chung giữa Frontend và Backend (Single Source of Truth). */
+export const DEFAULT_LAYOUT = '1:7';
+export const DEFAULT_VMR_VIEW = 'one_main_seven_pips';
+export const DEFAULT_RETENTION_MINUTES = 30;
+export const DEFAULT_BRAND_ACCENT = '#38BDF8';
+export const DIAL_DRAG_MIME = 'application/x-pexip-dial-target';
+
 /**
  * Chuẩn hóa alias / URI / IP đầu cuối về dạng so khớp thống nhất giữa Danh bạ, Pexip SSE và Backend:
  * - Bỏ tiền tố giao thức (`sip:`, `sips:`, `h323:`, `mssip:`, `rtmp:`, `rtmps:`, `tel:`)

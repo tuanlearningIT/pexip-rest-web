@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { DEFAULT_LAYOUT } from '@contracts/constants';
 import {
     refreshTokenApi,
     releaseTokenApi,
@@ -22,13 +23,18 @@ import type {
 import { formatTimeVi, isPexipApiSuccess } from '@/utils/formatters';
 import {
     calculateRoomSlots,
+    ensureCustomLayoutSynced,
     extractRequestedLayouts,
+    getCustomLayoutsVersion,
     getMaxSlotsForLayout,
     getSpotlightTimestamp,
+    isEligibleParticipant,
     isInternalApiBot,
     isParticipantVideoOff,
     parsePinningConfigToSlotMap,
     resolveLayoutGeometry,
+    subscribeCustomLayouts,
+    syncCustomLayoutsFromBackend,
 } from '@/utils/layout';
 import {
     cacheNodeLayoutAssets,
@@ -48,6 +54,7 @@ import { usePexipTokenLifecycle } from './usePexipTokenLifecycle';
 import { useStageOrderState } from './useStageOrderState';
 
 const DEFAULT_GEOMETRY: LayoutGeometry = { maxSlots: 8, rects: [] };
+const DEFAULT_INITIAL_LAYOUT = DEFAULT_LAYOUT;
 
 interface TriggerMeta {
     count: number;
@@ -85,7 +92,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
     const [botDisplayName, setBotDisplayName] = useState('');
 
     const [participants, setParticipants] = useState<Record<string, PexipParticipant>>({});
-    const [currentView, setCurrentView] = useState<string>('executive_stage');
+    const [currentView, setCurrentView] = useState<string>(DEFAULT_INITIAL_LAYOUT);
     const [layoutGeometries, setLayoutGeometries] = useState<Record<string, LayoutGeometry>>({});
     const [availableLayouts, setAvailableLayouts] = useState<string[]>([]);
     const [pinnedSlotMap, setPinnedSlotMap] = useState<Record<number, string>>({});
@@ -117,7 +124,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
     const botDisplayNameRef = useRef('');
     const selfUuidRef = useRef('');
     const roleRef = useRef('');
-    const currentViewRef = useRef('executive_stage');
+    const currentViewRef = useRef(DEFAULT_INITIAL_LAYOUT);
     const layoutGeometriesRef = useRef<Record<string, LayoutGeometry>>({});
 
     const isSyncingRef = useRef(false);
@@ -223,19 +230,16 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
         []
     );
 
-    const disconnectParticipant = useCallback(
-        (node: string, activeToken: string, uuid: string) => {
-            void sendRawPexipRequest({
-                nodeAddress: node,
-                conferenceAlias,
-                token: activeToken,
-                method: 'POST',
-                path: `participants/${encodeURIComponent(uuid)}/disconnect`,
-                body: '{}',
-            }).catch(() => undefined);
-        },
-        [conferenceAlias]
-    );
+    const disconnectParticipant = useCallback((node: string, activeToken: string, uuid: string) => {
+        void sendRawPexipRequest({
+            nodeAddress: node,
+            conferenceAlias: activeAliasRef.current,
+            token: activeToken,
+            method: 'POST',
+            path: `participants/${encodeURIComponent(uuid)}/disconnect`,
+            body: '{}',
+        }).catch(() => undefined);
+    }, []);
 
     const purgeStaleBotSessions = useCallback(
         (map: Record<string, PexipParticipant>) => {
@@ -278,6 +282,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
 
     const fetchInitialRoomData = useCallback(
         async (node: string, activeToken: string, myUuid: string, myName: string, myRole: string) => {
+            void syncCustomLayoutsFromBackend();
             const cachedAssets = getFreshNodeLayoutAssets(node);
             const hasFreshAssets = Boolean(cachedAssets);
 
@@ -286,16 +291,17 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                 setAvailableLayouts(cachedAssets.availableLayouts);
             }
 
+            const activeAlias = activeAliasRef.current;
             const [svgsRes, participantsRes, layoutsRes, pinningRes, statusRes] = await Promise.all([
                 hasFreshAssets
                     ? Promise.resolve(null)
-                    : sendRawPexipRequest({ nodeAddress: node, conferenceAlias, token: activeToken, method: 'GET', path: 'layout_svgs' }).catch(() => null),
-                sendRawPexipRequest({ nodeAddress: node, conferenceAlias, token: activeToken, method: 'GET', path: 'participants' }).catch(() => null),
+                    : sendRawPexipRequest({ nodeAddress: node, conferenceAlias: activeAlias, token: activeToken, method: 'GET', path: 'layout_svgs' }).catch(() => null),
+                sendRawPexipRequest({ nodeAddress: node, conferenceAlias: activeAlias, token: activeToken, method: 'GET', path: 'participants' }).catch(() => null),
                 hasFreshAssets
                     ? Promise.resolve(null)
-                    : sendRawPexipRequest({ nodeAddress: node, conferenceAlias, token: activeToken, method: 'GET', path: 'available_layouts' }).catch(() => null),
-                sendRawPexipRequest({ nodeAddress: node, conferenceAlias, token: activeToken, method: 'GET', path: 'get_pinning_config' }).catch(() => null),
-                sendRawPexipRequest({ nodeAddress: node, conferenceAlias, token: activeToken, method: 'GET', path: 'conference_status' }).catch(() => null),
+                    : sendRawPexipRequest({ nodeAddress: node, conferenceAlias: activeAlias, token: activeToken, method: 'GET', path: 'available_layouts' }).catch(() => null),
+                sendRawPexipRequest({ nodeAddress: node, conferenceAlias: activeAlias, token: activeToken, method: 'GET', path: 'get_pinning_config' }).catch(() => null),
+                sendRawPexipRequest({ nodeAddress: node, conferenceAlias: activeAlias, token: activeToken, method: 'GET', path: 'conference_status' }).catch(() => null),
             ]);
 
             if (!mountedRef.current || tokenRef.current !== activeToken) return;
@@ -344,17 +350,18 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                 setPinnedSlotMap(parsePinningConfigToSlotMap(pinningRes.data.result, loadedParticipants));
             }
         },
-        [applyParticipantsList, conferenceAlias]
+        [applyParticipantsList]
     );
 
     const refreshParticipants = useCallback(
         async (includePinning = false) => {
             const activeToken = tokenRef.current;
             if (!activeToken) return;
+            const activeAlias = activeAliasRef.current;
             const [participantsRes, pinningRes] = await Promise.all([
                 sendRawPexipRequest({
                     nodeAddress: activeNodeRef.current,
-                    conferenceAlias,
+                    conferenceAlias: activeAlias,
                     token: activeToken,
                     method: 'GET',
                     path: 'participants',
@@ -362,7 +369,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                 includePinning
                     ? sendRawPexipRequest({
                           nodeAddress: activeNodeRef.current,
-                          conferenceAlias,
+                          conferenceAlias: activeAlias,
                           token: activeToken,
                           method: 'GET',
                           path: 'get_pinning_config',
@@ -385,7 +392,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                 setPinnedSlotMap(parsePinningConfigToSlotMap(pinningRes.data.result, loadedParticipants));
             }
         },
-        [applyParticipantsList, conferenceAlias]
+        [applyParticipantsList]
     );
 
     const patchParticipantLocal = useCallback(
@@ -664,6 +671,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
 
     const sse = usePexipSseStream({
         conferenceAlias,
+        activeAliasRef,
         tokenRef,
         activeNodeRef,
         onEvent: handleSseEvent,
@@ -707,7 +715,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             participantsBufferRef.current = {};
             prevSyncSnapshotRef.current = {};
             hasSseSyncedSessionRef.current = false;
-            currentViewRef.current = 'executive_stage';
+            currentViewRef.current = DEFAULT_INITIAL_LAYOUT;
             selfUuidRef.current = '';
             roleRef.current = '';
             botDisplayNameRef.current = '';
@@ -717,7 +725,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             setRole('');
             setBotDisplayName('');
             setParticipants({});
-            setCurrentView('executive_stage');
+            setCurrentView(DEFAULT_INITIAL_LAYOUT);
             setAvailableLayouts([]);
             setPinnedSlotMap({});
             setTriggerMeta(INITIAL_TRIGGER_META);
@@ -985,15 +993,47 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
         webRtcSignalHandlerRef.current = handler;
     }, []);
 
+    const participantList = useMemo(() => Object.values(participants), [participants]);
+
+    const effectiveSlotDemand = useMemo(() => {
+        let eligibleCount = 0;
+        for (const p of participantList) {
+            if (isEligibleParticipant(p, selfUuid, botDisplayName)) {
+                eligibleCount += 1;
+            }
+        }
+        if (eligibleCount === 0) return 0;
+
+        let maxPinnedSlot = -1;
+        for (const idxStr of Object.keys(pinnedSlotMap)) {
+            const idx = Number(idxStr);
+            if (Number.isInteger(idx) && idx > maxPinnedSlot) {
+                maxPinnedSlot = idx;
+            }
+        }
+        return Math.max(eligibleCount, maxPinnedSlot + 1);
+    }, [participantList, selfUuid, botDisplayName, pinnedSlotMap]);
+
+    const customLayoutsVersion = useSyncExternalStore(
+        subscribeCustomLayouts,
+        getCustomLayoutsVersion,
+        getCustomLayoutsVersion
+    );
+
+    useEffect(() => {
+        if (token && currentView) {
+            ensureCustomLayoutSynced(currentView);
+        }
+    }, [token, currentView]);
+
     const activeGeometry = useMemo<LayoutGeometry>(() => {
-        const matched = resolveLayoutGeometry(currentView, layoutGeometries);
+        void customLayoutsVersion;
+        const matched = resolveLayoutGeometry(currentView, layoutGeometries, effectiveSlotDemand);
         if (matched && matched.maxSlots > 0) return matched;
         const knownMax = getMaxSlotsForLayout(currentView);
         if (knownMax) return { maxSlots: knownMax, rects: [] };
         return DEFAULT_GEOMETRY;
-    }, [layoutGeometries, currentView]);
-
-    const participantList = useMemo(() => Object.values(participants), [participants]);
+    }, [layoutGeometries, currentView, effectiveSlotDemand, customLayoutsVersion]);
 
     const snapshot = useMemo<RoomSlotsSnapshot | null>(() => {
         if (!token) return null;

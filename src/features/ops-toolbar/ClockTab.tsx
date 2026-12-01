@@ -738,7 +738,7 @@ const styles: Record<string, CSSProperties> = {
         gap: 4,
         fontSize: 11.5,
         fontWeight: 600,
-        color: 'var(--status-warning, #d97706)',
+        color: 'var(--badge-amber-text)',
     },
     noticeBar: {
         fontSize: 12,

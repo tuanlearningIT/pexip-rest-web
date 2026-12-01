@@ -10,6 +10,7 @@ const SSE_LOG_BATCH_MS = 80;
 
 interface UsePexipSseStreamParams {
     conferenceAlias: string;
+    activeAliasRef: RefObject<string>;
     tokenRef: RefObject<string>;
     activeNodeRef: RefObject<string>;
     onEvent: (eventName: string, parsed: unknown, lastEventId?: string) => void;
@@ -20,6 +21,7 @@ interface UsePexipSseStreamParams {
 
 export function usePexipSseStream({
     conferenceAlias,
+    activeAliasRef,
     tokenRef,
     activeNodeRef,
     onEvent,
@@ -129,7 +131,7 @@ export function usePexipSseStream({
         (node: string, activeToken: string, aliasOverride?: string) => {
             closeSSE();
             manualCloseSseRef.current = false;
-            const targetAlias = aliasOverride ?? conferenceAlias;
+            const targetAlias = aliasOverride ?? (activeAliasRef.current || conferenceAlias);
             const baseUrl = buildConferenceBaseUrl(node, targetAlias);
             const es = new EventSource(`${baseUrl}/events?token=${encodeURIComponent(activeToken)}`);
             esRef.current = es;
@@ -189,7 +191,7 @@ export function usePexipSseStream({
                 });
             });
         },
-        [activeNodeRef, closeSSE, conferenceAlias, pushSseEvent, tokenRef]
+        [activeAliasRef, activeNodeRef, closeSSE, conferenceAlias, pushSseEvent, tokenRef]
     );
 
     useEffect(() => {

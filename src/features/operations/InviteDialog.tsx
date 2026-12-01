@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
 import { PhoneOutgoing, Plus, Search, Trash2, UserPlus, X } from 'lucide-react';
 import type { DialTarget, Protocol, Role } from '@contracts/cluster';
 import { isSameEndpointAlias } from '@contracts/constants';
@@ -149,8 +149,23 @@ export const InviteDialog: FC<InviteDialogProps> = ({
         }
     };
 
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [onClose]);
+
     return (
-        <div style={styles.overlay} onClick={onClose}>
+        <div
+            className="ops-modal-overlay"
+            style={{ zIndex: Z_INDEX.dialog }}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Mời điểm cầu vào phòng ${conferenceAlias}`}
+            onClick={onClose}
+        >
             <div className="ops-panel" style={styles.modal} onClick={(e) => e.stopPropagation()}>
                 <div style={styles.header}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -159,7 +174,7 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                             Mời điểm cầu vào phòng <span className="ops-badge ops-badge--sky">{conferenceAlias}</span>
                         </strong>
                     </div>
-                    <button type="button" onClick={onClose} className="ops-btn ops-btn--xs">
+                    <button type="button" onClick={onClose} className="ops-btn ops-btn--xs" aria-label="Đóng">
                         <X size={13} />
                     </button>
                 </div>
@@ -364,7 +379,7 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                     </div>
                 )}
 
-                {error && <div style={styles.errorBox}>{error}</div>}
+                {error && <div className="ops-error-box">{error}</div>}
 
                 <div style={styles.footer}>
                     {backendOnline && tab !== 'registered' ? (
@@ -400,16 +415,6 @@ export const InviteDialog: FC<InviteDialogProps> = ({
 };
 
 const styles: Record<string, CSSProperties> = {
-    overlay: {
-        position: 'fixed',
-        inset: 0,
-        zIndex: Z_INDEX.dialog,
-        backgroundColor: 'var(--surface-overlay)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 'var(--space-4)',
-    },
     modal: {
         width: '100%',
         maxWidth: 740,
@@ -450,14 +455,6 @@ const styles: Record<string, CSSProperties> = {
         backgroundColor: 'var(--surface-card)',
         cursor: 'pointer',
         flexWrap: 'wrap',
-    },
-    errorBox: {
-        padding: '8px 10px',
-        borderRadius: 'var(--radius-md)',
-        backgroundColor: 'var(--badge-red-bg)',
-        border: '1px solid var(--badge-red-border)',
-        color: 'var(--badge-red-text)',
-        fontSize: 12,
     },
     footer: {
         display: 'flex',

@@ -46,7 +46,18 @@ function isBlockedFallbackHostname(hostname: string): boolean {
   }
   const ipVer = isIP(hostname);
   if (ipVer === 6) {
-    if (hostname === '::1' || hostname === '::' || hostname.startsWith('fe80:') || hostname.startsWith('::ffff:127.')) {
+    if (
+      hostname === '::1' ||
+      hostname === '::' ||
+      hostname.startsWith('fe80:') ||
+      hostname.startsWith('fc') ||
+      hostname.startsWith('fd') ||
+      hostname.startsWith('::ffff:127.') ||
+      hostname.startsWith('::ffff:7f') ||
+      hostname.startsWith('::ffff:169.254.') ||
+      hostname.startsWith('::ffff:a9fe:') ||
+      hostname.startsWith('::ffff:0.')
+    ) {
       return true;
     }
     return false;

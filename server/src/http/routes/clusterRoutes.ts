@@ -27,6 +27,10 @@ export function registerClusterRoutes(router: ApiRouter, state: OpsState) {
 
   router.route('GET', '/api/cluster/rooms', 'console', () => state.fetchClusterRoomsOverview());
 
+  router.route('GET', '/api/cluster/custom-layouts', 'console', (c) =>
+    state.fetchCustomLayouts(c.query.get('refresh') === '1'),
+  );
+
   router.route('POST', '/api/cluster/qos', 'console', (c) => {
     const uuids = Array.isArray(c.body.participantUuids)
       ? (c.body.participantUuids as unknown[]).filter((x): x is string => typeof x === 'string')

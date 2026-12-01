@@ -169,7 +169,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                     <img src={branding.logoUrl} alt={branding.appName} style={styles.logoImg} />
                 ) : (
                     <div style={styles.brandEmblem}>
-                        <Radio size={12} color="var(--raw-sky-400)" />
+                        <Radio size={12} color="var(--rmx-brandbar-emblem-fg)" />
                     </div>
                 )}
 
@@ -424,7 +424,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                             className="rmx-menu-trigger"
                             title="Thư viện Bản ghi hình Dual-Stream"
                         >
-                            <Film size={12} color="var(--raw-sky-400)" />
+                            <Film size={12} color="var(--rmx-brandbar-emblem-fg)" />
                             <span>Bản ghi</span>
                         </button>
                         <span style={styles.brandDivider} />
@@ -442,9 +442,9 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                     }
                 >
                     {theme === 'dark' ? (
-                        <Sun size={13} color="var(--raw-amber-400)" />
+                        <Sun size={13} color="var(--icon-sun)" />
                     ) : (
-                        <Moon size={13} color="var(--rmx-brandbar-muted)" />
+                        <Moon size={13} color="var(--icon-moon)" />
                     )}
                 </button>
 
@@ -544,8 +544,8 @@ const styles: Record<string, CSSProperties> = {
         width: 24,
         height: 24,
         borderRadius: 'var(--radius-xs)',
-        border: '1px solid rgba(255, 255, 255, 0.14)',
-        backgroundColor: 'rgba(255, 255, 255, 0.06)',
+        border: '1px solid var(--rmx-brandbar-btn-border)',
+        backgroundColor: 'var(--rmx-brandbar-btn-bg)',
         color: 'var(--rmx-brandbar-fg)',
         display: 'inline-flex',
         alignItems: 'center',
@@ -557,8 +557,8 @@ const styles: Record<string, CSSProperties> = {
         width: 22,
         height: 22,
         borderRadius: 'var(--radius-xs)',
-        backgroundColor: 'rgba(56, 189, 248, 0.16)',
-        border: '1px solid rgba(56, 189, 248, 0.4)',
+        backgroundColor: 'var(--rmx-brandbar-emblem-bg)',
+        border: '1px solid var(--rmx-brandbar-emblem-border)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -586,7 +586,7 @@ const styles: Record<string, CSSProperties> = {
     brandDivider: {
         width: 1,
         height: 14,
-        backgroundColor: 'rgba(148, 163, 184, 0.24)',
+        backgroundColor: 'var(--rmx-brandbar-divider)',
         flexShrink: 0,
         margin: '0 2px',
     },
@@ -597,8 +597,8 @@ const styles: Record<string, CSSProperties> = {
         height: 24,
         padding: '0 7px 0 3px',
         borderRadius: 'var(--radius-xs)',
-        border: '1px solid rgba(255, 255, 255, 0.16)',
-        backgroundColor: 'rgba(255, 255, 255, 0.08)',
+        border: '1px solid var(--rmx-brandbar-btn-border)',
+        backgroundColor: 'var(--rmx-brandbar-btn-bg)',
         color: 'var(--rmx-brandbar-fg)',
         cursor: 'pointer',
     },
@@ -606,9 +606,9 @@ const styles: Record<string, CSSProperties> = {
         width: 18,
         height: 18,
         borderRadius: 'var(--radius-xs)',
-        backgroundColor: 'rgba(56, 189, 248, 0.25)',
-        border: '1px solid rgba(56, 189, 248, 0.5)',
-        color: '#e0f2fe',
+        backgroundColor: 'var(--rmx-brandbar-avatar-bg)',
+        border: '1px solid var(--rmx-brandbar-avatar-border)',
+        color: 'var(--rmx-brandbar-avatar-fg)',
         fontSize: 9.5,
         fontWeight: 800,
         display: 'inline-flex',
@@ -635,6 +635,8 @@ const styles: Record<string, CSSProperties> = {
         top: 'calc(100% + 5px)',
         zIndex: Z_INDEX.popover,
         minWidth: 252,
+        maxHeight: 'calc(100vh - 52px)',
+        overflowY: 'auto',
         padding: 5,
         display: 'flex',
         flexDirection: 'column',

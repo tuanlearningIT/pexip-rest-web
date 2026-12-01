@@ -10,6 +10,7 @@ import {
     type FC,
 } from 'react';
 import { Loader2 } from 'lucide-react';
+import { DIAL_DRAG_MIME } from '@contracts/constants';
 import type {
     ActiveSlotItem,
     LayoutGeometry,
@@ -24,7 +25,6 @@ import { SvgStageCanvas } from './SvgStageCanvas';
 
 const EMPTY_OVERFLOW: OverflowParticipantItem[] = [];
 const SLOT_DRAG_MIME = 'application/x-pexip-slot-uuid';
-const DIAL_DRAG_MIME = 'application/x-pexip-dial-target';
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function isDialTargetDrag(e: DragEvent<HTMLDivElement>): boolean {

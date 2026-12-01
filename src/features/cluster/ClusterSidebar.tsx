@@ -60,7 +60,7 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
         mgmtNode,
         username,
         password,
-        expanded: true,
+        expanded: !collapsed,
         onRoomsLoaded,
         onLogResponse,
     });

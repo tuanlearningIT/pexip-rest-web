@@ -269,6 +269,21 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
 
     const canAccessConsole = Boolean(backendOnline && user && can(user.role, 'console'));
 
+    const clearSessionData = useCallback(() => {
+        roomDataRef.current.conferences = [];
+        roomDataRef.current.participants = [];
+        roomDataRef.current.platforms = [];
+        emitRoomStore();
+        setPlatforms([]);
+        setAddressGroups([]);
+        setAddressEntries([]);
+        setTemplates([]);
+        setRegistrations([]);
+        setLicense(EMPTY_LICENSE);
+        setAlerts([]);
+        setUnreadAlerts(0);
+    }, [emitRoomStore]);
+
     // Kết nối WebSocket /ws chỉ khi backend online và tài khoản có quyền console (admin / operator)
     useEffect(() => {
         if (!canAccessConsole) {
@@ -283,6 +298,7 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
             onUnauthorized: () => {
                 setUser(null);
                 setPermissions([]);
+                clearSessionData();
             },
             onEvent: handleServerEvent,
         });
@@ -293,7 +309,7 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
             conn.close();
             wsConnRef.current = null;
         };
-    }, [canAccessConsole, handleServerEvent]);
+    }, [canAccessConsole, clearSessionData, handleServerEvent]);
 
     const login = useCallback(async (username: string, password: string) => {
         const res = await opsApi.login(username, password);
@@ -306,7 +322,8 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
         wsConnRef.current?.close();
         setUser(null);
         setPermissions([]);
-    }, []);
+        clearSessionData();
+    }, [clearSessionData]);
 
     const hasPerm = useCallback(
         (p: Permission) => {

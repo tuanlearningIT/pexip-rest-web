@@ -64,24 +64,33 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
         const computeMenuPosition = useCallback(() => {
             const btn = triggerBtnRef.current;
             if (!btn) return null;
+            const rawZoom = Number.parseFloat(
+                getComputedStyle(document.documentElement).getPropertyValue('--ui-zoom')
+            );
+            const zoom = Number.isFinite(rawZoom) && rawZoom > 0 ? rawZoom : 1;
             const rect = btn.getBoundingClientRect();
+            const top = rect.top / zoom;
+            const bottom = rect.bottom / zoom;
+            const leftRaw = rect.left / zoom;
+            const viewW = window.innerWidth / zoom;
+            const viewH = window.innerHeight / zoom;
             const margin = 8;
             const estimatedHeight = 250;
-            const spaceBelow = window.innerHeight - rect.bottom - margin;
-            const spaceAbove = rect.top - margin;
+            const spaceBelow = viewH - bottom - margin;
+            const spaceAbove = top - margin;
             const openUpward = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
-            const left = Math.max(margin, Math.min(rect.left, window.innerWidth - 225 - margin));
+            const left = Math.max(margin, Math.min(leftRaw, viewW - 225 - margin));
 
             if (openUpward) {
                 return {
                     left,
-                    bottom: Math.round(window.innerHeight - rect.top + 4),
+                    bottom: Math.round(viewH - top + 4),
                     maxHeight: Math.max(120, Math.floor(spaceAbove - 4)),
                 };
             }
             return {
                 left,
-                top: Math.round(rect.bottom + 4),
+                top: Math.round(bottom + 4),
                 maxHeight: Math.max(120, Math.floor(spaceBelow - 4)),
             };
         }, []);
