@@ -51,10 +51,6 @@ export class Capture {
     });
   }
 
-  get running() {
-    return !!this.proc && this.proc.exitCode === null && !this.proc.killed;
-  }
-
   async stop(): Promise<void> {
     if (!this.proc || !this.exited) return;
     this.stopping = true;

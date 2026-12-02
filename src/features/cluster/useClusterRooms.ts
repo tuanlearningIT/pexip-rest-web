@@ -191,16 +191,20 @@ export function useClusterRooms({
 
     useEffect(() => {
         if ((!autoRefresh && !backendOnline) || !expanded) return;
+        let lastRunAt = Date.now();
+        const intervalMs = backendOnline ? 30_000 : 10_000;
         const pollIfVisible = () => {
             if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+            lastRunAt = Date.now();
             void loadRooms(true);
         };
         const handleVisibility = () => {
-            if (document.visibilityState === 'visible') {
+            if (document.visibilityState === 'visible' && Date.now() - lastRunAt >= 10_000) {
+                lastRunAt = Date.now();
                 void loadRooms(true);
             }
         };
-        const timer = window.setInterval(pollIfVisible, 10_000);
+        const timer = window.setInterval(pollIfVisible, intervalMs);
         document.addEventListener('visibilitychange', handleVisibility);
         return () => {
             window.clearInterval(timer);

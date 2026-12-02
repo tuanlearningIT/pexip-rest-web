@@ -230,7 +230,13 @@ export function usePexipSseStream({
     useEffect(() => {
         const tryImmediateReconnect = () => {
             if (manualCloseSseRef.current || !tokenRef.current) return;
-            if (esRef.current && esRef.current.readyState === EventSource.OPEN) return;
+            if (
+                esRef.current &&
+                (esRef.current.readyState === EventSource.OPEN ||
+                    esRef.current.readyState === EventSource.CONNECTING)
+            ) {
+                return;
+            }
             if (document.visibilityState === 'hidden') return;
             if (sseReconnectTimerRef.current) {
                 window.clearTimeout(sseReconnectTimerRef.current);

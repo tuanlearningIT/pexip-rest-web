@@ -2,10 +2,10 @@
 
 import type http from 'node:http';
 import { config } from '../../config.ts';
-import { curlRequest, parseCurlOutput, streamSseViaCurl } from './curlTransport.ts';
+import { curlRequest, streamSseViaCurl } from './curlTransport.ts';
 import { rawOnce, streamSseViaNode, type RawResponse, type ReqOpts } from './nodeTransport.ts';
 
-export { parseCurlOutput, type RawResponse, type ReqOpts };
+export { type RawResponse, type ReqOpts };
 
 export class HttpError extends Error {
   constructor(

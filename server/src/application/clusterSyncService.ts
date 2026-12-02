@@ -4,6 +4,7 @@ import type { Conference, OpsParticipant, ServerEvent, Snapshot } from '../../..
 import {
   addAliasToIndex,
   createAliasIndex,
+  isInternalCallTag,
   matchesAliasIndex,
   type AliasIndex,
 } from '../../../shared/constants.ts';
@@ -43,6 +44,7 @@ export class ClusterSyncService {
   private refreshing: Promise<void> | null = null;
   private again = false;
   private stopped = false;
+  private reclaimRoleAt = new Map<string, number>();
 
   constructor(
     private readonly repo: OpsRepository,
@@ -144,13 +146,13 @@ export class ClusterSyncService {
   }
 
   endParticipant(p: OpsParticipant) {
+    this.store.videoMuted.delete(p.id);
     if (p.isControlSession || p.isStreaming) return;
     const meta = this.store.dialMeta.get(p.id);
     const reason = this.store.disconnectReasons.get(p.id);
     const byOperator = this.store.operatorDisconnected.delete(p.id);
     const failed = !!meta && !meta.seen && !byOperator;
     this.store.disconnectReasons.delete(p.id);
-    this.store.videoMuted.delete(p.id);
     this.store.kept.set(p.id, {
       ...p,
       state: failed ? 'failed' : 'disconnected',
@@ -291,9 +293,30 @@ export class ClusterSyncService {
       if (old && old.packetLoss < 6 && mapped.packetLoss >= 6) {
         this.emitter.alert('warning', `${mapped.displayName}: chất lượng cuộc gọi kém`, { conferenceId: conf.id, participantId: p.id });
       }
+      // Tự khôi phục quyền Host (chair) CHỈ KHI phiên điều khiển nội bộ (pexip-ops-console / ops-control) bị hạ xuống guest
+      if (isInternalCallTag(p.call_tag) && mapped.role !== 'chair') {
+        const lastTry = this.reclaimRoleAt.get(p.id) ?? 0;
+        if (now - lastTry >= 5_000) {
+          this.reclaimRoleAt.set(p.id, now);
+          void mgmt
+            .command('participant/role', { participant_id: p.id, role: 'chair' })
+            .then(() => {
+              this.emitter.alert(
+                'warning',
+                `Phiên điều khiển "${mapped.displayName}" bị hạ quyền — đã tự động khôi phục Host`,
+                { conferenceId: conf.id, participantId: p.id },
+              );
+              this.refreshSoon(250);
+            })
+            .catch(() => {});
+        }
+      }
     }
     for (const [id, old] of this.store.live) {
-      if (!nextLive.has(id)) this.endParticipant(old);
+      if (!nextLive.has(id)) {
+        this.reclaimRoleAt.delete(id);
+        this.endParticipant(old);
+      }
     }
     for (const [id, p] of this.store.pending) {
       if (now - (this.store.dialMeta.get(id)?.createdAt ?? now) > 45_000) {
@@ -385,6 +408,11 @@ export class ClusterSyncService {
         if (!liveIds.has(id) && now - meta.createdAt > 10 * 60_000) {
           this.store.dialMeta.delete(id);
         }
+      }
+    }
+    if (this.store.videoMuted.size > 4000) {
+      for (const id of this.store.videoMuted) {
+        if (!liveIds.has(id)) this.store.videoMuted.delete(id);
       }
     }
 

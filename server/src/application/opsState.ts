@@ -5,7 +5,6 @@ import type {
   AddressEntry,
   AddressGroup,
   Alert,
-  BrandingConfig,
   Conference,
   ConferenceTemplate,
   DialTarget,
@@ -86,7 +85,6 @@ export class OpsState {
     return this.sync.stop();
   }
   refresh() { return this.sync.refresh(); }
-  refreshSoon(delayMs = 200) { return this.sync.refreshSoon(delayMs); }
   onEventSink(body: unknown) { return this.sync.onEventSink(body); }
   snapshot() { return this.sync.snapshot(); }
   stats() { return this.sync.stats(); }
@@ -144,7 +142,6 @@ export class OpsState {
 
   // --- Local Directory / Settings / Branding ---
   saveSettings(s: OpsSettings) { return this.directory.saveSettings(s); }
-  saveBranding(b: BrandingConfig) { return this.directory.saveBranding(b); }
   getBranding() { return this.directory.getBranding(); }
   updateBrandingFromPayload(body: Record<string, unknown>) { return this.directory.updateBrandingFromPayload(body); }
   resolveBrandingLogoPath(filename: string) { return this.directory.resolveBrandingLogoPath(filename); }

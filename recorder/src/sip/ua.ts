@@ -47,6 +47,7 @@ export class SipUa implements CallHangupPort {
   private tcp!: net.Server;
   private dialogs = new Map<string, Dialog>();
   private pendingInvites = new Map<string, { req: SipMessage; peer: Peer; cancelled: boolean }>();
+  private tcpSockets = new Set<net.Socket>();
 
   constructor(
     private readonly sessions: SessionCallPort,
@@ -59,6 +60,8 @@ export class SipUa implements CallHangupPort {
     this.udp.on('error', (e) => log('SIP UDP lỗi:', e.message));
     await new Promise<void>((res) => this.udp.bind(config.sipPort, '0.0.0.0', () => res()));
     this.tcp = net.createServer((sock) => {
+      this.tcpSockets.add(sock);
+      sock.on('close', () => this.tcpSockets.delete(sock));
       sock.setKeepAlive(true, 30_000);
       const framer = new StreamFramer((raw) =>
         this.onRaw(raw, { proto: 'tcp', address: sock.remoteAddress?.replace(/^::ffff:/, '') ?? '', port: sock.remotePort ?? 0, socket: sock }),
@@ -77,6 +80,8 @@ export class SipUa implements CallHangupPort {
     else if (peer.socket && !peer.socket.destroyed) peer.socket.write(raw);
     else {
       const s = net.connect({ host: peer.address, port: peer.port }, () => s.write(raw));
+      this.tcpSockets.add(s);
+      s.on('close', () => this.tcpSockets.delete(s));
       s.on('error', (e) => log('SIP TCP gửi lỗi:', e.message));
       const framer = new StreamFramer((r) => this.onRaw(r, { proto: 'tcp', address: peer.address, port: peer.port, socket: s }));
       s.on('data', (d: Buffer) => framer.push(d));
@@ -308,6 +313,15 @@ export class SipUa implements CallHangupPort {
   }
 
   close() {
+    for (const dlg of this.dialogs.values()) {
+      if (dlg.retransmit) clearTimeout(dlg.retransmit);
+    }
+    this.dialogs.clear();
+    this.pendingInvites.clear();
+    for (const sock of this.tcpSockets) {
+      try { sock.destroy(); } catch { /* đã đóng */ }
+    }
+    this.tcpSockets.clear();
     try { this.udp?.close(); } catch { /* đã đóng */ }
     try { this.tcp?.close(); } catch { /* đã đóng */ }
   }

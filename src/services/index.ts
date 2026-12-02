@@ -1,6 +1,5 @@
 export {
     buildConferenceBaseUrl,
-    buildPexipOrigin,
     checkPexipNodesHealthApi,
     sendRawPexipRequest,
     setUseBackendProxy,

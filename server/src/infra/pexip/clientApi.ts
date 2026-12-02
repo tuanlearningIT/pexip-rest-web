@@ -1,11 +1,9 @@
 // Phiên điều khiển thụ động qua Pexip Client REST API v2 (API-only, 0 license)
 // dùng cho các tác vụ chạy nền của server: bật/tắt biểu tượng REC và Auto-Scheduler.
 
-import { CONTROL_CALL_TAG, MONITOR_CALL_TAG } from '../../../../shared/constants.ts';
+import { CONTROL_CALL_TAG } from '../../../../shared/constants.ts';
 import { config } from '../../config.ts';
 import { HttpError, parseJson, rawRequest } from './https.ts';
-
-export { CONTROL_CALL_TAG, MONITOR_CALL_TAG };
 
 interface ClientResult<T> {
   status: string;
@@ -14,7 +12,6 @@ interface ClientResult<T> {
 
 class ControlSession {
   private token = '';
-  private uuid = '';
   private timer: ReturnType<typeof setInterval> | undefined;
   private ready: Promise<void> | null = null;
 
@@ -49,7 +46,6 @@ class ControlSession {
       throw new Error(`Phiên điều khiển vào "${this.alias}" với vai trò ${tok.role}; cần Host PIN đúng để điều khiển`);
     }
     this.token = tok.token;
-    this.uuid = tok.participant_uuid;
     const ttl = Math.max(30, Number(tok.expires) || 120);
     clearInterval(this.timer);
     this.timer = setInterval(() => {
@@ -63,8 +59,6 @@ class ControlSession {
     if (!this.ready) this.ready = this.connect().catch((e) => { this.ready = null; throw e; });
     return this.ready;
   }
-
-  get participantUuid() { return this.uuid; }
 
   private async withRelogin<T>(fn: () => Promise<T>): Promise<T> {
     await this.ensure();
@@ -83,15 +77,6 @@ class ControlSession {
 
   post<T = unknown>(path: string, body: unknown = {}): Promise<T> {
     return this.withRelogin(() => this.raw<T>(path, body));
-  }
-
-  get<T = unknown>(path: string): Promise<T> {
-    return this.withRelogin(async () => {
-      const r = await rawRequest(this.url(path), { headers: { token: this.token, Accept: 'application/json' } });
-      const j = parseJson<ClientResult<T>>(r, `Client API ${path}`);
-      if (j.status !== 'success') throw new HttpError(400, `Client API ${path}: ${JSON.stringify(j.result)}`);
-      return j.result;
-    });
   }
 
   async close() {

@@ -92,6 +92,7 @@ export function usePexipLiveMonitor({
     const pcRef = useRef<RTCPeerConnection | null>(null);
     const callUuidRef = useRef<string | null>(null);
     const statusRef = useRef<LiveMonitorStatus>('idle');
+    const disconnectGraceTimerRef = useRef<number | null>(null);
     const pendingRemoteCandidatesRef = useRef<RemoteIceCandidate[]>([]);
     const sessionCtxRef = useRef<WebRtcSessionCredentials>({
         nodeAddress,
@@ -134,6 +135,10 @@ export function usePexipLiveMonitor({
         });
 
     const cleanupLocalPc = useCallback(() => {
+        if (disconnectGraceTimerRef.current !== null) {
+            window.clearTimeout(disconnectGraceTimerRef.current);
+            disconnectGraceTimerRef.current = null;
+        }
         if (pcRef.current) {
             pcRef.current.ontrack = null;
             pcRef.current.onicecandidate = null;
@@ -325,28 +330,27 @@ export function usePexipLiveMonitor({
                 syncStreams();
             };
 
-            let disconnectGraceTimer: number | null = null;
             pc.onconnectionstatechange = () => {
                 if (!pc || attemptIdRef.current !== attemptId) return;
                 const state = pc.connectionState;
                 if (state === 'connected') {
-                    if (disconnectGraceTimer !== null) {
-                        window.clearTimeout(disconnectGraceTimer);
-                        disconnectGraceTimer = null;
+                    if (disconnectGraceTimerRef.current !== null) {
+                        window.clearTimeout(disconnectGraceTimerRef.current);
+                        disconnectGraceTimerRef.current = null;
                     }
                     setStatus('live');
                     setError(null);
                 } else if (state === 'failed') {
-                    if (disconnectGraceTimer !== null) {
-                        window.clearTimeout(disconnectGraceTimer);
-                        disconnectGraceTimer = null;
+                    if (disconnectGraceTimerRef.current !== null) {
+                        window.clearTimeout(disconnectGraceTimerRef.current);
+                        disconnectGraceTimerRef.current = null;
                     }
                     setError(`Kết nối WebRTC chuyển sang trạng thái: ${state}`);
                     setStatus('error');
                 } else if (state === 'disconnected') {
-                    if (disconnectGraceTimer !== null) return;
-                    disconnectGraceTimer = window.setTimeout(() => {
-                        disconnectGraceTimer = null;
+                    if (disconnectGraceTimerRef.current !== null) return;
+                    disconnectGraceTimerRef.current = window.setTimeout(() => {
+                        disconnectGraceTimerRef.current = null;
                         if (pc && attemptIdRef.current === attemptId && pc.connectionState === 'disconnected') {
                             setError('Kết nối WebRTC bị gián đoạn quá 2.5 giây');
                             setStatus('error');

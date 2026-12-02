@@ -216,16 +216,6 @@ export function useStageOrderState({
         [activeAliasRef, activeNodeRef]
     );
 
-    const handleWebRtcCallDisconnected = useCallback(() => {
-        const captured = latestLayoutParticipantsRef.current;
-        if (captured.length > 0) {
-            mcuSyncLockUntilRef.current = Date.now() + 2500;
-            setRestoredOrderUuids(captured);
-            setStageList((prev) => buildStageListFromOrder(captured, prev));
-        }
-        setLayoutParticipants([]);
-    }, []);
-
     const restoreForRoom = useCallback((node: string, alias: string) => {
         const persisted = loadPersistedRoomOrder(node, alias);
         if (persisted) {
@@ -328,7 +318,6 @@ export function useStageOrderState({
         pruneSyncedParticipants,
         handleStageSseEvent,
         handleLayoutParticipantsSseEvent,
-        handleWebRtcCallDisconnected,
         restoreForRoom,
         persistVisualOrder,
         clearVisualOrderRef,

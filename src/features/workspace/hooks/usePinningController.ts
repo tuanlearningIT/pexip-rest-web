@@ -160,14 +160,15 @@ export function usePinningController({
                 });
 
                 if (sourceLabel === 'local') {
-                    setLastResponse(
-                        (prev) =>
-                            `${prev}\n\n--- Auto-Reflow POST /set_pinning_config (HTTP ${res.status}) ---\n${JSON.stringify(
-                                res.data,
-                                null,
-                                2
-                            )}\n\nPayload co cụm:\n${bodyJson}`
-                    );
+                    const entry = `--- Auto-Reflow POST /set_pinning_config (HTTP ${res.status}) ---\n${JSON.stringify(
+                        res.data,
+                        null,
+                        2
+                    )}\n\nPayload co cụm:\n${bodyJson}`;
+                    setLastResponse((prev) => {
+                        const combined = prev ? `${prev}\n\n${entry}` : entry;
+                        return combined.length > 16_000 ? combined.slice(-16_000) : combined;
+                    });
                 }
             } catch (err: unknown) {
                 pinnedSlotMapRef.current = prevPinnedMap;

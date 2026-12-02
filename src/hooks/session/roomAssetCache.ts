@@ -16,7 +16,10 @@ export function getFreshNodeLayoutAssets(node: string): CachedNodeLayoutAssets |
     const cacheKey = node.trim().toLowerCase();
     const cached = nodeLayoutAssetsCache.get(cacheKey);
     if (!cached) return null;
-    if (Date.now() - cached.cachedAt >= LAYOUT_ASSETS_CACHE_TTL_MS) return null;
+    if (Date.now() - cached.cachedAt >= LAYOUT_ASSETS_CACHE_TTL_MS) {
+        nodeLayoutAssetsCache.delete(cacheKey);
+        return null;
+    }
     return cached;
 }
 
@@ -26,10 +29,14 @@ export function cacheNodeLayoutAssets(
     availableLayouts: string[]
 ): void {
     if (Object.keys(geometries).length === 0) return;
+    const now = Date.now();
+    for (const [k, v] of nodeLayoutAssetsCache) {
+        if (now - v.cachedAt >= LAYOUT_ASSETS_CACHE_TTL_MS) nodeLayoutAssetsCache.delete(k);
+    }
     nodeLayoutAssetsCache.set(node.trim().toLowerCase(), {
         geometries,
         availableLayouts,
-        cachedAt: Date.now(),
+        cachedAt: now,
     });
 }
 
