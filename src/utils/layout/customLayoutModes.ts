@@ -150,6 +150,34 @@ export function resolveCustomLayoutModeGeometry(
     return buildGeometryFromMode(mode);
 }
 
+export const STANDARD_SELECTABLE_LAYOUTS = [
+    '1:7',
+    '2:21',
+    '1:21',
+    '1:33',
+    '2x2',
+    '3x3',
+    '4x4',
+    '1:0',
+    'ac',
+] as const;
+
+export function getSelectableLayoutOptions(currentLayout?: string): string[] {
+    const out: string[] = [...STANDARD_SELECTABLE_LAYOUTS];
+    const seen = new Set<string>(out);
+    for (const def of syncedCustomLayoutMap.values()) {
+        if (!seen.has(def.name)) {
+            seen.add(def.name);
+            out.push(def.name);
+        }
+    }
+    const trimmed = currentLayout?.trim();
+    if (trimmed && !seen.has(trimmed)) {
+        out.push(trimmed);
+    }
+    return out;
+}
+
 export function getCustomLayoutMaxSlots(layoutName: string): number | null {
     const def = syncedCustomLayoutMap.get(layoutName.trim().toLowerCase());
     if (!def || def.modes.length === 0) return null;

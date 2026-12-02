@@ -1,6 +1,8 @@
-import { memo, useMemo, type CSSProperties, type FC } from 'react';
+import { memo, useMemo, useState, type CSSProperties, type FC } from 'react';
 import { Hand, Mic, X } from 'lucide-react';
 import type { PexipParticipant } from '../../types/layout';
+
+const MAX_VISIBLE_HANDS_STEP = 30;
 
 interface RaisedHandsQueueProps {
     participants: PexipParticipant[];
@@ -19,6 +21,8 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
     onLowerHand,
     onLowerAllHands,
 }) => {
+    const [visibleLimit, setVisibleLimit] = useState(MAX_VISIBLE_HANDS_STEP);
+
     const raisedHands = useMemo(
         () =>
             participants
@@ -28,6 +32,9 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
     );
 
     if (raisedHands.length === 0) return null;
+
+    const visibleHands = raisedHands.slice(0, visibleLimit);
+    const remainingHands = Math.max(0, raisedHands.length - visibleHands.length);
 
     return (
         <section style={styles.banner}>
@@ -53,7 +60,7 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
             </div>
 
             <div style={styles.queueRow}>
-                {raisedHands.map((p, idx) => (
+                {visibleHands.map((p, idx) => (
                     <div key={p.uuid} style={styles.handChip}>
                         <span className="ops-badge ops-badge--amber ops-tabular">#{idx + 1}</span>
                         <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
@@ -84,6 +91,15 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
                         )}
                     </div>
                 ))}
+                {remainingHands > 0 && (
+                    <button
+                        type="button"
+                        onClick={() => setVisibleLimit((v) => v + MAX_VISIBLE_HANDS_STEP)}
+                        className="ops-btn ops-btn--xs ops-btn--amber-soft"
+                    >
+                        +{Math.min(MAX_VISIBLE_HANDS_STEP, remainingHands)} / còn {remainingHands} người giơ tay
+                    </button>
+                )}
             </div>
         </section>
     );
@@ -103,7 +119,7 @@ const styles: Record<string, CSSProperties> = {
         gap: 9,
         boxShadow: 'var(--raised-banner-shadow)',
     },
-    queueRow: { display: 'flex', flexWrap: 'wrap', gap: 8 },
+    queueRow: { display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 108, overflowY: 'auto' },
     handChip: {
         display: 'inline-flex',
         alignItems: 'center',

@@ -15,11 +15,16 @@ export class DiffEmitter {
     this.sink(e);
   }
 
-  sendDiff(e: ServerEvent, key: string, value: unknown) {
+  hasChanged(key: string, value: unknown): boolean {
     const json = JSON.stringify(value);
-    if (value !== null && this.lastSent.get(key) === json) return;
+    if (value !== null && this.lastSent.get(key) === json) return false;
     if (value === null) this.lastSent.delete(key);
     else this.lastSent.set(key, json);
+    return true;
+  }
+
+  sendDiff(e: ServerEvent, key: string, value: unknown) {
+    if (!this.hasChanged(key, value)) return;
     this.sink(e);
   }
 

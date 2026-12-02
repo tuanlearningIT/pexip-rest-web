@@ -45,16 +45,15 @@ export class MeetingScheduler {
       if (this.busyIds.has(item.id)) continue;
 
       // 1. Tự động mở phòng khi tới giờ bắt đầu (cho phép trễ tối đa 15 phút nếu server mới khởi động lại)
-      if (item.status === 'scheduled' && now >= item.startAt && now <= item.endAt) {
-        this.busyIds.add(item.id);
-        void this.startMeeting(item).finally(() => this.busyIds.delete(item.id));
+      const lateStartLimit = Math.min(item.endAt, item.startAt + 15 * 60_000);
+      if (item.status === 'scheduled' && now >= item.startAt && now <= lateStartLimit) {
+        void this.startMeeting(item);
         continue;
       }
 
       // 2. Tự động kết thúc cuộc họp khi hết giờ (nếu bật autoEnd)
       if (item.status === 'active' && item.autoEnd && now >= item.endAt) {
-        this.busyIds.add(item.id);
-        void this.endMeeting(item).finally(() => this.busyIds.delete(item.id));
+        void this.endMeeting(item);
         continue;
       }
 
@@ -65,7 +64,15 @@ export class MeetingScheduler {
     }
   }
 
+  private patchIfStillExists(id: string, patch: Partial<ScheduledMeeting>): void {
+    const latest = this.repo.listSchedules().find((s) => s.id === id);
+    if (!latest) return;
+    this.repo.upsertSchedule({ ...latest, ...patch });
+  }
+
   async startMeeting(item: ScheduledMeeting) {
+    if (this.busyIds.has(item.id)) return;
+    this.busyIds.add(item.id);
     try {
       const storeData = this.repo.read();
       const linkedTpl = item.templateId ? storeData.templates.find((t) => t.id === item.templateId) : undefined;
@@ -137,8 +144,7 @@ export class MeetingScheduler {
         }
       }
 
-      this.repo.upsertSchedule({
-        ...item,
+      this.patchIfStillExists(item.id, {
         status: 'active',
         startedAtActual: Date.now(),
         lastError: undefined,
@@ -147,20 +153,23 @@ export class MeetingScheduler {
       audit({ user: 'scheduler', action: 'schedule.started', target: item.vmrAlias, detail: item.title });
     } catch (e) {
       const msg = (e as Error).message;
-      this.repo.upsertSchedule({ ...item, status: 'error', lastError: msg });
+      this.patchIfStillExists(item.id, { status: 'error', lastError: msg });
       this.state.alert('error', `Lịch họp "${item.title}" lỗi khởi chạy: ${msg}`);
       audit({ user: 'scheduler', action: 'schedule.error', target: item.vmrAlias, detail: msg });
+    } finally {
+      this.busyIds.delete(item.id);
     }
   }
 
   async endMeeting(item: ScheduledMeeting) {
+    if (this.busyIds.has(item.id)) return;
+    this.busyIds.add(item.id);
     try {
       const active = this.state.findConference(item.vmrAlias);
       if (active) {
         await this.state.endConference(active.id);
       }
-      this.repo.upsertSchedule({
-        ...item,
+      this.patchIfStillExists(item.id, {
         status: 'completed',
         endedAtActual: Date.now(),
       });
@@ -168,8 +177,10 @@ export class MeetingScheduler {
       audit({ user: 'scheduler', action: 'schedule.ended', target: item.vmrAlias, detail: item.title });
     } catch (e) {
       const msg = (e as Error).message;
-      this.repo.upsertSchedule({ ...item, status: 'error', lastError: msg });
+      this.patchIfStillExists(item.id, { status: 'error', lastError: msg });
       audit({ user: 'scheduler', action: 'schedule.end_error', target: item.vmrAlias, detail: msg });
+    } finally {
+      this.busyIds.delete(item.id);
     }
   }
 }

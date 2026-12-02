@@ -116,6 +116,22 @@ export function useRoomQosPolling({
             }
         };
 
+        let nextTimer: number | null = null;
+        const computePollDelay = () => {
+            const count = participantsRef.current.length;
+            if (count > 800) return 15_000;
+            if (count > 200) return 10_000;
+            return 5_000;
+        };
+        const scheduleNext = () => {
+            if (cancelled) return;
+            if (nextTimer !== null) window.clearTimeout(nextTimer);
+            nextTimer = window.setTimeout(() => {
+                nextTimer = null;
+                void poll().finally(scheduleNext);
+            }, computePollDelay());
+        };
+
         const handleVisibility = () => {
             if (document.visibilityState === 'visible') {
                 void poll();
@@ -123,14 +139,15 @@ export function useRoomQosPolling({
         };
 
         if (!hasLoadedInitialRef.current) {
-            void poll();
+            void poll().finally(scheduleNext);
+        } else {
+            scheduleNext();
         }
-        const timer = window.setInterval(() => void poll(), 5000);
         document.addEventListener('visibilitychange', handleVisibility);
         return () => {
             cancelled = true;
             inFlightRef.current = false;
-            window.clearInterval(timer);
+            if (nextTimer !== null) window.clearTimeout(nextTimer);
             document.removeEventListener('visibilitychange', handleVisibility);
         };
     }, [backendOnline, hasMgmtAuth, isActive, isConnected, participantsRef, qosEnabled]);

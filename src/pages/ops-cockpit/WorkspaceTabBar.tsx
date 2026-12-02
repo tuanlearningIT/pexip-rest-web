@@ -104,11 +104,6 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
                         style={{ ...styles.tabDot, backgroundColor: dotColor }}
                     />
                     <span style={styles.tabTitle}>{displayTitle}</span>
-                    {summary?.connected && (
-                        <span style={styles.tabMeta} className="ops-tabular">
-                            {summary.layout || '—'} · {summary.participantCount}
-                        </span>
-                    )}
                     {raisedHandsCount > 0 && (
                         <span
                             className="ops-badge ops-badge--amber ops-tabular"
@@ -222,15 +217,6 @@ const styles: Record<string, CSSProperties> = {
         whiteSpace: 'nowrap',
         overflow: 'hidden',
         textOverflow: 'ellipsis',
-    },
-    tabMeta: {
-        fontSize: 10,
-        fontWeight: 600,
-        color: 'var(--text-secondary)',
-        backgroundColor: 'var(--surface-elevated)',
-        padding: '1px 5px',
-        borderRadius: 0,
-        flexShrink: 0,
     },
     tabRaisedBadge: {
         padding: '1px 5px',

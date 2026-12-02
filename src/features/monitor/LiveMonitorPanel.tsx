@@ -4,6 +4,7 @@ import {
     ChevronRight,
     Maximize2,
     Monitor,
+    MonitorPlay,
     Play,
     Square,
     Video,
@@ -163,6 +164,9 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                         />
                     ) : (
                         <div style={styles.standbyStage}>
+                            <div style={styles.standbyBadge}>
+                                <MonitorPlay size={16} color="var(--text-accent)" />
+                            </div>
                             <div style={styles.standbyTitle}>
                                 {connected
                                     ? presenter
@@ -312,15 +316,25 @@ const styles: Record<string, CSSProperties> = {
         cursor: 'pointer',
     },
     standbyStage: {
-        height: 92,
+        height: 102,
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 4,
+        gap: 5,
         padding: '10px 14px',
-        backgroundColor: 'var(--surface-media)',
+        background:
+            'radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--accent-primary) 10%, var(--surface-media)) 0%, var(--surface-media) 78%)',
         textAlign: 'center',
+    },
+    standbyBadge: {
+        width: 28,
+        height: 28,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: 'var(--badge-sky-bg)',
+        border: '1px solid var(--badge-sky-border)',
     },
     standbyTitle: {
         fontSize: 11.5,

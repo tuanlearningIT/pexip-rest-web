@@ -31,6 +31,10 @@ export function createWsHub(server: http.Server, auth: Auth, state: OpsState): W
   };
 
   wss.on('connection', (ws, req) => {
+    let isAlive = true;
+    ws.on('pong', () => {
+      isAlive = true;
+    });
     ws.on('error', () => ws.terminate());
     ws.send(JSON.stringify({ type: 'snapshot', data: state.snapshot() } satisfies ServerEvent));
     const token = sessionToken(req.headers.cookie);
@@ -40,6 +44,11 @@ export function createWsHub(server: http.Server, auth: Auth, state: OpsState): W
         ws.close(4001, 'session');
         return;
       }
+      if (!isAlive) {
+        ws.terminate();
+        return;
+      }
+      isAlive = false;
       if (ws.readyState === WebSocket.OPEN) ws.ping();
     }, 25_000);
     ping.unref();

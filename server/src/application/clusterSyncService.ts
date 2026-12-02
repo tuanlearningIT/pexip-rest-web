@@ -1,7 +1,12 @@
 // Dịch vụ đồng bộ cụm Pexip định kỳ (polling + Event Sink + diff broadcast + snapshot + stats).
 
 import type { Conference, OpsParticipant, ServerEvent, Snapshot } from '../../../shared/cluster.ts';
-import { isSameEndpointAlias } from '../../../shared/constants.ts';
+import {
+  addAliasToIndex,
+  createAliasIndex,
+  matchesAliasIndex,
+  type AliasIndex,
+} from '../../../shared/constants.ts';
 import { config, detectLocalIpv4 } from '../config.ts';
 import { DEVICES_GROUP, PLATFORM_ID, type ClusterRuntimeStore } from '../domain/clusterStore.ts';
 import type { DiffEmitter } from '../domain/diffEmitter.ts';
@@ -300,23 +305,25 @@ export class ClusterSyncService {
     this.store.livePex = nextPex;
 
     const keepMs = this.repo.read().settings.retentionMinutes * 60_000;
-    const isReconnectedInConf = (confId: string, alias: string): boolean => {
-      for (const liveP of this.store.live.values()) {
-        if (liveP.conferenceId === confId && !liveP.isControlSession && !liveP.isStreaming && isSameEndpointAlias(liveP.alias, alias)) {
-          return true;
-        }
+    const activeAliasesByConf = new Map<string, AliasIndex>();
+    const addActiveAlias = (p: OpsParticipant) => {
+      if (p.isControlSession || p.isStreaming) return;
+      let idx = activeAliasesByConf.get(p.conferenceId);
+      if (!idx) {
+        idx = createAliasIndex();
+        activeAliasesByConf.set(p.conferenceId, idx);
       }
-      for (const pendP of this.store.pending.values()) {
-        if (pendP.conferenceId === confId && !pendP.isControlSession && !pendP.isStreaming && isSameEndpointAlias(pendP.alias, alias)) {
-          return true;
-        }
-      }
-      return false;
+      addAliasToIndex(idx, p.alias);
     };
+    for (const liveP of this.store.live.values()) addActiveAlias(liveP);
+    for (const pendP of this.store.pending.values()) addActiveAlias(pendP);
+
     for (const [id, p] of this.store.kept) {
       const confAlive = this.store.conferences.has(p.conferenceId);
       const expired = keepMs > 0 && now - (p.endedAt ?? now) > keepMs;
-      if (!confAlive || expired || isReconnectedInConf(p.conferenceId, p.alias)) {
+      const confIdx = activeAliasesByConf.get(p.conferenceId);
+      const reconnected = Boolean(confIdx && matchesAliasIndex(p.alias, confIdx));
+      if (!confAlive || expired || reconnected) {
         this.store.kept.delete(id);
         this.store.dialMeta.delete(id);
       }
@@ -328,14 +335,56 @@ export class ClusterSyncService {
       this.emitter.sendDiff({ type: 'conference_upsert', conference: structuredClone(c) }, `c:${c.id}`, c);
     }
     const liveIds = new Set<string>();
+    const changedUpserts: OpsParticipant[] = [];
     for (const p of this.store.allParticipants()) {
       liveIds.add(p.id);
-      this.emitter.sendDiff({ type: 'participant_upsert', participant: structuredClone(p) }, `p:${p.id}`, p);
+      if (this.emitter.hasChanged(`p:${p.id}`, p)) {
+        changedUpserts.push(structuredClone(p));
+      }
     }
+    const removedIds: string[] = [];
     for (const key of this.emitter.keys()) {
       if (key.startsWith('p:') && !liveIds.has(key.slice(2))) {
         this.emitter.deleteKey(key);
-        this.emitter.emit({ type: 'participant_remove', id: key.slice(2) });
+        removedIds.push(key.slice(2));
+      }
+    }
+    const WS_BATCH_SIZE = 500;
+    if (changedUpserts.length > 0 || removedIds.length > 0) {
+      if (changedUpserts.length === 1 && removedIds.length === 0) {
+        this.emitter.emit({ type: 'participant_upsert', participant: changedUpserts[0] });
+      } else if (changedUpserts.length === 0 && removedIds.length === 1) {
+        this.emitter.emit({ type: 'participant_remove', id: removedIds[0] });
+      } else {
+        for (let i = 0; i < changedUpserts.length; i += WS_BATCH_SIZE) {
+          this.emitter.emit({
+            type: 'participant_batch',
+            upserts: changedUpserts.slice(i, i + WS_BATCH_SIZE),
+            removes: i === 0 ? removedIds : [],
+          });
+        }
+        if (changedUpserts.length === 0) {
+          this.emitter.emit({ type: 'participant_batch', upserts: [], removes: removedIds });
+        }
+      }
+    }
+
+    // Dọn dẹp định kỳ các Map/Set runtime để chạy 24/7 ở quy mô 1.000–3.000+ điểm cầu không phình RAM
+    if (this.store.disconnectReasons.size > 4000) {
+      for (const id of this.store.disconnectReasons.keys()) {
+        if (!liveIds.has(id)) this.store.disconnectReasons.delete(id);
+      }
+    }
+    if (this.store.operatorDisconnected.size > 4000) {
+      for (const id of this.store.operatorDisconnected) {
+        if (!liveIds.has(id)) this.store.operatorDisconnected.delete(id);
+      }
+    }
+    if (this.store.dialMeta.size > 4000) {
+      for (const [id, meta] of this.store.dialMeta) {
+        if (!liveIds.has(id) && now - meta.createdAt > 10 * 60_000) {
+          this.store.dialMeta.delete(id);
+        }
       }
     }
 

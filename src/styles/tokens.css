@@ -55,7 +55,7 @@
   --worktabs-h: 28px;
   --footer-h: 24px;
   --modal-header-h: 42px;
-  --left-rail-w: 204px;
+  --left-rail-w: 232px;
   --right-rail-w: 264px;
   --table-cell-pad: 4px 6px;
 
@@ -99,39 +99,39 @@
 
   /* Surfaces */
   --bg-canvas: #080c14;
-  --surface-topbar: #0c1220;
-  --surface-rail: #0b101c;
-  --surface-panel: #101828;
-  --surface-sub: #0a0f1a;
-  --surface-card: #151f33;
-  --surface-card-empty: rgba(11, 16, 27, 0.55);
+  --surface-topbar: #0d1424;
+  --surface-rail: #0c1220;
+  --surface-panel: #121b2e;
+  --surface-sub: #0b111e;
+  --surface-card: #18243b;
+  --surface-card-empty: rgba(14, 21, 37, 0.65);
   --surface-input: #090e18;
-  --surface-elevated: #192439;
+  --surface-elevated: #1d2a44;
   --surface-code: #05080f;
-  --surface-stage: #04070e;
-  --surface-stage-wrap: #070b14;
-  --surface-stage-tile: linear-gradient(180deg, #17243c, #0f192c);
-  --surface-stage-tile-empty: rgba(13, 20, 36, 0.72);
+  --surface-stage: #070b14;
+  --surface-stage-wrap: #0a101d;
+  --surface-stage-tile: linear-gradient(180deg, #1a2844, #111c32);
+  --surface-stage-tile-empty: rgba(19, 30, 52, 0.78);
   --surface-hover-drop: color-mix(in srgb, var(--accent-primary) 18%, transparent);
-  --surface-tab-active: #16233a;
-  --surface-tab-hover: rgba(30, 41, 59, 0.65);
-  --surface-row-hover: rgba(30, 41, 59, 0.52);
-  --surface-endpoint-idle: #101828;
+  --surface-tab-active: #182742;
+  --surface-tab-hover: rgba(30, 41, 59, 0.72);
+  --surface-row-hover: rgba(30, 41, 59, 0.58);
+  --surface-endpoint-idle: #121b2e;
   --surface-endpoint-active: color-mix(in srgb, var(--accent-primary) 18%, transparent);
-  --surface-endpoint-hover: #192439;
+  --surface-endpoint-hover: #1d2a44;
   --pattern-dot: rgba(148, 163, 184, 0.14);
 
   /* Borders & Highlights */
-  --border-subtle: rgba(148, 163, 184, 0.11);
-  --border-default: rgba(148, 163, 184, 0.19);
-  --border-strong: rgba(148, 163, 184, 0.34);
-  --highlight-inset: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  --border-subtle: rgba(148, 163, 184, 0.14);
+  --border-default: rgba(148, 163, 184, 0.24);
+  --border-strong: rgba(148, 163, 184, 0.40);
+  --highlight-inset: inset 0 1px 0 rgba(255, 255, 255, 0.055);
 
   /* Typography */
   --text-primary: #f1f5f9;
   --text-secondary: #cbd5e1;
-  --text-muted: #8b9bb4;
-  --text-dim: #7c8fa8;
+  --text-muted: #96a7c2;
+  --text-dim: #8598b3;
   --text-accent: var(--brand-accent, var(--raw-sky-400));
   --text-accent-strong: color-mix(in srgb, var(--text-accent) 75%, #ffffff);
   --text-success: var(--raw-emerald-400);

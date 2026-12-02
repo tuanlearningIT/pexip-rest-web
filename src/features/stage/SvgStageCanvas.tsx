@@ -45,8 +45,8 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
     const ratio = canvasW / canvasH;
     const isDense = geometry.rects.length >= 16;
 
-    // Kích thước cân đối để quan sát rõ Sân khấu và vẫn thấy ngay các dòng bảng điểm cầu phía dưới
-    const balancedMaxWidth = Math.max(460, Math.min(560, Math.round(295 * ratio)));
+    // Kích thước cân đối để quan sát rõ Sân khấu (tận dụng màn hình rộng) và vẫn thấy ngay bảng điểm cầu phía dưới
+    const balancedMaxWidth = Math.max(520, Math.min(680, Math.round(360 * ratio)));
 
     return (
         <div style={styles.svgStageWrapper} data-testid="svg-stage-canvas">

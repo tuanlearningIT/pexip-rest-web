@@ -325,15 +325,33 @@ export function usePexipLiveMonitor({
                 syncStreams();
             };
 
+            let disconnectGraceTimer: number | null = null;
             pc.onconnectionstatechange = () => {
                 if (!pc || attemptIdRef.current !== attemptId) return;
                 const state = pc.connectionState;
                 if (state === 'connected') {
+                    if (disconnectGraceTimer !== null) {
+                        window.clearTimeout(disconnectGraceTimer);
+                        disconnectGraceTimer = null;
+                    }
                     setStatus('live');
                     setError(null);
-                } else if (state === 'failed' || state === 'disconnected') {
+                } else if (state === 'failed') {
+                    if (disconnectGraceTimer !== null) {
+                        window.clearTimeout(disconnectGraceTimer);
+                        disconnectGraceTimer = null;
+                    }
                     setError(`Kết nối WebRTC chuyển sang trạng thái: ${state}`);
                     setStatus('error');
+                } else if (state === 'disconnected') {
+                    if (disconnectGraceTimer !== null) return;
+                    disconnectGraceTimer = window.setTimeout(() => {
+                        disconnectGraceTimer = null;
+                        if (pc && attemptIdRef.current === attemptId && pc.connectionState === 'disconnected') {
+                            setError('Kết nối WebRTC bị gián đoạn quá 2.5 giây');
+                            setStatus('error');
+                        }
+                    }, 2500);
                 }
             };
 

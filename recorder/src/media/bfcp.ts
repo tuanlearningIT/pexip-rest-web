@@ -46,6 +46,12 @@ export class BfcpClient {
   }
 
   private onData(d: Buffer) {
+    const MAX_BFCP_BUF_BYTES = 256 * 1024;
+    if (this.buf.length + d.length > MAX_BFCP_BUF_BYTES) {
+      this.buf = Buffer.alloc(0);
+      this.sock?.destroy();
+      return;
+    }
     this.buf = Buffer.concat([this.buf, d]);
     while (this.buf.length >= 12) {
       const len = 12 + this.buf.readUInt16BE(2) * 4;

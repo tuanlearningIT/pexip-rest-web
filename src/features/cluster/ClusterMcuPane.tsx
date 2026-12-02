@@ -122,10 +122,10 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                                 <table style={styles.miniTable}>
                                     <thead>
                                         <tr>
-                                            <th style={{ ...styles.th, minWidth: 96 }}>Tên Node</th>
-                                            <th style={{ ...styles.th, minWidth: 92 }}>IP</th>
-                                            <th style={{ ...styles.th, textAlign: 'right', width: 42 }}>Tải</th>
-                                            <th style={{ ...styles.th, textAlign: 'right', width: 40 }}>Điểm</th>
+                                            <th style={{ ...styles.th, minWidth: 74 }}>Tên Node</th>
+                                            <th style={{ ...styles.th, minWidth: 80 }}>IP</th>
+                                            <th style={{ ...styles.th, textAlign: 'right', width: 34 }}>Tải</th>
+                                            <th style={{ ...styles.th, textAlign: 'right', width: 32 }}>Điểm</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -268,7 +268,7 @@ const styles: Record<string, CSSProperties> = {
     },
     miniTable: {
         width: '100%',
-        minWidth: 270,
+        minWidth: 220,
         borderCollapse: 'collapse',
         fontSize: 11,
     },
@@ -276,7 +276,7 @@ const styles: Record<string, CSSProperties> = {
         position: 'sticky',
         top: 0,
         zIndex: 1,
-        padding: '3px 7px',
+        padding: '3px 5px',
         fontSize: 10,
         fontWeight: 700,
         color: 'var(--text-muted)',

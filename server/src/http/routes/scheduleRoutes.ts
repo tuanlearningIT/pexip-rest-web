@@ -1,6 +1,7 @@
 // Nhóm route quản lý Lịch họp & Tự động mở phòng (/api/schedules/*).
 
 import type { ScheduledMeeting } from '../../../../shared/cluster.ts';
+import { DEFAULT_LAYOUT } from '../../../../shared/constants.ts';
 import { audit } from '../../application/auditService.ts';
 import type { MeetingScheduler } from '../../application/scheduler.ts';
 import { BadRequestError, OpsError } from '../../domain/errors.ts';
@@ -30,7 +31,7 @@ export function registerScheduleRoutes(router: ApiRouter, scheduler: MeetingSche
       guestPin: typeof c.body.guestPin === 'string' ? c.body.guestPin : '',
       startAt,
       endAt,
-      layout: typeof c.body.layout === 'string' && c.body.layout ? c.body.layout : '1:7',
+      layout: typeof c.body.layout === 'string' && c.body.layout ? c.body.layout : DEFAULT_LAYOUT,
       bannerText: typeof c.body.bannerText === 'string' ? c.body.bannerText : '',
       templateId: typeof c.body.templateId === 'string' ? c.body.templateId : undefined,
       inviteTargets: Array.isArray(c.body.inviteTargets) && c.body.inviteTargets.length > 0 ? parseTargets(c.body.inviteTargets) : [],

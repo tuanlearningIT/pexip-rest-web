@@ -19,7 +19,7 @@ import {
     X,
 } from 'lucide-react';
 import type { OpsParticipant, Role } from '@contracts/cluster';
-import { isSameEndpointAlias } from '@contracts/constants';
+import { buildAliasIndex, matchesAliasIndex } from '@contracts/constants';
 import type { ActiveSlotItem, PexipParticipant, RoomSlotsSnapshot } from '@/types/layout';
 import type {
     BatchParticipantAction,
@@ -156,30 +156,38 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
         return m;
     }, [opsParticipants]);
 
+    const liveParticipantLookup = useMemo(() => {
+        const ids = new Set<string>();
+        const aliases: string[] = [];
+        for (const p of participants) {
+            ids.add(p.uuid);
+            const raw = p.uri || p.display_name;
+            if (raw) aliases.push(raw);
+        }
+        return { ids, aliasIndex: buildAliasIndex(aliases) };
+    }, [participants]);
+
     const connectingRows = useMemo(
         () =>
             opsParticipants.filter(
                 (op) =>
                     op.state === 'connecting' &&
-                    !participants.some(
-                        (p) => p.uuid === op.id || isSameEndpointAlias(p.uri || p.display_name, op.alias)
-                    )
+                    !liveParticipantLookup.ids.has(op.id) &&
+                    !matchesAliasIndex(op.alias, liveParticipantLookup.aliasIndex)
             ),
-        [opsParticipants, participants]
+        [liveParticipantLookup, opsParticipants]
     );
 
-    const disconnectedRows = useMemo(
-        () =>
-            opsParticipants.filter(
-                (op) =>
-                    (op.state === 'disconnected' || op.state === 'failed') &&
-                    !participants.some(
-                        (p) => p.uuid === op.id || isSameEndpointAlias(p.uri || p.display_name, op.alias)
-                    ) &&
-                    !connectingRows.some((c) => isSameEndpointAlias(c.alias, op.alias))
-            ),
-        [connectingRows, opsParticipants, participants]
-    );
+    const disconnectedRows = useMemo(() => {
+        const connectingAliasIndex = buildAliasIndex(connectingRows.map((c) => c.alias));
+        return opsParticipants.filter(
+            (op) =>
+                (op.state === 'disconnected' || op.state === 'failed') &&
+                !liveParticipantLookup.ids.has(op.id) &&
+                !matchesAliasIndex(op.alias, liveParticipantLookup.aliasIndex) &&
+                !matchesAliasIndex(op.alias, connectingAliasIndex)
+        );
+    }, [connectingRows, liveParticipantLookup, opsParticipants]);
 
     const counts = useMemo(() => {
         let muted = 0;

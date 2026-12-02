@@ -1,6 +1,7 @@
 // Nhật ký kiểm toán: mỗi dòng một JSON trong DATA_DIR/audit.log (chỉ ghi thêm, xoay vòng 50MB).
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AuditEntry } from '../../../../shared/recording.ts';
 import { config } from '../../config.ts';
@@ -26,9 +27,16 @@ export interface AuditQuery {
   limit?: number;
 }
 
-export function readAudit(query: AuditQuery): { entries: AuditEntry[]; total: number } {
+export async function readAudit(query: AuditQuery): Promise<{ entries: AuditEntry[]; total: number }> {
   const lines: string[] = [];
-  for (const f of [`${file()}.1`, file()]) if (existsSync(f)) lines.push(...readFileSync(f, 'utf8').split('\n'));
+  for (const f of [`${file()}.1`, file()]) {
+    try {
+      const content = await readFile(f, 'utf8');
+      lines.push(...content.split('\n'));
+    } catch {
+      // File chưa tồn tại hoặc vừa xoay vòng
+    }
+  }
   const q = query.q?.toLowerCase();
   const out: AuditEntry[] = [];
   for (let i = lines.length - 1; i >= 0; i--) {

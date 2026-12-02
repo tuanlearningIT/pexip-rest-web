@@ -61,3 +61,38 @@ export function isSameEndpointAlias(a?: string | null, b?: string | null): boole
     if (!nb.includes('@') && na.startsWith(`${nb}@`)) return true;
     return false;
 }
+
+export interface AliasIndex {
+    full: Set<string>;
+    short: Set<string>;
+}
+
+export function createAliasIndex(): AliasIndex {
+    return { full: new Set<string>(), short: new Set<string>() };
+}
+
+export function addAliasToIndex(index: AliasIndex, raw?: string | null): void {
+    const norm = normalizeEndpointAlias(raw);
+    if (!norm) return;
+    index.full.add(norm);
+    const atIdx = norm.indexOf('@');
+    if (atIdx > 0) index.short.add(norm.slice(0, atIdx));
+}
+
+export function buildAliasIndex(aliases: Iterable<string | null | undefined>): AliasIndex {
+    const index = createAliasIndex();
+    for (const raw of aliases) {
+        addAliasToIndex(index, raw);
+    }
+    return index;
+}
+
+/** Tra cứu O(1) thay cho vòng lặp isSameEndpointAlias O(N) khi quy mô 1.000–3.000+ điểm cầu. */
+export function matchesAliasIndex(rawAlias: string | null | undefined, index: AliasIndex): boolean {
+    const norm = normalizeEndpointAlias(rawAlias);
+    if (!norm) return false;
+    if (index.full.has(norm)) return true;
+    const atIdx = norm.indexOf('@');
+    if (atIdx > 0) return index.full.has(norm.slice(0, atIdx));
+    return index.short.has(norm);
+}

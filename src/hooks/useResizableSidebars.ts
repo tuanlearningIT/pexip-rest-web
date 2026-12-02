@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent 
 const LEFT_WIDTH_KEY = 'pexip_ops_left_rail_w_v1';
 const RIGHT_WIDTH_KEY = 'pexip_ops_right_rail_w_v1';
 
-export const DEFAULT_LEFT_RAIL_W = 204;
+export const DEFAULT_LEFT_RAIL_W = 232;
 export const DEFAULT_RIGHT_RAIL_W = 264;
 
 const MIN_LEFT_W = 180;

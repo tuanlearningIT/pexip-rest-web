@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FC } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type FC } from 'react';
 import { CalendarClock, Edit3, Play, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
 import type { DialTarget, ScheduledMeeting } from '@contracts/cluster';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
 import { opsApi } from '@/services';
 import { getErrorMessage } from '@/utils/formatters';
-
-const SCHEDULE_LAYOUTS = ['1:7', '2:21', '1:21', '1:33', '2x2', '3x3', '4x4', '1:0', 'ac'] as const;
+import {
+    getCustomLayoutsVersion,
+    getSelectableLayoutOptions,
+    subscribeCustomLayouts,
+    syncCustomLayoutsFromBackend,
+} from '@/utils/layout';
 
 const SCHEDULE_STATUS_LABELS: Record<ScheduledMeeting['status'], string> = {
     scheduled: 'Đã lên lịch',
@@ -43,13 +47,20 @@ export const SchedulerView: FC = () => {
     const [selectedEntryIds, setSelectedEntryIds] = useState<Set<string>>(() => new Set());
     const [saving, setSaving] = useState(false);
 
-    const layoutOptions = useMemo(
-        () =>
-            SCHEDULE_LAYOUTS.includes(layout as (typeof SCHEDULE_LAYOUTS)[number])
-                ? [...SCHEDULE_LAYOUTS]
-                : [...SCHEDULE_LAYOUTS, layout],
-        [layout]
+    const customLayoutsVersion = useSyncExternalStore(
+        subscribeCustomLayouts,
+        getCustomLayoutsVersion,
+        getCustomLayoutsVersion
     );
+
+    useEffect(() => {
+        void syncCustomLayoutsFromBackend();
+    }, []);
+
+    const layoutOptions = useMemo(() => {
+        void customLayoutsVersion;
+        return getSelectableLayoutOptions(layout);
+    }, [customLayoutsVersion, layout]);
 
     const load = useCallback(async () => {
         setLoading(true);

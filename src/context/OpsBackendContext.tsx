@@ -101,6 +101,25 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
         }
     }, []);
 
+    const roomEmitTimerRef = useRef<number | null>(null);
+    const scheduleRoomStoreEmit = useCallback(() => {
+        if (roomEmitTimerRef.current !== null) return;
+        roomEmitTimerRef.current = window.setTimeout(() => {
+            roomEmitTimerRef.current = null;
+            emitRoomStore();
+        }, 60);
+    }, [emitRoomStore]);
+
+    useEffect(
+        () => () => {
+            if (roomEmitTimerRef.current !== null) {
+                window.clearTimeout(roomEmitTimerRef.current);
+                roomEmitTimerRef.current = null;
+            }
+        },
+        []
+    );
+
     const roomStore = useMemo<OpsRoomStore>(
         () => ({
             subscribe: (listener) => {
@@ -224,14 +243,29 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
                         roomDataRef.current.participants,
                         msg.participant
                     );
-                    emitRoomStore();
+                    scheduleRoomStoreEmit();
                     break;
                 case 'participant_remove':
                     roomDataRef.current.participants = roomDataRef.current.participants.filter(
                         (p) => p.id !== msg.id
                     );
-                    emitRoomStore();
+                    scheduleRoomStoreEmit();
                     break;
+                case 'participant_batch': {
+                    const map = new Map<string, OpsParticipant>();
+                    for (const existing of roomDataRef.current.participants) {
+                        map.set(existing.id, existing);
+                    }
+                    for (const removedId of msg.removes) {
+                        map.delete(removedId);
+                    }
+                    for (const upserted of msg.upserts) {
+                        map.set(upserted.id, upserted);
+                    }
+                    roomDataRef.current.participants = Array.from(map.values());
+                    scheduleRoomStoreEmit();
+                    break;
+                }
                 case 'address_upsert':
                     setAddressEntries((prev) => upsertById(prev, msg.entry));
                     break;
@@ -264,7 +298,7 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
                     break;
             }
         },
-        [emitRoomStore]
+        [emitRoomStore, scheduleRoomStoreEmit]
     );
 
     const canAccessConsole = Boolean(backendOnline && user && can(user.role, 'console'));

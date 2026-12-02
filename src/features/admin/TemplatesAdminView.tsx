@@ -1,11 +1,15 @@
-import { useMemo, useState, type CSSProperties, type FC } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type FC } from 'react';
 import { Edit3, FileText, Play, Plus, Save, Trash2, X } from 'lucide-react';
 import type { ConferenceTemplate } from '@contracts/cluster';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
 import { opsApi } from '@/services';
 import { getErrorMessage } from '@/utils/formatters';
-
-const TEMPLATE_LAYOUTS = ['1:7', '2:21', '1:21', '1:33', '2x2', '3x3', '4x4', '1:0', 'ac'] as const;
+import {
+    getCustomLayoutsVersion,
+    getSelectableLayoutOptions,
+    subscribeCustomLayouts,
+    syncCustomLayoutsFromBackend,
+} from '@/utils/layout';
 
 export const TemplatesAdminView: FC = () => {
     const { templates, addressEntries } = useOpsDirectory();
@@ -23,13 +27,20 @@ export const TemplatesAdminView: FC = () => {
         () => new Set(addressEntries.map((e) => e.id)),
         [addressEntries]
     );
-    const layoutOptions = useMemo(
-        () =>
-            TEMPLATE_LAYOUTS.includes(layout as (typeof TEMPLATE_LAYOUTS)[number])
-                ? [...TEMPLATE_LAYOUTS]
-                : [...TEMPLATE_LAYOUTS, layout],
-        [layout]
+    const customLayoutsVersion = useSyncExternalStore(
+        subscribeCustomLayouts,
+        getCustomLayoutsVersion,
+        getCustomLayoutsVersion
     );
+
+    useEffect(() => {
+        void syncCustomLayoutsFromBackend();
+    }, []);
+
+    const layoutOptions = useMemo(() => {
+        void customLayoutsVersion;
+        return getSelectableLayoutOptions(layout);
+    }, [customLayoutsVersion, layout]);
 
     const toggleId = (id: string) => {
         setSelectedIds((prev) => {

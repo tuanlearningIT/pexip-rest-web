@@ -55,6 +55,9 @@ import { useStageOrderState } from './useStageOrderState';
 
 const DEFAULT_GEOMETRY: LayoutGeometry = { maxSlots: 8, rects: [] };
 const DEFAULT_INITIAL_LAYOUT = DEFAULT_LAYOUT;
+const SSE_BATCH_PARTICIPANT_THRESHOLD = 50;
+const SSE_PARTICIPANT_COALESCE_MS = 100;
+const SSE_SYNC_MAX_TIMEOUT_MS = 30_000;
 
 interface TriggerMeta {
     count: number;
@@ -132,6 +135,8 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
     const syncFallbackTimerRef = useRef<number | null>(null);
     const syncMaxTimerRef = useRef<number | null>(null);
     const syncCountThrottleTimerRef = useRef<number | null>(null);
+    const participantsFlushTimerRef = useRef<number | null>(null);
+    const pendingDeletedUuidsRef = useRef<Set<string>>(new Set());
     const participantsBufferRef = useRef<Record<string, PexipParticipant>>({});
     const prevSyncSnapshotRef = useRef<Record<string, PexipParticipant>>({});
     const webRtcSignalHandlerRef = useRef<WebRtcSignalHandler | null>(null);
@@ -207,8 +212,47 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             window.clearTimeout(syncCountThrottleTimerRef.current);
             syncCountThrottleTimerRef.current = null;
         }
+        if (participantsFlushTimerRef.current) {
+            window.clearTimeout(participantsFlushTimerRef.current);
+            participantsFlushTimerRef.current = null;
+        }
+        pendingDeletedUuidsRef.current.clear();
         isSyncingRef.current = false;
     }, []);
+
+    const flushParticipantsBufferNow = useCallback(() => {
+        if (participantsFlushTimerRef.current) {
+            window.clearTimeout(participantsFlushTimerRef.current);
+            participantsFlushTimerRef.current = null;
+        }
+        const snapshotMap = { ...participantsBufferRef.current };
+        participantsBufferRef.current = snapshotMap;
+        setParticipants(snapshotMap);
+
+        if (pendingDeletedUuidsRef.current.size > 0) {
+            const deletedSet = new Set(pendingDeletedUuidsRef.current);
+            pendingDeletedUuidsRef.current.clear();
+            for (const uuid of deletedSet) {
+                pruneDeletedParticipant(uuid);
+            }
+            setPinnedSlotMap((prev) => prunePinnedSlotMap(prev, (id) => !deletedSet.has(id)));
+        }
+    }, [pruneDeletedParticipant]);
+
+    const scheduleParticipantsFlush = useCallback(
+        (immediate = false) => {
+            if (immediate) {
+                flushParticipantsBufferNow();
+                return;
+            }
+            if (participantsFlushTimerRef.current !== null) return;
+            participantsFlushTimerRef.current = window.setTimeout(() => {
+                participantsFlushTimerRef.current = null;
+                flushParticipantsBufferNow();
+            }, SSE_PARTICIPANT_COALESCE_MS);
+        },
+        [flushParticipantsBufferNow]
+    );
 
     const applyLayoutUpdate = useCallback(
         (newLayout: string, source = 'external', allowSingleLayout = false) => {
@@ -488,7 +532,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                 syncMaxTimerRef.current = window.setTimeout(() => {
                     syncMaxTimerRef.current = null;
                     if (isSyncingRef.current) finalizeParticipantSync();
-                }, 15_000);
+                }, SSE_SYNC_MAX_TIMEOUT_MS);
                 return;
             }
 
@@ -540,6 +584,10 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                     evtName === 'participant_update' &&
                     Boolean(prevParticipant && getSpotlightTimestamp(prevParticipant) > 0) &&
                     getSpotlightTimestamp(p) === 0;
+                const wasSpotlightTurnedOn =
+                    evtName === 'participant_update' &&
+                    (!prevParticipant || getSpotlightTimestamp(prevParticipant) === 0) &&
+                    getSpotlightTimestamp(p) > 0;
                 const wasVideoTurnedOff =
                     evtName === 'participant_update' &&
                     Boolean(prevParticipant && !isParticipantVideoOff(prevParticipant)) &&
@@ -549,11 +597,16 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                     Boolean(prevParticipant && isParticipantVideoOff(prevParticipant)) &&
                     !isParticipantVideoOff(p);
 
-                participantsBufferRef.current = {
-                    ...participantsBufferRef.current,
-                    [p.uuid]: p,
-                };
-                setParticipants(participantsBufferRef.current);
+                participantsBufferRef.current[p.uuid] = p;
+                pendingDeletedUuidsRef.current.delete(p.uuid);
+                const isPriorityChange =
+                    wasSpotlightTurnedOff ||
+                    wasSpotlightTurnedOn ||
+                    wasVideoTurnedOff ||
+                    wasVideoTurnedOn;
+                const isSmallRoom =
+                    Object.keys(participantsBufferRef.current).length <= SSE_BATCH_PARTICIPANT_THRESHOLD;
+                scheduleParticipantsFlush(isSmallRoom || isPriorityChange);
                 if (wasSpotlightTurnedOff) preserveVisualOrderOnUnspotlight([p.uuid]);
                 if (wasVideoTurnedOff) demoteVideoOffParticipant(p.uuid);
                 else if (wasVideoTurnedOn) clearVideoDemotedParticipant(p.uuid);
@@ -562,13 +615,12 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
 
             if (evtName === 'participant_delete' && parsed && typeof parsed === 'object' && 'uuid' in parsed) {
                 const { uuid } = parsed as { uuid: string };
-                const next = { ...participantsBufferRef.current };
-                delete next[uuid];
-                participantsBufferRef.current = next;
+                delete participantsBufferRef.current[uuid];
                 if (!isSyncingRef.current) {
-                    setParticipants(next);
-                    pruneDeletedParticipant(uuid);
-                    setPinnedSlotMap((prev) => prunePinnedSlotMap(prev, (id) => id !== uuid));
+                    pendingDeletedUuidsRef.current.add(uuid);
+                    const isSmallRoom =
+                        Object.keys(participantsBufferRef.current).length <= SSE_BATCH_PARTICIPANT_THRESHOLD;
+                    scheduleParticipantsFlush(isSmallRoom);
                 }
                 return;
             }
@@ -664,8 +716,8 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             handleLayoutParticipantsSseEvent,
             handleStageSseEvent,
             preserveVisualOrderOnUnspotlight,
-            pruneDeletedParticipant,
             recordLayoutEventTiming,
+            scheduleParticipantsFlush,
         ]
     );
 

@@ -291,6 +291,7 @@ export type ServerEvent =
     | { type: 'conference_remove'; id: string }
     | { type: 'participant_upsert'; participant: OpsParticipant }
     | { type: 'participant_remove'; id: string }
+    | { type: 'participant_batch'; upserts: OpsParticipant[]; removes: string[] }
     | { type: 'platform_upsert'; platform: Platform }
     | { type: 'address_upsert'; entry: AddressEntry }
     | { type: 'address_remove'; id: string }

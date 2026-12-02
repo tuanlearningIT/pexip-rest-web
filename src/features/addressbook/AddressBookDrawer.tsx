@@ -25,9 +25,10 @@ import {
     X,
 } from 'lucide-react';
 import {
+    buildAliasIndex,
     DIAL_DRAG_MIME,
     GUEST_GROUP_ID,
-    normalizeEndpointAlias,
+    matchesAliasIndex,
     PEXIP_DEVICES_GROUP_ID,
 } from '@contracts/constants';
 import type {
@@ -37,31 +38,6 @@ import type {
     DialTarget,
     Registration,
 } from '@contracts/cluster';
-
-function buildAliasIndex(aliases: readonly string[]): { full: Set<string>; short: Set<string> } {
-    const full = new Set<string>();
-    const short = new Set<string>();
-    for (const raw of aliases) {
-        const norm = normalizeEndpointAlias(raw);
-        if (!norm) continue;
-        full.add(norm);
-        const atIdx = norm.indexOf('@');
-        if (atIdx > 0) short.add(norm.slice(0, atIdx));
-    }
-    return { full, short };
-}
-
-function matchesAliasIndex(
-    rawAlias: string,
-    index: { full: Set<string>; short: Set<string> }
-): boolean {
-    const norm = normalizeEndpointAlias(rawAlias);
-    if (!norm) return false;
-    if (index.full.has(norm)) return true;
-    const atIdx = norm.indexOf('@');
-    if (atIdx > 0) return index.full.has(norm.slice(0, atIdx));
-    return index.short.has(norm);
-}
 
 interface AddressBookDrawerProps {
     embedded?: boolean;
