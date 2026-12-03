@@ -1217,7 +1217,6 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
         availableLayouts,
         pinnedSlotMap,
         setPinnedSlotMap,
-        hasRestoredOrder: restoredOrderUuids.length > 0,
         overflowParticipants,
         applyLayoutUpdate,
         patchParticipantLocal,

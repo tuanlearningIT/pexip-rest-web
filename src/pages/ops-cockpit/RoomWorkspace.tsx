@@ -178,7 +178,6 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             availableLayouts,
             pinnedSlotMap,
             setPinnedSlotMap,
-            hasRestoredOrder,
             overflowParticipants,
             applyLayoutUpdate,
             patchParticipantLocal,
@@ -873,7 +872,6 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             selfUuid,
             sseConnected,
             sseSynced: syncState.status === 'synced',
-            hasRestoredOrder,
             participantsCount: participants.length,
             pinnedSlotCount: Object.keys(pinnedSlotMap).length,
             liveMonitorStatus,
@@ -1071,7 +1069,6 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             Boolean(token) &&
             Boolean(selfUuid) &&
             participants.length > 1 &&
-            !hasRestoredOrder &&
             Object.keys(pinnedSlotMap).length === 0 &&
             liveMonitorStatus === 'idle' &&
             syncedSessionUuid !== selfUuid;

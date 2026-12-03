@@ -8,7 +8,6 @@ interface UseAutoMcuProbeParams {
     selfUuid: string;
     sseConnected: boolean;
     sseSynced: boolean;
-    hasRestoredOrder?: boolean;
     participantsCount: number;
     pinnedSlotCount: number;
     liveMonitorStatus: LiveMonitorStatus;
@@ -27,7 +26,6 @@ export function useAutoMcuProbe({
     selfUuid,
     sseConnected,
     sseSynced,
-    hasRestoredOrder = false,
     participantsCount,
     pinnedSlotCount,
     liveMonitorStatus,
@@ -66,9 +64,10 @@ export function useAutoMcuProbe({
         if (!sseConnected || !sseSynced) return;
         if (autoSyncedSessionRef.current === selfUuid) return;
         if (liveMonitorStatus !== 'idle') return;
-        // Nếu lúc mới vào phòng chỉ có 0–1 điểm cầu, hoặc đã có sẵn thứ tự vị trí lưu từ trước (F5 reload),
-        // đánh dấu đồng bộ xong ngay để không bật màn hình chờ đồng bộ MCU.
-        if (participantsCount <= 1 || hasRestoredOrder) {
+        // Nếu lúc mới vào phòng chỉ có 0 hoặc 1 điểm cầu (VD: phòng vừa bấm "Bật phòng"),
+        // không cần chạy WebRTC probe — đánh dấu đồng bộ xong ngay.
+        // Nếu phòng đã có >= 2 điểm cầu (VD: bấm "Vào điều hành"), chạy 1-shot WebRTC probe lần đầu để lấy đúng vị trí MCU.
+        if (participantsCount <= 1) {
             autoSyncedSessionRef.current = selfUuid;
             const doneId = selfUuid;
             queueMicrotask(() => setSyncedSessionUuid(doneId));
@@ -108,7 +107,6 @@ export function useAutoMcuProbe({
                 }
             });
     }, [
-        hasRestoredOrder,
         isActive,
         isConnected,
         liveMonitorStatus,
