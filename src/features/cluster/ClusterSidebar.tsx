@@ -83,6 +83,7 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
     if (collapsed) {
         return (
             <CollapsedClusterRail
+                backendOnline={backendOnline}
                 activeCount={activeCount}
                 totalParticipants={liveParticipantsCount}
                 busy={busy}
@@ -243,16 +244,16 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                                     <div style={{ minWidth: 0, flex: 1 }}>
                                         <div style={styles.roomNameRow}>
                                             <span
-                                                className={room.isActive ? 'ops-live-dot' : undefined}
-                                                style={{
-                                                    width: 7,
-                                                    height: 7,
-                                                    borderRadius: '50%',
-                                                    flexShrink: 0,
-                                                    backgroundColor: room.isActive
-                                                        ? 'var(--status-success)'
-                                                        : 'var(--text-dim)',
-                                                }}
+                                                className={
+                                                    room.recordingStatus === 'error'
+                                                        ? 'ops-dot ops-dot--error'
+                                                        : room.recordingStatus === 'starting' ||
+                                                            room.recordingStatus === 'reconnecting'
+                                                            ? 'ops-dot ops-dot--connecting'
+                                                            : room.isActive
+                                                                ? 'ops-dot ops-dot--connected'
+                                                                : 'ops-dot ops-dot--disconnected'
+                                                }
                                             />
                                             <span style={styles.roomName}>{room.name}</span>
                                             {room.isLocked && (

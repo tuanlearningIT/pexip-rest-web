@@ -2,7 +2,6 @@ import { memo, useMemo, useRef, useState, type CSSProperties, type FC } from 're
 import {
     ChevronDown,
     ChevronRight,
-    Cpu,
     RefreshCw,
     Search,
     Server,
@@ -140,23 +139,22 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                                                     : n.mediaLoad > 55
                                                         ? 'var(--badge-amber-text)'
                                                         : 'var(--badge-emerald-text)';
+                                            const nodeDotClass = !backendOnline
+                                                ? 'ops-dot ops-dot--disconnected'
+                                                : n.mediaLoad > 80
+                                                    ? 'ops-dot ops-dot--error'
+                                                    : n.maintenance || n.mediaLoad > 55
+                                                        ? 'ops-dot ops-dot--warning'
+                                                        : 'ops-dot ops-dot--connected';
                                             return (
                                                 <tr
                                                     key={n.id}
                                                     style={styles.tr}
-                                                    title={`${n.name} (${n.ip || '—'}) · ${n.role} · ${n.location} · ${onNodeCount} điểm cầu`}
+                                                    title={`${n.name} (${n.ip || '—'}) · ${n.role} · ${n.location} · ${onNodeCount} điểm cầu${n.maintenance ? ' · Đang bảo trì' : ''}`}
                                                 >
                                                     <td style={styles.td}>
                                                         <div style={styles.nodeCell}>
-                                                            <Cpu
-                                                                size={10}
-                                                                color={
-                                                                    n.maintenance
-                                                                        ? 'var(--status-warning)'
-                                                                        : 'var(--text-success)'
-                                                                }
-                                                                style={{ flexShrink: 0 }}
-                                                            />
+                                                            <span className={nodeDotClass} />
                                                             <span style={styles.nodeName}>{n.name}</span>
                                                         </div>
                                                     </td>

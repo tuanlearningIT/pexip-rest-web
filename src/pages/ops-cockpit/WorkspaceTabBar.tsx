@@ -50,11 +50,14 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
                     ? tab.roomLabel
                     : displayAlias;
             const raisedHandsCount = summary?.raisedHandsCount ?? 0;
-            const dotColor = summary?.sseConnected
-                ? 'var(--status-success)'
-                : summary?.connected
-                    ? 'var(--status-warning)'
-                    : 'var(--text-dim)';
+            const tabDotClass =
+                summary?.connected && summary?.sseConnected
+                    ? 'ops-dot ops-dot--connected'
+                    : summary?.connecting || (summary?.connected && !summary?.sseConnected)
+                        ? 'ops-dot ops-dot--connecting'
+                        : summary?.hasError
+                            ? 'ops-dot ops-dot--error'
+                            : 'ops-dot ops-dot--disconnected';
 
             const resolvedBorderColor = isActive
                 ? activeInspectorOpen
@@ -99,10 +102,7 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
                             : `${displayTitle}${displayAlias !== displayTitle ? ` (${displayAlias})` : ''}${raisedHandsCount > 0 ? ` — ${raisedHandsCount} điểm cầu đang giơ tay phát biểu` : ''}`
                     }
                 >
-                    <span
-                        className={summary?.sseConnected ? 'ops-live-dot' : undefined}
-                        style={{ ...styles.tabDot, backgroundColor: dotColor }}
-                    />
+                    <span aria-hidden="true" className={tabDotClass} />
                     <span style={styles.tabTitle}>{displayTitle}</span>
                     {raisedHandsCount > 0 && (
                         <span
@@ -210,7 +210,6 @@ const styles: Record<string, CSSProperties> = {
         flexShrink: 0,
         userSelect: 'none',
     },
-    tabDot: { width: 7, height: 7, borderRadius: '50%', flexShrink: 0 },
     tabTitle: {
         fontSize: 11.5,
         fontWeight: 600,

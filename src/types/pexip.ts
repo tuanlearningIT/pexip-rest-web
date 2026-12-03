@@ -102,6 +102,7 @@ export interface ClusterRoomOverview {
     participantCount: number;
     isLocked: boolean;
     isRecording?: boolean;
+    recordingStatus?: 'starting' | 'recording' | 'reconnecting' | 'error';
     hostPin: string;
     mediaNodeIp?: string;
     startTime?: string;
@@ -239,6 +240,8 @@ export interface RoomTabSummary {
     displayName: string;
     connected: boolean;
     sseConnected: boolean;
+    connecting?: boolean;
+    hasError?: boolean;
     role: string;
     layout: string;
     participantCount: number;

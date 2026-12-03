@@ -10,6 +10,8 @@ interface SmartLayoutPickerProps {
     quickLayouts: string[];
     layoutGeometries?: Record<string, LayoutGeometry>;
     onSelectLayout: (layout: string) => void;
+    align?: 'left' | 'right';
+    size?: 'sm' | 'xs';
 }
 
 function formatLayoutDisplayName(layout: string): string {
@@ -82,6 +84,8 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
     quickLayouts,
     layoutGeometries,
     onSelectLayout,
+    align = 'right',
+    size = 'sm',
 }) => {
     const [open, setOpen] = useState(false);
     const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -132,19 +136,27 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
                 aria-expanded={open}
                 title="Đổi bố cục phòng họp"
                 onClick={() => setOpen((v) => !v)}
-                className="ops-btn ops-btn--sm"
+                className={`ops-btn ops-btn--${size}`}
                 style={{
                     ...styles.triggerBtn,
                     borderColor: open ? 'var(--accent-primary)' : undefined,
                 }}
             >
-                <LayoutGrid size={12} color="var(--text-secondary)" />
+                <LayoutGrid size={size === 'xs' ? 11 : 12} color="var(--text-secondary)" />
                 <span className="ops-tabular">{activeLabel}</span>
                 <ChevronDown size={11} color="var(--text-dim)" />
             </button>
 
             {open && (
-                <div className="ops-popover" role="menu" aria-label="Danh sách bố cục phòng họp" style={styles.popover}>
+                <div
+                    className="ops-popover"
+                    role="menu"
+                    aria-label="Danh sách bố cục phòng họp"
+                    style={{
+                        ...styles.popover,
+                        ...(align === 'left' ? { left: 0, right: 'auto' } : undefined),
+                    }}
+                >
                     <div style={styles.popoverHead}>
                         <span>Bố cục phòng họp</span>
                         <span style={styles.popoverCount}>{allLayouts.length} mẫu</span>

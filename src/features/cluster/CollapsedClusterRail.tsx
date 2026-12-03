@@ -3,6 +3,7 @@ import { RefreshCw, Server } from 'lucide-react';
 import type { ConferencingNode } from '@contracts/cluster';
 
 interface CollapsedClusterRailProps {
+    backendOnline: boolean;
     activeCount: number;
     totalParticipants: number;
     busy: boolean;
@@ -12,6 +13,7 @@ interface CollapsedClusterRailProps {
 }
 
 const CollapsedClusterRailComponent: FC<CollapsedClusterRailProps> = ({
+    backendOnline,
     activeCount,
     totalParticipants,
     busy,
@@ -48,26 +50,24 @@ const CollapsedClusterRailComponent: FC<CollapsedClusterRailProps> = ({
 
             <div style={{ flex: 1 }} />
 
-            {nodes.map((n) => (
-                <div
-                    key={n.id}
-                    title={`${n.name} (${n.location}) — Tải media: ${n.mediaLoad}%`}
-                    style={styles.collapsedNodeDotWrap}
-                >
-                    <span
-                        style={{
-                            width: 8,
-                            height: 8,
-                            borderRadius: '50%',
-                            backgroundColor: n.maintenance
-                                ? 'var(--status-warning)'
-                                : n.mediaLoad > 80
-                                    ? 'var(--status-danger)'
-                                    : 'var(--status-success)',
-                        }}
-                    />
-                </div>
-            ))}
+            {nodes.map((n) => {
+                const dotClass = !backendOnline
+                    ? 'ops-dot ops-dot--lg ops-dot--disconnected'
+                    : n.mediaLoad > 80
+                        ? 'ops-dot ops-dot--lg ops-dot--error'
+                        : n.maintenance || n.mediaLoad > 55
+                            ? 'ops-dot ops-dot--lg ops-dot--warning'
+                            : 'ops-dot ops-dot--lg ops-dot--connected';
+                return (
+                    <div
+                        key={n.id}
+                        title={`${n.name} (${n.location}) — Tải media: ${n.mediaLoad}%${n.maintenance ? ' · Đang bảo trì' : ''}`}
+                        style={styles.collapsedNodeDotWrap}
+                    >
+                        <span className={dotClass} />
+                    </div>
+                );
+            })}
         </div>
     </aside>
 );

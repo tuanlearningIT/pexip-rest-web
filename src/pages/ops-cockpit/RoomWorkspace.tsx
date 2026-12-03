@@ -44,6 +44,7 @@ import { findMatchingEndpoint, useRoomCommands } from '@/features/workspace/hook
 import { useRoomQosPolling } from '@/features/workspace/hooks/useRoomQosPolling';
 import { useRoomShortcuts } from '@/features/workspace/hooks/useRoomShortcuts';
 import { RoomCommandStrip } from '@/features/workspace/quick-bar/RoomCommandStrip';
+import { SmartLayoutPicker } from '@/features/workspace/quick-bar/SmartLayoutPicker';
 import { DevStudioModal } from './DevStudioModal';
 import { RightStudioRail } from './RightStudioRail';
 import { WorkspaceTabBar } from './WorkspaceTabBar';
@@ -379,6 +380,8 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                 displayName: displayName.trim(),
                 connected: isConnected,
                 sseConnected,
+                connecting: loading || reconnectingAttempt > 0 || (isConnected && !sseConnected),
+                hasError: !isConnected && Boolean(disconnectNotice),
                 role,
                 layout: activeLayoutName,
                 participantCount,
@@ -387,11 +390,14 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         }, [
             activeLayoutName,
             conferenceAlias,
+            disconnectNotice,
             displayName,
             isConnected,
+            loading,
             onSummaryChange,
             participantCount,
             raisedHandsCount,
+            reconnectingAttempt,
             resolvedNode,
             role,
             roomLabel,
@@ -1006,6 +1012,30 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             ]
         );
 
+        const currentLayoutValue = snapshot?.layout || currentView;
+        const stageLayoutPickerSlot = useMemo(
+            () =>
+                canControlSlots ? (
+                    <SmartLayoutPicker
+                        busy={roomStripBusy}
+                        currentLayout={currentLayoutValue}
+                        quickLayouts={quickLayouts}
+                        layoutGeometries={layoutGeometries}
+                        onSelectLayout={commands.handleQuickLayout}
+                        align="left"
+                        size="xs"
+                    />
+                ) : undefined,
+            [
+                canControlSlots,
+                commands.handleQuickLayout,
+                currentLayoutValue,
+                layoutGeometries,
+                quickLayouts,
+                roomStripBusy,
+            ]
+        );
+
         return (
             <div className="cockpit-workspace" style={{ display: isActive ? 'flex' : 'none' }}>
                 <RoomCommandStrip
@@ -1034,7 +1064,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                     recorderEnabled={recorderEnabled}
                     rightPanelOpen={rightPanelOpen}
                     stageVisible={stageVisible}
-                    liveMonitorActive={isLiveMonitorActive}
+                    liveMonitorStatus={liveMonitor.status}
                     onSelectLayout={commands.handleQuickLayout}
                     onOpenInvite={handleOpenInvite}
                     onToggleLock={commands.handleToggleLock}
@@ -1179,6 +1209,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                         dragNotice={pinning.dragNotice}
                                         overflowParticipants={overflowParticipants}
                                         liveMonitorActive={isLiveMonitorActive}
+                                        layoutPickerSlot={stageLayoutPickerSlot}
                                         onSyncMcuLayout={handleSyncMcuLayoutClick}
                                         onStartLiveMonitor={handleStartLiveMonitorFromStage}
                                         onSwitchLayout={commands.handleQuickLayout}

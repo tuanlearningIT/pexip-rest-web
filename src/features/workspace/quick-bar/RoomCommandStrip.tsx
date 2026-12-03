@@ -47,7 +47,7 @@ interface RoomCommandStripProps {
     recorderEnabled: boolean;
     rightPanelOpen: boolean;
     stageVisible?: boolean;
-    liveMonitorActive: boolean;
+    liveMonitorStatus: 'idle' | 'connecting' | 'live' | 'error';
     onSelectLayout: (layout: string) => void;
     onOpenInvite: () => void;
     onToggleLock: (lock: boolean) => void;
@@ -88,7 +88,7 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
     recorderEnabled,
     rightPanelOpen,
     stageVisible = true,
-    liveMonitorActive,
+    liveMonitorStatus,
     onSelectLayout,
     onOpenInvite,
     onToggleLock,
@@ -289,13 +289,15 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
 
                         <div className="ops-divider-v" />
 
-                        <SmartLayoutPicker
-                            busy={busy}
-                            currentLayout={currentLayout}
-                            quickLayouts={quickLayouts}
-                            layoutGeometries={layoutGeometries}
-                            onSelectLayout={onSelectLayout}
-                        />
+                        {!stageVisible && (
+                            <SmartLayoutPicker
+                                busy={busy}
+                                currentLayout={currentLayout}
+                                quickLayouts={quickLayouts}
+                                layoutGeometries={layoutGeometries}
+                                onSelectLayout={onSelectLayout}
+                            />
+                        )}
                     </>
                 )}
 
@@ -318,7 +320,19 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                     title={rightPanelOpen ? 'Ẩn màn hình Giám sát & Danh bạ' : 'Mở màn hình Giám sát & Danh bạ'}
                 >
                     <PanelRight size={14} />
-                    {liveMonitorActive && <span style={styles.livePipDot} />}
+                    {isConnected && liveMonitorStatus !== 'idle' && (
+                        <span
+                            aria-hidden="true"
+                            className={
+                                liveMonitorStatus === 'error'
+                                    ? 'ops-dot ops-dot--sm ops-dot--error'
+                                    : liveMonitorStatus === 'connecting'
+                                        ? 'ops-dot ops-dot--sm ops-dot--connecting'
+                                        : 'ops-dot ops-dot--sm ops-dot--connected'
+                            }
+                            style={styles.livePipDot}
+                        />
+                    )}
                 </button>
             </div>
         </div>
@@ -359,9 +373,5 @@ const styles: Record<string, CSSProperties> = {
         position: 'absolute',
         top: 3,
         right: 3,
-        width: 6,
-        height: 6,
-        borderRadius: '50%',
-        backgroundColor: 'var(--status-success)',
     },
 };

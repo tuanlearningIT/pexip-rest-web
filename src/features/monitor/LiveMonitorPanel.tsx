@@ -82,24 +82,31 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                         type="button"
                         onClick={() => setCollapsed((v) => !v)}
                         style={styles.frameToggleBtn}
+                        aria-expanded={!collapsed}
                         title={collapsed ? 'Mở rộng khung Giám sát trực tiếp' : 'Thu gọn khung Giám sát trực tiếp'}
                     >
-                        {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+                        {collapsed ? (
+                            <ChevronRight size={12} style={{ flexShrink: 0 }} />
+                        ) : (
+                            <ChevronDown size={12} style={{ flexShrink: 0 }} />
+                        )}
                         <span
-                            className={connected && status === 'live' ? 'ops-live-dot' : undefined}
-                            style={{
-                                width: 6,
-                                height: 6,
-                                borderRadius: '50%',
-                                backgroundColor:
-                                    connected && status === 'live'
-                                        ? 'var(--status-success)'
-                                        : 'var(--text-dim)',
-                            }}
+                            aria-hidden="true"
+                            className={
+                                !connected
+                                    ? 'ops-dot ops-dot--sm ops-dot--disconnected'
+                                    : status === 'error'
+                                        ? 'ops-dot ops-dot--sm ops-dot--error'
+                                        : status === 'connecting'
+                                            ? 'ops-dot ops-dot--sm ops-dot--connecting'
+                                            : status === 'live'
+                                                ? 'ops-dot ops-dot--sm ops-dot--connected'
+                                                : 'ops-dot ops-dot--sm ops-dot--disconnected'
+                            }
                         />
-                        <span>Giám sát trực tiếp</span>
+                        <span style={styles.frameTitleText}>Giám sát trực tiếp</span>
                     </button>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
                         {isActive && hasPresentationTrack && (
                             <button
                                 type="button"
@@ -192,9 +199,11 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                                         ? showingPresentation
                                             ? 'var(--text-accent)'
                                             : 'var(--text-success)'
-                                        : status === 'error'
-                                            ? 'var(--badge-red-text)'
-                                            : 'var(--text-muted)',
+                                        : connected && status === 'connecting'
+                                            ? 'var(--badge-amber-text)'
+                                            : connected && status === 'error'
+                                                ? 'var(--badge-red-text)'
+                                                : 'var(--text-muted)',
                                 flex: '1 1 0',
                                 minWidth: 0,
                                 whiteSpace: 'nowrap',
@@ -288,6 +297,13 @@ const styles: Record<string, CSSProperties> = {
         fontWeight: 700,
         padding: 0,
         cursor: 'pointer',
+        minWidth: 0,
+        overflow: 'hidden',
+    },
+    frameTitleText: {
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
     },
     frameIconBtn: {
         width: 20,
@@ -316,13 +332,15 @@ const styles: Record<string, CSSProperties> = {
         cursor: 'pointer',
     },
     standbyStage: {
-        height: 102,
+        width: '100%',
+        boxSizing: 'border-box',
+        minHeight: 148,
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 5,
-        padding: '10px 14px',
+        gap: 6,
+        padding: '14px 12px',
         background:
             'radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--accent-primary) 10%, var(--surface-media)) 0%, var(--surface-media) 78%)',
         textAlign: 'center',
@@ -350,7 +368,7 @@ const styles: Record<string, CSSProperties> = {
     },
     mediaEl: {
         width: '100%',
-        height: 156,
+        height: 168,
         objectFit: 'contain',
         display: 'block',
         backgroundColor: 'var(--surface-video)',

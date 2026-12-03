@@ -331,6 +331,48 @@ textarea::placeholder {
   animation: liveDotPulse 1.6s ease-in-out infinite;
 }
 
+/* Unified semantic status dot: connected | connecting | warning | error | disconnected */
+.ops-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background-color: var(--text-dim);
+}
+
+.ops-dot--sm {
+  width: 6px;
+  height: 6px;
+}
+
+.ops-dot--lg {
+  width: 8px;
+  height: 8px;
+}
+
+.ops-dot--connected {
+  background-color: var(--status-success);
+  animation: liveDotPulse 1.6s ease-in-out infinite;
+}
+
+.ops-dot--connecting {
+  background-color: var(--status-warning);
+  animation: liveDotPulse 1.6s ease-in-out infinite;
+}
+
+.ops-dot--warning {
+  background-color: var(--status-warning);
+}
+
+.ops-dot--error {
+  background-color: var(--status-danger);
+}
+
+.ops-dot--disconnected {
+  background-color: var(--text-dim);
+}
+
 @keyframes opsSpin {
   from {
     transform: rotate(0deg);
@@ -347,6 +389,8 @@ textarea::placeholder {
 @media (prefers-reduced-motion: reduce) {
   .slot-speaking,
   .ops-live-dot,
+  .ops-dot--connected,
+  .ops-dot--connecting,
   .ops-spin {
     animation: none;
   }

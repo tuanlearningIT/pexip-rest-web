@@ -27,6 +27,7 @@ function areClusterRoomsEqual(a: ClusterRoomOverview[], b: ClusterRoomOverview[]
             x.participantCount !== y.participantCount ||
             x.isLocked !== y.isLocked ||
             x.isRecording !== y.isRecording ||
+            x.recordingStatus !== y.recordingStatus ||
             x.startTime !== y.startTime
         ) {
             return false;
@@ -107,6 +108,7 @@ export function useClusterRooms({
                         participantCount: r.participantCount,
                         isLocked: r.isLocked,
                         isRecording: r.isRecording,
+                        recordingStatus: r.recordingStatus,
                         hostPin: '',
                         startTime: r.startTime,
                     }));

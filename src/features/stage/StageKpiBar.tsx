@@ -1,4 +1,4 @@
-import { memo, type CSSProperties, type FC } from 'react';
+import { memo, type CSSProperties, type FC, type ReactNode } from 'react';
 import { Clock, GripVertical, Radio, RotateCcw, Tv, X } from 'lucide-react';
 import type { RoomSlotsSnapshot } from '@/types/layout';
 import type { StageNotice } from '@/types/pexip';
@@ -10,6 +10,7 @@ interface StageKpiBarProps {
     isSyncing: boolean;
     hasAnySpotlight: boolean;
     liveMonitorActive: boolean;
+    layoutPickerSlot?: ReactNode;
     dragNotice?: StageNotice | null;
     isSyncingMcu?: boolean;
     onSyncMcuLayout?: () => void;
@@ -26,6 +27,7 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
     isSyncing,
     hasAnySpotlight,
     liveMonitorActive,
+    layoutPickerSlot,
     dragNotice,
     isSyncingMcu = false,
     onSyncMcuLayout,
@@ -37,9 +39,11 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
     <div style={styles.wrap}>
         <div style={styles.compactBar}>
             <div style={styles.leftMeta}>
-                <span className="ops-badge ops-tabular" style={{ fontSize: 10.5 }}>
-                    {snapshot.layout}
-                </span>
+                {layoutPickerSlot ?? (
+                    <span className="ops-badge ops-tabular" style={{ fontSize: 10.5 }}>
+                        {snapshot.layout}
+                    </span>
+                )}
                 {!isAdaptive && (
                     <span style={styles.metaText} className="ops-tabular">
                         <b>{snapshot.active_slots.length}</b>/{snapshot.total_slots} ô

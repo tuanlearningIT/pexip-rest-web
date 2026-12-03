@@ -8,6 +8,7 @@ import {
     type CSSProperties,
     type DragEvent,
     type FC,
+    type ReactNode,
 } from 'react';
 import { Loader2 } from 'lucide-react';
 import { DIAL_DRAG_MIME } from '@contracts/constants';
@@ -41,6 +42,7 @@ export interface SlotStageViewProps {
     dragNotice?: StageNotice | null;
     overflowParticipants?: OverflowParticipantItem[];
     liveMonitorActive?: boolean;
+    layoutPickerSlot?: ReactNode;
     onSyncMcuLayout?: () => void;
     onStartLiveMonitor?: () => void;
     onSwitchLayout?: (layout: string) => void;
@@ -59,6 +61,7 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
     dragNotice = null,
     overflowParticipants = EMPTY_OVERFLOW,
     liveMonitorActive = false,
+    layoutPickerSlot,
     onSyncMcuLayout,
     onStartLiveMonitor,
     onSwitchLayout,
@@ -176,6 +179,7 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
                 isSyncingMcu={isSyncingMcu}
                 hasAnySpotlight={hasAnySpotlight}
                 liveMonitorActive={liveMonitorActive}
+                layoutPickerSlot={layoutPickerSlot}
                 dragNotice={dragNotice}
                 onSyncMcuLayout={onSyncMcuLayout}
                 onStartLiveMonitor={onStartLiveMonitor}
