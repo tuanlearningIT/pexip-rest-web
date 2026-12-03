@@ -20,6 +20,7 @@ interface RightStudioRailProps {
     onStartMonitor: () => void;
     onStopMonitor: () => void;
     conferenceAlias: string;
+    isRoomActiveOnCluster?: boolean;
     connectedAliases: readonly string[];
     dialingAliases: readonly string[];
     disconnectedAliases: readonly string[];
@@ -41,6 +42,7 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
     onStartMonitor,
     onStopMonitor,
     conferenceAlias,
+    isRoomActiveOnCluster = false,
     connectedAliases,
     dialingAliases,
     disconnectedAliases,
@@ -57,6 +59,8 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                 <LiveMonitorPanel
                     embedded
                     connected={isConnected}
+                    conferenceAlias={conferenceAlias}
+                    isRoomActiveOnCluster={isRoomActiveOnCluster}
                     status={liveMonitorStatus}
                     error={liveMonitorError}
                     remoteStream={remoteStream}

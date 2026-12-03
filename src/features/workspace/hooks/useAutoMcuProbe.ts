@@ -3,9 +3,12 @@ import type { LiveMonitorStatus, SyncMcuLayoutResult } from '@/hooks/usePexipLiv
 import type { ConnectTimingMetrics, StageNotice } from '@/types/pexip';
 
 interface UseAutoMcuProbeParams {
+    isActive: boolean;
     isConnected: boolean;
     selfUuid: string;
     sseConnected: boolean;
+    sseSynced: boolean;
+    hasRestoredOrder?: boolean;
     participantsCount: number;
     pinnedSlotCount: number;
     liveMonitorStatus: LiveMonitorStatus;
@@ -19,9 +22,12 @@ interface UseAutoMcuProbeParams {
  * (và mở cổng Loading Gate sau tối đa 6 giây nếu SSE chưa mở).
  */
 export function useAutoMcuProbe({
+    isActive,
     isConnected,
     selfUuid,
     sseConnected,
+    sseSynced,
+    hasRestoredOrder = false,
     participantsCount,
     pinnedSlotCount,
     liveMonitorStatus,
@@ -32,6 +38,18 @@ export function useAutoMcuProbe({
     const [syncedSessionUuid, setSyncedSessionUuid] = useState('');
     const autoSyncedSessionRef = useRef('');
     const autoNoticeTimerRef = useRef<number | null>(null);
+    const mountedRef = useRef(true);
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+            if (autoNoticeTimerRef.current) {
+                window.clearTimeout(autoNoticeTimerRef.current);
+                autoNoticeTimerRef.current = null;
+            }
+        };
+    }, []);
 
     useEffect(() => {
         if (!isConnected || !selfUuid) {
@@ -45,18 +63,27 @@ export function useAutoMcuProbe({
             queueMicrotask(() => setSyncedSessionUuid(doneId));
             return;
         }
-        if (!sseConnected) return;
+        if (!sseConnected || !sseSynced) return;
         if (autoSyncedSessionRef.current === selfUuid) return;
         if (liveMonitorStatus !== 'idle') return;
-        if (participantsCount === 0) return;
+        // Nếu lúc mới vào phòng chỉ có 0–1 điểm cầu, hoặc đã có sẵn thứ tự vị trí lưu từ trước (F5 reload),
+        // đánh dấu đồng bộ xong ngay để không bật màn hình chờ đồng bộ MCU.
+        if (participantsCount <= 1 || hasRestoredOrder) {
+            autoSyncedSessionRef.current = selfUuid;
+            const doneId = selfUuid;
+            queueMicrotask(() => setSyncedSessionUuid(doneId));
+            return;
+        }
+        if (!isActive) return;
 
         autoSyncedSessionRef.current = selfUuid;
         const currentSessionUuid = selfUuid;
-        let cancelled = false;
 
         void syncLayoutOnce()
             .then((result) => {
-                if (cancelled) return;
+                if (!mountedRef.current || autoSyncedSessionRef.current !== currentSessionUuid) {
+                    return;
+                }
                 const timing = markMcuSyncFinished();
                 if (result.ok && result.count > 0) {
                     const totalMs = timing?.mcuLayoutMs ?? timing?.lastLayoutMs ?? timing?.syncDoneMs;
@@ -71,18 +98,18 @@ export function useAutoMcuProbe({
                     if (autoNoticeTimerRef.current) window.clearTimeout(autoNoticeTimerRef.current);
                     autoNoticeTimerRef.current = window.setTimeout(() => {
                         autoNoticeTimerRef.current = null;
-                        setDragNotice(null);
+                        if (mountedRef.current) setDragNotice(null);
                     }, 4200);
                 }
             })
             .finally(() => {
-                setSyncedSessionUuid(currentSessionUuid);
+                if (mountedRef.current && autoSyncedSessionRef.current === currentSessionUuid) {
+                    setSyncedSessionUuid(currentSessionUuid);
+                }
             });
-
-        return () => {
-            cancelled = true;
-        };
     }, [
+        hasRestoredOrder,
+        isActive,
         isConnected,
         liveMonitorStatus,
         markMcuSyncFinished,
@@ -91,27 +118,18 @@ export function useAutoMcuProbe({
         selfUuid,
         setDragNotice,
         sseConnected,
+        sseSynced,
         syncLayoutOnce,
     ]);
 
     useEffect(() => {
-        if (!isConnected || !selfUuid || syncedSessionUuid === selfUuid || sseConnected) return;
+        if (!isConnected || !selfUuid || syncedSessionUuid === selfUuid || (sseConnected && sseSynced)) return;
         const currentSessionUuid = selfUuid;
         const timer = window.setTimeout(() => {
             setSyncedSessionUuid(currentSessionUuid);
         }, 6000);
         return () => window.clearTimeout(timer);
-    }, [isConnected, selfUuid, sseConnected, syncedSessionUuid]);
-
-    useEffect(
-        () => () => {
-            if (autoNoticeTimerRef.current) {
-                window.clearTimeout(autoNoticeTimerRef.current);
-                autoNoticeTimerRef.current = null;
-            }
-        },
-        []
-    );
+    }, [isConnected, selfUuid, sseConnected, sseSynced, syncedSessionUuid]);
 
     return syncedSessionUuid;
 }

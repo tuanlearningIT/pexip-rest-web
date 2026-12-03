@@ -7,10 +7,12 @@ import { ClusterSidebar, ClusterStatusFooter } from '@/features/cluster';
 import { useResizableSidebars } from '@/hooks/useResizableSidebars';
 import { useRoomTabs } from '@/hooks/useRoomTabs';
 import { useThemeMode } from '@/hooks/useThemeMode';
-import { AppHeader, RoomWorkspace } from '@/pages/ops-cockpit';
+import { AppHeader, ClusterOverviewHome, RoomWorkspace } from '@/pages/ops-cockpit';
 import { checkPexipNodesHealthApi, opsApi } from '@/services';
-import type { AdminModuleKey, ClusterRoomOverview, NodeHealthResult } from '@/types/pexip';
+import type { AdminModuleKey, ClusterRoomOverview, NodeHealthResult, RoomTabSummary } from '@/types/pexip';
 import { getErrorMessage } from '@/utils/formatters';
+
+const EMPTY_TAB_SUMMARIES: Record<string, RoomTabSummary> = {};
 
 const LazyAdminModalShell = lazy(() =>
     import('@/pages/admin-console').then((m) => ({ default: m.AdminModalShell }))
@@ -35,6 +37,47 @@ function loadLeftCollapsed(): boolean {
 export function App() {
     const { theme, setTheme, toggleTheme } = useThemeMode();
     const { booting, backendOnline, user, hasPerm } = useOpsAuth();
+
+    if (booting) {
+        return (
+            <div style={{ minHeight: 'calc(100vh / var(--ui-zoom, 1))', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, color: 'var(--text-secondary)' }}>
+                <Loader2 size={20} className="ops-spin" color="var(--text-accent)" />
+                <span>Đang khởi tạo Trung tâm Điều hành Pexip...</span>
+            </div>
+        );
+    }
+
+    if (backendOnline && !user) {
+        return <LoginScreen />;
+    }
+
+    if (backendOnline && user && !hasPerm('console')) {
+        return (
+            <Suspense fallback={null}>
+                <LazyPortalView theme={theme} onSelectTheme={setTheme} />
+            </Suspense>
+        );
+    }
+
+    const storageScope = backendOnline ? (user?.id ?? null) : 'standalone';
+    return (
+        <CockpitShell
+            key={storageScope ?? 'anon'}
+            storageScope={storageScope}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+        />
+    );
+}
+
+interface CockpitShellProps {
+    storageScope: string | null;
+    theme: ReturnType<typeof useThemeMode>['theme'];
+    onToggleTheme: () => void;
+}
+
+function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps) {
+    const { backendOnline } = useOpsAuth();
     const roomStore = useOpsRoomStore();
 
     const [mgmtNode, setMgmtNode] = useState<string>(ENV_CONFIG.mgmtIp);
@@ -57,6 +100,7 @@ export function App() {
 
     const {
         tabs,
+        visibleTabs,
         activeTabId,
         setActiveTabId,
         tabSummaries,
@@ -70,7 +114,7 @@ export function App() {
         handleAddManualTab,
         handleOpenRoomFromDashboard,
         handleCloseTab,
-    } = useRoomTabs();
+    } = useRoomTabs(storageScope);
 
     const handleToggleLeft = useCallback(() => {
         setLeftCollapsed((prev) => {
@@ -175,30 +219,16 @@ export function App() {
         void handleCheckHealth();
     }, [handleCheckHealth]);
 
-    if (booting) {
-        return (
-            <div style={{ minHeight: 'calc(100vh / var(--ui-zoom, 1))', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, color: 'var(--text-secondary)' }}>
-                <Loader2 size={20} className="ops-spin" color="var(--text-accent)" />
-                <span>Đang khởi tạo Trung tâm Điều hành Pexip...</span>
-            </div>
-        );
-    }
+    const effectiveActiveTabId =
+        visibleTabs.length === 0
+            ? ''
+            : visibleTabs.some((t) => t.id === activeTabId)
+                ? activeTabId
+                : visibleTabs[0].id;
 
-    if (backendOnline && !user) {
-        return <LoginScreen />;
-    }
-
-    if (backendOnline && user && !hasPerm('console')) {
-        return (
-            <Suspense fallback={null}>
-                <LazyPortalView theme={theme} onSelectTheme={setTheme} />
-            </Suspense>
-        );
-    }
-
-    const activeTab = tabs.find((t) => t.id === activeTabId);
+    const activeTab = visibleTabs.find((t) => t.id === effectiveActiveTabId);
     const activeAlias = (
-        tabSummaries[activeTabId]?.alias ||
+        tabSummaries[effectiveActiveTabId]?.alias ||
         activeTab?.initialConferenceAlias ||
         ''
     )
@@ -209,7 +239,7 @@ export function App() {
         <div className="ops-cockpit-shell">
             <AppHeader
                 theme={theme}
-                onToggleTheme={toggleTheme}
+                onToggleTheme={onToggleTheme}
                 leftCollapsed={leftCollapsed}
                 onToggleLeft={handleToggleLeft}
                 checkingHealth={checkingHealth}
@@ -230,6 +260,7 @@ export function App() {
                     password={mgmtPass}
                     setPassword={setMgmtPass}
                     activeAlias={activeAlias}
+                    tabSummaries={tabSummaries}
                     onOpenRoom={handleOpenRoomUnified}
                     onAddTab={handleAddManualTab}
                     onRoomsLoaded={setClusterRooms}
@@ -249,38 +280,50 @@ export function App() {
                 )}
 
                 <main className="cockpit-main">
-                    {tabs.map((tab) => (
-                        <RoomWorkspace
-                            key={tab.id}
-                            tabId={tab.id}
-                            onRegisterHandle={registerWorkspaceHandle}
-                            roomLabel={tab.roomLabel}
-                            isActive={tab.id === activeTabId}
-                            initialNodeAddress={tab.initialNodeAddress}
-                            initialConferenceAlias={tab.initialConferenceAlias}
-                            initialDisplayName={tab.initialDisplayName}
-                            initialPin={tab.initialPin}
-                            autoConnect={tab.autoConnect}
-                            mgmtNode={mgmtNode}
-                            mgmtUser={mgmtUser}
-                            mgmtPass={mgmtPass}
-                            nodeHealthResults={nodeHealthResults}
-                            checkingHealth={checkingHealth}
-                            availableRooms={clusterRooms}
-                            onCheckHealth={handleCheckHealthClick}
-                            onSummaryChange={handleSummaryChange}
-                            onResizeRightStart={startResizeRight}
-                            onResetRightWidth={resetRightWidth}
-                            allTabs={tabs}
-                            activeTabId={activeTabId}
-                            tabSummaries={tabSummaries}
-                            closingTabIds={closingTabIds}
-                            liveSseCount={globalStats.sseCount}
-                            onSelectRoomTab={setActiveTabId}
-                            onAddRoomTab={handleAddManualTab}
-                            onCloseRoomTab={handleCloseTabClick}
+                    {visibleTabs.length === 0 && (
+                        <ClusterOverviewHome
+                            rooms={clusterRooms}
+                            onOpenRoom={handleOpenRoomUnified}
+                            onAddManualTab={handleAddManualTab}
+                            onOpenModule={setActiveModule}
                         />
-                    ))}
+                    )}
+                    {tabs.map((tab) => {
+                        const tabIsActive = !tab.hidden && tab.id === effectiveActiveTabId;
+                        return (
+                            <RoomWorkspace
+                                key={tab.id}
+                                tabId={tab.id}
+                                onRegisterHandle={registerWorkspaceHandle}
+                                roomLabel={tab.roomLabel}
+                                isActive={tabIsActive}
+                                initialNodeAddress={tab.initialNodeAddress}
+                                initialConferenceAlias={tab.initialConferenceAlias}
+                                initialDisplayName={tab.initialDisplayName}
+                                initialPin={tab.initialPin}
+                                initialDefaultLayout={tab.initialDefaultLayout}
+                                autoConnect={tab.autoConnect}
+                                mgmtNode={mgmtNode}
+                                mgmtUser={mgmtUser}
+                                mgmtPass={mgmtPass}
+                                nodeHealthResults={nodeHealthResults}
+                                checkingHealth={checkingHealth}
+                                availableRooms={clusterRooms}
+                                onCheckHealth={handleCheckHealthClick}
+                                onSummaryChange={handleSummaryChange}
+                                onResizeRightStart={startResizeRight}
+                                onResetRightWidth={resetRightWidth}
+                                allTabs={visibleTabs}
+                                activeTabId={effectiveActiveTabId}
+                                tabSummaries={tabIsActive ? tabSummaries : EMPTY_TAB_SUMMARIES}
+                                closingTabIds={closingTabIds}
+                                liveSseCount={globalStats.sseCount}
+                                onSelectRoomTab={setActiveTabId}
+                                onAddRoomTab={handleAddManualTab}
+                                onCloseRoomTab={handleCloseTabClick}
+                            />
+                        );
+                    })}
                 </main>
             </div>
 

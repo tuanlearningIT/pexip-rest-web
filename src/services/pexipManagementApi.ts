@@ -148,6 +148,7 @@ export async function fetchClusterRoomsOverviewApi(
             participantCount,
             isLocked: Boolean(active?.is_locked),
             hostPin: typeof cfg.pin === 'string' ? cfg.pin : '',
+            defaultLayout: (cfg.host_view || cfg.guest_view || '').trim() || undefined,
             startTime: active?.start_time,
         });
     }

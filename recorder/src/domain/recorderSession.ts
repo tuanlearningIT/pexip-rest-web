@@ -11,6 +11,7 @@ export const recordingsDir = () => join(config.dataDir, 'recordings');
 
 export class RecorderSession {
   info: RecordingInfo;
+  maxMinutes: number;
   call: MediaCallHandle | null = null;
   private maxTimer: ReturnType<typeof setTimeout> | undefined;
   private endingCall: Promise<void> | null = null;
@@ -18,12 +19,13 @@ export class RecorderSession {
 
   constructor(
     info: RecordingInfo,
-    public maxMinutes: number,
+    maxMinutes: number,
   ) {
     this.info = info;
+    this.maxMinutes = Number.isFinite(maxMinutes) ? Math.min(1440, Math.max(1, Math.round(maxMinutes))) : 240;
     mkdirSync(this.dir, { recursive: true });
     this.save();
-    this.maxTimer = setTimeout(() => this.onMaxReached?.(), maxMinutes * 60_000);
+    this.maxTimer = setTimeout(() => this.onMaxReached?.(), this.maxMinutes * 60_000);
   }
 
   get id() { return this.info.id; }

@@ -22,6 +22,7 @@ import type {
     ServerEvent,
 } from '@contracts/cluster';
 import { can, type Permission, type UserInfo } from '@contracts/recording';
+import { clearRoomTabsForScope } from '@/hooks/useRoomTabs';
 import { opsApi, OpsApiError, setUseBackendProxy } from '@/services';
 import {
     DEFAULT_BRANDING,
@@ -352,12 +353,13 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
     }, []);
 
     const logout = useCallback(async () => {
+        clearRoomTabsForScope(user?.id ?? null);
         await opsApi.logout().catch(() => undefined);
         wsConnRef.current?.close();
         setUser(null);
         setPermissions([]);
         clearSessionData();
-    }, [clearSessionData]);
+    }, [clearSessionData, user]);
 
     const hasPerm = useCallback(
         (p: Permission) => {

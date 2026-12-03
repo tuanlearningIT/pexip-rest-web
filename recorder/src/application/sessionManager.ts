@@ -191,4 +191,10 @@ export class SessionManager implements SessionCallPort {
   }
 
   activeSessions() { return [...this.active.values()]; }
+
+  async stopAll(reason: string): Promise<void> {
+    const activeStops = this.activeSessions().map((s) => this.stop(s.id, reason).catch(() => {}));
+    const inflightStops = [...this.stopping.values()].map((p) => p.catch(() => {}));
+    await Promise.all([...activeStops, ...inflightStops]);
+  }
 }

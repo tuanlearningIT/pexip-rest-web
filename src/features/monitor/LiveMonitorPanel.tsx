@@ -17,6 +17,8 @@ import type { ActivePresenterInfo } from '../../types/pexip';
 interface LiveMonitorPanelProps {
     embedded?: boolean;
     connected: boolean;
+    conferenceAlias?: string;
+    isRoomActiveOnCluster?: boolean;
     status: LiveMonitorStatus;
     error: string | null;
     remoteStream: MediaStream | null;
@@ -29,6 +31,8 @@ interface LiveMonitorPanelProps {
 const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
     embedded = false,
     connected,
+    conferenceAlias = '',
+    isRoomActiveOnCluster = false,
     status,
     error,
     remoteStream,
@@ -56,7 +60,7 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
         return () => {
             video.srcObject = null;
         };
-    }, [activeStream, collapsed, isActive]);
+    }, [activeStream, isActive]);
 
     const statusLabel = !connected
         ? 'Chờ kết nối'
@@ -179,12 +183,18 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                                     ? presenter
                                         ? `${presenter.name} đang chia sẻ màn hình.`
                                         : 'Bấm Giám sát để xem hình ảnh trực tiếp.'
-                                    : 'Chọn phòng bên trái, kết nối rồi bấm Giám sát.'}
+                                    : conferenceAlias.trim()
+                                        ? 'Chưa kết nối phiên điều hành.'
+                                        : 'Chọn phòng bên trái, kết nối rồi bấm Giám sát.'}
                             </div>
                             <div style={styles.standbySub}>
                                 {connected && presenter
                                     ? 'Bấm Giám sát để xem màn hình chia sẻ kèm âm thanh (1 luồng WebRTC duy nhất).'
-                                    : 'Gộp camera, trình chiếu và âm thanh trên 1 luồng WebRTC duy nhất.'}
+                                    : !connected && conferenceAlias.trim()
+                                        ? isRoomActiveOnCluster
+                                            ? `Hội nghị ${conferenceAlias.trim()} đang họp — bấm Vào điều hành để kết nối.`
+                                            : `Hội nghị ${conferenceAlias.trim()} chưa bật`
+                                        : 'Gộp camera, trình chiếu và âm thanh trên 1 luồng WebRTC duy nhất.'}
                             </div>
                         </div>
                     )}

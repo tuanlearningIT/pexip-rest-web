@@ -1,7 +1,7 @@
 // Khởi chạy đồng thời Recorder (Dual-Stream SIP/RTP) + Backend Web (server/) trong 1 cửa sổ terminal duy nhất.
 // Nhấn Ctrl+C để dừng gọn cả 2 dịch vụ mà không để kẹt cổng.
 
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -85,16 +85,19 @@ function shutdown(exitCode = 0) {
     }
     const forceTimer = setTimeout(() => {
         for (const { child } of children) {
-            if (!child.killed && child.exitCode === null) {
+            if (child.exitCode === null && child.signalCode === null) {
                 if (process.platform === 'win32' && child.pid) {
-                    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+                    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+                        stdio: 'ignore',
+                        windowsHide: true,
+                    });
                 } else {
                     child.kill('SIGKILL');
                 }
             }
         }
         process.exit(exitCode);
-    }, 10000);
+    }, 25000);
     forceTimer.unref();
 
     Promise.all(
@@ -103,6 +106,7 @@ function shutdown(exitCode = 0) {
                 new Promise((res) => {
                     if (child.exitCode !== null) return res(undefined);
                     child.once('exit', () => res(undefined));
+                    child.once('error', () => res(undefined));
                 })
         )
     ).then(() => {

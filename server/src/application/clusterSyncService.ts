@@ -268,6 +268,8 @@ export class ClusterSyncService {
       if (!nextConfs.has(id)) {
         this.emitter.sendDiff({ type: 'conference_remove', id }, `c:${id}`, null);
         void this.sessions.drop(id);
+        void this.sessions.dropByAlias(c.alias);
+        void this.sessions.dropByAlias(c.name);
         if (![...nextConfs.values()].some((n) => n.name === c.name)) {
           const rec = this.store.extras.get(c.name)?.recording;
           if (rec?.mode === 'recorder') void this.hooks.onConferenceEndedRecording(rec.sessionId);

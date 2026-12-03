@@ -18,7 +18,7 @@ class ControlSession {
   constructor(
     public readonly node: string,
     public readonly alias: string,
-    private readonly pin: string | null,
+    public readonly pin: string | null,
   ) {}
 
   private url(path: string) {
@@ -43,6 +43,9 @@ class ControlSession {
       { pin: this.pin ?? 'none' },
     );
     if (tok.role !== 'HOST') {
+      if (tok.token) {
+        await this.raw('release_token', {}, { token: tok.token }).catch(() => {});
+      }
       throw new Error(`Phiên điều khiển vào "${this.alias}" với vai trò ${tok.role}; cần Host PIN đúng để điều khiển`);
     }
     this.token = tok.token;
@@ -53,6 +56,7 @@ class ControlSession {
         .then((r) => { this.token = r.token; })
         .catch(() => { this.ready = null; this.token = ''; clearInterval(this.timer); });
     }, (ttl / 3) * 1000);
+    this.timer.unref();
   }
 
   ensure() {
@@ -92,7 +96,7 @@ export class ControlSessions {
 
   get(conferenceId: string, node: string, alias: string, pin: string | null): ControlSession {
     let s = this.sessions.get(conferenceId);
-    if (s && (s.node !== node || s.alias !== alias)) {
+    if (s && (s.node !== node || s.alias !== alias || s.pin !== pin)) {
       void s.close();
       s = undefined;
     }
@@ -107,6 +111,19 @@ export class ControlSessions {
     const s = this.sessions.get(conferenceId);
     this.sessions.delete(conferenceId);
     await s?.close();
+  }
+
+  async dropByAlias(alias: string) {
+    const norm = alias.trim().toLowerCase();
+    if (!norm) return;
+    const toClose: ControlSession[] = [];
+    for (const [key, s] of this.sessions) {
+      if (s.alias.trim().toLowerCase() === norm || key === `keep:${norm}`) {
+        this.sessions.delete(key);
+        toClose.push(s);
+      }
+    }
+    await Promise.all(toClose.map((s) => s.close()));
   }
 
   async closeAll() {

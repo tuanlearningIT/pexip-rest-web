@@ -1,13 +1,36 @@
 // Nhật ký kiểm toán: mỗi dòng một JSON trong DATA_DIR/audit.log (chỉ ghi thêm, xoay vòng 50MB).
 
 import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AuditEntry } from '../../../../shared/recording.ts';
 import { config } from '../../config.ts';
 
 const file = () => join(config.dataDir, 'audit.log');
 const MAX_BYTES = 50 * 1024 * 1024;
+const MAX_READ_BYTES_PER_FILE = 8 * 1024 * 1024;
+
+async function readTailLines(filePath: string): Promise<string[]> {
+  let fh;
+  try {
+    fh = await open(filePath, 'r');
+    const st = await fh.stat();
+    if (st.size === 0) return [];
+    const readSize = Math.min(st.size, MAX_READ_BYTES_PER_FILE);
+    const offset = st.size - readSize;
+    const buf = Buffer.allocUnsafe(readSize);
+    const { bytesRead } = await fh.read(buf, 0, readSize, offset);
+    const text = buf.subarray(0, bytesRead).toString('utf8');
+    const lines = text.split('\n');
+    // Nếu đọc cắt giữa dòng đầu tiên do giới hạn tail thì bỏ dòng vỡ đó
+    if (offset > 0 && lines.length > 0) lines.shift();
+    return lines;
+  } catch {
+    return [];
+  } finally {
+    await fh?.close().catch(() => {});
+  }
+}
 
 export function audit(e: Omit<AuditEntry, 'time'>) {
   try {
@@ -28,26 +51,22 @@ export interface AuditQuery {
 }
 
 export async function readAudit(query: AuditQuery): Promise<{ entries: AuditEntry[]; total: number }> {
-  const lines: string[] = [];
-  for (const f of [`${file()}.1`, file()]) {
-    try {
-      const content = await readFile(f, 'utf8');
-      lines.push(...content.split('\n'));
-    } catch {
-      // File chưa tồn tại hoặc vừa xoay vòng
-    }
-  }
+  const rawLimit = Number(query.limit);
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.floor(rawLimit), 5000) : 500;
   const q = query.q?.toLowerCase();
   const out: AuditEntry[] = [];
-  for (let i = lines.length - 1; i >= 0; i--) {
-    if (!lines[i]) continue;
-    let e: AuditEntry;
-    try { e = JSON.parse(lines[i]) as AuditEntry; } catch { continue; }
-    if (query.from && e.time < query.from) continue;
-    if (query.to && e.time > query.to) continue;
-    if (query.user && e.user !== query.user) continue;
-    if (q && !`${e.action} ${e.target} ${e.detail ?? ''}`.toLowerCase().includes(q)) continue;
-    out.push(e);
+  for (const f of [file(), `${file()}.1`]) {
+    const lines = await readTailLines(f);
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (!lines[i]) continue;
+      let e: AuditEntry;
+      try { e = JSON.parse(lines[i]) as AuditEntry; } catch { continue; }
+      if (query.from && e.time < query.from) continue;
+      if (query.to && e.time > query.to) continue;
+      if (query.user && e.user !== query.user) continue;
+      if (q && !`${e.action} ${e.target} ${e.detail ?? ''}`.toLowerCase().includes(q)) continue;
+      out.push(e);
+    }
   }
-  return { entries: out.slice(0, Math.min(query.limit ?? 500, 5000)), total: out.length };
+  return { entries: out.slice(0, limit), total: out.length };
 }

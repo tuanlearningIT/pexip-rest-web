@@ -21,7 +21,6 @@ import type { BrandingLogoStore, OpsRepository } from '../domain/ports.ts';
 import { isAllowedProxyNode } from '../domain/proxyPolicy.ts';
 import { ControlSessions } from '../infra/pexip/clientApi.ts';
 import { mgmt } from '../infra/pexip/mgmt.ts';
-import { DiskBrandingLogoStore } from '../infra/storage/brandingStorage.ts';
 import { ClusterQueryService, type ServerClusterRoomOverview, type ServerQosSummary } from './clusterQueryService.ts';
 import { ClusterSyncService } from './clusterSyncService.ts';
 import { ConferenceControlService } from './conferenceControlService.ts';
@@ -45,7 +44,7 @@ export class OpsState {
   readonly directory: LocalDirectoryService;
   readonly customLayouts = new CustomLayoutService();
 
-  constructor(repo: OpsRepository, logoStore: BrandingLogoStore = new DiskBrandingLogoStore()) {
+  constructor(repo: OpsRepository, logoStore: BrandingLogoStore) {
     this.store = new ClusterRuntimeStore({
       platformName: config.pexip.name,
       managementNode: config.pexip.host,
@@ -95,7 +94,7 @@ export class OpsState {
   nodeForConference(c?: Conference) { return this.store.nodeForConference(c); }
   control(c: Conference) { return this.controlSvc.control(c); }
   noteProxyLayoutChange(alias: string, layout: string) { return this.controlSvc.noteProxyLayoutChange(alias, layout); }
-  isAllowedProxyNode(host: string): boolean {
+  isAllowedProxyNode(host: string, allowFallback = true): boolean {
     return isAllowedProxyNode({
       host,
       managementHost: config.pexip.host,
@@ -103,6 +102,7 @@ export class OpsState {
       knownWorkerIps: this.store.workerIps.values(),
       workers: this.store.workers,
       mgmtConfigured: mgmt.configured(),
+      allowFallback,
     });
   }
 
@@ -132,6 +132,7 @@ export class OpsState {
   setRole(ids: string[], role: Role) { return this.controlSvc.setRole(ids, role); }
   setLocked(idOrAlias: string, locked: boolean) { return this.controlSvc.setLocked(idOrAlias, locked); }
   setGuestsMuted(idOrAlias: string, muted: boolean) { return this.controlSvc.setGuestsMuted(idOrAlias, muted); }
+  startConference(idOrAlias: string) { return this.controlSvc.startConference(idOrAlias); }
   endConference(idOrAlias: string) { return this.controlSvc.endConference(idOrAlias); }
   startFromTemplate(templateId: string, actorName = 'operator') { return this.controlSvc.startFromTemplate(templateId, actorName); }
 

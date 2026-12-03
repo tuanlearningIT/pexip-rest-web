@@ -8,7 +8,7 @@ interface UsePexipTokenLifecycleParams {
     tokenRef: RefObject<string>;
     activeNodeRef: RefObject<string>;
     activeAliasRef: RefObject<string>;
-    onTokenUpdated: (nextToken: string) => void;
+    onTokenUpdated: (nextToken: string, expiresSec?: number) => void;
     onAutoDisconnect: (reason: string) => void;
     onNetworkOnline?: () => void;
     onUnloadCleanup: () => void;
@@ -86,7 +86,11 @@ export function usePexipTokenLifecycle({
                     if (tokenRef.current !== currentToken) return;
                     if (refRes.ok && refRes.token) {
                         refreshFailCountRef.current = 0;
-                        onTokenUpdatedRef.current(refRes.token);
+                        const nextExpires = refRes.expires ? parseInt(refRes.expires, 10) : undefined;
+                        onTokenUpdatedRef.current(
+                            refRes.token,
+                            nextExpires && Number.isFinite(nextExpires) ? nextExpires : undefined
+                        );
                         return;
                     }
                     if (refRes.status === 401 || refRes.status === 403 || refRes.status === 404) {

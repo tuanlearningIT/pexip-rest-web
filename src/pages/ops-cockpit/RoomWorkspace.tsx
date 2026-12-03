@@ -7,12 +7,13 @@ import {
     useMemo,
     useRef,
     useState,
+    useSyncExternalStore,
     type CSSProperties,
     type DragEvent,
     type FC,
     type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { PhoneOutgoing, SlidersHorizontal, Users, X } from 'lucide-react';
+import { AlertCircle, PhoneOutgoing, SlidersHorizontal, Users, X } from 'lucide-react';
 import type { DialTarget, Role } from '@contracts/cluster';
 import { DIAL_DRAG_MIME, isSameEndpointAlias, normalizeEndpointAlias } from '@contracts/constants';
 import { DEFAULT_SELECTED_ENDPOINT } from '@/constants/endpoints';
@@ -24,6 +25,7 @@ import {
 import { usePexipLiveMonitor } from '@/hooks/usePexipLiveMonitor';
 import { usePexipRestSession } from '@/hooks/session/usePexipRestSession';
 import { opsApi } from '@/services';
+import type { RoomSlotsSnapshot } from '@/types/layout';
 import type {
     ApiEndpointDef,
     ClusterRoomOverview,
@@ -34,6 +36,14 @@ import type {
     RoomWorkspaceHandle,
 } from '@/types/pexip';
 import { formatTimeVi, getErrorMessage } from '@/utils/formatters';
+import {
+    ensureCustomLayoutSynced,
+    getCustomLayoutsVersion,
+    getMainSlotCount,
+    normalizePexipLayoutCode,
+    resolveLayoutGeometry,
+    subscribeCustomLayouts,
+} from '@/utils/layout';
 import { ParticipantGroupPanel } from '@/features/participants/ParticipantGroupPanel';
 import { RaisedHandsQueue } from '@/features/participants/RaisedHandsQueue';
 import { SlotStageView } from '@/features/stage';
@@ -56,7 +66,8 @@ const LazyMeetingOpsToolbar = lazy(() =>
     import('@/features/ops-toolbar/MeetingOpsToolbar').then((m) => ({ default: m.MeetingOpsToolbar }))
 );
 
-const FALLBACK_QUICK_LAYOUTS = ['1:0', '1:7', '2:21', '2x2', '3x3', '4x4', 'ac'];
+const FALLBACK_QUICK_LAYOUTS = ['1:0', '1:1', '1:7', '2:21', '2x2', '3x3', '4x4', 'ac'];
+const DEFAULT_STANDBY_LAYOUT = '1:7';
 
 type WorkbenchTab = 'participants' | 'ops';
 
@@ -68,6 +79,7 @@ interface RoomWorkspaceProps {
     initialConferenceAlias: string;
     initialDisplayName: string;
     initialPin: string;
+    initialDefaultLayout?: string;
     autoConnect?: boolean;
     mgmtNode: string;
     mgmtUser: string;
@@ -98,6 +110,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
     initialConferenceAlias,
     initialDisplayName,
     initialPin,
+    initialDefaultLayout,
     autoConnect = false,
     mgmtNode,
     mgmtUser,
@@ -165,6 +178,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             availableLayouts,
             pinnedSlotMap,
             setPinnedSlotMap,
+            hasRestoredOrder,
             overflowParticipants,
             applyLayoutUpdate,
             patchParticipantLocal,
@@ -180,6 +194,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             '// Kết quả JSON từ Pexip sẽ hiển thị ở đây...'
         );
         const [loading, setLoading] = useState(false);
+        const [connectError, setConnectError] = useState<string | null>(null);
         const [roomActionBusy, setRoomActionBusy] = useState(false);
         const [drawerBusy, setDrawerBusy] = useState(false);
         const [participantsActionBusy, setParticipantsActionBusy] = useState(false);
@@ -202,6 +217,8 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         const [opsTabMounted, setOpsTabMounted] = useState(false);
         const [stageVisible, setStageVisible] = useState(true);
         const [rightPanelOpen, setRightPanelOpen] = useState<boolean>(true);
+        const [pickedStandbyLayout, setPickedStandbyLayout] = useState<string | null>(null);
+        const pendingStandbyLayoutRef = useRef<string | null>(null);
         const [isDragDialOver, setIsDragDialOver] = useState(false);
         const dragDialDepthRef = useRef(0);
         const [draftNode, setDraftNode] = useState(initialNodeAddress);
@@ -257,10 +274,34 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             [participants]
         );
         const isConnected = Boolean(token);
+        const isStandby = !isConnected && Boolean(conferenceAlias.trim());
 
         const backendConf = useConferenceByAlias(conferenceAlias, backendOnline);
         const backendConfId = backendConf?.id;
         const opsParticipants = useParticipantsForConference(conferenceAlias, backendOnline);
+
+        const matchedClusterRoom = useMemo(() => {
+            const normAlias = conferenceAlias.trim().toLowerCase();
+            if (!normAlias) return null;
+            return (
+                availableRooms.find(
+                    (r) =>
+                        r.primaryAlias.trim().toLowerCase() === normAlias ||
+                        r.aliases.some((a) => a.trim().toLowerCase() === normAlias)
+                ) ?? null
+            );
+        }, [availableRooms, conferenceAlias]);
+
+        const isRoomActiveOnCluster = Boolean(backendConf || matchedClusterRoom?.isActive);
+        const isRoomActiveOnClusterRef = useRef(isRoomActiveOnCluster);
+        useEffect(() => {
+            isRoomActiveOnClusterRef.current = isRoomActiveOnCluster;
+        }, [isRoomActiveOnCluster]);
+        const resolvedRoomDefaultLayout =
+            normalizePexipLayoutCode(
+                backendConf?.layout || matchedClusterRoom?.defaultLayout || initialDefaultLayout
+            ) || DEFAULT_STANDBY_LAYOUT;
+        const standbyLayout = pickedStandbyLayout ?? resolvedRoomDefaultLayout;
 
         const connectedAliasesKey = useMemo(() => {
             const list: string[] = [];
@@ -428,12 +469,28 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             return () => window.removeEventListener('keydown', onKey);
         }, [showDevStudio]);
 
+        const handleRequestTokenRef = useRef<() => Promise<void>>(async () => undefined);
+        const isConnectedRef = useRef(isConnected);
+        const loadingRef = useRef(loading);
+        useEffect(() => {
+            isConnectedRef.current = isConnected;
+            loadingRef.current = loading;
+        }, [isConnected, loading]);
+
         useEffect(() => {
             if (!onRegisterHandle) return;
             onRegisterHandle(tabId, {
                 disconnectAndRelease: async () => {
                     await stopAllMedia();
                     await releaseToken();
+                },
+                stopMonitorOnly: async () => {
+                    await stopAllMedia();
+                },
+                connectNow: () => {
+                    if (!isConnectedRef.current && !loadingRef.current) {
+                        void handleRequestTokenRef.current();
+                    }
                 },
                 setExternalLog: (text: string) => setLastResponse(text),
                 openDevStudio: () => setShowDevStudio(true),
@@ -509,30 +566,78 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
 
         const handleRequestToken = useCallback(async () => {
             setLoading(true);
+            setConnectError(null);
             try {
                 await stopAllMedia();
-                const json = await requestToken(displayName, pin);
+                let targetPin = pin;
+                let targetNode = nodeAddress;
+                if (backendOnline && conferenceAlias.trim() && (!targetPin.trim() || !targetNode.trim())) {
+                    const ticket = await opsApi
+                        .monitorTicket(conferenceAlias.trim(), 'host')
+                        .catch(() => null);
+                    if (ticket) {
+                        if (ticket.pin && !targetPin.trim()) {
+                            targetPin = ticket.pin;
+                            setPin(ticket.pin);
+                        }
+                        if (ticket.nodeIp && !targetNode.trim()) {
+                            targetNode = ticket.nodeIp;
+                            setNodeAddress(ticket.nodeIp);
+                        }
+                    }
+                }
+                const json = await requestToken(displayName, targetPin, false, targetNode);
                 setLastResponse(JSON.stringify(json, null, 2));
-                setShowConnEditor(false);
+                if (json && json.status === 'success') {
+                    setShowConnEditor(false);
+                    if (backendOnline && conferenceAlias.trim() && !isRoomActiveOnClusterRef.current) {
+                        void opsApi.startConference(conferenceAlias.trim()).catch(() => undefined);
+                    }
+                } else {
+                    const reason =
+                        typeof json?.result === 'string'
+                            ? json.result
+                            : typeof json?.message === 'string'
+                                ? json.message
+                                : 'Không thể kết nối vào phòng họp Pexip';
+                    setConnectError(reason);
+                }
             } catch (err: unknown) {
-                setLastResponse(`Error: ${getErrorMessage(err)}`);
+                const msg = getErrorMessage(err);
+                setLastResponse(`Error: ${msg}`);
+                setConnectError(msg);
             } finally {
                 setLoading(false);
             }
-        }, [displayName, pin, requestToken, stopAllMedia]);
+        }, [backendOnline, conferenceAlias, displayName, nodeAddress, pin, requestToken, stopAllMedia]);
+
+        useEffect(() => {
+            handleRequestTokenRef.current = handleRequestToken;
+        }, [handleRequestToken]);
+
+        useEffect(() => {
+            if (!isConnected || role !== 'HOST') return;
+            const queuedLayout = pendingStandbyLayoutRef.current;
+            if (!queuedLayout) return;
+            pendingStandbyLayoutRef.current = null;
+            commands.handleQuickLayout(queuedLayout);
+        }, [commands, isConnected, role]);
+
+        const handleSelectStandbyLayout = useCallback((layout: string) => {
+            setPickedStandbyLayout(layout);
+            pendingStandbyLayoutRef.current = layout;
+        }, []);
 
         useEffect(() => {
             if (!autoConnect || didAutoConnectRef.current) return;
             didAutoConnectRef.current = true;
-            if (!nodeAddress.trim() || !conferenceAlias.trim() || !displayName.trim()) {
-                const msg = `// Đã điền sẵn Alias "${conferenceAlias}". Hãy nhập đủ Node IP và Display Name rồi bấm "Kết nối".`;
-                queueMicrotask(() => setLastResponse(msg));
+            if ((!backendOnline && !nodeAddress.trim()) || !conferenceAlias.trim() || !displayName.trim()) {
                 return;
             }
             queueMicrotask(() => {
                 void handleRequestToken();
             });
-        }, [autoConnect, conferenceAlias, displayName, handleRequestToken, nodeAddress]);
+        }, [autoConnect, backendOnline, conferenceAlias, displayName, handleRequestToken, nodeAddress]);
 
         const handleReleaseToken = useCallback(async () => {
             await stopAllMedia();
@@ -602,13 +707,16 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                 } else {
                     await runEndpoint('POST', 'disconnect', '{}');
                 }
+                await stopAllMedia();
+                resetQos();
+                await releaseToken();
                 setDragNotice({ tone: 'info', text: `Đã kết thúc phòng họp ${conferenceAlias}.` });
             } catch (err) {
                 setDragNotice({ tone: 'error', text: `Lỗi kết thúc phòng: ${getErrorMessage(err)}` });
             } finally {
                 setRoomActionBusy(false);
             }
-        }, [backendConfId, backendOnline, conferenceAlias, runEndpoint, setDragNotice]);
+        }, [backendConfId, backendOnline, conferenceAlias, releaseToken, resetQos, runEndpoint, setDragNotice, stopAllMedia]);
 
         const handleInviteSubmit = useCallback(
             async (targets: DialTarget[], saveToGuests: boolean) => {
@@ -760,9 +868,12 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         });
 
         const syncedSessionUuid = useAutoMcuProbe({
+            isActive,
             isConnected,
             selfUuid,
             sseConnected,
+            sseSynced: syncState.status === 'synced',
+            hasRestoredOrder,
             participantsCount: participants.length,
             pinnedSlotCount: Object.keys(pinnedSlotMap).length,
             liveMonitorStatus,
@@ -833,6 +944,10 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             if (unchanged) {
                 void handleRequestToken();
                 return;
+            }
+            if (conferenceAlias !== draftAlias) {
+                setPickedStandbyLayout(null);
+                pendingStandbyLayoutRef.current = null;
             }
             setNodeAddress(draftNode);
             setConferenceAlias(draftAlias);
@@ -955,7 +1070,8 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         const isWaitingInitialLayoutSync =
             Boolean(token) &&
             Boolean(selfUuid) &&
-            participants.length > 0 &&
+            participants.length > 1 &&
+            !hasRestoredOrder &&
             Object.keys(pinnedSlotMap).length === 0 &&
             liveMonitorStatus === 'idle' &&
             syncedSessionUuid !== selfUuid;
@@ -1012,16 +1128,55 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             ]
         );
 
-        const currentLayoutValue = snapshot?.layout || currentView;
+        const standbyCustomLayoutsVersion = useSyncExternalStore(
+            subscribeCustomLayouts,
+            getCustomLayoutsVersion,
+            getCustomLayoutsVersion
+        );
+
+        useEffect(() => {
+            if (isStandby && backendOnline && standbyLayout) {
+                ensureCustomLayoutSynced(standbyLayout);
+            }
+        }, [backendOnline, isStandby, standbyLayout]);
+
+        const currentLayoutValue = isConnected ? snapshot?.layout || currentView : standbyLayout;
+        const standbyGeometry = useMemo(() => {
+            void standbyCustomLayoutsVersion;
+            return resolveLayoutGeometry(standbyLayout, layoutGeometries, 0) ?? activeGeometry;
+        }, [activeGeometry, layoutGeometries, standbyCustomLayoutsVersion, standbyLayout]);
+        const standbySnapshot = useMemo<RoomSlotsSnapshot | null>(() => {
+            if (!isStandby) return null;
+            const totalSlots = Math.max(1, standbyGeometry.maxSlots || 2);
+            const mainSlotCount = Math.min(totalSlots, getMainSlotCount(standbyLayout));
+            const emptySlots = Array.from({ length: totalSlots }, (_, idx) => idx);
+            return {
+                room: conferenceAlias.trim(),
+                layout: standbyLayout,
+                total_slots: totalSlots,
+                main_slot_count: mainSlotCount,
+                active_slots: [],
+                main_slots: [],
+                pip_slots: [],
+                empty_slots: emptySlots,
+                queued_spotlight_uuids: [],
+            };
+        }, [conferenceAlias, isStandby, standbyGeometry.maxSlots, standbyLayout]);
+
+        const effectiveStageSnapshot = isConnected ? snapshot : standbySnapshot;
+        const effectiveStageGeometry = isConnected ? activeGeometry : standbyGeometry;
+
         const stageLayoutPickerSlot = useMemo(
             () =>
-                canControlSlots ? (
+                canControlSlots || isStandby ? (
                     <SmartLayoutPicker
-                        busy={roomStripBusy}
+                        busy={isConnected ? roomStripBusy : loading}
                         currentLayout={currentLayoutValue}
                         quickLayouts={quickLayouts}
                         layoutGeometries={layoutGeometries}
-                        onSelectLayout={commands.handleQuickLayout}
+                        onSelectLayout={
+                            isConnected ? commands.handleQuickLayout : handleSelectStandbyLayout
+                        }
                         align="left"
                         size="xs"
                     />
@@ -1030,7 +1185,11 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                 canControlSlots,
                 commands.handleQuickLayout,
                 currentLayoutValue,
+                handleSelectStandbyLayout,
+                isConnected,
+                isStandby,
                 layoutGeometries,
+                loading,
                 quickLayouts,
                 roomStripBusy,
             ]
@@ -1040,6 +1199,9 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             <div className="cockpit-workspace" style={{ display: isActive ? 'flex' : 'none' }}>
                 <RoomCommandStrip
                     isConnected={isConnected}
+                    isStandby={isStandby}
+                    isRoomActiveOnCluster={isRoomActiveOnCluster}
+                    isConnecting={loading}
                     leftTabsSlot={leftTabsSlot}
                     inspectorOpen={effectiveInspectorOpen}
                     onCloseInspector={closeInspector}
@@ -1077,9 +1239,10 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                     onResyncSSE={resyncSSE}
                     onEditConnection={handleToggleConnEditor}
                     onReleaseToken={handleReleaseTokenClick}
+                    onStartRoom={handleRequestTokenClick}
                 />
 
-                {isConnected && showConnEditor && (
+                {(isConnected || isStandby) && showConnEditor && (
                     <div style={styles.inlineConnEditor}>
                         <ConnectionBar
                             nodeAddress={draftNode}
@@ -1118,7 +1281,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                 )}
 
                 <div className={`cockpit-room-grid${rightPanelOpen ? '' : ' cockpit-room-grid--solo'}`}>
-                    {!isConnected ? (
+                    {!isConnected && !isStandby ? (
                         <div style={styles.disconnectedCanvas}>
                             <div style={styles.connectCardWrap}>
                                 <div style={styles.connectHeroHead}>
@@ -1188,34 +1351,69 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                 </div>
                             )}
 
-                            <RaisedHandsQueue
-                                participants={participants}
-                                canControl={canControlSlots}
-                                busy={participantsBusy}
-                                onGrantFloor={commands.handleGrantFloor}
-                                onLowerHand={commands.handleLowerHand}
-                                onLowerAllHands={commands.handleLowerAllHands}
-                            />
+                            {isStandby && (disconnectNotice || connectError) && (
+                                <div style={styles.standbyNoticeBanner}>
+                                    <AlertCircle size={14} style={{ flexShrink: 0 }} />
+                                    <span style={{ flex: 1, minWidth: 0 }}>
+                                        {connectError
+                                            ? `Không thể kết nối: ${connectError}`
+                                            : `Phiên đã tự động ngắt (${disconnectNotice?.at}): ${disconnectNotice?.reason}`}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setConnectError(null);
+                                            clearDisconnectNotice();
+                                        }}
+                                        className="ops-icon-btn"
+                                        style={{ width: 20, height: 20, border: 'none' }}
+                                        title="Đóng thông báo"
+                                    >
+                                        <X size={12} />
+                                    </button>
+                                </div>
+                            )}
+
+                            {isConnected && (
+                                <RaisedHandsQueue
+                                    participants={participants}
+                                    canControl={canControlSlots}
+                                    busy={participantsBusy}
+                                    onGrantFloor={commands.handleGrantFloor}
+                                    onLowerHand={commands.handleLowerHand}
+                                    onLowerAllHands={commands.handleLowerAllHands}
+                                />
+                            )}
 
                             {stageVisible && (
                                 <section className="ops-panel" style={styles.heroStagePanel}>
                                     <SlotStageView
-                                        snapshot={snapshot}
-                                        geometry={activeGeometry}
+                                        snapshot={effectiveStageSnapshot}
+                                        geometry={effectiveStageGeometry}
                                         canControl={canControlSlots}
-                                        isSyncing={pinning.isReordering || isLayoutSyncing}
-                                        isLayoutSyncing={isLayoutSyncing}
-                                        isSyncingMcu={liveMonitor.isSyncingLayout}
-                                        dragNotice={pinning.dragNotice}
+                                        isSyncing={isConnected && (pinning.isReordering || isLayoutSyncing)}
+                                        isLayoutSyncing={isConnected && isLayoutSyncing}
+                                        isSyncingMcu={isConnected && liveMonitor.isSyncingLayout}
+                                        dragNotice={isConnected ? pinning.dragNotice : null}
                                         overflowParticipants={overflowParticipants}
-                                        liveMonitorActive={isLiveMonitorActive}
+                                        liveMonitorActive={isConnected && isLiveMonitorActive}
                                         layoutPickerSlot={stageLayoutPickerSlot}
-                                        onSyncMcuLayout={handleSyncMcuLayoutClick}
-                                        onStartLiveMonitor={handleStartLiveMonitorFromStage}
-                                        onSwitchLayout={commands.handleQuickLayout}
-                                        onReorderSlot={pinning.handleReorderSlot}
-                                        onClearSpotlights={pinning.handleClearSpotlights}
-                                        onDismissNotice={pinning.dismissDragNotice}
+                                        onSyncMcuLayout={isConnected ? handleSyncMcuLayoutClick : undefined}
+                                        onStartLiveMonitor={
+                                            isConnected ? handleStartLiveMonitorFromStage : undefined
+                                        }
+                                        onSwitchLayout={
+                                            isConnected
+                                                ? commands.handleQuickLayout
+                                                : handleSelectStandbyLayout
+                                        }
+                                        onReorderSlot={isConnected ? pinning.handleReorderSlot : undefined}
+                                        onClearSpotlights={
+                                            isConnected ? pinning.handleClearSpotlights : undefined
+                                        }
+                                        onDismissNotice={
+                                            isConnected ? pinning.dismissDragNotice : undefined
+                                        }
                                     />
                                 </section>
                             )}
@@ -1349,6 +1547,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                 onStartMonitor={liveMonitor.startMonitor}
                                 onStopMonitor={liveMonitor.stopMonitor}
                                 conferenceAlias={conferenceAlias}
+                                isRoomActiveOnCluster={isRoomActiveOnCluster}
                                 connectedAliases={connectedAliases}
                                 dialingAliases={dialingAliases}
                                 disconnectedAliases={disconnectedAliases}
@@ -1465,6 +1664,19 @@ const styles: Record<string, CSSProperties> = {
         color: 'var(--badge-sky-text)',
         fontSize: 12.5,
         fontWeight: 600,
+        flexShrink: 0,
+    },
+    standbyNoticeBanner: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        padding: '7px 10px',
+        borderRadius: 'var(--radius-sm)',
+        backgroundColor: 'var(--badge-amber-bg)',
+        border: '1px solid var(--badge-amber-border)',
+        color: 'var(--badge-amber-text)',
+        fontSize: 11.5,
+        fontWeight: 500,
         flexShrink: 0,
     },
 };

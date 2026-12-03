@@ -278,12 +278,52 @@ export class ConferenceControlService {
     this.deps.refreshSoon(200);
   }
 
+  async startConference(idOrAlias: string): Promise<{ ok: true; alias: string; nodeIp: string }> {
+    const trimmed = idOrAlias.trim();
+    if (!trimmed || trimmed.length > 256) throw new OpsError('Alias phòng họp không hợp lệ');
+    const active = this.store.findConference(trimmed);
+    const cfg = active ? this.store.configCache.get(active.name) : this.store.findConfigByAliasOrName(trimmed);
+    if (this.store.configCache.size > 0 && !active && !cfg) {
+      throw new OpsError('Không tìm thấy phòng họp trong cấu hình Pexip');
+    }
+    const targetAlias = active?.alias || (cfg ? this.store.primaryAlias(cfg) : undefined) || trimmed;
+    const nodeIp = this.store.nodeForConference(active);
+    const pin = cfg?.pin || null;
+    const keepKey = `keep:${targetAlias.trim().toLowerCase()}`;
+    try {
+      await this.sessions.get(keepKey, nodeIp, targetAlias, pin).ensure();
+    } catch (e) {
+      await this.sessions.drop(keepKey);
+      throw e;
+    }
+    this.deps.refreshSoon(400);
+    return { ok: true, alias: targetAlias, nodeIp };
+  }
+
   async endConference(idOrAlias: string) {
     const c = this.store.requireConference(idOrAlias);
     if (c.recording) await this.deps.stopRecording(c.id).catch(() => {});
+    await Promise.all([
+      this.sessions.dropByAlias(c.alias),
+      this.sessions.dropByAlias(c.name),
+      this.sessions.dropByAlias(idOrAlias),
+      this.sessions.drop(c.id),
+    ]);
     await mgmt.command('conference/disconnect', { conference_id: c.id });
-    await this.sessions.drop(c.id);
-    this.deps.refreshSoon(300);
+    // Cập nhật ngay trạng thái nội bộ & đẩy diff WS để giao diện tắt chấm xanh lập tức (không phải chờ poll kế tiếp)
+    this.store.conferences.delete(c.id);
+    if (this.store.confByName.get(c.name)?.id === c.id) {
+      this.store.confByName.delete(c.name);
+    }
+    this.store.extras.delete(c.name);
+    for (const [pid, p] of this.store.live) {
+      if (p.conferenceId === c.id) {
+        this.store.live.delete(pid);
+        this.store.livePex.delete(pid);
+      }
+    }
+    this.emitter.sendDiff({ type: 'conference_remove', id: c.id }, `c:${c.id}`, null);
+    this.deps.refreshSoon(500);
   }
 
   async startFromTemplate(templateId: string, actorName = 'operator') {

@@ -81,6 +81,31 @@ const LAYOUT_ALIASES_MAP: ReadonlyMap<string, readonly string[]> = (() => {
     return map;
 })();
 
+const CANONICAL_LAYOUT_CODE: Readonly<Record<string, string>> = {
+    one_main_zero_pips: '1:0',
+    two_mains_zero_pips: '1:1',
+    four_mains_zero_pips: '2x2',
+    '4:0': '2x2',
+    nine_mains_zero_pips: '3x3',
+    '9:0': '3x3',
+    sixteen_mains_zero_pips: '4x4',
+    '16:0': '4x4',
+    twentyfive_mains_zero_pips: '5x5',
+    '25:0': '5x5',
+    one_main_seven_pips: '1:7',
+    one_main_twentyone_pips: '1:21',
+    two_mains_twentyone_pips: '2:21',
+    one_main_thirtythree_pips: '1:33',
+    five_mains_seven_pips: '5:7',
+    adaptive_composition: 'ac',
+};
+
+export function normalizePexipLayoutCode(raw?: string | null): string {
+    const trimmed = String(raw ?? '').trim();
+    if (!trimmed) return '';
+    return CANONICAL_LAYOUT_CODE[trimmed.toLowerCase()] ?? trimmed;
+}
+
 const FALLBACK_GRID_DIMS: Readonly<Record<string, [cols: number, rows: number]>> = {
     '1:0': [1, 1],
     one_main_zero_pips: [1, 1],
@@ -100,36 +125,104 @@ const FALLBACK_GRID_DIMS: Readonly<Record<string, [cols: number, rows: number]>>
     twentyfive_mains_zero_pips: [5, 5],
 };
 
+interface MainPipLayoutSpec {
+    mainCols: number;
+    pipCols: number;
+    pipRows: number;
+    mainHeightRatio: number;
+}
+
+const FALLBACK_MAIN_PIP_SPECS: Readonly<Record<string, MainPipLayoutSpec>> = {
+    '1:7': { mainCols: 1, pipCols: 7, pipRows: 1, mainHeightRatio: 0.78 },
+    one_main_seven_pips: { mainCols: 1, pipCols: 7, pipRows: 1, mainHeightRatio: 0.78 },
+    one_main_nine_around: { mainCols: 1, pipCols: 9, pipRows: 1, mainHeightRatio: 0.78 },
+    two_mains_eight_around: { mainCols: 2, pipCols: 8, pipRows: 1, mainHeightRatio: 0.76 },
+    one_main_twelve_around: { mainCols: 1, pipCols: 6, pipRows: 2, mainHeightRatio: 0.64 },
+    '1:21': { mainCols: 1, pipCols: 7, pipRows: 3, mainHeightRatio: 0.56 },
+    one_main_twentyone_pips: { mainCols: 1, pipCols: 7, pipRows: 3, mainHeightRatio: 0.56 },
+    '2:21': { mainCols: 2, pipCols: 7, pipRows: 3, mainHeightRatio: 0.54 },
+    two_mains_twentyone_pips: { mainCols: 2, pipCols: 7, pipRows: 3, mainHeightRatio: 0.54 },
+    '1:33': { mainCols: 1, pipCols: 11, pipRows: 3, mainHeightRatio: 0.52 },
+    one_main_thirtythree_pips: { mainCols: 1, pipCols: 11, pipRows: 3, mainHeightRatio: 0.52 },
+};
+
 export function getLayoutAliasNames(layoutName: string): readonly string[] {
     const normalized = layoutName.trim().toLowerCase();
     return LAYOUT_ALIASES_MAP.get(normalized) ?? [layoutName];
 }
 
-function buildFallbackGridGeometry(layoutName: string): LayoutGeometry | null {
-    const dims = FALLBACK_GRID_DIMS[layoutName.trim().toLowerCase()];
-    if (!dims) return null;
-    const [cols, rows] = dims;
+function buildFallbackLayoutGeometry(layoutName: string): LayoutGeometry | null {
+    const key = layoutName.trim().toLowerCase();
     const canvasWidth = 1600;
     const canvasHeight = 900;
     const padX = 40;
     const padY = 30;
-    const gap = 16;
-    const cellW = (canvasWidth - padX * 2 - gap * (cols - 1)) / cols;
-    const cellH = (canvasHeight - padY * 2 - gap * (rows - 1)) / rows;
+    const gap = 14;
+    const usableW = canvasWidth - padX * 2;
+    const usableH = canvasHeight - padY * 2;
+
+    const dims = FALLBACK_GRID_DIMS[key];
+    if (dims) {
+        const [cols, rows] = dims;
+        const cellW = (usableW - gap * (cols - 1)) / cols;
+        const cellH = (usableH - gap * (rows - 1)) / rows;
+        const rects = [];
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                rects.push({
+                    slot: r * cols + c,
+                    x: Math.round(padX + c * (cellW + gap)),
+                    y: Math.round(padY + r * (cellH + gap)),
+                    width: Math.round(cellW),
+                    height: Math.round(cellH),
+                });
+            }
+        }
+        return {
+            maxSlots: cols * rows,
+            canvasX: 0,
+            canvasY: 0,
+            canvasWidth,
+            canvasHeight,
+            rects,
+        };
+    }
+
+    const spec = FALLBACK_MAIN_PIP_SPECS[key];
+    if (!spec) return null;
+
+    const mainH = Math.round((usableH - gap) * spec.mainHeightRatio);
+    const pipAreaY = padY + mainH + gap;
+    const pipAreaH = usableH - mainH - gap;
+    const mainW = (usableW - gap * (spec.mainCols - 1)) / spec.mainCols;
+    const pipGap = spec.pipCols >= 10 ? 8 : 12;
+    const pipW = (usableW - pipGap * (spec.pipCols - 1)) / spec.pipCols;
+    const pipH = (pipAreaH - pipGap * (spec.pipRows - 1)) / spec.pipRows;
+
     const rects = [];
-    for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
+    let slotIdx = 0;
+    for (let m = 0; m < spec.mainCols; m++) {
+        rects.push({
+            slot: slotIdx++,
+            x: Math.round(padX + m * (mainW + gap)),
+            y: padY,
+            width: Math.round(mainW),
+            height: mainH,
+        });
+    }
+    for (let r = 0; r < spec.pipRows; r++) {
+        for (let c = 0; c < spec.pipCols; c++) {
             rects.push({
-                slot: r * cols + c,
-                x: Math.round(padX + c * (cellW + gap)),
-                y: Math.round(padY + r * (cellH + gap)),
-                width: Math.round(cellW),
-                height: Math.round(cellH),
+                slot: slotIdx++,
+                x: Math.round(padX + c * (pipW + pipGap)),
+                y: Math.round(pipAreaY + r * (pipH + pipGap)),
+                width: Math.round(pipW),
+                height: Math.round(pipH),
             });
         }
     }
     return {
-        maxSlots: cols * rows,
+        maxSlots: slotIdx,
         canvasX: 0,
         canvasY: 0,
         canvasWidth,
@@ -161,7 +254,7 @@ export function resolveLayoutGeometry(
             }
         }
     }
-    return buildFallbackGridGeometry(layoutName);
+    return buildFallbackLayoutGeometry(layoutName);
 }
 
 export { PEXIP_OPS_CALL_TAG };

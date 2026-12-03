@@ -1,7 +1,7 @@
 import { memo, useCallback, useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
 import { Lock, Plus, Radio, Search, Users, X } from 'lucide-react';
 import { useNodeParticipantCounts, useOpsAuth, useOpsInfra } from '@/context/OpsBackendContext';
-import type { ClusterRoomOverview } from '@/types/pexip';
+import type { ClusterRoomOverview, RoomTabSummary } from '@/types/pexip';
 import { ClusterMcuPane } from './ClusterMcuPane';
 import { CollapsedClusterRail } from './CollapsedClusterRail';
 import { useClusterRooms } from './useClusterRooms';
@@ -16,6 +16,7 @@ interface ClusterSidebarProps {
     password: string;
     setPassword: (val: string) => void;
     activeAlias: string;
+    tabSummaries?: Readonly<Record<string, RoomTabSummary>>;
     onOpenRoom: (room: ClusterRoomOverview) => void;
     onAddTab?: () => void;
     onRoomsLoaded?: (rooms: ClusterRoomOverview[]) => void;
@@ -32,6 +33,7 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
     password,
     setPassword,
     activeAlias,
+    tabSummaries,
     onOpenRoom,
     onAddTab,
     onRoomsLoaded,
@@ -61,6 +63,7 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
         username,
         password,
         expanded: !collapsed,
+        tabSummaries,
         onRoomsLoaded,
         onLogResponse,
     });

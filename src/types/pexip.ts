@@ -88,6 +88,8 @@ export interface PexipConfiguredConference {
     pin?: string;
     guest_pin?: string;
     allow_guests?: boolean;
+    host_view?: string;
+    guest_view?: string;
     aliases?: Array<{ alias?: string; description?: string } | string>;
     resource_uri?: string;
 }
@@ -105,6 +107,7 @@ export interface ClusterRoomOverview {
     recordingStatus?: 'starting' | 'recording' | 'reconnecting' | 'error';
     hostPin: string;
     mediaNodeIp?: string;
+    defaultLayout?: string;
     startTime?: string;
 }
 
@@ -230,7 +233,9 @@ export interface RoomTabItem {
     initialConferenceAlias: string;
     initialDisplayName: string;
     initialPin: string;
+    initialDefaultLayout?: string;
     autoConnect?: boolean;
+    hidden?: boolean;
 }
 
 export interface RoomTabSummary {
@@ -261,6 +266,8 @@ export interface ConnectTimingMetrics {
 
 export interface RoomWorkspaceHandle {
     disconnectAndRelease: () => Promise<void>;
+    stopMonitorOnly?: () => Promise<void>;
+    connectNow?: () => void;
     setExternalLog: (text: string) => void;
     openDevStudio: () => void;
 }

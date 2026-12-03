@@ -4,7 +4,7 @@
 
 import type { ScheduledMeeting } from '../../../shared/cluster.ts';
 import type { OpsRepository } from '../domain/ports.ts';
-import { audit } from '../infra/storage/auditLog.ts';
+import { audit } from './auditService.ts';
 import type { OpsState } from './opsState.ts';
 
 export class MeetingScheduler {

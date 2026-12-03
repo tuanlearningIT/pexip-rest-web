@@ -1,7 +1,7 @@
 // Xử lý webhook nội bộ (Pexip Event Sink & Recorder Events) và /api/health.
 
 import type http from 'node:http';
-import { readJsonBody, sendJson } from '../../../../shared/node/http.ts';
+import { clientIp, readJsonBody, sendJson } from '../../../../shared/node/http.ts';
 import { verifyBasicAuth } from '../../../../shared/node/security.ts';
 import type { RecorderEvent } from '../../../../shared/recording.ts';
 import type { OpsState } from '../../application/opsState.ts';
@@ -19,6 +19,14 @@ export async function tryHandleSystemEndpoint(
     if (!verifyBasicAuth(req.headers.authorization, u, pw)) {
       sendJson(res, 401, { message: 'unauthorized' });
       return true;
+    }
+    if (!u) {
+      const peer = clientIp(req);
+      const isLocal = peer === '127.0.0.1' || peer === '::1';
+      if (!isLocal && !state.isAllowedProxyNode(peer, false)) {
+        sendJson(res, 403, { message: 'forbidden' });
+        return true;
+      }
     }
     const body = await readJsonBody(req).catch(() => ({}));
     state.onEventSink(body);

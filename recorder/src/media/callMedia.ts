@@ -44,8 +44,11 @@ export class CallMedia implements MediaCallHandle {
   }
 
   async applyOffer(offer: string): Promise<string> {
+    if (this.stopped) throw new Error('Phiên ghi đã dừng');
     const next = negotiate(offer);
+    let pendingBfcp: { address: string; port: number; confId: number; userId: number } | null = null;
     for (const s of next) {
+      if (this.stopped) throw new Error('Phiên ghi đã dừng');
       if (s.role === 'rejected') {
         if (s.rejectReason) log(`[${this.sessionId}] bỏ m-line ${s.index} (${s.offer.media}): ${s.rejectReason}`);
         const old = this.relays.get(s.index);
@@ -53,22 +56,22 @@ export class CallMedia implements MediaCallHandle {
         continue;
       }
       if (s.role === 'bfcp') {
-        if (!this.bfcp && s.bfcp && s.remoteRtpPort > 0 && s.bfcp.setup !== 'active') {
-          this.bfcp = new BfcpClient(s.remoteAddress, s.remoteRtpPort, s.bfcp.confId, s.bfcp.userId);
-          this.bfcp.onLog = (l) => log(`[${this.sessionId}] ${l}`);
-          this.bfcp.onEvent = (p) => log(`[${this.sessionId}] BFCP ← ${p}`);
-          clearTimeout(this.bfcpTimer);
-          this.bfcpTimer = setTimeout(() => {
-            this.bfcpTimer = undefined;
-            if (!this.stopped) this.bfcp?.connect();
-          }, 200);
+        if (!this.stopped && !this.bfcp && s.bfcp && s.remoteRtpPort > 0 && s.bfcp.setup !== 'active') {
+          pendingBfcp = {
+            address: s.remoteAddress,
+            port: s.remoteRtpPort,
+            confId: s.bfcp.confId,
+            userId: s.bfcp.userId,
+          };
         }
         continue;
       }
       let port = this.localPorts.get(s.index);
+      let newlyAllocated = false;
       if (port === undefined) {
         port = ports.alloc();
         this.localPorts.set(s.index, port);
+        newlyAllocated = true;
       }
       const existing = this.relays.get(s.index);
       if (existing) {
@@ -88,9 +91,31 @@ export class CallMedia implements MediaCallHandle {
           isVideo: s.role !== 'audio',
           clock: s.codec!.clock,
         });
-        await relay.open();
+        try {
+          await relay.open();
+        } catch (err) {
+          relay.close();
+          if (newlyAllocated && this.localPorts.delete(s.index)) ports.free(port);
+          throw err;
+        }
+        if (this.stopped) {
+          relay.close();
+          if (this.localPorts.delete(s.index)) ports.free(port);
+          throw new Error('Phiên ghi đã dừng trong lúc mở cổng RTP');
+        }
         this.relays.set(s.index, relay);
       }
+    }
+    if (this.stopped) throw new Error('Phiên ghi đã dừng');
+    if (pendingBfcp && !this.bfcp) {
+      this.bfcp = new BfcpClient(pendingBfcp.address, pendingBfcp.port, pendingBfcp.confId, pendingBfcp.userId);
+      this.bfcp.onLog = (l) => log(`[${this.sessionId}] ${l}`);
+      this.bfcp.onEvent = (p) => log(`[${this.sessionId}] BFCP ← ${p}`);
+      clearTimeout(this.bfcpTimer);
+      this.bfcpTimer = setTimeout(() => {
+        this.bfcpTimer = undefined;
+        if (!this.stopped) this.bfcp?.connect();
+      }, 200);
     }
     const first = this.streams.length === 0;
     this.streams = next;

@@ -27,7 +27,7 @@ store.attachHangupPort(ua);
 await ua.listen();
 const server = startApi(store);
 console.log(
-  `[recorder] Sẵn sàng — Public IP: ${config.publicIp}:${config.sipPort} | Token dài ${config.apiToken.length} ký tự (${config.apiToken.slice(0, 4)}…${config.apiToken.slice(-4)})`,
+  `[recorder] Sẵn sàng — Public IP: ${config.publicIp}:${config.sipPort} | API Token: đã cấu hình`,
 );
 
 let shuttingDown = false;
@@ -35,7 +35,13 @@ const shutdown = async () => {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log('Đang dừng recorder — chốt các phiên đang ghi…');
-  await Promise.all(store.activeSessions().map((s) => store.stop(s.id, 'recorder dừng').catch(() => {})));
+  const forceExit = setTimeout(() => {
+    console.error('[recorder] Hết thời gian chờ chốt phiên (20s) — buộc thoát tiến trình.');
+    process.exit(1);
+  }, 20_000);
+  forceExit.unref();
+  await store.stopAll('recorder dừng');
+  clearTimeout(forceExit);
   ua.close();
   server.close();
   process.exit(0);

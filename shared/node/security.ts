@@ -14,7 +14,7 @@ export function verifyBearerToken(authHeader: string | undefined, expectedToken:
 }
 
 export function verifyBasicAuth(authHeader: string | undefined, username: string, password: string): boolean {
-  if (!username) return true;
+  if (!username) return !password;
   const expected = `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`;
   return timingSafeStringEqual(authHeader, expected);
 }

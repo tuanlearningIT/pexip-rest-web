@@ -11,7 +11,7 @@ import { OpsError } from '../domain/errors.ts';
 import { mgmt } from '../infra/pexip/mgmt.ts';
 import { recorder } from '../infra/gateways/recorderClient.ts';
 import { wowza } from '../infra/gateways/wowzaClient.ts';
-import { audit } from '../infra/storage/auditLog.ts';
+import { audit } from './auditService.ts';
 
 interface RecCtl {
   sessionId: string;
@@ -130,11 +130,19 @@ export class RecordingOrchestrator {
       { alias: ctl.dialUri, protocol: 'sip', displayName: 'Ghi hình', role: 'guest', source: 'alias' },
       { routing: 'manual', protocol: 'sip', streaming: 'yes' },
     );
+    if (ctl.stopping || !this.recCtl.has(ctl.sessionId)) {
+      if (pid) {
+        void mgmt.command('participant/disconnect', { participant_id: pid }).catch(() => {});
+      }
+      return;
+    }
     this.updateRecording(ctl.confName, { participantId: pid });
     clearTimeout(ctl.watchdog);
-    ctl.watchdog = setTimeout(() => {
-      if (!ctl.connected && !ctl.stopping) this.recorderDropped(ctl, 'Pexip không kết nối được tới máy chủ Recording');
-    }, 45_000);
+    if (!ctl.connected) {
+      ctl.watchdog = setTimeout(() => {
+        if (!ctl.connected && !ctl.stopping) this.recorderDropped(ctl, 'Pexip không kết nối được tới máy chủ Recording');
+      }, 45_000);
+    }
   }
 
   private recorderDropped(ctl: RecCtl, reason: string) {

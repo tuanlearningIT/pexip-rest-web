@@ -37,7 +37,7 @@ export class Capture {
       this.stderr = (this.stderr + d.toString()).slice(-4000);
     });
     this.exited = new Promise((resolve) => {
-      p.on('exit', (code, sig) => {
+      p.on('close', (code, sig) => {
         if (code !== 0 && sig !== 'SIGKILL' && !this.stopping) {
           console.error(`ffmpeg ${this.label} thoát mã ${code ?? sig}: ${this.lastError()}`);
         }
@@ -76,19 +76,35 @@ export class Capture {
   }
 }
 
-const run = (bin: string, args: string[]) =>
+const run = (bin: string, args: string[], timeoutMs: number) =>
   new Promise<{ code: number | null; out: string; err: string }>((resolve) => {
     const p = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     let out = '';
     let err = '';
-    p.stdout.on('data', (d: Buffer) => (out += d.toString()));
-    p.stderr.on('data', (d: Buffer) => (err = (err + d.toString()).slice(-4000)));
-    p.on('exit', (code) => resolve({ code, out, err }));
-    p.on('error', (e) => resolve({ code: -1, out, err: e.message }));
+    let settled = false;
+    const done = (code: number | null, errText: string) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ code, out, err: errText });
+    };
+    const timer = setTimeout(() => {
+      try { p.kill('SIGKILL'); } catch { /* ignore */ }
+      done(-1, `Quá thời gian xử lý (${Math.round(timeoutMs / 1000)}s)`);
+    }, timeoutMs);
+    timer.unref();
+    p.stdout.on('data', (d: Buffer) => { out = (out + d.toString()).slice(-64_000); });
+    p.stderr.on('data', (d: Buffer) => { err = (err + d.toString()).slice(-4000); });
+    p.on('close', (code) => done(code, err));
+    p.on('error', (e) => done(-1, e.message));
   });
 
 export async function probeDuration(path: string): Promise<number | null> {
-  const r = await run(config.ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path]);
+  const r = await run(
+    config.ffprobe,
+    ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path],
+    30_000,
+  );
   const d = Number(r.out.trim());
   return Number.isFinite(d) && d > 0 ? Math.round(d * 10) / 10 : null;
 }
@@ -98,7 +114,11 @@ export async function finalizeTs(tsPath: string, mp4Path: string): Promise<{ siz
     if (existsSync(tsPath)) unlinkSync(tsPath);
     return null;
   }
-  const r = await run(config.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', tsPath, '-map', '0', '-c', 'copy', '-movflags', '+faststart', mp4Path]);
+  const r = await run(
+    config.ffmpeg,
+    ['-hide_banner', '-loglevel', 'error', '-y', '-i', tsPath, '-map', '0', '-c', 'copy', '-movflags', '+faststart', mp4Path],
+    5 * 60_000,
+  );
   if (r.code !== 0 || !existsSync(mp4Path)) {
     throw new Error(`Chuyển ${tsPath} sang MP4 lỗi: ${r.err.trim().split('\n').pop()}`);
   }

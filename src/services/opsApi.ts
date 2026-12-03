@@ -53,6 +53,7 @@ export interface BackendClusterRoom {
     recordingStatus?: 'starting' | 'recording' | 'reconnecting' | 'error';
     hasHostPin: boolean;
     mediaNodeIp: string;
+    defaultLayout?: string;
     startTime?: string;
 }
 
@@ -134,6 +135,12 @@ export const opsApi = {
             'POST',
             `/api/conferences/${encodeURIComponent(conferenceIdOrAlias)}/recording/stop`,
             { currentLayout }
+        ),
+    startConference: (conferenceIdOrAlias: string) =>
+        req<{ ok: boolean; alias: string; nodeIp: string }>(
+            'POST',
+            `/api/conferences/${encodeURIComponent(conferenceIdOrAlias)}/start`,
+            {}
         ),
     endConference: (conferenceIdOrAlias: string) =>
         req<{ status: string }>('POST', `/api/conferences/${encodeURIComponent(conferenceIdOrAlias)}/end`, {}),

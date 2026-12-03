@@ -10,6 +10,7 @@ export {
     isInternalApiBot,
     isMultiMainLayout,
     isParticipantVideoOff,
+    normalizePexipLayoutCode,
     resolveLayoutGeometry,
 } from './layoutMetadata';
 export {

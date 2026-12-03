@@ -89,9 +89,9 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
                                 : undefined,
                         ...(!embedded && isActive
                             ? {
-                                  borderTopColor: 'var(--accent-primary)',
-                                  borderBottomColor: 'var(--surface-panel)',
-                              }
+                                borderTopColor: 'var(--accent-primary)',
+                                borderBottomColor: 'var(--surface-panel)',
+                            }
                             : undefined),
                         color: isActive ? 'var(--text-primary)' : 'var(--text-muted)',
                         opacity: isClosing ? 0.5 : 1,
@@ -123,7 +123,7 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
                     <button
                         type="button"
                         disabled={isClosing}
-                        title="Đóng tab & giải phóng phiên"
+                        title={summary?.connected ? 'Ẩn tab (giữ phòng chạy nền)' : 'Đóng tab'}
                         onClick={(e) => {
                             e.stopPropagation();
                             onCloseRoomTab(tab.id);

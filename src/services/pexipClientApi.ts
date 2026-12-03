@@ -29,6 +29,7 @@ export async function requestTokenApi(
             const res = await fetch(`${baseUrl}/request_token`, {
                 method: 'POST',
                 headers,
+                signal: AbortSignal.timeout(15_000),
                 body: JSON.stringify({
                     display_name: displayName.trim(),
                     call_tag: PEXIP_OPS_CALL_TAG,

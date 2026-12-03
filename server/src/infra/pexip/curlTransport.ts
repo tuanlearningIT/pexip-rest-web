@@ -10,7 +10,7 @@ function buildCurlArgs(url: string, opts: ReqOpts, streaming: boolean): string[]
   if (streaming) {
     args.push('-N', '--no-buffer');
   } else {
-    args.push('--max-time', String(Math.ceil((opts.timeoutMs ?? 15000) / 1000)));
+    args.push('--max-time', String(Math.max(1, Math.ceil((opts.timeoutMs ?? 15000) / 1000))));
   }
   if (!config.pexip.verifyTls) args.push('-k');
   else if (config.pexip.caFile) args.push('--cacert', config.pexip.caFile);
@@ -49,14 +49,30 @@ export function parseCurlOutput(buf: Buffer): RawResponse {
 
 export function curlRequest(url: string, opts: ReqOpts): Promise<RawResponse> {
   const args = buildCurlArgs(url, opts, false);
+  const maxBytes = opts.maxBytes ?? 5 * 1024 * 1024;
   return new Promise((resolve, reject) => {
     const p = spawn(config.pexip.curlPath, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     const out: Buffer[] = [];
+    let totalBytes = 0;
+    let overflowed = false;
     let err = '';
-    p.stdout.on('data', (d: Buffer) => out.push(d));
-    p.stderr.on('data', (d: Buffer) => (err += d.toString()));
-    p.on('error', (e) => reject(new Error(`Không chạy được curl (${config.pexip.curlPath}): ${e.message}`)));
+    p.stdout.on('data', (d: Buffer) => {
+      if (overflowed) return;
+      totalBytes += d.length;
+      if (totalBytes > maxBytes) {
+        overflowed = true;
+        try { p.kill('SIGTERM'); } catch { /* ignore */ }
+        reject(new Error(`Phản hồi vượt quá giới hạn ${maxBytes} bytes`));
+        return;
+      }
+      out.push(d);
+    });
+    p.stderr.on('data', (d: Buffer) => { err = (err + d.toString()).slice(-8192); });
+    p.on('error', (e) => {
+      if (!overflowed) reject(new Error(`Không chạy được curl (${config.pexip.curlPath}): ${e.message}`));
+    });
     p.on('close', (code) => {
+      if (overflowed) return;
       if (code !== 0) return reject(new Error(`curl mã ${code}: ${err.trim() || 'lỗi không rõ'}`));
       try { resolve(parseCurlOutput(Buffer.concat(out))); } catch (e) { reject(e); }
     });
@@ -93,6 +109,11 @@ export function streamSseViaCurl(url: string, headers: Record<string, string>, r
         return;
       }
       headerBuf = Buffer.concat([headerBuf, chunk]);
+      if (headerBuf.length > 64 * 1024) {
+        killProc();
+        reject(new Error('Header SSE từ curl vượt quá 64KB'));
+        return;
+      }
       for (;;) {
         const sep = headerBuf.indexOf('\r\n\r\n');
         if (sep < 0) return;
@@ -132,7 +153,7 @@ export function streamSseViaCurl(url: string, headers: Record<string, string>, r
       }
     });
 
-    proc.stderr.on('data', (d: Buffer) => { stderr += d.toString(); });
+    proc.stderr.on('data', (d: Buffer) => { stderr = (stderr + d.toString()).slice(-8192); });
     proc.on('error', (e) => {
       if (!closedByClient) reject(new Error(`Không chạy được curl SSE: ${e.message}`));
       else resolve();

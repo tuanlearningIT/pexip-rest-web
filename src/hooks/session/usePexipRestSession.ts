@@ -58,6 +58,38 @@ const DEFAULT_INITIAL_LAYOUT = DEFAULT_LAYOUT;
 const SSE_BATCH_PARTICIPANT_THRESHOLD = 50;
 const SSE_PARTICIPANT_COALESCE_MS = 100;
 const SSE_SYNC_MAX_TIMEOUT_MS = 30_000;
+const MAX_AUTO_RECONNECT_ATTEMPTS = 5;
+const CLIENT_INSTANCE_STORAGE_KEY = 'pexip_ops_client_instance_v1';
+
+let cachedClientInstanceId: string | null = null;
+
+function getClientInstanceId(): string {
+    if (cachedClientInstanceId) return cachedClientInstanceId;
+    try {
+        const existing = window.sessionStorage.getItem(CLIENT_INSTANCE_STORAGE_KEY);
+        if (existing && /^[a-z0-9]{4,8}$/i.test(existing)) {
+            cachedClientInstanceId = existing;
+            return existing;
+        }
+    } catch {
+        // ignore storage errors
+    }
+    const generated = Math.random().toString(36).slice(2, 6);
+    cachedClientInstanceId = generated;
+    try {
+        window.sessionStorage.setItem(CLIENT_INSTANCE_STORAGE_KEY, generated);
+    } catch {
+        // ignore storage errors
+    }
+    return generated;
+}
+
+function buildUniqueOperatorDisplayName(rawName: string): string {
+    const clean = rawName.trim() || 'Meeting_Operator';
+    const tag = getClientInstanceId();
+    if (clean.endsWith(`[${tag}]`)) return clean;
+    return `${clean} [${tag}]`;
+}
 
 interface TriggerMeta {
     count: number;
@@ -120,7 +152,12 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
         () => undefined
     );
     const requestTokenRef = useRef<
-        (displayName: string, pin: string, isAutoReconnect?: boolean) => Promise<Record<string, unknown>>
+        (
+            displayName: string,
+            pin: string,
+            isAutoReconnect?: boolean,
+            nodeAddressOverride?: string
+        ) => Promise<Record<string, unknown>>
     >(async () => ({ status: 'failed' }));
     const activeNodeRef = useRef(nodeAddress);
     const activeAliasRef = useRef(conferenceAlias);
@@ -285,33 +322,25 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
         }).catch(() => undefined);
     }, []);
 
-    const purgeStaleBotSessions = useCallback(
-        (map: Record<string, PexipParticipant>) => {
-            if (roleRef.current !== 'HOST' || !tokenRef.current) return;
-            const myName = botDisplayNameRef.current;
-            const myUuid = selfUuidRef.current;
-            for (const p of Object.values(map)) {
-                if (p.uuid !== myUuid && myName && p.display_name === myName) {
-                    disconnectParticipant(activeNodeRef.current, tokenRef.current, p.uuid);
-                }
-            }
-        },
-        [disconnectParticipant]
-    );
-
     const applyParticipantsList = useCallback(
         (
             list: PexipParticipant[],
             myUuid: string,
             myName: string,
-            purgeCtx?: { node: string; token: string; role: string }
+            purgeOwnOrphanCtx?: { node: string; token: string; role: string }
         ): PexipParticipant[] => {
             const nextMap: Record<string, PexipParticipant> = {};
             for (const p of list) {
-                if (purgeCtx && p.uuid !== myUuid && myName && p.display_name === myName) {
-                    if (purgeCtx.role === 'HOST') {
-                        disconnectParticipant(purgeCtx.node, purgeCtx.token, p.uuid);
-                    }
+                // Chỉ dọn phiên mồ côi của CHÍNH tab này sau F5 (trùng đúng mã [xxxx] theo sessionStorage),
+                // tuyệt đối không đụng tới máy/tab khác (khác mã [xxxx]).
+                if (
+                    purgeOwnOrphanCtx &&
+                    purgeOwnOrphanCtx.role === 'HOST' &&
+                    p.uuid !== myUuid &&
+                    myName &&
+                    p.display_name === myName
+                ) {
+                    disconnectParticipant(purgeOwnOrphanCtx.node, purgeOwnOrphanCtx.token, p.uuid);
                     continue;
                 }
                 if (isInternalApiBot(p, myUuid, myName)) continue;
@@ -376,25 +405,28 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             }
 
             let loadedParticipants: PexipParticipant[] = Object.values(participantsBufferRef.current);
-            if (
-                !isSyncingRef.current &&
-                !hasSseSyncedSessionRef.current &&
-                isPexipApiSuccess(participantsRes) &&
-                Array.isArray(participantsRes.data.result)
-            ) {
-                loadedParticipants = applyParticipantsList(
-                    participantsRes.data.result as PexipParticipant[],
-                    myUuid,
-                    myName,
-                    { node, token: activeToken, role: myRole }
-                );
+            if (isPexipApiSuccess(participantsRes) && Array.isArray(participantsRes.data.result)) {
+                const rawList = participantsRes.data.result as PexipParticipant[];
+                if (!isSyncingRef.current && !hasSseSyncedSessionRef.current) {
+                    loadedParticipants = applyParticipantsList(rawList, myUuid, myName, {
+                        node,
+                        token: activeToken,
+                        role: myRole,
+                    });
+                } else if (myRole === 'HOST' && myName) {
+                    for (const p of rawList) {
+                        if (p.uuid !== myUuid && p.display_name === myName) {
+                            disconnectParticipant(node, activeToken, p.uuid);
+                        }
+                    }
+                }
             }
 
             if (isPexipApiSuccess(pinningRes)) {
                 setPinnedSlotMap(parsePinningConfigToSlotMap(pinningRes.data.result, loadedParticipants));
             }
         },
-        [applyParticipantsList]
+        [applyParticipantsList, disconnectParticipant]
     );
 
     const refreshParticipants = useCallback(
@@ -511,9 +543,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             lastSyncAt: formatTimeVi(),
             lastSummary: diff,
         }));
-
-        purgeStaleBotSessions(synced);
-    }, [clearSyncTimers, pruneSyncedParticipants, purgeStaleBotSessions]);
+    }, [clearSyncTimers, pruneSyncedParticipants]);
 
     const handleSseEvent = useCallback(
         (evtName: string, parsed: unknown) => {
@@ -550,13 +580,6 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                 const p = parsed as PexipParticipant;
                 const myName = botDisplayNameRef.current;
                 const myUuid = selfUuidRef.current;
-
-                if (evtName === 'participant_create' && p.uuid !== myUuid && myName && p.display_name === myName) {
-                    if (roleRef.current === 'HOST' && tokenRef.current) {
-                        disconnectParticipant(activeNodeRef.current, tokenRef.current, p.uuid);
-                    }
-                    return;
-                }
                 if (isInternalApiBot(p, myUuid, myName)) return;
 
                 if (isSyncingRef.current) {
@@ -711,7 +734,6 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             applyLayoutUpdate,
             clearVideoDemotedParticipant,
             demoteVideoOffParticipant,
-            disconnectParticipant,
             finalizeParticipantSync,
             handleLayoutParticipantsSseEvent,
             handleStageSseEvent,
@@ -815,9 +837,15 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
     }, [clearAutoReconnectTimer, clearSyncTimers]);
 
     const requestToken = useCallback(
-        async (displayName: string, pin: string, isAutoReconnect = false) => {
+        async (
+            displayName: string,
+            pin: string,
+            isAutoReconnect = false,
+            nodeAddressOverride?: string
+        ) => {
             const gen = ++sessionGenRef.current;
             const targetAlias = conferenceAlias;
+            const targetNode = (nodeAddressOverride ?? nodeAddress).trim();
             manualDisconnectRef.current = false;
             lastCredentialsRef.current = { displayName, pin };
             if (!isAutoReconnect) {
@@ -841,7 +869,8 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             }
 
             const t0 = startTiming();
-            const res = await requestTokenApi(nodeAddress, targetAlias, displayName, pin);
+            const effectiveDisplayName = buildUniqueOperatorDisplayName(displayName);
+            const res = await requestTokenApi(targetNode, targetAlias, effectiveDisplayName, pin);
             if (res.ok && res.json.status === 'success' && res.json.result) {
                 const result = res.json.result as {
                     token: string;
@@ -860,7 +889,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                 setDisconnectNotice(null);
                 recordTokenMs(t0);
 
-                const cleanName = displayName.trim();
+                const cleanName = effectiveDisplayName;
                 activeNodeRef.current = res.node;
                 activeAliasRef.current = targetAlias;
                 botDisplayNameRef.current = cleanName;
@@ -923,6 +952,12 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             }
 
             const attempt = autoReconnectAttemptRef.current + 1;
+            if (attempt > MAX_AUTO_RECONNECT_ATTEMPTS) {
+                resetSessionState(
+                    `${reason} (đã thử kết nối lại ${MAX_AUTO_RECONNECT_ATTEMPTS} lần không thành công)`
+                );
+                return;
+            }
             autoReconnectAttemptRef.current = attempt;
             setReconnectingAttempt(attempt);
 
@@ -1182,6 +1217,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
         availableLayouts,
         pinnedSlotMap,
         setPinnedSlotMap,
+        hasRestoredOrder: restoredOrderUuids.length > 0,
         overflowParticipants,
         applyLayoutUpdate,
         patchParticipantLocal,

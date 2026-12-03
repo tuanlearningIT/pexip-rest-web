@@ -21,6 +21,7 @@ export interface ServerClusterRoomOverview {
   recordingStatus?: ConferenceRecordingState['status'];
   hasHostPin: boolean;
   mediaNodeIp: string;
+  defaultLayout?: string;
   startTime?: string;
 }
 
@@ -85,6 +86,7 @@ export class ClusterQueryService {
         mediaNodeIp: active
           ? (() => { try { return this.store.nodeForConference(active); } catch { return defaultNodeIp; } })()
           : defaultNodeIp,
+        defaultLayout: (active?.layout || cfg.host_view || cfg.guest_view || '').trim() || undefined,
         startTime: active ? new Date(active.startTime).toISOString() : undefined,
       });
     }
@@ -106,6 +108,7 @@ export class ClusterQueryService {
         recordingStatus: active.recording?.status,
         hasHostPin: false,
         mediaNodeIp: (() => { try { return this.store.nodeForConference(active); } catch { return defaultNodeIp; } })(),
+        defaultLayout: (active.layout || '').trim() || undefined,
         startTime: new Date(active.startTime).toISOString(),
       });
     }
@@ -122,7 +125,7 @@ export class ClusterQueryService {
   async fetchConferenceQos(participantUuids: string[]): Promise<Record<string, ServerQosSummary>> {
     if (!mgmt.configured()) return {};
     const streams = await mgmt.list<PexMediaStream>('/api/admin/status/v1/media_stream/');
-    const targetSet = new Set(participantUuids.map((u) => u.toLowerCase()));
+    const targetMap = new Map(participantUuids.map((u) => [u.toLowerCase(), u]));
     const acc = new Map<string, { tx: number; rx: number; loss: number; jitter: number; res: string; codec: string; count: number }>();
 
     for (const st of streams) {
@@ -130,8 +133,8 @@ export class ClusterQueryService {
       const match = ref.match(/\/participant\/([^/]+)\/?$/);
       const id = (match?.[1] ?? ref).toLowerCase();
       if (!id) continue;
-      if (targetSet.size > 0 && !targetSet.has(id)) continue;
-      const origUuid = participantUuids.find((u) => u.toLowerCase() === id) ?? id;
+      if (targetMap.size > 0 && !targetMap.has(id)) continue;
+      const origUuid = targetMap.get(id) ?? id;
       const entry = acc.get(origUuid) ?? { tx: 0, rx: 0, loss: 0, jitter: 0, res: '', codec: '', count: 0 };
       entry.tx += Number(st.tx_bitrate ?? 0) || 0;
       entry.rx += Number(st.rx_bitrate ?? 0) || 0;

@@ -2,12 +2,15 @@ import { memo, useEffect, useRef, useState, type CSSProperties, type FC, type Re
 import {
     CircleDot,
     LayoutTemplate,
+    Loader2,
     Lock,
     LockOpen,
     Mic,
     MicOff,
     PanelRight,
     PhoneOff,
+    Play,
+    SlidersHorizontal,
     Square,
     UserPlus,
 } from 'lucide-react';
@@ -23,6 +26,9 @@ import { SmartLayoutPicker } from './SmartLayoutPicker';
 
 interface RoomCommandStripProps {
     isConnected: boolean;
+    isStandby?: boolean;
+    isRoomActiveOnCluster?: boolean;
+    isConnecting?: boolean;
     leftTabsSlot: ReactNode;
     inspectorOpen: boolean;
     onCloseInspector: () => void;
@@ -60,10 +66,14 @@ interface RoomCommandStripProps {
     onResyncSSE?: () => void;
     onEditConnection: () => void;
     onReleaseToken: () => void;
+    onStartRoom?: () => void;
 }
 
 const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
     isConnected,
+    isStandby = false,
+    isRoomActiveOnCluster = false,
+    isConnecting = false,
     leftTabsSlot,
     inspectorOpen,
     onCloseInspector,
@@ -101,6 +111,7 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
     onResyncSSE,
     onEditConnection,
     onReleaseToken,
+    onStartRoom,
 }) => {
     const [confirmEnd, setConfirmEnd] = useState(false);
     const inspectorRef = useRef<HTMLDivElement | null>(null);
@@ -185,6 +196,45 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
 
             {/* Phải: Hành động cốt lõi & Bố cục */}
             <div style={styles.actionsZone}>
+                {!isConnected && isStandby && onStartRoom && (
+                    <>
+                        <button
+                            type="button"
+                            disabled={busy || isConnecting}
+                            onClick={onStartRoom}
+                            className="ops-btn ops-btn--sm ops-btn--success"
+                            title={
+                                isRoomActiveOnCluster
+                                    ? 'Phòng đang hoạt động — bấm để vào điều hành'
+                                    : 'Bật phòng họp và kết nối điều hành'
+                            }
+                        >
+                            {isConnecting ? (
+                                <Loader2 size={12} className="ops-spin" />
+                            ) : (
+                                <Play size={12} />
+                            )}
+                            <span>
+                                {isConnecting
+                                    ? isRoomActiveOnCluster
+                                        ? 'Đang vào phòng...'
+                                        : 'Đang bật phòng...'
+                                    : isRoomActiveOnCluster
+                                        ? 'Vào điều hành'
+                                        : 'Bật phòng'}
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={onEditConnection}
+                            className="ops-icon-btn"
+                            title="Chỉnh thông số kết nối (Node IP, PIN, Tên hiển thị)"
+                        >
+                            <SlidersHorizontal size={13} />
+                        </button>
+                    </>
+                )}
+
                 {isConnected && canControl && (
                     <>
                         <button
@@ -301,7 +351,7 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                     </>
                 )}
 
-                {isConnected && onToggleStage && (
+                {(isConnected || isStandby) && onToggleStage && (
                     <button
                         type="button"
                         onClick={onToggleStage}
