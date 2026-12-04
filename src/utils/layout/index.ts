@@ -1,5 +1,4 @@
 export {
-    PEXIP_OPS_CALL_TAG,
     extractRequestedLayouts,
     getLayoutAliasNames,
     getMainSlotCount,

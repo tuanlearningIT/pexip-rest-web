@@ -778,10 +778,12 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
         setReconnectingAttempt(0);
     }, []);
 
+    const { openSSE, resetSseState } = sse;
+
     const resetSessionState = useCallback(
         (noticeReason?: string) => {
             clearAutoReconnectTimer();
-            sse.resetSseState();
+            resetSseState();
             tokenLifecycle.resetLifecycle();
             clearSyncTimers();
             resetStageOrder();
@@ -818,7 +820,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             resetStageOrder,
             resetTiming,
             setToken,
-            sse,
+            resetSseState,
             tokenLifecycle,
         ]
     );
@@ -858,11 +860,11 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             if (prevToken) {
                 const prevNode = activeNodeRef.current;
                 const prevAlias = activeAliasRef.current;
-                sse.resetSseState();
+                resetSseState();
                 tokenLifecycle.resetLifecycle();
                 clearSyncTimers();
                 setToken('');
-                await releaseTokenApi(prevNode, prevAlias, prevToken).catch(() => undefined);
+                void releaseTokenApi(prevNode, prevAlias, prevToken).catch(() => undefined);
             }
 
             if (!mountedRef.current || sessionGenRef.current !== gen || manualDisconnectRef.current) {
@@ -910,7 +912,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                 const expiresSec = parseInt(result.expires || '120', 10) || 120;
                 tokenLifecycle.startRefreshLoop(expiresSec);
 
-                sse.openSSE(res.node, result.token, targetAlias);
+                openSSE(res.node, result.token, targetAlias);
                 await fetchInitialRoomData(res.node, result.token, result.participant_uuid, cleanName, result.role);
                 if (mountedRef.current && sessionGenRef.current === gen) {
                     recordInitialDataMs(t0);
@@ -928,7 +930,8 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             recordTokenMs,
             restoreForRoom,
             setToken,
-            sse,
+            openSSE,
+            resetSseState,
             startTiming,
             tokenLifecycle,
         ]
@@ -962,7 +965,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             autoReconnectAttemptRef.current = attempt;
             setReconnectingAttempt(attempt);
 
-            sse.resetSseState();
+            resetSseState();
             tokenLifecycle.resetLifecycle();
             clearSyncTimers();
             setToken('');
@@ -1001,7 +1004,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                 }
             }, delayMs);
         },
-        [clearSyncTimers, resetSessionState, setToken, sse, tokenLifecycle]
+        [clearSyncTimers, resetSessionState, setToken, resetSseState, tokenLifecycle]
     );
 
     useEffect(() => {
@@ -1034,7 +1037,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                             setToken(refRes.token);
                             setReconnectingAttempt(0);
                             setDisconnectNotice(null);
-                            sse.openSSE(activeNodeRef.current, refRes.token, activeAliasRef.current);
+                            openSSE(activeNodeRef.current, refRes.token, activeAliasRef.current);
                             void refreshParticipants(true);
                             return;
                         }
@@ -1054,7 +1057,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                 isRecoveringRef.current = false;
             }
         },
-        [refreshParticipants, scheduleFullReconnect, setToken, sse]
+        [openSSE, refreshParticipants, scheduleFullReconnect, setToken]
     );
 
     useEffect(() => {

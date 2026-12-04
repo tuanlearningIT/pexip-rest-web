@@ -178,7 +178,7 @@ export function useMcuLayoutProbe({
             const offer = await probePc.createOffer();
             await probePc.setLocalDescription(offer);
 
-            await waitForIceCandidates(probePc, 600, 100);
+            await waitForIceCandidates(probePc, 350, 80);
             await preMutePromise;
             if (isMonitorLive()) {
                 return { ok: true, count: 0, message: 'Live Monitor đang bật — bỏ qua probe tạm.' };
@@ -224,7 +224,7 @@ export function useMcuLayoutProbe({
             });
 
             const timeoutPromise = new Promise<string[]>((resolve) => {
-                timeoutId = window.setTimeout(() => resolve([]), 8000);
+                timeoutId = window.setTimeout(() => resolve([]), 3500);
             });
             const raced = await Promise.race([participantsPromise, timeoutPromise]);
             window.clearTimeout(timeoutId);

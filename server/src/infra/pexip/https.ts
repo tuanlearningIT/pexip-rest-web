@@ -17,7 +17,22 @@ export class HttpError extends Error {
   }
 }
 
-const curlHosts = new Set<string>();
+const CURL_FALLBACK_TTL_MS = 5 * 60 * 1000;
+const curlHostUntil = new Map<string, number>();
+
+function isUsingCurlHost(host: string): boolean {
+  const until = curlHostUntil.get(host);
+  if (until === undefined) return false;
+  if (Date.now() > until) {
+    curlHostUntil.delete(host);
+    return false;
+  }
+  return true;
+}
+
+function markCurlHost(host: string): void {
+  curlHostUntil.set(host, Date.now() + CURL_FALLBACK_TTL_MS);
+}
 
 const isResetAfterHandshake = (e: unknown): boolean => {
   const err = e as NodeJS.ErrnoException;
@@ -28,7 +43,7 @@ export async function rawRequest(url: string, opts: ReqOpts = {}): Promise<RawRe
   const u = new URL(url);
   const isNode = u.protocol === 'https:' && u.host !== config.pexip.host;
   const mode = config.pexip.nodeHttpClient;
-  if (isNode && (mode === 'curl' || curlHosts.has(u.host))) return curlRequest(url, opts);
+  if (isNode && (mode === 'curl' || isUsingCurlHost(u.host))) return curlRequest(url, opts);
   try {
     return await rawOnce(url, opts);
   } catch (e) {
@@ -36,8 +51,8 @@ export async function rawRequest(url: string, opts: ReqOpts = {}): Promise<RawRe
     if (isNode && mode === 'auto' && isResetAfterHandshake(e)) {
       try {
         const r = await curlRequest(url, opts);
-        curlHosts.add(u.host);
-        console.log(`[pexip] ${u.host}: TLS Node bị ngắt khi renegotiation → chuyển sang curl cho node này`);
+        markCurlHost(u.host);
+        console.log(`[pexip] ${u.host}: TLS Node bị ngắt khi renegotiation → tạm chuyển sang curl (5 phút)`);
         return r;
       } catch (ce) {
         throw new Error(`${(e as Error).message}; thử bằng curl cũng lỗi: ${(ce as Error).message}`, { cause: ce });
@@ -63,7 +78,7 @@ export async function streamSseRequest(
   const isNode = u.protocol === 'https:' && u.host !== config.pexip.host;
   const mode = config.pexip.nodeHttpClient;
 
-  if (isNode && (mode === 'curl' || curlHosts.has(u.host))) {
+  if (isNode && (mode === 'curl' || isUsingCurlHost(u.host))) {
     return streamSseViaCurl(url, sseHeaders, res);
   }
 
@@ -71,7 +86,7 @@ export async function streamSseRequest(
     await streamSseViaNode(u, sseHeaders, res);
   } catch (e) {
     if (!res.headersSent && isNode && mode === 'auto' && isResetAfterHandshake(e)) {
-      curlHosts.add(u.host);
+      markCurlHost(u.host);
       console.log(`[pexip-sse] ${u.host}: chuyển SSE sang curl --no-buffer do TLS renegotiation`);
       return streamSseViaCurl(url, sseHeaders, res);
     }

@@ -90,7 +90,7 @@ export async function handlePexipProxy(
   }
   let r;
   try {
-    r = await rawRequest(targetUrl, { method, headers: fwd, body });
+    r = await rawRequest(targetUrl, { method, headers: fwd, body, maxBytes: 16 * 1024 * 1024 });
   } catch (e) {
     const m = (e as NodeJS.ErrnoException).message;
     const code = (e as NodeJS.ErrnoException).code ?? '';

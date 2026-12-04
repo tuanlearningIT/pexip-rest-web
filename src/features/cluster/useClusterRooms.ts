@@ -1,7 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useOpsAlerts, useOpsRoomStore } from '@/context/OpsBackendContext';
 import { fetchClusterRoomsOverviewApi, opsApi } from '@/services';
 import type { ClusterRoomOverview, RoomTabSummary } from '@/types/pexip';
 import { getErrorMessage } from '@/utils/formatters';
+
+import type { Conference, OpsParticipant } from '@contracts/cluster';
+
+const EMPTY_WS_CONFERENCES: Conference[] = [];
+const EMPTY_WS_PARTICIPANTS: OpsParticipant[] = [];
 
 interface UseClusterRoomsParams {
     backendOnline: boolean;
@@ -75,14 +81,40 @@ export function useClusterRooms({
         };
     }, []);
 
-    const auth = useMemo(
-        () => ({ mgmtNode: mgmtNode.trim(), username: username.trim(), password }),
-        [mgmtNode, password, username]
+    const { wsConnected } = useOpsAlerts();
+    const roomStore = useOpsRoomStore();
+    const subscribeWsRooms = useCallback(
+        (listener: () => void) => (backendOnline && wsConnected ? roomStore.subscribe(listener) : () => {}),
+        [backendOnline, roomStore, wsConnected]
     );
+    const wsConferences = useSyncExternalStore(
+        subscribeWsRooms,
+        () => (backendOnline && wsConnected ? roomStore.getConferences() : EMPTY_WS_CONFERENCES),
+        () => EMPTY_WS_CONFERENCES
+    );
+    const wsParticipants = useSyncExternalStore(
+        subscribeWsRooms,
+        () => (backendOnline && wsConnected ? roomStore.getParticipants() : EMPTY_WS_PARTICIPANTS),
+        () => EMPTY_WS_PARTICIPANTS
+    );
+
+    const authRef = useRef({
+        mgmtNode: mgmtNode.trim(),
+        username: username.trim(),
+        password,
+    });
+    useEffect(() => {
+        authRef.current = {
+            mgmtNode: mgmtNode.trim(),
+            username: username.trim(),
+            password,
+        };
+    }, [mgmtNode, password, username]);
 
     const loadRooms = useCallback(
         async (silent = false) => {
             if (inFlightRef.current) return;
+            const auth = authRef.current;
             if (!backendOnline && (!auth.mgmtNode || !auth.username || !auth.password)) {
                 if (!silent) {
                     setStatusMsg({
@@ -188,7 +220,7 @@ export function useClusterRooms({
                 if (!silent && mountedRef.current) setBusy(false);
             }
         },
-        [auth, backendOnline, onLogResponse, onRoomsLoaded]
+        [backendOnline, onLogResponse, onRoomsLoaded]
     );
 
     // Tự động tải danh sách phòng ngay khi có Backend (kể cả khi cột trái đang thu gọn để phục vụ Tổng quan & Batch Transfer)
@@ -201,6 +233,9 @@ export function useClusterRooms({
     }, [backendOnline, loadRooms]);
 
     useEffect(() => {
+        // Khi WebSocket backend đang hoạt động, trạng thái phòng & điểm cầu đã được đồng bộ realtime qua /ws,
+        // không cần poll lặp GET /api/cluster/rooms mỗi 30s/60s hay khi đổi tab trình duyệt.
+        if (backendOnline && wsConnected) return;
         if (!autoRefresh && !backendOnline) return;
         let lastRunAt = Date.now();
         const intervalMs = backendOnline ? (expanded ? 30_000 : 60_000) : 10_000;
@@ -221,7 +256,7 @@ export function useClusterRooms({
             window.clearInterval(timer);
             document.removeEventListener('visibilitychange', handleVisibility);
         };
-    }, [autoRefresh, backendOnline, expanded, loadRooms]);
+    }, [autoRefresh, backendOnline, expanded, loadRooms, wsConnected]);
 
     const connectedTabByAlias = useMemo(() => {
         const map = new Map<string, RoomTabSummary>();
@@ -240,44 +275,114 @@ export function useClusterRooms({
     );
     const prevConnectedAliasesSigRef = useRef(connectedAliasesSig);
 
-    // Khi vừa bật phòng / ngắt phòng trên trình duyệt, tự đồng bộ lại danh sách từ server ngay (300ms)
+    // Khi vừa bật phòng / ngắt phòng trên trình duyệt, chỉ refetch /rooms nếu chưa có WebSocket realtime
     useEffect(() => {
         if (prevConnectedAliasesSigRef.current === connectedAliasesSig) return;
         prevConnectedAliasesSigRef.current = connectedAliasesSig;
+        if (backendOnline && wsConnected) return;
         const timer = window.setTimeout(() => {
             void loadRooms(true);
         }, 300);
         return () => window.clearTimeout(timer);
-    }, [connectedAliasesSig, loadRooms]);
+    }, [backendOnline, connectedAliasesSig, loadRooms, wsConnected]);
+
+    const wsRoomStateByAlias = useMemo(() => {
+        const confMap = new Map<string, (typeof wsConferences)[number]>();
+        if (!backendOnline || !wsConnected) return { confMap, countByConfId: new Map<string, number>() };
+        for (const c of wsConferences) {
+            const aliasKey = c.alias.trim().toLowerCase();
+            if (aliasKey) confMap.set(aliasKey, c);
+            const nameKey = c.name.trim().toLowerCase();
+            if (nameKey && !confMap.has(nameKey)) confMap.set(nameKey, c);
+        }
+        const countByConfId = new Map<string, number>();
+        for (const p of wsParticipants) {
+            if (p.isControlSession) continue;
+            if (p.state === 'connected' || p.state === 'connecting' || p.state === 'waiting') {
+                countByConfId.set(p.conferenceId, (countByConfId.get(p.conferenceId) ?? 0) + 1);
+            }
+        }
+        return { confMap, countByConfId };
+    }, [backendOnline, wsConferences, wsConnected, wsParticipants]);
 
     const mergedRooms = useMemo(() => {
-        if (connectedTabByAlias.size === 0) return rooms;
+        const useWsLive = backendOnline && wsConnected && rooms.length > 0;
+        if (!useWsLive && connectedTabByAlias.size === 0) return rooms;
         let changed = false;
         const next = rooms.map((r) => {
-            const matched =
-                connectedTabByAlias.get(r.primaryAlias.trim().toLowerCase()) ??
+            const primaryKey = r.primaryAlias.trim().toLowerCase();
+            const wsConf = useWsLive
+                ? (wsRoomStateByAlias.confMap.get(primaryKey) ??
+                  wsRoomStateByAlias.confMap.get(r.name.trim().toLowerCase()) ??
+                  r.aliases
+                      .map((a) => wsRoomStateByAlias.confMap.get(a.trim().toLowerCase()))
+                      .find(Boolean))
+                : undefined;
+
+            const matchedTab =
+                connectedTabByAlias.get(primaryKey) ??
                 r.aliases
                     .map((a) => connectedTabByAlias.get(a.trim().toLowerCase()))
                     .find((s): s is RoomTabSummary => Boolean(s));
-            if (!matched) return r;
-            const nextCount = Math.max(r.participantCount, matched.participantCount);
-            if (r.isActive && r.participantCount === nextCount) return r;
+
+            let nextActive = useWsLive ? Boolean(wsConf) : r.isActive;
+            let nextCount = useWsLive
+                ? wsConf
+                    ? (wsRoomStateByAlias.countByConfId.get(wsConf.id) ?? 0)
+                    : 0
+                : r.participantCount;
+            const nextLocked = useWsLive ? Boolean(wsConf?.locked) : r.isLocked;
+            const nextRecording = useWsLive ? Boolean(wsConf?.recording) : r.isRecording;
+            const nextRecordingStatus = useWsLive ? wsConf?.recording?.status : r.recordingStatus;
+            const nextStartTime = useWsLive
+                ? wsConf?.startTime
+                    ? new Date(wsConf.startTime).toISOString()
+                    : undefined
+                : r.startTime;
+
+            if (matchedTab) {
+                nextActive = true;
+                nextCount = Math.max(nextCount, matchedTab.participantCount);
+            }
+
+            if (
+                r.isActive === nextActive &&
+                r.participantCount === nextCount &&
+                r.isLocked === nextLocked &&
+                r.isRecording === nextRecording &&
+                r.recordingStatus === nextRecordingStatus &&
+                r.startTime === nextStartTime
+            ) {
+                return r;
+            }
             changed = true;
             return {
                 ...r,
-                isActive: true,
+                isActive: nextActive,
                 participantCount: nextCount,
+                isLocked: nextLocked,
+                isRecording: nextRecording,
+                recordingStatus: nextRecordingStatus,
+                startTime: nextStartTime,
             };
         });
         return changed ? next : rooms;
-    }, [connectedTabByAlias, rooms]);
+    }, [backendOnline, connectedTabByAlias, rooms, wsConnected, wsRoomStateByAlias]);
 
     const liveActiveCount = useMemo(
         () =>
-            connectedTabByAlias.size === 0
+            !(backendOnline && wsConnected) && connectedTabByAlias.size === 0
                 ? activeCount
                 : mergedRooms.reduce((acc, r) => acc + (r.isActive ? 1 : 0), 0),
-        [activeCount, connectedTabByAlias.size, mergedRooms]
+        [activeCount, backendOnline, connectedTabByAlias.size, mergedRooms, wsConnected]
+    );
+
+    const liveTotalParticipants = useMemo(
+        () =>
+            !(backendOnline && wsConnected) && connectedTabByAlias.size === 0
+                ? totalParticipants
+                : mergedRooms.reduce((acc, r) => acc + (r.isActive ? r.participantCount : 0), 0),
+        [backendOnline, connectedTabByAlias.size, mergedRooms, totalParticipants, wsConnected]
     );
 
     const visibleRooms = useMemo(() => {
@@ -298,7 +403,7 @@ export function useClusterRooms({
         rooms: mergedRooms,
         visibleRooms,
         activeCount: liveActiveCount,
-        totalParticipants,
+        totalParticipants: liveTotalParticipants,
         hasLoaded,
         filterMode,
         setFilterMode,

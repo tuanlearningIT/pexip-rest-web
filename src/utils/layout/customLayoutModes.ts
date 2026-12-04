@@ -84,7 +84,7 @@ export function ensureCustomLayoutSynced(layoutName: string): void {
     if (now - lastProbe < UNKNOWN_LAYOUT_RETRY_COOLDOWN_MS) return;
 
     unknownLayoutLastProbe.set(key, now);
-    void syncCustomLayoutsFromBackend(lastSyncedAt > 0);
+    void syncCustomLayoutsFromBackend(false);
 }
 
 function selectModeForParticipantCount(

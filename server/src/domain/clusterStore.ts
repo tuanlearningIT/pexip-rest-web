@@ -144,7 +144,10 @@ export class ClusterRuntimeStore {
   }
 
   transcodingNodes(): PexWorker[] {
-    return this.workers.filter((w) => !mapNode(w).maintenance && mapNode(w).role === 'transcoding');
+    return this.workers.filter((w) => {
+      const n = mapNode(w);
+      return !n.maintenance && n.role === 'transcoding';
+    });
   }
 
   nodeForConference(c?: Conference): string {

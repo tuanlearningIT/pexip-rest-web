@@ -1,4 +1,4 @@
-import { isInternalCallTag, PEXIP_OPS_CALL_TAG } from '@contracts/constants';
+import { isInternalCallTag } from '@contracts/constants';
 import type { LayoutGeometry, PexipParticipant, RequestedLayoutObject } from '../../types/layout';
 import { getCustomLayoutMaxSlots, resolveCustomLayoutModeGeometry } from './customLayoutModes';
 
@@ -256,8 +256,6 @@ export function resolveLayoutGeometry(
     }
     return buildFallbackLayoutGeometry(layoutName);
 }
-
-export { PEXIP_OPS_CALL_TAG };
 
 export function isAdaptiveLayout(layoutName: string): boolean {
     return ADAPTIVE_LAYOUTS.has(layoutName.trim().toLowerCase());

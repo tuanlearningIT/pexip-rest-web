@@ -267,7 +267,6 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         });
 
         const activeLayoutName = snapshot?.layout ?? '';
-        const participantCount = participants.length;
         const raisedHandsCount = useMemo(
             () => participants.reduce((acc, p) => acc + ((p.buzz_time ?? 0) > 0 ? 1 : 0), 0),
             [participants]
@@ -275,9 +274,10 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         const isConnected = Boolean(token);
         const isStandby = !isConnected && Boolean(conferenceAlias.trim());
 
-        const backendConf = useConferenceByAlias(conferenceAlias, backendOnline);
+        const backendConf = useConferenceByAlias(conferenceAlias, backendOnline && isActive);
         const backendConfId = backendConf?.id;
-        const opsParticipants = useParticipantsForConference(conferenceAlias, backendOnline);
+        const opsParticipants = useParticipantsForConference(conferenceAlias, backendOnline && isActive);
+        const participantCount = participants.length;
 
         const matchedClusterRoom = useMemo(() => {
             const normAlias = conferenceAlias.trim().toLowerCase();
@@ -291,7 +291,9 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             );
         }, [availableRooms, conferenceAlias]);
 
-        const isRoomActiveOnCluster = Boolean(backendConf || matchedClusterRoom?.isActive);
+        const isRoomActiveOnCluster = backendOnline
+            ? Boolean(backendConf)
+            : Boolean(matchedClusterRoom?.isActive);
         const isRoomActiveOnClusterRef = useRef(isRoomActiveOnCluster);
         useEffect(() => {
             isRoomActiveOnClusterRef.current = isRoomActiveOnCluster;
@@ -563,6 +565,8 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         const { setDragNotice } = pinning;
         const { runEndpoint, handleDialOut, handleApplyPreset } = commands;
 
+        const ticketFetchedForAliasRef = useRef<string>('');
+
         const handleRequestToken = useCallback(async () => {
             setLoading(true);
             setConnectError(null);
@@ -570,9 +574,16 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                 await stopAllMedia();
                 let targetPin = pin;
                 let targetNode = nodeAddress;
-                if (backendOnline && conferenceAlias.trim() && (!targetPin.trim() || !targetNode.trim())) {
+                const trimmedAlias = conferenceAlias.trim();
+                const alreadyFetchedTicket = ticketFetchedForAliasRef.current === trimmedAlias;
+                const needsTicket =
+                    backendOnline &&
+                    Boolean(trimmedAlias) &&
+                    (!targetNode.trim() || (!targetPin.trim() && !alreadyFetchedTicket));
+                if (needsTicket) {
+                    ticketFetchedForAliasRef.current = trimmedAlias;
                     const ticket = await opsApi
-                        .monitorTicket(conferenceAlias.trim(), 'host')
+                        .monitorTicket(trimmedAlias, 'host')
                         .catch(() => null);
                     if (ticket) {
                         if (ticket.pin && !targetPin.trim()) {
@@ -706,16 +717,18 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                 } else {
                     await runEndpoint('POST', 'disconnect', '{}');
                 }
-                await stopAllMedia();
+                const stopMediaPromise = stopAllMedia();
+                const releasePromise = releaseToken();
                 resetQos();
-                await releaseToken();
+                setToken('');
                 setDragNotice({ tone: 'info', text: `Đã kết thúc phòng họp ${conferenceAlias}.` });
+                await Promise.allSettled([stopMediaPromise, releasePromise]);
             } catch (err) {
                 setDragNotice({ tone: 'error', text: `Lỗi kết thúc phòng: ${getErrorMessage(err)}` });
             } finally {
                 setRoomActionBusy(false);
             }
-        }, [backendConfId, backendOnline, conferenceAlias, releaseToken, resetQos, runEndpoint, setDragNotice, stopAllMedia]);
+        }, [backendConfId, backendOnline, conferenceAlias, releaseToken, resetQos, runEndpoint, setDragNotice, setToken, stopAllMedia]);
 
         const handleInviteSubmit = useCallback(
             async (targets: DialTarget[], saveToGuests: boolean) => {
@@ -887,11 +900,20 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             });
             const result = await syncLayoutOnce();
             markMcuSyncFinished();
+            const allVideoMuted =
+                participants.length > 0 && participants.every((p) => Boolean(p.is_video_muted));
+            if (!result.ok && allVideoMuted) {
+                setDragNotice({
+                    tone: 'info',
+                    text: 'Các điểm cầu trong phòng đang tắt camera — đang hiển thị vị trí theo danh sách điểm cầu.',
+                });
+                return;
+            }
             setDragNotice({
                 tone: result.ok ? 'info' : 'error',
                 text: result.message,
             });
-        }, [markMcuSyncFinished, setDragNotice, syncLayoutOnce]);
+        }, [markMcuSyncFinished, participants, setDragNotice, syncLayoutOnce]);
 
         const handleSyncMcuLayoutClick = useCallback(() => {
             void handleSyncMcuLayout();

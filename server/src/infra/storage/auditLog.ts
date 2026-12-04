@@ -1,7 +1,6 @@
 // Nhật ký kiểm toán: mỗi dòng một JSON trong DATA_DIR/audit.log (chỉ ghi thêm, xoay vòng 50MB).
 
-import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { appendFile, mkdir, open, rename, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AuditEntry } from '../../../../shared/recording.ts';
 import { config } from '../../config.ts';
@@ -9,6 +8,10 @@ import { config } from '../../config.ts';
 const file = () => join(config.dataDir, 'audit.log');
 const MAX_BYTES = 50 * 1024 * 1024;
 const MAX_READ_BYTES_PER_FILE = 8 * 1024 * 1024;
+
+let dirEnsured = false;
+let writeQueue: Promise<void> = Promise.resolve();
+let writesSinceSizeCheck = 0;
 
 async function readTailLines(filePath: string): Promise<string[]> {
   let fh;
@@ -33,13 +36,26 @@ async function readTailLines(filePath: string): Promise<string[]> {
 }
 
 export function audit(e: Omit<AuditEntry, 'time'>) {
-  try {
-    mkdirSync(config.dataDir, { recursive: true });
-    if (existsSync(file()) && statSync(file()).size > MAX_BYTES) renameSync(file(), `${file()}.1`);
-    appendFileSync(file(), JSON.stringify({ time: Date.now(), ...e }) + '\n', { mode: 0o600 });
-  } catch (err) {
-    console.error('Không ghi được nhật ký kiểm toán:', (err as Error).message);
-  }
+  const line = JSON.stringify({ time: Date.now(), ...e }) + '\n';
+  writeQueue = writeQueue
+    .then(async () => {
+      const target = file();
+      if (!dirEnsured) {
+        await mkdir(config.dataDir, { recursive: true });
+        dirEnsured = true;
+      }
+      if (++writesSinceSizeCheck >= 20) {
+        writesSinceSizeCheck = 0;
+        const st = await stat(target).catch(() => null);
+        if (st && st.size > MAX_BYTES) {
+          await rename(target, `${target}.1`).catch(() => {});
+        }
+      }
+      await appendFile(target, line, { mode: 0o600 });
+    })
+    .catch((err: unknown) => {
+      console.error('Không ghi được nhật ký kiểm toán:', (err as Error).message);
+    });
 }
 
 export interface AuditQuery {

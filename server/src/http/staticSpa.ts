@@ -86,6 +86,9 @@ export function serveStatic(pathname: string, res: http.ServerResponse, headOnly
     {
       'Content-Type': MIME[extname(file)] ?? 'application/octet-stream',
       'Cache-Control': file.includes(`${join(webRoot, 'assets')}`) ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'SAMEORIGIN',
+      'Referrer-Policy': 'same-origin',
     },
     headOnly,
   );
