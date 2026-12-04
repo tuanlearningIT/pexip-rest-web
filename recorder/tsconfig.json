@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["src/**/*", "../shared/recording.ts", "../shared/node/**/*"]
+  "include": ["src/**/*", "../shared/recording.ts", "../shared/textSearch.ts", "../shared/node/**/*"]
 }

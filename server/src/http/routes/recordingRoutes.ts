@@ -36,7 +36,32 @@ export async function handleRecordingFileStream(
 export function registerRecordingRoutes(router: ApiRouter) {
   router.route('GET', '/api/recordings', 'recordings.view', () => { ensureRecorderEnabled(); return recorder.list(); });
   router.route('GET', '/api/recordings/health', 'recordings.view', () => { ensureRecorderEnabled(); return recorder.health(); });
+  // Tìm theo tiêu đề (tên, mô tả, phòng, người ghi) và/hoặc nội dung (transcript + tóm tắt), không phân biệt dấu.
+  router.route('GET', '/api/recordings/search', 'recordings.view', (c) => {
+    ensureRecorderEnabled();
+    const q = String(c.query.get('q') ?? '').slice(0, 200);
+    const m = String(c.query.get('mode') ?? 'all');
+    const mode = m === 'title' || m === 'content' ? m : 'all';
+    return recorder.search(q, mode, Math.min(500, Number(c.query.get('limit')) || 200));
+  });
   router.route('GET', '/api/recordings/:id', 'recordings.view', (c) => { ensureRecorderEnabled(); return recorder.get(c.params.id); });
+
+  router.route('GET', '/api/recordings/:id/transcript', 'recordings.view', (c) => {
+    ensureRecorderEnabled();
+    return recorder.transcript(c.params.id);
+  });
+  router.route('POST', '/api/recordings/:id/transcribe', 'recordings.edit', async (c) => {
+    ensureRecorderEnabled();
+    const r = await recorder.transcribe(c.params.id);
+    audit({ user: c.user!.username, action: 'recording.transcribe', target: c.params.id, detail: r.title, ip: c.ip });
+    return r;
+  });
+  router.route('POST', '/api/recordings/:id/summarize', 'recordings.edit', async (c) => {
+    ensureRecorderEnabled();
+    const r = await recorder.summarize(c.params.id);
+    audit({ user: c.user!.username, action: 'recording.summarize', target: c.params.id, detail: r.title, ip: c.ip });
+    return r;
+  });
 
   router.route('PATCH', '/api/recordings/:id', 'recordings.edit', async (c) => {
     ensureRecorderEnabled();

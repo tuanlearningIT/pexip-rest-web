@@ -21,6 +21,60 @@ export interface RecordingSegment {
     /** Thời điểm nhận gói đầu tiên của từng luồng — để đồng bộ hai file khi phát. */
     mainStartedAt: number | null;
     slidesStartedAt: number | null;
+    /** Phụ đề lời nói của đoạn (SRT, cùng tên với file hình chính: seg-001-main.srt). */
+    transcript?: RecordingFile | null;
+}
+
+/** Trạng thái xử lý hậu kỳ (transcript, tóm tắt). disabled = chưa cấu hình engine. */
+export type ProcessingState = 'pending' | 'running' | 'done' | 'error' | 'disabled';
+
+export interface TranscriptStatus {
+    state: ProcessingState;
+    engine?: string;
+    language?: string;
+    /** 0–100 khi đang chạy. */
+    progress?: number;
+    error?: string;
+    updatedAt?: number;
+    /** Số câu (cue) đã nhận dạng. */
+    cues?: number;
+}
+
+export interface SummaryStatus {
+    state: ProcessingState;
+    engine?: string;
+    error?: string;
+    updatedAt?: number;
+}
+
+/** Một câu phụ đề; thời gian tính bằng giây từ đầu file hình chính của đoạn. */
+export interface TranscriptCue {
+    start: number;
+    end: number;
+    text: string;
+}
+
+export interface RecordingTranscript {
+    recordingId: string;
+    language: string;
+    engine: string;
+    generatedAt: number;
+    segments: { index: number; srt: string | null; cues: TranscriptCue[] }[];
+    /** Bản tóm tắt (Markdown), null nếu chưa có. */
+    summary: string | null;
+}
+
+export type RecordingSearchMode = 'title' | 'content' | 'all';
+
+export interface RecordingSearchHit {
+    recording: RecordingInfo;
+    /** Khớp ở tiêu đề / mô tả / phòng / người ghi. */
+    titleMatch: boolean;
+    /** Các câu transcript khớp (tối đa vài câu đầu). */
+    matches: { segment: number; start: number; end: number; text: string }[];
+    totalMatches: number;
+    /** Khớp trong bản tóm tắt. */
+    summaryMatch: boolean;
 }
 
 export interface RecordingInfo {
@@ -37,6 +91,8 @@ export interface RecordingInfo {
     totalSize: number;
     durationSec: number;
     hasSlides: boolean;
+    transcript?: TranscriptStatus;
+    summary?: SummaryStatus;
 }
 
 /** Sự kiện recorder gửi về backend (POST /api/recorder/events). */
@@ -45,7 +101,9 @@ export type RecorderEvent =
     | { type: 'media_started'; sessionId: string; segment: number; stream: 'main' | 'slides' }
     | { type: 'call_ended'; sessionId: string; segment: number; reason: string; byRemote: boolean }
     | { type: 'finalized'; sessionId: string; recording: RecordingInfo }
-    | { type: 'error'; sessionId: string; message: string };
+    | { type: 'error'; sessionId: string; message: string }
+    /** Recorder đổi trạng thái transcript / tóm tắt của một bản ghi. */
+    | { type: 'transcript_state'; sessionId: string; title: string; transcript: TranscriptStatus; summary: SummaryStatus | undefined };
 
 // ---------------------------------------------------------------------------
 // Người dùng và phân quyền (RBAC 4 vai trò)

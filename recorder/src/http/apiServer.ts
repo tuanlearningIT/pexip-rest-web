@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { HttpBodyError, readJsonBody, sendJson } from '../../../shared/node/http.ts';
 import { verifyBearerToken } from '../../../shared/node/security.ts';
 import { recordingsDir, type SessionManager } from '../application/sessionManager.ts';
+import type { TranscriptService } from '../application/transcriptService.ts';
+import type { RecordingSearchMode } from '../../../shared/recording.ts';
 import { config } from '../config.ts';
 
 class HttpError extends Error {
@@ -19,7 +21,12 @@ class HttpError extends Error {
 
 function serveFile(req: http.IncomingMessage, res: http.ServerResponse, path: string) {
   const size = statSync(path).size;
-  const type = path.endsWith('.mp4') ? 'video/mp4' : path.endsWith('.json') ? 'application/json' : 'application/octet-stream';
+  const type = path.endsWith('.mp4') ? 'video/mp4'
+    : path.endsWith('.json') ? 'application/json'
+    : path.endsWith('.srt') ? 'application/x-subrip; charset=utf-8'
+    : path.endsWith('.md') ? 'text/markdown; charset=utf-8'
+    : path.endsWith('.txt') ? 'text/plain; charset=utf-8'
+    : 'application/octet-stream';
   const headOnly = req.method === 'HEAD';
   const pipeStream = (stream: ReturnType<typeof createReadStream>) => {
     stream.on('error', () => {
@@ -57,7 +64,7 @@ function serveFile(req: http.IncomingMessage, res: http.ServerResponse, path: st
 
 const dialUri = (id: string) => `rec-${id}@${config.publicIp}${config.sipPort === 5060 ? '' : `:${config.sipPort}`}`;
 
-export function startApi(store: SessionManager) {
+export function startApi(store: SessionManager, transcripts: TranscriptService) {
   const server = http.createServer(async (req, res) => {
     try {
       let url: URL;
@@ -72,6 +79,7 @@ export function startApi(store: SessionManager) {
         return sendJson(res, 200, {
           ok: true,
           freePercent: store.freePercent(),
+          transcription: transcripts.status(),
           activeSessions: store.activeSessions().map((s) => ({
             id: s.id,
             state: s.info.state,
@@ -117,6 +125,28 @@ export function startApi(store: SessionManager) {
         return sendJson(res, 200, { ok: true });
       }
       if (p === '/recordings' && req.method === 'GET') return sendJson(res, 200, store.listFromDisk());
+      if (p === '/recordings/search' && req.method === 'GET') {
+        const raw = url.searchParams.get('mode') ?? 'all';
+        const mode: RecordingSearchMode = raw === 'title' || raw === 'content' ? raw : 'all';
+        const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 100));
+        return sendJson(res, 200, transcripts.search((url.searchParams.get('q') ?? '').slice(0, 200), mode, limit));
+      }
+      const txMatch = p.match(/^\/recordings\/([\w-]+)\/(transcript|transcribe|summarize)$/);
+      if (txMatch) {
+        const [, id, action] = txMatch;
+        if (action === 'transcript' && req.method === 'GET') {
+          const t = transcripts.read(id);
+          if (!t) throw new HttpError(404, 'Chưa có transcript');
+          return sendJson(res, 200, t);
+        }
+        if (action !== 'transcript' && req.method === 'POST') {
+          try {
+            return sendJson(res, 200, transcripts.enqueue(id, action === 'transcribe' ? 'full' : 'summary'));
+          } catch (e) {
+            throw new HttpError(/Không tìm thấy/.test((e as Error).message) ? 404 : 409, (e as Error).message);
+          }
+        }
+      }
       const recMatch = p.match(/^\/recordings\/([\w-]+)$/);
       if (recMatch) {
         if (req.method === 'GET') {
@@ -145,7 +175,9 @@ export function startApi(store: SessionManager) {
       const fileMatch = p.match(/^\/recordings\/([\w-]+)\/files\/([\w.-]+)$/);
       if (fileMatch && (req.method === 'GET' || req.method === 'HEAD')) {
         const info = store.read(fileMatch[1]);
-        const allowed = info?.segments.flatMap((s) => [s.main?.name, s.slides?.name]).filter(Boolean) ?? [];
+        const allowed = info
+          ? [...info.segments.flatMap((s) => [s.main?.name, s.slides?.name, s.transcript?.name]).filter(Boolean), 'transcript.txt', 'summary.md']
+          : [];
         if (!info || !allowed.includes(fileMatch[2])) throw new HttpError(404, 'Không có file này');
         const path = join(recordingsDir(), fileMatch[1], fileMatch[2]);
         if (!existsSync(path)) throw new HttpError(404, 'File đã bị xóa khỏi ổ đĩa');

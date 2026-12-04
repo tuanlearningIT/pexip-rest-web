@@ -2,7 +2,7 @@
 
 import http from 'node:http';
 import https from 'node:https';
-import type { RecordingInfo } from '../../../../shared/recording.ts';
+import type { RecordingInfo, RecordingSearchHit, RecordingSearchMode, RecordingTranscript } from '../../../../shared/recording.ts';
 import { verifyBearerToken } from '../../../../shared/node/security.ts';
 import { config } from '../../config.ts';
 import { RecorderError } from '../../domain/errors.ts';
@@ -65,6 +65,7 @@ export const recorder = {
     json<{
       ok: boolean;
       freePercent: number;
+      transcription?: { engine: string | null; summarizer: string | null; auto: boolean; language: string; queue: number };
       activeSessions: {
         id: string;
         state: string;
@@ -82,6 +83,15 @@ export const recorder = {
   update: (id: string, b: { title?: string; description?: string }) =>
     json<RecordingInfo>('PATCH', `/recordings/${encodeURIComponent(id)}`, b),
   remove: (id: string) => json('DELETE', `/recordings/${encodeURIComponent(id)}`),
+
+  search: (q: string, mode: RecordingSearchMode, limit = 100) =>
+    json<{ total: number; items: RecordingSearchHit[] }>(
+      'GET',
+      `/recordings/search?${new URLSearchParams({ q, mode, limit: String(limit) })}`,
+    ),
+  transcript: (id: string) => json<RecordingTranscript>('GET', `/recordings/${encodeURIComponent(id)}/transcript`),
+  transcribe: (id: string) => json<RecordingInfo>('POST', `/recordings/${encodeURIComponent(id)}/transcribe`),
+  summarize: (id: string) => json<RecordingInfo>('POST', `/recordings/${encodeURIComponent(id)}/summarize`),
 
   async pipeFile(id: string, name: string, req: http.IncomingMessage, res: http.ServerResponse, download: boolean) {
     const headers: Record<string, string> = {};

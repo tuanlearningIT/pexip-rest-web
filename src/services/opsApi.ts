@@ -16,7 +16,16 @@ import type {
     ScheduledMeeting,
     VmrConfigItem,
 } from '@contracts/cluster';
-import type { AuditEntry, Permission, RecordingInfo, UserInfo, UserRole } from '@contracts/recording';
+import type {
+    AuditEntry,
+    Permission,
+    RecordingInfo,
+    RecordingSearchHit,
+    RecordingSearchMode,
+    RecordingTranscript,
+    UserInfo,
+    UserRole,
+} from '@contracts/recording';
 import type { ParticipantQosSummary } from '../types/pexip';
 
 export class OpsApiError extends Error {
@@ -124,6 +133,12 @@ export const opsApi = {
         req<MonitorTicket>('POST', '/api/monitor/ticket', { conferenceId, role }),
 
     // --- Conference Actions (Recording, End, Invite, Reconnect, Role) ---
+    startConference: (conferenceIdOrAlias: string) =>
+        req<{ ok: boolean; alias: string; nodeIp: string }>(
+            'POST',
+            `/api/conferences/${encodeURIComponent(conferenceIdOrAlias)}/start`,
+            {}
+        ),
     startRecording: (conferenceIdOrAlias: string, currentLayout?: string) =>
         req<{ status: string }>(
             'POST',
@@ -135,12 +150,6 @@ export const opsApi = {
             'POST',
             `/api/conferences/${encodeURIComponent(conferenceIdOrAlias)}/recording/stop`,
             { currentLayout }
-        ),
-    startConference: (conferenceIdOrAlias: string) =>
-        req<{ ok: boolean; alias: string; nodeIp: string }>(
-            'POST',
-            `/api/conferences/${encodeURIComponent(conferenceIdOrAlias)}/start`,
-            {}
         ),
     endConference: (conferenceIdOrAlias: string) =>
         req<{ status: string }>('POST', `/api/conferences/${encodeURIComponent(conferenceIdOrAlias)}/end`, {}),
@@ -165,7 +174,12 @@ export const opsApi = {
     // --- Recordings Library ---
     listRecordings: () => req<RecordingInfo[]>('GET', '/api/recordings'),
     getRecordingHealth: () =>
-        req<{ ok: boolean; freePercent: number; activeSessions: Array<{ id: string; conferenceName: string }> }>(
+        req<{
+            ok: boolean;
+            freePercent: number;
+            activeSessions: Array<{ id: string; conferenceName: string }>;
+            transcription?: { engine: string | null; summarizer: string | null; auto: boolean; language: string; queue: number };
+        }>(
             'GET',
             '/api/recordings/health'
         ),
@@ -173,6 +187,17 @@ export const opsApi = {
         req<RecordingInfo>('PATCH', `/api/recordings/${encodeURIComponent(id)}`, patch),
     deleteRecording: (id: string) =>
         req<{ ok: boolean }>('DELETE', `/api/recordings/${encodeURIComponent(id)}`),
+    searchRecordings: (q: string, mode: RecordingSearchMode) =>
+        req<{ total: number; items: RecordingSearchHit[] }>(
+            'GET',
+            `/api/recordings/search?${new URLSearchParams({ q, mode })}`
+        ),
+    getTranscript: (id: string) =>
+        req<RecordingTranscript>('GET', `/api/recordings/${encodeURIComponent(id)}/transcript`),
+    transcribeRecording: (id: string) =>
+        req<RecordingInfo>('POST', `/api/recordings/${encodeURIComponent(id)}/transcribe`, {}),
+    summarizeRecording: (id: string) =>
+        req<RecordingInfo>('POST', `/api/recordings/${encodeURIComponent(id)}/summarize`, {}),
     recordingFileUrl: (id: string, name: string, download = false) =>
         `/api/recordings/${encodeURIComponent(id)}/files/${encodeURIComponent(name)}${download ? '?download=1' : ''}`,
 

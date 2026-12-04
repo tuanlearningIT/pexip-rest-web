@@ -85,6 +85,13 @@ pexip-rest-web/
   - Bảo vệ dung lượng đĩa (`MIN_FREE_PERCENT=10%`) và hỗ trợ **Wowza RTMP** làm phương án dự phòng.
 - **Thư viện Bản ghi & Trình phát Đồng bộ**: Phát đồng bộ 2 video `main.mp4` + `slides.mp4` theo mốc thời gian thực tế (`slidesStartedAt - mainStartedAt`), hỗ trợ 3 bố cục xem (**Song song 50/50**, **Ưu tiên Slide 30/70**, **Chỉ hình chính**), sửa tiêu đề/mô tả, xóa và tải riêng từng file MP4.
 
+- **Transcript tiếng Việt & Tóm tắt cuộc họp — xử lý ngay trên máy recorder** (không gửi âm thanh / nội dung ra ngoài, xem [`recorder/TRANSCRIPT.md`](recorder/TRANSCRIPT.md)):
+  - Sau khi chốt bản ghi, recorder tự nhận dạng giọng nói bằng **whisper.cpp** và ghi phụ đề chuẩn **SRT** cạnh file hình (`seg-001-main.srt`, khớp thời gian với `seg-001-main.mp4`), kèm `transcript.txt` (có mốc giờ) và `transcript.json`.
+  - Tóm tắt bằng mô hình ngôn ngữ chạy nội bộ (**Ollama**, mặc định `qwen2.5:7b`) thành `summary.md`: Tóm tắt · Ý chính · Quyết định · Việc cần làm · Câu hỏi mở.
+  - `ALLOW_EXTERNAL_AI=false` (mặc định) chặn mọi địa chỉ AI ngoài mạng nội bộ.
+  - Giao diện Recording: cột trạng thái transcript, phụ đề trên video, khung Transcript (bấm câu để tua, tô câu đang nói, lọc), khung Tóm tắt (bấm mốc giờ để tua), tải SRT / TXT / MD, tạo lại transcript / tóm tắt.
+  - **Tìm kiếm** theo **Tiêu đề** (tên, mô tả, phòng, người ghi), **Nội dung** (lời nói + tóm tắt) hoặc **Tất cả** — gõ có dấu hay không dấu đều khớp; kết quả liệt kê câu khớp kèm mốc giờ, bấm vào để mở bản ghi và phát đúng đoạn đó.
+
 ### D. Phân quyền RBAC, Cổng Portal & Quản trị Doanh nghiệp
 
 - **Phân quyền 4 Vai trò** (mật khẩu băm `scrypt`, cookie `HttpOnly + SameSite=Strict`, chống brute-force):
@@ -375,7 +382,7 @@ Lệnh này biên dịch lần lượt Frontend (`dist/`), Backend (`server/dist
 | Dịch vụ | Đường dẫn mặc định | Các file bên trong |
 |---|---|---|
 | **Backend** | `server/data/` *(hoặc `DATA_DIR` trong `server/.env`)* | • `store.json`: Danh bạ, nhóm, khách mời, mẫu cuộc họp, lịch họp tự động, cài đặt lưu vết, cấu hình Branding.<br>• `users.json`: Tài khoản người dùng (mật khẩu băm `scrypt`) & phân quyền 4 vai trò.<br>• `audit.log` (+ `audit.log.1`): Nhật ký kiểm toán NDJSON tự xoay vòng khi đạt 50 MB.<br>• `branding/logo.*`: File ảnh logo khách hàng đã tải lên. |
-| **Recorder** | `recorder/data/recordings/<sessionId>/` *(hoặc `<DATA_DIR>/recordings/...`)* | • `meta.json`: Thông tin bản ghi, danh sách đoạn và mốc đồng bộ `mainStartedAt` / `slidesStartedAt`.<br>• `seg-001-main.mp4`: Video chính + âm thanh.<br>• `seg-001-slides.mp4`: Video trình chiếu tách riêng (khi có chia sẻ màn hình). |
+| **Recorder** | `recorder/data/recordings/<sessionId>/` *(hoặc `<DATA_DIR>/recordings/...`)* | • `meta.json`: Thông tin bản ghi, danh sách đoạn và mốc đồng bộ `mainStartedAt` / `slidesStartedAt`.<br>• `seg-001-main.mp4`: Video chính + âm thanh.<br>• `seg-001-slides.mp4`: Video trình chiếu tách riêng (khi có chia sẻ màn hình).<br>• `seg-001-main.srt`: Phụ đề lời nói (SRT, UTF-8).<br>• `transcript.txt` / `transcript.json`: Toàn văn có mốc giờ.<br>• `summary.md`: Bản tóm tắt cuộc họp. |
 
 ---
 

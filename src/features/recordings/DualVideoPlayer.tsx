@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
-import { Columns2, Download, Monitor, Video } from 'lucide-react';
-import type { RecordingSegment } from '@contracts/recording';
+import { Captions, Columns2, Download, Monitor, Video } from 'lucide-react';
+import type { RecordingSegment, TranscriptCue } from '@contracts/recording';
 import { opsApi } from '@/services';
 import { formatBytes } from './recordingFormatters';
 
@@ -9,10 +9,63 @@ type PlayerLayoutMode = 'side-by-side' | 'slides-focus' | 'main-only';
 interface DualVideoPlayerProps {
     recId: string;
     segment: RecordingSegment;
+    /** Câu phụ đề của đoạn (hiển thị trên hình chính). */
+    cues?: TranscriptCue[];
+    /** Yêu cầu tua tới giây thứ `time` (đổi `nonce` để tua lại cùng vị trí). */
+    seek?: { time: number; nonce: number } | null;
+    /** Báo vị trí phát hiện tại (để tô sáng câu đang nói). */
+    onTime?: (sec: number) => void;
 }
 
-const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment }) => {
+const vttTime = (sec: number) => {
+    const ms = Math.max(0, Math.round(sec * 1000));
+    const p = (n: number, w = 2) => String(n).padStart(w, '0');
+    return `${p(Math.floor(ms / 3_600_000))}:${p(Math.floor((ms % 3_600_000) / 60_000))}:${p(Math.floor((ms % 60_000) / 1000))}.${p(ms % 1000, 3)}`;
+};
+
+const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment, cues, seek, onTime }) => {
     const mainRef = useRef<HTMLVideoElement | null>(null);
+    const [showSubs, setShowSubs] = useState(true);
+
+    // Phụ đề WebVTT dựng từ transcript (trình duyệt không đọc SRT trực tiếp).
+    const vttUrl = useMemo(() => {
+        if (!cues?.length) return null;
+        const body = cues.map((c) => `${vttTime(c.start)} --> ${vttTime(c.end)}\n${c.text}`).join('\n\n');
+        return URL.createObjectURL(new Blob([`WEBVTT\n\n${body}\n`], { type: 'text/vtt' }));
+    }, [cues]);
+    useEffect(() => () => { if (vttUrl) URL.revokeObjectURL(vttUrl); }, [vttUrl]);
+
+    useEffect(() => {
+        const main = mainRef.current;
+        if (!main) return;
+        for (const t of Array.from(main.textTracks)) t.mode = showSubs ? 'showing' : 'hidden';
+    }, [showSubs, vttUrl]);
+
+    useEffect(() => {
+        const main = mainRef.current;
+        if (!main || !seek) return;
+        const go = () => {
+            main.currentTime = Math.max(0, seek.time - 0.3);
+            void main.play().catch(() => undefined);
+        };
+        if (main.readyState >= 1) go();
+        else {
+            main.addEventListener('loadedmetadata', go, { once: true });
+            return () => main.removeEventListener('loadedmetadata', go);
+        }
+    }, [seek]);
+
+    useEffect(() => {
+        const main = mainRef.current;
+        if (!main || !onTime) return;
+        const f = () => onTime(main.currentTime);
+        main.addEventListener('timeupdate', f);
+        main.addEventListener('seeked', f);
+        return () => {
+            main.removeEventListener('timeupdate', f);
+            main.removeEventListener('seeked', f);
+        };
+    }, [onTime]);
     const slidesRef = useRef<HTMLVideoElement | null>(null);
     const [syncEnabled, setSyncEnabled] = useState(true);
     const [layoutMode, setLayoutMode] = useState<PlayerLayoutMode>('side-by-side');
@@ -126,13 +179,35 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment }) 
                                 <Video size={12} color="var(--text-accent)" /> Hình chính + Tiếng (
                                 {formatBytes(segment.main.size)})
                             </span>
-                            <a
-                                href={opsApi.recordingFileUrl(recId, segment.main.name, true)}
-                                className="ops-btn ops-btn--xs"
-                                style={{ textDecoration: 'none' }}
-                            >
-                                <Download size={11} /> Tải MP4
-                            </a>
+                            <span style={{ display: 'inline-flex', gap: 5 }}>
+                                {vttUrl && (
+                                    <button
+                                        type="button"
+                                        className={`ops-btn ops-btn--xs${showSubs ? ' ops-btn--primary' : ''}`}
+                                        onClick={() => setShowSubs((v) => !v)}
+                                        title="Bật / tắt phụ đề lời nói"
+                                    >
+                                        <Captions size={11} /> Phụ đề
+                                    </button>
+                                )}
+                                {segment.transcript && (
+                                    <a
+                                        href={opsApi.recordingFileUrl(recId, segment.transcript.name, true)}
+                                        className="ops-btn ops-btn--xs"
+                                        style={{ textDecoration: 'none' }}
+                                        title={segment.transcript.name}
+                                    >
+                                        <Download size={11} /> Tải SRT
+                                    </a>
+                                )}
+                                <a
+                                    href={opsApi.recordingFileUrl(recId, segment.main.name, true)}
+                                    className="ops-btn ops-btn--xs"
+                                    style={{ textDecoration: 'none' }}
+                                >
+                                    <Download size={11} /> Tải MP4
+                                </a>
+                            </span>
                         </div>
                         <video
                             ref={mainRef}
@@ -140,7 +215,9 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment }) 
                             controls
                             preload="metadata"
                             style={styles.videoEl}
-                        />
+                        >
+                            {vttUrl && <track kind="subtitles" srcLang="vi" label="Tiếng Việt" src={vttUrl} default />}
+                        </video>
                     </div>
                 ) : (
                     <div style={styles.emptyBox}>Đoạn này không có file hình chính.</div>

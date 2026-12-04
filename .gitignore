@@ -25,6 +25,7 @@ dist-ssr
 # Runtime data & recordings (không commit hoặc mang sang máy mới)
 server/data/
 recorder/data/
+recorder/tools/
 
 # Editor directories and files
 .vscode/*

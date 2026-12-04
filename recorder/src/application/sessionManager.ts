@@ -26,6 +26,10 @@ export class SessionManager implements SessionCallPort {
   private active = new Map<string, RecorderSession>();
   private stopping = new Map<string, Promise<RecordingInfo>>();
   private hangupPort: CallHangupPort | null = null;
+  /** Gọi sau khi một bản ghi chốt xong (nối hàng đợi transcript). */
+  private finalizedHook: ((info: RecordingInfo) => void) | null = null;
+  /** Kiểm tra trước khi xóa (vd: đang tạo transcript thì không cho xóa). */
+  private removeGuard: ((id: string) => void) | null = null;
 
   constructor(private readonly emit: RecorderEventEmitter) {
     mkdirSync(recordingsDir(), { recursive: true });
@@ -36,6 +40,7 @@ export class SessionManager implements SessionCallPort {
           .finalize(finalizeTs)
           .then(() => {
             this.emit({ type: 'finalized', sessionId: s.id, recording: s.info });
+            this.afterFinalize(s.info);
             return s.info;
           })
           .catch((e) => {
@@ -52,6 +57,21 @@ export class SessionManager implements SessionCallPort {
 
   attachHangupPort(port: CallHangupPort) {
     this.hangupPort = port;
+  }
+
+  attachPostProcessing(onFinalized: (info: RecordingInfo) => void, removeGuard: (id: string) => void) {
+    this.finalizedHook = onFinalized;
+    this.removeGuard = removeGuard;
+  }
+
+  private afterFinalize(info: RecordingInfo) {
+    try { this.finalizedHook?.(info); }
+    catch (e) { log(`[${info.id}] không đưa được vào hàng đợi transcript:`, (e as Error).message); }
+  }
+
+  /** Phiên còn đang ghi hoặc đang chốt. */
+  isActive(id: string) {
+    return this.active.has(id) || this.stopping.has(id);
   }
 
   freePercent(): number {
@@ -137,6 +157,7 @@ export class SessionManager implements SessionCallPort {
       this.active.delete(id);
       await s.finalize(finalizeTs);
       this.emit({ type: 'finalized', sessionId: id, recording: s.info });
+      this.afterFinalize(s.info);
       return s.info;
     })().finally(() => {
       this.stopping.delete(id);
@@ -179,6 +200,7 @@ export class SessionManager implements SessionCallPort {
     if (this.active.has(id) || this.stopping.has(id)) throw new Error('Phiên đang ghi — dừng trước khi xóa');
     const info = this.read(id);
     if (!info) throw new Error('Không tìm thấy bản ghi');
+    this.removeGuard?.(id);
     try {
       rmSync(join(recordingsDir(), id), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch (e) {

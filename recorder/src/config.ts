@@ -4,6 +4,7 @@
 
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { availableParallelism } from 'node:os';
 import { env as readEnv, envBool } from '../../shared/node/env.ts';
 import { detectLocalIpv4 } from '../../shared/node/net.ts';
 
@@ -80,6 +81,35 @@ if (!rawPublicIp || rawPublicIp.toLowerCase() === 'auto') {
   console.log(`[recorder] Tự nhận diện RECORDER_PUBLIC_IP = ${resolvedPublicIp}`);
 }
 
+/** Tìm whisper-cli (whisper.cpp) và model ggml khi chưa khai báo: tools/whisper cạnh recorder, C:\\whisper, PATH. */
+function resolveWhisper(rawBin: string, rawModel: string) {
+  const exe = process.platform === 'win32' ? 'whisper-cli.exe' : 'whisper-cli';
+  const roots = [join(process.cwd(), 'tools', 'whisper'), ...(process.platform === 'win32' ? [join('C:', 'whisper')] : ['/opt/whisper.cpp', '/usr/local/whisper.cpp'])];
+  let bin = rawBin;
+  if (!bin) {
+    bin = exe;
+    for (const r of roots) {
+      for (const c of [join(r, exe), join(r, 'Release', exe), join(r, 'build', 'bin', exe), join(r, 'build', 'bin', 'Release', exe)]) {
+        if (existsSync(c)) { bin = c; break; }
+      }
+      if (bin !== exe) break;
+    }
+  }
+  let model = rawModel;
+  if (!model) {
+    // Ưu tiên model tốt cho tiếng Việt
+    const prefer = ['ggml-large-v3-turbo.bin', 'ggml-large-v3-turbo-q8_0.bin', 'ggml-large-v3-turbo-q5_0.bin', 'ggml-large-v3.bin', 'ggml-large-v3-q5_0.bin', 'ggml-medium.bin', 'ggml-medium-q5_0.bin', 'ggml-small.bin'];
+    outer: for (const r of roots) {
+      for (const dir of [join(r, 'models'), r]) {
+        for (const f of prefer) if (existsSync(join(dir, f))) { model = join(dir, f); break outer; }
+      }
+    }
+  }
+  return { bin, model };
+}
+const whisper = resolveWhisper(env('WHISPER_CPP_PATH', ''), env('WHISPER_MODEL', ''));
+const rawEngine = env('TRANSCRIBE_ENGINE', 'auto').trim().toLowerCase();
+
 const resolvedFfmpeg = resolveMediaBinary(env('FFMPEG_PATH', 'ffmpeg'), 'ffmpeg');
 const resolvedFfprobe = resolveMediaBinary(env('FFPROBE_PATH', 'ffprobe'), 'ffprobe');
 
@@ -99,4 +129,43 @@ export const config = {
   minFreePercent: Number(env('MIN_FREE_PERCENT', '10')),
   allowedSipSources,
   logSip: envBool('LOG_SIP', false),
+
+  /** false (mặc định) = chỉ cho phép AI chạy nội bộ (localhost / IP LAN), chặn gửi âm thanh, transcript ra dịch vụ ngoài. */
+  allowExternalAi: envBool('ALLOW_EXTERNAL_AI', false),
+
+  /** Chuyển giọng nói thành văn bản sau khi chốt bản ghi. */
+  transcribe: {
+    /** none | whisper-cpp (chạy trên máy này) | openai (API tương thích OpenAI: OpenAI, Groq, speaches/faster-whisper-server…) */
+    /** auto = dùng whisper.cpp nếu tìm thấy model trên máy này. */
+    engine: (rawEngine === 'auto' ? (whisper.model ? 'whisper-cpp' : 'none') : rawEngine) as 'none' | 'whisper-cpp' | 'openai',
+    /** Tự chạy khi bản ghi vừa chốt xong. */
+    auto: envBool('TRANSCRIBE_AUTO', true),
+    language: env('TRANSCRIBE_LANGUAGE', 'vi').trim(),
+    /** Gợi ý ngữ cảnh / từ chuyên môn cho Whisper (tùy chọn). */
+    /** Câu mồi giúp Whisper viết tiếng Việt có dấu câu, đúng thuật ngữ (tên riêng, từ chuyên môn của đơn vị). */
+    prompt: env('TRANSCRIBE_PROMPT', 'Biên bản cuộc họp bằng tiếng Việt, có dấu câu đầy đủ.'),
+    whisperPath: whisper.bin,
+    whisperModel: whisper.model,
+    /** Model VAD Silero (ggml-silero-v5.1.2.bin) — bỏ đoạn im lặng, giảm câu "ảo giác". Trống = không dùng. */
+    whisperVadModel: env('WHISPER_VAD_MODEL', ''),
+    whisperThreads: Number(env('WHISPER_THREADS', String(Math.max(1, availableParallelism() - 1)))),
+    /** Tham số thêm cho whisper-cli, cách nhau bằng khoảng trắng (vd: "-bs 5 -fa"). */
+    whisperExtraArgs: env('WHISPER_EXTRA_ARGS', '').split(/\s+/).filter(Boolean),
+    apiUrl: env('TRANSCRIBE_API_URL', 'https://api.openai.com/v1').replace(/\/+$/, ''),
+    apiKey: env('TRANSCRIBE_API_KEY', ''),
+    apiModel: env('TRANSCRIBE_MODEL', 'whisper-1'),
+    /** Cắt âm thanh thành từng khúc (phút) khi gửi API — giới hạn dung lượng mỗi lần gửi. */
+    chunkMinutes: Number(env('TRANSCRIBE_CHUNK_MINUTES', '10')),
+  },
+
+  /** Tóm tắt nội dung cuộc họp từ transcript. */
+  summary: {
+    /** none | anthropic (Claude API) | openai (API tương thích OpenAI: OpenAI, Ollama http://localhost:11434/v1, LM Studio…) */
+    provider: env('SUMMARY_PROVIDER', 'none').trim().toLowerCase().replace(/^ollama$/, 'openai') as 'none' | 'anthropic' | 'openai',
+    apiUrl: env('SUMMARY_API_URL', ''),
+    apiKey: env('SUMMARY_API_KEY', ''),
+    model: env('SUMMARY_MODEL', ''),
+    /** Transcript dài hơn số ký tự này thì tóm tắt từng phần rồi gộp. */
+    maxChars: Number(env('SUMMARY_MAX_CHARS', '24000')),
+  },
 };
