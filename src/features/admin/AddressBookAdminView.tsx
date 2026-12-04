@@ -1,5 +1,5 @@
 import { useState, type CSSProperties, type FC } from 'react';
-import { FolderPlus, Plus, Trash2 } from 'lucide-react';
+import { FolderPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { GUEST_GROUP_ID, PEXIP_DEVICES_GROUP_ID } from '@contracts/constants';
 import type { Protocol, Role } from '@contracts/cluster';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
@@ -9,6 +9,8 @@ import { formatRoleLabel, getErrorMessage } from '@/utils/formatters';
 export const AddressBookAdminView: FC = () => {
     const { addressGroups, addressEntries } = useOpsDirectory();
     const [groupName, setGroupName] = useState('');
+    const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
+    const [editingGroupName, setEditingGroupName] = useState('');
     const [name, setName] = useState('');
     const [alias, setAlias] = useState('');
     const [groupId, setGroupId] = useState(GUEST_GROUP_ID);
@@ -32,10 +34,22 @@ export const AddressBookAdminView: FC = () => {
     };
 
     const handleDeleteGroup = async (id: string) => {
-        if (!window.confirm('Xóa nhóm danh bạ này? Các đầu cuối bên trong sẽ chuyển về nhóm Khách mời.')) return;
         setError(null);
         try {
             await opsApi.deleteAddressGroup(id);
+            if (editingGroupId === id) setEditingGroupId(null);
+        } catch (err) {
+            setError(getErrorMessage(err));
+        }
+    };
+
+    const handleSaveEditGroup = async () => {
+        if (!editingGroupId || !editingGroupName.trim()) return;
+        setError(null);
+        try {
+            await opsApi.saveAddressGroup({ id: editingGroupId, name: editingGroupName.trim() });
+            setEditingGroupId(null);
+            setEditingGroupName('');
         } catch (err) {
             setError(getErrorMessage(err));
         }
@@ -91,20 +105,66 @@ export const AddressBookAdminView: FC = () => {
                     </button>
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {editableGroups.map((g) => (
-                        <span key={g.id} className="ops-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                            {g.name}
-                            {g.id !== GUEST_GROUP_ID && (
+                    {editableGroups.map((g) =>
+                        editingGroupId === g.id ? (
+                            <span key={g.id} className="ops-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                <input
+                                    className="ops-input ops-input--sm"
+                                    style={{ width: 130, height: 20, fontSize: 11, padding: '0 4px' }}
+                                    value={editingGroupName}
+                                    onChange={(e) => setEditingGroupName(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') void handleSaveEditGroup();
+                                        if (e.key === 'Escape') setEditingGroupId(null);
+                                    }}
+                                    autoFocus
+                                />
                                 <button
                                     type="button"
-                                    onClick={() => void handleDeleteGroup(g.id)}
-                                    style={{ background: 'none', border: 'none', color: 'var(--badge-red-text)', cursor: 'pointer', padding: 0 }}
+                                    onClick={() => void handleSaveEditGroup()}
+                                    className="ops-btn ops-btn--xs ops-btn--primary"
+                                    style={{ height: 20, padding: '0 6px', fontSize: 10.5 }}
                                 >
-                                    ×
+                                    Lưu
                                 </button>
-                            )}
-                        </span>
-                    ))}
+                                <button
+                                    type="button"
+                                    onClick={() => setEditingGroupId(null)}
+                                    className="ops-btn ops-btn--xs ops-btn--ghost"
+                                    style={{ height: 20, padding: '0 5px', fontSize: 10.5 }}
+                                >
+                                    Hủy
+                                </button>
+                            </span>
+                        ) : (
+                            <span key={g.id} className="ops-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                                {g.name}
+                                {g.id !== GUEST_GROUP_ID && (
+                                    <>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setEditingGroupId(g.id);
+                                                setEditingGroupName(g.name);
+                                            }}
+                                            title="Sửa tên nhóm"
+                                            style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: 0, display: 'inline-flex' }}
+                                        >
+                                            <Pencil size={10} />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => void handleDeleteGroup(g.id)}
+                                            title="Xóa nhóm"
+                                            style={{ background: 'none', border: 'none', color: 'var(--badge-red-text)', cursor: 'pointer', padding: 0 }}
+                                        >
+                                            ×
+                                        </button>
+                                    </>
+                                )}
+                            </span>
+                        )
+                    )}
                 </div>
             </div>
 

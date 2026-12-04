@@ -18,12 +18,15 @@ import {
     FolderOpen,
     GripVertical,
     Loader2,
+    Pencil,
     PhoneOutgoing,
     Play,
     RotateCw,
     Search,
+    Trash2,
     X,
 } from 'lucide-react';
+import { opsApi } from '@/services';
 import {
     buildAliasIndex,
     DIAL_DRAG_MIME,
@@ -77,7 +80,61 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
     const [tab, setTab] = useState<'contacts' | 'templates'>('contacts');
     const [search, setSearch] = useState('');
     const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
+    const [editingEntry, setEditingEntry] = useState<AddressEntry | null>(null);
+    const [editName, setEditName] = useState('');
+    const [editAlias, setEditAlias] = useState('');
+    const [editProtocol, setEditProtocol] = useState<AddressEntry['protocol']>('sip');
+    const [editBusy, setEditBusy] = useState(false);
+    const [entryActionError, setEntryActionError] = useState<string | null>(null);
     const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+    const handleStartEdit = useCallback((entry: AddressEntry) => {
+        setEntryActionError(null);
+        setEditingEntry(entry);
+        setEditName(entry.name);
+        setEditAlias(entry.alias);
+        setEditProtocol(entry.protocol);
+    }, []);
+
+    const handleSaveEdit = useCallback(async () => {
+        if (!editingEntry) return;
+        const name = editName.trim();
+        const alias = editAlias.trim();
+        if (!name || !alias) {
+            setEntryActionError('Tên và Alias/IP không được để trống.');
+            return;
+        }
+        setEditBusy(true);
+        setEntryActionError(null);
+        try {
+            await opsApi.saveAddressEntry({
+                id: editingEntry.id,
+                groupId: editingEntry.groupId,
+                name,
+                alias,
+                protocol: editProtocol,
+                defaultRole: editingEntry.defaultRole,
+            });
+            setEditingEntry(null);
+        } catch (err) {
+            setEntryActionError(err instanceof Error ? err.message : 'Lỗi lưu danh bạ');
+        } finally {
+            setEditBusy(false);
+        }
+    }, [editAlias, editName, editProtocol, editingEntry]);
+
+    const handleDeleteEntry = useCallback(async (entry: AddressEntry) => {
+        setEditBusy(true);
+        setEntryActionError(null);
+        try {
+            await opsApi.deleteAddressEntry(entry.id);
+            if (editingEntry?.id === entry.id) setEditingEntry(null);
+        } catch (err) {
+            setEntryActionError(err instanceof Error ? err.message : 'Lỗi xóa danh bạ');
+        } finally {
+            setEditBusy(false);
+        }
+    }, [editingEntry]);
 
     const registeredSet = useMemo(
         () => new Set(registrations.map((r) => r.alias.toLowerCase())),
@@ -240,6 +297,88 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                             {allCollapsed ? 'Mở tất cả' : 'Thu gọn'}
                         </button>
                     </div>
+                    {entryActionError && (
+                        <div style={{ fontSize: 11, color: 'var(--status-danger)', marginTop: 4 }}>
+                            {entryActionError}
+                        </div>
+                    )}
+                    {editingEntry && (
+                        <div
+                            style={{
+                                marginTop: 6,
+                                padding: 6,
+                                borderRadius: 6,
+                                border: '1px solid var(--border-subtle)',
+                                backgroundColor: 'var(--surface-2)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: 4,
+                            }}
+                        >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, fontWeight: 600 }}>
+                                <span>Sửa danh bạ</span>
+                                <button
+                                    type="button"
+                                    className="ops-icon-btn"
+                                    style={{ width: 18, height: 18, border: 'none' }}
+                                    onClick={() => setEditingEntry(null)}
+                                    title="Đóng"
+                                >
+                                    <X size={11} />
+                                </button>
+                            </div>
+                            <input
+                                className="ops-input"
+                                style={{ height: 24, fontSize: 11.5, padding: '0 6px' }}
+                                value={editName}
+                                onChange={(e) => setEditName(e.target.value)}
+                                placeholder="Tên hiển thị"
+                                disabled={editBusy}
+                            />
+                            <div style={{ display: 'flex', gap: 4 }}>
+                                <input
+                                    className="ops-input ops-mono"
+                                    style={{ flex: 1, height: 24, fontSize: 11.5, padding: '0 6px' }}
+                                    value={editAlias}
+                                    onChange={(e) => setEditAlias(e.target.value)}
+                                    placeholder="Alias / IP"
+                                    disabled={editBusy}
+                                />
+                                <select
+                                    className="ops-input"
+                                    style={{ width: 74, height: 24, fontSize: 11, padding: '0 4px' }}
+                                    value={editProtocol}
+                                    onChange={(e) => setEditProtocol(e.target.value as AddressEntry['protocol'])}
+                                    disabled={editBusy}
+                                >
+                                    <option value="sip">SIP</option>
+                                    <option value="h323">H323</option>
+                                    <option value="webrtc">WEBRTC</option>
+                                    <option value="rtmp">RTMP</option>
+                                    <option value="mssip">MSSIP</option>
+                                    <option value="auto">AUTO</option>
+                                </select>
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}>
+                                <button
+                                    type="button"
+                                    className="ops-btn ops-btn--xs ops-btn--ghost"
+                                    onClick={() => setEditingEntry(null)}
+                                    disabled={editBusy}
+                                >
+                                    Hủy
+                                </button>
+                                <button
+                                    type="button"
+                                    className="ops-btn ops-btn--xs ops-btn--primary"
+                                    onClick={() => void handleSaveEdit()}
+                                    disabled={editBusy}
+                                >
+                                    {editBusy ? 'Đang lưu...' : 'Lưu'}
+                                </button>
+                            </div>
+                        </div>
+                    )}
                 </>
             )}
         </div>
@@ -377,7 +516,34 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                                 </div>
                                                             </div>
                                                         </div>
-                                                        {isConnectedInRoom ? (
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
+                                                            <button
+                                                                type="button"
+                                                                disabled={editBusy}
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    handleStartEdit(entry);
+                                                                }}
+                                                                className="ops-icon-btn"
+                                                                style={{ width: 20, height: 20, border: 'none' }}
+                                                                title={`Sửa "${entry.name}"`}
+                                                            >
+                                                                <Pencil size={10} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={editBusy}
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    void handleDeleteEntry(entry);
+                                                                }}
+                                                                className="ops-icon-btn"
+                                                                style={{ width: 20, height: 20, border: 'none', color: 'var(--status-danger)' }}
+                                                                title={`Xóa "${entry.name}"`}
+                                                            >
+                                                                <Trash2 size={10} />
+                                                            </button>
+                                                            {isConnectedInRoom ? (
                                                             <button
                                                                 type="button"
                                                                 disabled
@@ -428,6 +594,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                                 <PhoneOutgoing size={10} /> Gọi
                                                             </button>
                                                         )}
+                                                        </div>
                                                     </div>
                                                 );
                                             })
