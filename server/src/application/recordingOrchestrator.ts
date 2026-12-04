@@ -116,6 +116,7 @@ export class RecordingOrchestrator {
       await recorder.stopSession(sessionId).catch(() => {});
       throw e;
     }
+    void this.setRecIndicator(c, true, preferredLayout);
     this.emitter.alert('info', `Đang gọi máy chủ Recording để ghi: ${c.name}`, { conferenceId: c.id });
     this.deps.refreshSoon(500);
   }
@@ -181,7 +182,7 @@ export class RecordingOrchestrator {
     const c = confName ? this.store.confByName.get(confName) : undefined;
     const rec = confName ? this.store.extras.get(confName)?.recording : undefined;
     if (confName && rec?.sessionId === sessionId) this.setRecording(confName, null);
-    if (c) await this.setRecIndicator(c, false, currentLayout ?? ctl?.preferredLayout);
+    if (c) await this.setRecIndicator(c, false, currentLayout);
     void recorder.stopSession(sessionId).catch((e) => this.emitter.alert('error', `Recorder: ${(e as Error).message}`));
     if (c && rec?.participantId && this.store.live.has(rec.participantId)) {
       const pid = rec.participantId;
@@ -211,7 +212,7 @@ export class RecordingOrchestrator {
           const wasRecording = c.recording?.status === 'recording';
           ctl.attempts = 0;
           this.updateRecording(ctl.confName, { status: 'recording' });
-          void this.setRecIndicator(c, true, ctl.preferredLayout);
+          void this.setRecIndicator(c, true);
           if (!wasRecording) this.emitter.alert('info', `Đang ghi hình Dual-Stream: ${c.name}`, { conferenceId: c.id });
         } else {
           this.updateRecording(ctl.confName, { hasSlides: true });

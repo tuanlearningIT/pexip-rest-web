@@ -190,18 +190,6 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
         };
     }, []);
 
-    // Lắng nghe sự kiện 401 toàn cục để tự quay về màn hình đăng nhập
-    useEffect(() => {
-        const onUnauth = () => {
-            if (!authDisabled) {
-                setUser(null);
-                setPermissions([]);
-            }
-        };
-        window.addEventListener('ops:unauthorized', onUnauth);
-        return () => window.removeEventListener('ops:unauthorized', onUnauth);
-    }, [authDisabled]);
-
     const handleServerEvent = useCallback(
         (msg: ServerEvent) => {
             switch (msg.type) {
@@ -318,6 +306,20 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
         setAlerts([]);
         setUnreadAlerts(0);
     }, [emitRoomStore]);
+
+    // Lắng nghe sự kiện 401 toàn cục để tự quay về màn hình đăng nhập
+    useEffect(() => {
+        const onUnauth = () => {
+            if (!authDisabled) {
+                wsConnRef.current?.close();
+                setUser(null);
+                setPermissions([]);
+                clearSessionData();
+            }
+        };
+        window.addEventListener('ops:unauthorized', onUnauth);
+        return () => window.removeEventListener('ops:unauthorized', onUnauth);
+    }, [authDisabled, clearSessionData]);
 
     // Kết nối WebSocket /ws chỉ khi backend online và tài khoản có quyền console (admin / operator)
     useEffect(() => {

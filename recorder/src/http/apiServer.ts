@@ -105,7 +105,11 @@ export function startApi(store: SessionManager) {
       }
       const stopMatch = p.match(/^\/sessions\/([\w-]+)\/stop$/);
       if (stopMatch && req.method === 'POST') {
-        return sendJson(res, 200, await store.stop(stopMatch[1]));
+        try {
+          return sendJson(res, 200, await store.stop(stopMatch[1]));
+        } catch (e) {
+          throw new HttpError(/Không tìm thấy/.test((e as Error).message) ? 404 : 409, (e as Error).message);
+        }
       }
       const keyframeMatch = p.match(/^\/sessions\/([\w-]+)\/keyframe$/);
       if (keyframeMatch && req.method === 'POST') {
@@ -122,10 +126,14 @@ export function startApi(store: SessionManager) {
         }
         if (req.method === 'PATCH') {
           const b = await readJsonBody(req, 100_000, 'Dữ liệu quá lớn');
-          return sendJson(res, 200, store.update(recMatch[1], {
-            title: typeof b.title === 'string' ? b.title : undefined,
-            description: typeof b.description === 'string' ? b.description : undefined,
-          }));
+          try {
+            return sendJson(res, 200, store.update(recMatch[1], {
+              title: typeof b.title === 'string' ? b.title : undefined,
+              description: typeof b.description === 'string' ? b.description : undefined,
+            }));
+          } catch (e) {
+            throw new HttpError(/Không tìm thấy/.test((e as Error).message) ? 404 : 400, (e as Error).message);
+          }
         }
         if (req.method === 'DELETE') {
           try { store.remove(recMatch[1]); } catch (e) {

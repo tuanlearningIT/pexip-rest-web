@@ -19,7 +19,7 @@ const resolvedPublicIp =
 const backendPort = Number(env('BACKEND_PORT', '4000'));
 const rawEventsUrl = env('BACKEND_EVENTS_URL', 'auto').trim();
 const resolvedEventsUrl =
-  rawEventsUrl.toLowerCase() === 'auto'
+  !rawEventsUrl || rawEventsUrl.toLowerCase() === 'auto'
     ? `http://127.0.0.1:${backendPort}/api/recorder/events`
     : rawEventsUrl.toLowerCase() === 'auto-lan'
       ? `http://${resolvedPublicIp}:${backendPort}/api/recorder/events`

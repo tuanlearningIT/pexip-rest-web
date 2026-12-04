@@ -806,6 +806,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             setSyncState(INITIAL_SYNC_STATE);
             setConferenceStatus(INITIAL_CONFERENCE_STATUS);
             setPresenter(null);
+            setBreakoutUuid('');
 
             if (noticeReason) {
                 setDisconnectNotice({ reason: noticeReason, at: formatTimeVi() });

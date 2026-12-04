@@ -1289,15 +1289,32 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                         Chọn nhanh phòng đang họp ở cột bên trái hoặc nhập thông tin kết nối bên dưới.
                                     </span>
                                 </div>
+                                {connectError && (
+                                    <div style={styles.standbyNoticeBanner}>
+                                        <AlertCircle size={14} style={{ flexShrink: 0 }} />
+                                        <span style={{ flex: 1, minWidth: 0 }}>
+                                            Không thể kết nối: {connectError}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setConnectError(null)}
+                                            className="ops-icon-btn"
+                                            style={{ width: 20, height: 20, border: 'none' }}
+                                            title="Đóng thông báo"
+                                        >
+                                            <X size={12} />
+                                        </button>
+                                    </div>
+                                )}
                                 <ConnectionBar
-                                    nodeAddress={nodeAddress}
-                                    setNodeAddress={setNodeAddress}
-                                    conferenceAlias={conferenceAlias}
-                                    setConferenceAlias={setConferenceAlias}
-                                    displayName={displayName}
-                                    setDisplayName={setDisplayName}
-                                    pin={pin}
-                                    setPin={setPin}
+                                    nodeAddress={draftNode}
+                                    setNodeAddress={setDraftNode}
+                                    conferenceAlias={draftAlias}
+                                    setConferenceAlias={setDraftAlias}
+                                    displayName={draftDisplayName}
+                                    setDisplayName={setDraftDisplayName}
+                                    pin={draftPin}
+                                    setPin={setDraftPin}
                                     token={token}
                                     connectedNode={connectedNode}
                                     selfUuid={selfUuid}
@@ -1313,7 +1330,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                     disconnectNotice={disconnectNotice}
                                     onDismissDisconnectNotice={clearDisconnectNotice}
                                     onCheckHealth={onCheckHealth}
-                                    onRequestToken={handleRequestTokenClick}
+                                    onRequestToken={handleDraftReconnectClick}
                                     onToggleSSE={toggleSSE}
                                     onResyncSSE={resyncSSE}
                                     onReleaseToken={handleReleaseTokenClick}

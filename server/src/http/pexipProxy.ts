@@ -68,7 +68,26 @@ export async function handlePexipProxy(
     return;
   }
 
-  const body = method === 'GET' || method === 'HEAD' ? undefined : await readBodyBuffer(req);
+  let body = method === 'GET' || method === 'HEAD' ? undefined : await readBodyBuffer(req);
+  // Khi phòng đang ghi hình mà operator đổi layout qua proxy, tự giữ nguyên recording_indicator: true để không bị Pexip tắt mất icon REC
+  if (method === 'POST' && isClientApi && body && pathOnly.endsWith('/transform_layout')) {
+    const confMatch = pathOnly.match(/^\/api\/client\/v2\/conferences\/([^/]+)\/transform_layout$/);
+    if (confMatch) {
+      let confAlias = confMatch[1];
+      try { confAlias = decodeURIComponent(confMatch[1]); } catch { /* ignore */ }
+      const activeConf = state.findConference(confAlias);
+      if (activeConf?.recording) {
+        try {
+          const parsed = JSON.parse(body.toString('utf8')) as { transforms?: Record<string, unknown> };
+          if (parsed && typeof parsed === 'object' && parsed.transforms && parsed.transforms.recording_indicator === undefined) {
+            parsed.transforms.recording_indicator = true;
+            body = Buffer.from(JSON.stringify(parsed), 'utf8');
+            fwd['content-length'] = String(body.length);
+          }
+        } catch { /* ignore */ }
+      }
+    }
+  }
   let r;
   try {
     r = await rawRequest(targetUrl, { method, headers: fwd, body });
