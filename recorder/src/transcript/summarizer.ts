@@ -23,7 +23,7 @@ Trả về Markdown đúng các mục sau (bỏ mục nào không có nội dung
 - [ ] Việc — người phụ trách (nếu nêu) — hạn (nếu nêu)
 ## Câu hỏi mở
 - …
-Khi nhắc tới một ý quan trọng, có thể ghi mốc thời gian [HH:MM:SS] lấy từ transcript.`;
+Khi nhắc tới một ý quan trọng, có thể ghi mốc thời gian [HH:MM:SS] lấy từ transcript. Nếu dòng transcript có tên người nói (vd "[00:01:20] Tên: nội dung"), hãy giữ đúng tên người phát biểu / người phụ trách.`;
 
 const PART_SYSTEM = `Bạn là thư ký cuộc họp. Đây là MỘT PHẦN transcript (nhận dạng tự động, có thể sai từ). Ghi lại bằng tiếng Việt, gạch đầu dòng, đầy đủ các ý, quyết định, việc cần làm (kèm người/hạn nếu có) và mốc thời gian [HH:MM:SS] quan trọng. Không bịa thêm.`;
 

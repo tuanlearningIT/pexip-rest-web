@@ -89,6 +89,7 @@ pexip-rest-web/
   - Sau khi chốt bản ghi, recorder tự nhận dạng giọng nói bằng **whisper.cpp** và ghi phụ đề chuẩn **SRT** cạnh file hình (`seg-001-main.srt`, khớp thời gian với `seg-001-main.mp4`), kèm `transcript.txt` (có mốc giờ) và `transcript.json`.
   - Tóm tắt bằng mô hình ngôn ngữ chạy nội bộ (**Ollama**, mặc định `qwen2.5:7b`) thành `summary.md`: Tóm tắt · Ý chính · Quyết định · Việc cần làm · Câu hỏi mở.
   - `ALLOW_EXTERNAL_AI=false` (mặc định) chặn mọi địa chỉ AI ngoài mạng nội bộ.
+  - **Transcript trực tiếp** ngay trong lúc họp (khi đang ghi REC): khung *Transcript trực tiếp* trong cột Giám sát hiện từng câu sau vài giây, kèm tên người nói; sao chép / tải .txt. Người vận hành có thể **đưa phụ đề lên layout cuộc họp** (banner Pexip) và bật/tắt theo tiến trình họp, chọn thời gian giữ chữ, độ dài, chữ đứng trước.
   - Giao diện Recording: cột trạng thái transcript, phụ đề trên video, khung Transcript (bấm câu để tua, tô câu đang nói, lọc), khung Tóm tắt (bấm mốc giờ để tua), tải SRT / TXT / MD, tạo lại transcript / tóm tắt.
   - **Tìm kiếm** theo **Tiêu đề** (tên, mô tả, phòng, người ghi), **Nội dung** (lời nói + tóm tắt) hoặc **Tất cả** — gõ có dấu hay không dấu đều khớp; kết quả liệt kê câu khớp kèm mốc giờ, bấm vào để mở bản ghi và phát đúng đoạn đó.
 

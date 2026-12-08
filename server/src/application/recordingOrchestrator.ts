@@ -2,8 +2,8 @@
 // Không ghi đè layout của pexip-rest-web khi bật/tắt biểu tượng REC.
 
 import { randomUUID } from 'node:crypto';
-import type { Conference, ConferenceRecordingState, DialTarget } from '../../../shared/cluster.ts';
-import type { RecorderEvent } from '../../../shared/recording.ts';
+import type { Conference, ConferenceRecordingState, DialTarget, LiveTranscriptSnapshot } from '../../../shared/cluster.ts';
+import type { LiveCue, LiveTranscriptStatus, RecorderEvent, SpeakerTimelineSample } from '../../../shared/recording.ts';
 import { config } from '../config.ts';
 import type { ClusterRuntimeStore } from '../domain/clusterStore.ts';
 import type { DiffEmitter } from '../domain/diffEmitter.ts';
@@ -29,6 +29,8 @@ export interface RecordingOrchestratorDeps {
   dialOne: (conferenceAlias: string, conferenceName: string, t: DialTarget, extra?: Record<string, unknown>) => Promise<string>;
   postControl: (c: Conference, path: string, body: unknown) => Promise<unknown>;
   refreshSoon: (delayMs?: number) => void;
+  /** Có câu transcript trực tiếp mới (để đưa lên layout nếu người vận hành bật phụ đề). */
+  onLiveCue?: (c: Conference, text: string) => void;
 }
 
 export class RecordingOrchestrator {
@@ -36,6 +38,12 @@ export class RecordingOrchestrator {
   /** Tránh báo trùng khi recorder gửi tiến độ transcript liên tục. */
   private lastTranscriptNotice = new Map<string, string>();
   private startingConfs = new Set<string>();
+  /** Transcript trực tiếp theo cuộc họp (giữ tối đa LIVE_KEEP câu gần nhất). */
+  private live = new Map<string, { sessionId: string; status: LiveTranscriptStatus; cues: LiveCue[]; skew: number }>();
+  private static readonly LIVE_KEEP = 1000;
+  /** Timeline người đang nói (từ stage VAD của giao diện điều hành) cho phụ đề layout & transcript offline. */
+  private speakerTimelines = new Map<string, SpeakerTimelineSample[]>();
+  private static readonly MAX_SPEAKER_SAMPLES = 20_000;
   private disconnectTimers = new Set<ReturnType<typeof setTimeout>>();
 
   constructor(
@@ -109,6 +117,7 @@ export class RecordingOrchestrator {
     });
     const ctl: RecCtl = { sessionId, confName: c.name, dialUri, attempts: 0, connected: false, stopping: false, preferredLayout };
     this.recCtl.set(sessionId, ctl);
+    this.speakerTimelines.set(c.id, []);
     this.setRecording(c.name, { sessionId, participantId: '', startedAt: Date.now(), startedBy: by, status: 'starting', mode: 'recorder' });
     try {
       await this.dialRecorder(ctl);
@@ -185,6 +194,12 @@ export class RecordingOrchestrator {
     const rec = confName ? this.store.extras.get(confName)?.recording : undefined;
     if (confName && rec?.sessionId === sessionId) this.setRecording(confName, null);
     if (c) await this.setRecIndicator(c, false, currentLayout);
+    // Đẩy timeline người nói (speakers.json) sang recorder TRƯỚC khi stopSession chốt bản ghi & chạy transcript offline.
+    const samples = c ? this.speakerTimelines.get(c.id) : undefined;
+    if (c) this.speakerTimelines.delete(c.id);
+    if (samples?.length) {
+      await recorder.saveSpeakers(sessionId, samples).catch(() => {});
+    }
     void recorder.stopSession(sessionId).catch((e) => this.emitter.alert('error', `Recorder: ${(e as Error).message}`));
     if (c && rec?.participantId && this.store.live.has(rec.participantId)) {
       const pid = rec.participantId;
@@ -201,7 +216,97 @@ export class RecordingOrchestrator {
     this.deps.refreshSoon(500);
   }
 
+  /** Ghi nhận mốc người đang nói (VAD) cho cuộc họp đang ghi hình / bật phụ đề. */
+  recordSpeakerActivity(conferenceId: string, speakers: string[], at = Date.now()) {
+    const clean = speakers
+      .filter((s) => typeof s === 'string' && s.trim().length > 0)
+      .map((s) => s.trim().slice(0, 120))
+      .slice(0, 16);
+    const t = Number.isFinite(at) ? Math.round(at) : Date.now();
+    let list = this.speakerTimelines.get(conferenceId);
+    if (!list) {
+      list = [];
+      this.speakerTimelines.set(conferenceId, list);
+    }
+    const last = list[list.length - 1];
+    if (last && last.speakers.join('\0') === clean.join('\0')) return;
+    list.push({ t, speakers: clean });
+    if (list.length > RecordingOrchestrator.MAX_SPEAKER_SAMPLES) {
+      list.splice(0, list.length - RecordingOrchestrator.MAX_SPEAKER_SAMPLES);
+    }
+  }
+
+  /** Người đang nói gần nhất từ timeline VAD (dùng cho LiveCaptionService ngay cả khi nhiều mic cùng mở). */
+  resolveRecentSpeaker(conferenceId: string, now = Date.now()): string | undefined {
+    const list = this.speakerTimelines.get(conferenceId);
+    if (!list?.length) return undefined;
+    const latest = list[list.length - 1];
+    if (latest.speakers.length > 0 && now - latest.t <= 15_000) return latest.speakers[0];
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (now - list[i].t > 4_000) break;
+      if (list[i].speakers.length > 0) return list[i].speakers[0];
+    }
+    return undefined;
+  }
+
+  /** Lịch sử transcript trực tiếp của cuộc họp. */
+  liveTranscript(conferenceId: string): Omit<LiveTranscriptSnapshot, 'captions'> {
+    const l = this.live.get(conferenceId);
+    return {
+      conferenceId,
+      sessionId: l?.sessionId ?? null,
+      status: l?.status ?? { state: 'off' },
+      cues: l?.cues ?? [],
+      serverSkewMs: l?.skew ?? 0,
+    };
+  }
+
+  /** Cuộc họp của phiên ghi: theo bộ điều khiển đang chạy, hoặc theo trạng thái REC của các cuộc họp. */
+  private confOfSession(sessionId: string): Conference | undefined {
+    const ctl = this.recCtl.get(sessionId);
+    if (ctl) return this.store.confByName.get(ctl.confName);
+    for (const c of this.store.confByName.values()) if (c.recording?.sessionId === sessionId) return c;
+    for (const [confId, l] of this.live) {
+      if (l.sessionId === sessionId) for (const c of this.store.confByName.values()) if (c.id === confId) return c;
+    }
+    return undefined;
+  }
+
+  private liveEntry(confId: string, sessionId: string) {
+    let l = this.live.get(confId);
+    if (!l || l.sessionId !== sessionId) {
+      l = { sessionId, status: { state: 'starting' }, cues: [], skew: 0 };
+      this.live.set(confId, l);
+      const activeIds = new Set([...this.store.confByName.values()].map((c) => c.id));
+      for (const id of this.live.keys()) if (!activeIds.has(id)) this.live.delete(id);
+    }
+    return l;
+  }
+
   onRecorderEvent(e: RecorderEvent) {
+    if (e.type === 'live_transcript' || e.type === 'live_status') {
+      const conf = this.confOfSession(e.sessionId);
+      if (!conf) return;
+      const l = this.liveEntry(conf.id, e.sessionId);
+      if (e.type === 'live_transcript') {
+        l.skew = Date.now() - e.emittedAt;
+        if (!l.cues.some((x) => x.id === e.cue.id)) {
+          l.cues.push(e.cue);
+          if (l.cues.length > RecordingOrchestrator.LIVE_KEEP) {
+            l.cues.splice(0, l.cues.length - RecordingOrchestrator.LIVE_KEEP);
+          }
+        }
+        this.emitter.emit({ type: 'live_transcript', conferenceId: conf.id, sessionId: e.sessionId, cue: e.cue, serverSkewMs: l.skew });
+        this.deps.onLiveCue?.(conf, e.cue.text);
+      } else {
+        l.status = e.status;
+        this.emitter.emit({ type: 'live_transcript_status', conferenceId: conf.id, sessionId: e.sessionId, status: e.status });
+        if (e.status.state === 'error') {
+          this.emitter.alert('warning', `Transcript trực tiếp "${conf.name}": ${e.status.message ?? 'lỗi'}`, { conferenceId: conf.id });
+        }
+      }
+      return;
+    }
     const ctl = this.recCtl.get(e.sessionId);
     const c = ctl ? this.store.confByName.get(ctl.confName) : undefined;
     switch (e.type) {

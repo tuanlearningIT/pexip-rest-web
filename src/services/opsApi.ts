@@ -9,6 +9,9 @@ import type {
     ConferenceTemplate,
     CustomLayoutsSyncResponse,
     DialTarget,
+    LiveCaptionOptions,
+    LiveCaptionState,
+    LiveTranscriptSnapshot,
     MonitorTicket,
     OpsSettings,
     PexipIvrTheme,
@@ -132,6 +135,26 @@ export const opsApi = {
     monitorTicket: (conferenceId: string, role: 'host' | 'guest') =>
         req<MonitorTicket>('POST', '/api/monitor/ticket', { conferenceId, role }),
 
+    /** Transcript trực tiếp đã có của cuộc họp, kèm độ lệch đồng hồ backend → trình duyệt (ms). */
+    getLiveTranscript: async (conferenceIdOrAlias: string) => {
+        const sentAt = Date.now();
+        const res = await fetch(`/api/conferences/${encodeURIComponent(conferenceIdOrAlias)}/live-transcript`, {
+            credentials: 'same-origin',
+        });
+        if (!res.ok) throw new OpsApiError(res.status, `Không đọc được transcript trực tiếp (${res.status})`);
+        const data = (await res.json()) as LiveTranscriptSnapshot;
+        const serverDate = Date.parse(res.headers.get('date') ?? '');
+        const raw = Number.isFinite(serverDate) ? (sentAt + Date.now()) / 2 - serverDate : 0;
+        return { ...data, browserSkewMs: Math.abs(raw) > 2000 ? raw : 0 };
+    },
+
+    /** Bật / tắt phụ đề transcript trực tiếp trên layout cuộc họp. */
+    setLiveCaptions: (conferenceIdOrAlias: string, enabled: boolean, options?: Partial<LiveCaptionOptions>) =>
+        req<LiveCaptionState>('POST', `/api/conferences/${encodeURIComponent(conferenceIdOrAlias)}/live-captions`, {
+            enabled,
+            options,
+        }),
+
     // --- Conference Actions (Recording, End, Invite, Reconnect, Role) ---
     startConference: (conferenceIdOrAlias: string) =>
         req<{ ok: boolean; alias: string; nodeIp: string }>(
@@ -150,6 +173,12 @@ export const opsApi = {
             'POST',
             `/api/conferences/${encodeURIComponent(conferenceIdOrAlias)}/recording/stop`,
             { currentLayout }
+        ),
+    reportSpeakerActivity: (conferenceIdOrAlias: string, speakers: string[], at?: number) =>
+        req<{ ok: boolean }>(
+            'POST',
+            `/api/conferences/${encodeURIComponent(conferenceIdOrAlias)}/speaker-activity`,
+            { speakers, at }
         ),
     endConference: (conferenceIdOrAlias: string) =>
         req<{ status: string }>('POST', `/api/conferences/${encodeURIComponent(conferenceIdOrAlias)}/end`, {}),
@@ -180,7 +209,14 @@ export const opsApi = {
             ok: boolean;
             freePercent: number;
             activeSessions: Array<{ id: string; conferenceName: string }>;
-            transcription?: { engine: string | null; summarizer: string | null; auto: boolean; language: string; queue: number };
+            transcription?: {
+                engine: string | null;
+                summarizer: string | null;
+                auto: boolean;
+                language: string;
+                queue: number;
+                live?: { enabled: boolean; engine: string | null; reason?: string; latencyMs?: number };
+            };
         }>(
             'GET',
             '/api/recordings/health'

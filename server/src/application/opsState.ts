@@ -8,11 +8,13 @@ import type {
   Conference,
   ConferenceTemplate,
   DialTarget,
+  LiveCaptionOptions,
   OpsSettings,
   Role,
   ServerEvent,
 } from '../../../shared/cluster.ts';
 import type { RecorderEvent } from '../../../shared/recording.ts';
+import { LiveCaptionService } from './liveCaptionService.ts';
 import { config } from '../config.ts';
 import { ClusterRuntimeStore } from '../domain/clusterStore.ts';
 import { DiffEmitter } from '../domain/diffEmitter.ts';
@@ -40,6 +42,7 @@ export class OpsState {
   readonly query: ClusterQueryService;
   readonly controlSvc: ConferenceControlService;
   readonly recording: RecordingOrchestrator;
+  readonly captions: LiveCaptionService;
   readonly vmrCdr: VmrCdrService;
   readonly directory: LocalDirectoryService;
   readonly customLayouts = new CustomLayoutService();
@@ -56,7 +59,35 @@ export class OpsState {
       dialOne: (alias, name, target, extra) => this.controlSvc.dialOne(alias, name, target, extra),
       postControl: (c, path, body) => this.controlSvc.control(c).post(path, body),
       refreshSoon: (delayMs) => this.sync.refreshSoon(delayMs),
+      onLiveCue: (c, text) => this.captions.onCue(c, text),
     });
+
+    this.captions = new LiveCaptionService(
+      this.emitter,
+      {
+        post: (c, path, body) => this.controlSvc.control(c).post(path, body),
+        get: (c, path) => this.controlSvc.control(c).get(path),
+      },
+      (id) => this.store.conferences.has(id),
+      (c) => {
+        const vadSpeaker = this.recording.resolveRecentSpeaker(c.id);
+        if (vadSpeaker) return vadSpeaker;
+        const unmuted: string[] = [];
+        for (const p of this.store.live.values()) {
+          if (
+            p.conferenceId === c.id &&
+            p.state === 'connected' &&
+            !p.isControlSession &&
+            !p.isStreaming &&
+            !p.audioMuted &&
+            p.displayName
+          ) {
+            unmuted.push(p.displayName);
+          }
+        }
+        return unmuted.length === 1 ? unmuted[0] : undefined;
+      },
+    );
 
     this.sync = new ClusterSyncService(repo, this.store, this.emitter, this.sessions, {
       onFirstConnected: () => this.recording.recoverRecordings(),
@@ -81,6 +112,7 @@ export class OpsState {
   start(emit: (e: ServerEvent) => void) { return this.sync.start(emit); }
   stop() {
     this.recording.stop();
+    this.captions.stop();
     return this.sync.stop();
   }
   refresh() { return this.sync.refresh(); }
@@ -140,6 +172,22 @@ export class OpsState {
   startRecording(idOrAlias: string, by: string, currentLayout?: string) { return this.recording.startRecording(idOrAlias, by, currentLayout); }
   stopRecording(idOrAlias: string, currentLayout?: string) { return this.recording.stopRecording(idOrAlias, currentLayout); }
   onRecorderEvent(e: RecorderEvent) { return this.recording.onRecorderEvent(e); }
+  liveTranscript(idOrAlias: string) {
+    const c = this.store.findConference(idOrAlias);
+    const id = c?.id ?? idOrAlias;
+    return { ...this.recording.liveTranscript(id), captions: this.captions.state(id, c?.name) };
+  }
+  configureCaptions(idOrAlias: string, enabled: boolean, options: Partial<LiveCaptionOptions> | undefined, actor: string) {
+    const c = this.store.findConference(idOrAlias);
+    if (!c) throw new OpsError(`Cuộc họp "${idOrAlias}" hiện chưa hoạt động`);
+    return this.captions.configure(c, enabled, options, actor);
+  }
+  recordSpeakerActivity(idOrAlias: string, speakers: string[], at?: number) {
+    const c = this.store.findConference(idOrAlias);
+    if (!c) return { ok: false };
+    this.recording.recordSpeakerActivity(c.id, speakers, at);
+    return { ok: true };
+  }
 
   // --- Local Directory / Settings / Branding ---
   saveSettings(s: OpsSettings) { return this.directory.saveSettings(s); }

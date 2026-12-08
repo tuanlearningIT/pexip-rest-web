@@ -87,6 +87,7 @@ textarea::placeholder {
   width: 100%;
   overflow: hidden;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: var(--topbar-h) minmax(0, 1fr) var(--footer-h);
   background-color: var(--bg-canvas);
 }

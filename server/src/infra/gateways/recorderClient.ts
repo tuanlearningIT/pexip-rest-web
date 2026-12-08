@@ -2,7 +2,13 @@
 
 import http from 'node:http';
 import https from 'node:https';
-import type { RecordingInfo, RecordingSearchHit, RecordingSearchMode, RecordingTranscript } from '../../../../shared/recording.ts';
+import type {
+  RecordingInfo,
+  RecordingSearchHit,
+  RecordingSearchMode,
+  RecordingTranscript,
+  SpeakerTimelineSample,
+} from '../../../../shared/recording.ts';
 import { verifyBearerToken } from '../../../../shared/node/security.ts';
 import { config } from '../../config.ts';
 import { RecorderError } from '../../domain/errors.ts';
@@ -61,6 +67,8 @@ export const recorder = {
     json<{ dialUri: string; recording: RecordingInfo }>('POST', '/sessions', b),
   stopSession: (id: string) => json<RecordingInfo>('POST', `/sessions/${encodeURIComponent(id)}/stop`),
   keyframe: (id: string) => json('POST', `/sessions/${encodeURIComponent(id)}/keyframe`),
+  saveSpeakers: (id: string, samples: SpeakerTimelineSample[]) =>
+    json<{ ok: boolean; count: number }>('POST', `/sessions/${encodeURIComponent(id)}/speakers`, { samples }),
   health: () =>
     json<{
       ok: boolean;

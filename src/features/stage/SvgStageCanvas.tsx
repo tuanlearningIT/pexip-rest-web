@@ -42,9 +42,9 @@ function snapFlushRects(rects: SvgSlotRect[], minX: number, minY: number, tightW
         a.y < b.y + b.height - eps &&
         a.y + a.height > b.y + eps;
 
-    return rects.map((r, i) => {
+    const snapped = rects.map((r, i) => {
         const hasOverlap = rects.some((o, j) => j !== i && overlaps(r, o));
-        if (hasOverlap) return r;
+        if (hasOverlap) return { orig: r, left: r.x, right: r.x + r.width, top: r.y, bottom: r.y + r.height, hasOverlap: true };
 
         let nearestLeft: number | null = null;
         let nearestRight: number | null = null;
@@ -104,8 +104,24 @@ function snapFlushRects(rects: SvgSlotRect[], minX: number, minY: number, tightW
                     ? maxY
                     : r.y + r.height;
 
+        return { orig: r, left, right, top, bottom, hasOverlap: false };
+    });
+
+    // Đồng bộ mép chung cho các ô vốn nằm cùng 1 hàng/cột (vd #2..#8 trong layout 1:7)
+    const alignTolY = tightH * 0.005;
+    const alignTolX = tightW * 0.005;
+    return snapped.map((item) => {
+        if (item.hasOverlap) return item.orig;
+        let { left, right, top, bottom } = item;
+        for (const other of snapped) {
+            if (other.hasOverlap) continue;
+            if (Math.abs(other.orig.y - item.orig.y) <= alignTolY && other.top < top) top = other.top;
+            if (Math.abs(other.orig.y + other.orig.height - (item.orig.y + item.orig.height)) <= alignTolY && other.bottom > bottom) bottom = other.bottom;
+            if (Math.abs(other.orig.x - item.orig.x) <= alignTolX && other.left < left) left = other.left;
+            if (Math.abs(other.orig.x + other.orig.width - (item.orig.x + item.orig.width)) <= alignTolX && other.right > right) right = other.right;
+        }
         return {
-            ...r,
+            ...item.orig,
             x: left,
             y: top,
             width: Math.max(eps, right - left),

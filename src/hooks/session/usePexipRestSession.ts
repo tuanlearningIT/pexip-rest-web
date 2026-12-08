@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_LAYOUT } from '@contracts/constants';
+import { recordStageActivity } from '@/context/speakerActivity';
 import {
     refreshTokenApi,
     releaseTokenApi,
@@ -649,7 +650,9 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             }
 
             if (evtName === 'stage' && Array.isArray(parsed)) {
-                handleStageSseEvent(parsed as PexipStageItem[]);
+                const stageItems = parsed as PexipStageItem[];
+                recordStageActivity(activeAliasRef.current, stageItems);
+                handleStageSseEvent(stageItems);
                 return;
             }
 

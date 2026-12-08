@@ -14,7 +14,12 @@ export function srtTime(sec: number): string {
 }
 
 export function toSrt(cues: TranscriptCue[]): string {
-  return cues.map((c, i) => `${i + 1}\r\n${srtTime(c.start)} --> ${srtTime(c.end)}\r\n${c.text}\r\n`).join('\r\n');
+  return cues
+    .map((c, i) => {
+      const body = c.speaker ? `${c.speaker}: ${c.text}` : c.text;
+      return `${i + 1}\r\n${srtTime(c.start)} --> ${srtTime(c.end)}\r\n${body}\r\n`;
+    })
+    .join('\r\n');
 }
 
 const parseTime = (t: string) => {
@@ -68,7 +73,12 @@ export function cleanCues(cues: TranscriptCue[]): TranscriptCue[] {
     } else {
       repeat = 0;
     }
-    out.push({ start: Math.round(c.start * 1000) / 1000, end: Math.round(c.end * 1000) / 1000, text });
+    out.push({
+      start: Math.round(c.start * 1000) / 1000,
+      end: Math.round(c.end * 1000) / 1000,
+      text,
+      ...(c.speaker ? { speaker: c.speaker } : {}),
+    });
   }
   return out;
 }

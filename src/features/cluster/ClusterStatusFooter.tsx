@@ -217,6 +217,8 @@ const styles: Record<string, CSSProperties> = {
     footer: {
         position: 'relative',
         height: 'var(--footer-h)',
+        minWidth: 0,
+        maxWidth: '100%',
         padding: '0 8px',
         backgroundColor: 'var(--surface-sub)',
         borderTop: '1px solid var(--border-default)',
@@ -233,6 +235,7 @@ const styles: Record<string, CSSProperties> = {
         gap: 8,
         minWidth: 0,
         flex: 1,
+        overflow: 'hidden',
     },
     rightGroup: {
         display: 'flex',

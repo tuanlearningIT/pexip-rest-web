@@ -25,12 +25,17 @@ class ControlSession {
     return `${config.pexip.scheme}://${this.node}/api/client/v2/conferences/${encodeURIComponent(this.alias)}/${path}`;
   }
 
-  private async raw<T>(path: string, body: unknown = {}, headers: Record<string, string> = {}): Promise<T> {
-    const r = await rawRequest(this.url(path), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(this.token ? { token: this.token } : {}), ...headers },
-      body: JSON.stringify(body),
-    });
+  private async raw<T>(path: string, body: unknown = {}, headers: Record<string, string> = {}, method: 'GET' | 'POST' = 'POST'): Promise<T> {
+    const r = await rawRequest(
+      this.url(path),
+      method === 'GET'
+        ? { method: 'GET', headers: { ...(this.token ? { token: this.token } : {}), ...headers } }
+        : {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...(this.token ? { token: this.token } : {}), ...headers },
+            body: JSON.stringify(body),
+          },
+    );
     const j = parseJson<ClientResult<T>>(r, `Client API ${path}`);
     if (j.status !== 'success') throw new HttpError(400, `Client API ${path}: ${JSON.stringify(j.result)}`);
     return j.result;
@@ -81,6 +86,10 @@ class ControlSession {
 
   post<T = unknown>(path: string, body: unknown = {}): Promise<T> {
     return this.withRelogin(() => this.raw<T>(path, body));
+  }
+
+  get<T = unknown>(path: string): Promise<T> {
+    return this.withRelogin(() => this.raw<T>(path, {}, {}, 'GET'));
   }
 
   async close() {

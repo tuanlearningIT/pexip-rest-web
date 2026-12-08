@@ -33,6 +33,13 @@ const STATE_TEXT: Record<string, string> = {
     disabled: 'Chưa bật',
 };
 
+const formatRunningText = (t: RecordingInfo['transcript']) => {
+    if (!t || t.state !== 'running') return '';
+    if (t.stage === 'extracting') return 'Đang tách âm thanh…';
+    if (t.stage === 'loading') return 'Đang nạp model…';
+    return `Đang nhận dạng ${t.progress ?? 0}%`;
+};
+
 export const TranscriptPanel: FC<Props> = ({
     rec,
     transcript,
@@ -60,7 +67,7 @@ export const TranscriptPanel: FC<Props> = ({
         const all = (transcript?.segments ?? []).flatMap((sg) => sg.cues.map((c, i) => ({ seg: sg.index, i, c })));
         if (!terms.length) return all;
         return all.filter((r) => {
-            const f = foldText(r.c.text);
+            const f = foldText(r.c.speaker ? `${r.c.speaker} ${r.c.text}` : r.c.text);
             return terms.every((x) => f.includes(x));
         });
     }, [transcript, terms]);
@@ -90,8 +97,8 @@ export const TranscriptPanel: FC<Props> = ({
     const statusLine = (
         <div style={styles.status}>
             <span className={`ops-badge ${badge(t?.state)}`} title={t?.error}>
-                <FileText size={11} /> Transcript: {t ? STATE_TEXT[t.state] : 'Chưa có'}
-                {t?.state === 'running' && typeof t.progress === 'number' ? ` ${t.progress}%` : ''}
+                <FileText size={11} /> Transcript:{' '}
+                {t?.state === 'running' ? formatRunningText(t) : t ? STATE_TEXT[t.state] : 'Chưa có'}
                 {t?.state === 'done' && typeof t.cues === 'number' ? ` · ${t.cues} câu` : ''}
             </span>
             <span className={`ops-badge ${badge(s?.state)}`} title={s?.error}>
@@ -202,7 +209,7 @@ export const TranscriptPanel: FC<Props> = ({
                     {!transcript ? (
                         <div style={styles.empty}>
                             {t?.state === 'running'
-                                ? `Đang nhận dạng giọng nói… ${t.progress ?? 0}%`
+                                ? formatRunningText(t)
                                 : t?.state === 'pending'
                                     ? 'Đang chờ đến lượt nhận dạng.'
                                     : 'Bản ghi này chưa có transcript.'}
@@ -227,6 +234,11 @@ export const TranscriptPanel: FC<Props> = ({
                                         >
                                             <span style={styles.time}>{formatDuration(Math.floor(r.c.start))}</span>
                                             <span style={{ flex: 1 }}>
+                                                {r.c.speaker && (
+                                                    <span style={styles.speaker}>
+                                                        <Highlight text={r.c.speaker} terms={terms} />:{' '}
+                                                    </span>
+                                                )}
                                                 <Highlight text={r.c.text} terms={terms} />
                                             </span>
                                         </button>
@@ -369,6 +381,7 @@ const styles: Record<string, CSSProperties> = {
     },
     cueActive: { backgroundColor: 'var(--badge-sky-bg)', boxShadow: 'inset 3px 0 0 var(--text-accent)' },
     time: { fontVariantNumeric: 'tabular-nums', color: 'var(--text-accent)', flexShrink: 0, fontSize: 'var(--text-xs, 11px)', paddingTop: 2 },
+    speaker: { fontWeight: 600, color: 'var(--text-accent)' },
     summary: {
         fontSize: 'var(--text-sm)',
         lineHeight: 1.55,

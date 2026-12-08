@@ -23,6 +23,7 @@ import {
     useOpsAuth,
     useParticipantsForConference,
 } from '@/context/OpsBackendContext';
+import { setSpeakerBackendTarget } from '@/context/speakerActivity';
 import { usePexipLiveMonitor } from '@/hooks/usePexipLiveMonitor';
 import { usePexipRestSession } from '@/hooks/session/usePexipRestSession';
 import { opsApi } from '@/services';
@@ -295,8 +296,17 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
 
         const backendConf = useConferenceByAlias(conferenceAlias, backendOnline && isActive);
         const backendConfId = backendConf?.id;
+        const isRecordingActive = Boolean(backendConf?.recording);
         const opsParticipants = useParticipantsForConference(conferenceAlias, backendOnline && isActive);
         const participantCount = participants.length;
+
+        useEffect(() => {
+            if (!conferenceAlias) return;
+            setSpeakerBackendTarget(conferenceAlias, isRecordingActive && backendConfId ? backendConfId : null);
+            return () => {
+                setSpeakerBackendTarget(conferenceAlias, null);
+            };
+        }, [conferenceAlias, isRecordingActive, backendConfId]);
 
         const matchedClusterRoom = useMemo(() => {
             const normAlias = conferenceAlias.trim().toLowerCase();
@@ -2045,8 +2055,10 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                             <RightStudioRail
                                 onCloseRail={handleToggleRightPanel}
                                 backendOnline={backendOnline}
+                                recorderEnabled={recorderEnabled}
                                 isConnected={isConnected}
                                 canControl={canControlSlots}
+                                participants={participants}
                                 liveMonitorStatus={liveMonitor.status}
                                 liveMonitorError={liveMonitor.error}
                                 remoteStream={liveMonitor.remoteStream}

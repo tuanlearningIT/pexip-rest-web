@@ -4,6 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { SessionManager } from './application/sessionManager.ts';
 import { TranscriptService } from './application/transcriptService.ts';
+import { LiveTranscriptService } from './application/liveTranscriptService.ts';
 import { config } from './config.ts';
 import { startApi } from './http/apiServer.ts';
 import { createWebhookEmitter } from './infra/webhookClient.ts';
@@ -24,16 +25,20 @@ const emit = createWebhookEmitter();
 const store = new SessionManager(emit);
 const ua = new SipUa(store, emit);
 store.attachHangupPort(ua);
-const transcripts = new TranscriptService(store, emit);
+const live = new LiveTranscriptService(emit);
+store.attachLiveTranscript((id, seg) => live.sinkFor(id, seg), (id) => live.end(id));
+const transcripts = new TranscriptService(store, emit, () => live.releaseIfIdle());
 store.attachPostProcessing((info) => transcripts.onFinalized(info), (id) => transcripts.forget(id));
 transcripts.recover();
 {
   const t = transcripts.status();
+  const l = live.status();
+  console.log(`[recorder] Transcript trực tiếp: ${l.enabled ? l.engine : `tắt (${l.reason})`}`);
   console.log(`[recorder] Transcript: ${t.engine ?? 'tắt (TRANSCRIBE_ENGINE=none)'}${t.engine ? ` · tự động: ${t.auto ? 'bật' : 'tắt'} · ngôn ngữ: ${t.language}` : ''} | Tóm tắt: ${t.summarizer ?? 'tắt'}`);
 }
 
 await ua.listen();
-const server = startApi(store, transcripts);
+const server = startApi(store, transcripts, live);
 console.log(
   `[recorder] Sẵn sàng — Public IP: ${config.publicIp}:${config.sipPort} | Token dài ${config.apiToken.length} ký tự (${config.apiToken.slice(0, 4)}…${config.apiToken.slice(-4)})`,
 );
@@ -43,7 +48,8 @@ const shutdown = async () => {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log('Đang dừng recorder — chốt các phiên đang ghi…');
-  await store.stopAll('recorder dừng');
+  await Promise.all(store.activeSessions().map((s) => store.stop(s.id, 'recorder dừng').catch(() => {})));
+  live.shutdown();
   ua.close();
   server.close();
   process.exit(0);

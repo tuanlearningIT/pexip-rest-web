@@ -22,6 +22,22 @@ export function registerConferenceRoutes(router: ApiRouter, state: OpsState) {
   );
   router.postConsole('/api/conferences/:id/start', (p) => state.startConference(p.id));
   router.postConsole('/api/conferences/:id/end', (p) => state.endConference(p.id));
+  router.route('GET', '/api/conferences/:id/live-transcript', 'console', (c) => state.liveTranscript(c.params.id));
+  router.postConsole('/api/conferences/:id/live-captions', (p, b, c) =>
+    state.configureCaptions(
+      p.id,
+      parseBool(b.enabled, 'enabled'),
+      b.options && typeof b.options === 'object' ? (b.options as Record<string, unknown>) : undefined,
+      c.user!.displayName || c.user!.username,
+    ),
+  );
+  router.route('POST', '/api/conferences/:id/speaker-activity', 'console', (c) => {
+    const speakers = Array.isArray(c.body.speakers)
+      ? c.body.speakers.filter((x): x is string => typeof x === 'string')
+      : [];
+    const at = typeof c.body.at === 'number' ? c.body.at : undefined;
+    return state.recordSpeakerActivity(c.params.id, speakers, at);
+  });
 
   router.postConsole('/api/participants/disconnect', (_, b) => state.disconnect(parseIds(b.participantIds)));
   router.postConsole('/api/participants/reconnect', (_, b) => state.reconnect(parseIds(b.participantIds)));

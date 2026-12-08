@@ -24,6 +24,7 @@ import type {
 import { can, type Permission, type UserInfo } from '@contracts/recording';
 import { clearRoomTabsForScope } from '@/hooks/useRoomTabs';
 import { opsApi, OpsApiError, setUseBackendProxy } from '@/services';
+import { handleLiveTranscriptEvent } from './liveTranscriptStore';
 import {
     DEFAULT_BRANDING,
     EMPTY_LICENSE,
@@ -282,6 +283,11 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
                 case 'alert':
                     setAlerts((prev) => [msg.alert, ...prev].slice(0, 500));
                     setUnreadAlerts((n) => n + 1);
+                    break;
+                case 'live_transcript':
+                case 'live_transcript_status':
+                case 'live_caption_state':
+                    handleLiveTranscriptEvent(msg);
                     break;
                 default:
                     break;

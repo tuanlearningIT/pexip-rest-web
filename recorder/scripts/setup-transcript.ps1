@@ -68,6 +68,10 @@ $vadPath = Join-Path $Models 'ggml-silero-v5.1.2.bin'
 try { Download 'https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin' $vadPath }
 catch { Write-Warning "   Không tải được model VAD (bỏ qua, vẫn chạy được): $_"; $vadPath = '' }
 
+if (-not (Test-Path (Join-Path $Tools 'whisper-server.exe'))) {
+  Write-Warning '   Gói whisper.cpp không có whisper-server.exe — transcript TRỰC TIẾP sẽ không chạy (transcript sau họp vẫn chạy).'
+}
+
 Step 'Thử whisper-cli'
 & $exe --help *> $null
 if ($LASTEXITCODE -ne 0) {
@@ -114,6 +118,7 @@ SetVar 'WHISPER_MODEL' $modelPath
 if ($vadPath) { SetVar 'WHISPER_VAD_MODEL' $vadPath }
 if (-not $SkipOllama) { SetVar 'SUMMARY_PROVIDER' 'ollama'; SetVar 'SUMMARY_MODEL' $SummaryModel }
 SetVar 'ALLOW_EXTERNAL_AI' 'false'
+SetVar 'LIVE_TRANSCRIBE' 'auto'
 [IO.File]::WriteAllLines($envFile, $lines, (New-Object Text.UTF8Encoding($false)))
 Write-Host "   Đã ghi $envFile"
 

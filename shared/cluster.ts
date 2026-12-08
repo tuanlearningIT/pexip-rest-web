@@ -1,6 +1,8 @@
 // Hợp đồng dữ liệu cụm, trạng thái cuộc họp, danh bạ, lịch họp, VMR, CDR và branding
 // dùng chung giữa Frontend (src/) và Backend (server/).
 
+import type { LiveCue, LiveTranscriptStatus } from './recording.ts';
+
 export type Protocol = 'sip' | 'h323' | 'webrtc' | 'rtmp' | 'mssip' | 'auto';
 export type Role = 'chair' | 'guest';
 
@@ -302,4 +304,54 @@ export type ServerEvent =
     | { type: 'branding'; branding: BrandingConfig }
     | { type: 'license'; license: LicenseStatus }
     | { type: 'alert'; alert: Alert }
-    | { type: 'connection'; connected: boolean };
+    | { type: 'connection'; connected: boolean }
+    /** Câu transcript trực tiếp (chỉ khi cuộc họp đang được recorder ghi). */
+    | { type: 'live_transcript'; conferenceId: string; sessionId: string; cue: LiveCue; serverSkewMs: number }
+    | { type: 'live_transcript_status'; conferenceId: string; sessionId: string; status: LiveTranscriptStatus }
+    /** Trạng thái phụ đề trên layout cuộc họp (do người vận hành bật/tắt). */
+    | { type: 'live_caption_state'; conferenceId: string; state: LiveCaptionState };
+
+/** Tùy chọn hiện transcript trực tiếp lên layout cuộc họp (qua banner thông báo của Pexip). */
+export interface LiveCaptionOptions {
+    /** Giữ câu trên màn hình bao lâu sau khi hết lời (giây); 0 = giữ tới câu tiếp theo. */
+    holdSeconds: number;
+    /** Số ký tự tối đa mỗi lần hiện; câu dài được chia thành nhiều phần hiện lần lượt. */
+    maxChars: number;
+    /** Chữ đứng trước phụ đề, vd "Phụ đề: " (có thể để trống). */
+    prefix: string;
+    /** Tự động gắn tên người đang nói phía trước câu phụ đề (vd "tun: ..."). */
+    showSpeaker?: boolean;
+    /** Khi tắt phụ đề: trả lại banner cũ (true) hay để trống (false). */
+    restoreBanner: boolean;
+}
+
+export interface LiveCaptionState {
+    enabled: boolean;
+    options: LiveCaptionOptions;
+    /** Người bật / thời điểm bật. */
+    by?: string;
+    since?: number;
+    /** Dòng đang hiện trên layout (rỗng = không hiện). */
+    showing?: string;
+    /** Lỗi gần nhất khi gửi lên Pexip. */
+    error?: string;
+}
+
+export const DEFAULT_LIVE_CAPTION_OPTIONS: LiveCaptionOptions = {
+    holdSeconds: 6,
+    maxChars: 110,
+    prefix: '',
+    showSpeaker: true,
+    restoreBanner: true,
+};
+
+/** Lịch sử transcript trực tiếp của một cuộc họp (để màn hình mở sau vẫn thấy các câu trước). */
+export interface LiveTranscriptSnapshot {
+    conferenceId: string;
+    sessionId: string | null;
+    status: LiveTranscriptStatus;
+    cues: LiveCue[];
+    /** Chênh lệch đồng hồ recorder → backend (ms), cộng vào cue.at để ra giờ backend. */
+    serverSkewMs: number;
+    captions: LiveCaptionState;
+}

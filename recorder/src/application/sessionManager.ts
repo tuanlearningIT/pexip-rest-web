@@ -28,6 +28,9 @@ export class SessionManager implements SessionCallPort {
   private hangupPort: CallHangupPort | null = null;
   /** Gọi sau khi một bản ghi chốt xong (nối hàng đợi transcript). */
   private finalizedHook: ((info: RecordingInfo) => void) | null = null;
+  /** Transcript trực tiếp: tạo nơi nhận tiếng cho từng đoạn, báo khi phiên kết thúc. */
+  private liveAudio: ((sessionId: string, segment: number) => ((pcm: Buffer) => void) | null) | null = null;
+  private liveEnd: ((sessionId: string) => void) | null = null;
   /** Kiểm tra trước khi xóa (vd: đang tạo transcript thì không cho xóa). */
   private removeGuard: ((id: string) => void) | null = null;
 
@@ -57,6 +60,14 @@ export class SessionManager implements SessionCallPort {
 
   attachHangupPort(port: CallHangupPort) {
     this.hangupPort = port;
+  }
+
+  attachLiveTranscript(
+    sinkFor: (sessionId: string, segment: number) => ((pcm: Buffer) => void) | null,
+    end: (sessionId: string) => void,
+  ) {
+    this.liveAudio = sinkFor;
+    this.liveEnd = end;
   }
 
   attachPostProcessing(onFinalized: (info: RecordingInfo) => void, removeGuard: (id: string) => void) {
@@ -126,7 +137,9 @@ export class SessionManager implements SessionCallPort {
     if (check !== 'ok') return { ok: false, reason: check };
     const s = this.active.get(sessionId)!;
     const seg = s.newSegment();
-    const media = new CallMedia(s.id, s.dir, seg, this.emit);
+    let sink: ((pcm: Buffer) => void) | null = null;
+    try { sink = this.liveAudio?.(s.id, seg.index) ?? null; } catch (e) { log(`[${s.id}] không bật được transcript trực tiếp:`, (e as Error).message); }
+    const media = new CallMedia(s.id, s.dir, seg, this.emit, sink);
     s.call = media;
     return { ok: true, handle: media };
   }
@@ -155,6 +168,7 @@ export class SessionManager implements SessionCallPort {
       s.info.state = 'finalizing';
       await this.hangupPort?.hangupSession(id);
       this.active.delete(id);
+      try { this.liveEnd?.(id); } catch { /* không ảnh hưởng việc chốt bản ghi */ }
       await s.finalize(finalizeTs);
       this.emit({ type: 'finalized', sessionId: id, recording: s.info });
       this.afterFinalize(s.info);
@@ -213,10 +227,4 @@ export class SessionManager implements SessionCallPort {
   }
 
   activeSessions() { return [...this.active.values()]; }
-
-  async stopAll(reason: string): Promise<void> {
-    const activeStops = this.activeSessions().map((s) => this.stop(s.id, reason).catch(() => {}));
-    const inflightStops = [...this.stopping.values()].map((p) => p.catch(() => {}));
-    await Promise.all([...activeStops, ...inflightStops]);
-  }
 }

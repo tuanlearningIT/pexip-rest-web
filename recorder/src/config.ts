@@ -3,7 +3,7 @@
 // và BACKEND_EVENTS_URL=auto (tự trỏ về http://127.0.0.1:<BACKEND_PORT>/api/recorder/events).
 
 import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { availableParallelism } from 'node:os';
 import { env as readEnv, envBool } from '../../shared/node/env.ts';
 import { detectLocalIpv4 } from '../../shared/node/net.ts';
@@ -20,7 +20,7 @@ const resolvedPublicIp =
 const backendPort = Number(env('BACKEND_PORT', '4000'));
 const rawEventsUrl = env('BACKEND_EVENTS_URL', 'auto').trim();
 const resolvedEventsUrl =
-  !rawEventsUrl || rawEventsUrl.toLowerCase() === 'auto'
+  rawEventsUrl.toLowerCase() === 'auto'
     ? `http://127.0.0.1:${backendPort}/api/recorder/events`
     : rawEventsUrl.toLowerCase() === 'auto-lan'
       ? `http://${resolvedPublicIp}:${backendPort}/api/recorder/events`
@@ -81,8 +81,8 @@ if (!rawPublicIp || rawPublicIp.toLowerCase() === 'auto') {
   console.log(`[recorder] Tự nhận diện RECORDER_PUBLIC_IP = ${resolvedPublicIp}`);
 }
 
-/** Tìm whisper-cli (whisper.cpp) và model ggml khi chưa khai báo: tools/whisper cạnh recorder, C:\\whisper, PATH. */
-function resolveWhisper(rawBin: string, rawModel: string) {
+/** Tìm whisper-cli (whisper.cpp), model ggml và Silero VAD khi chưa khai báo: tools/whisper cạnh recorder, C:\\whisper, PATH. */
+function resolveWhisper(rawBin: string, rawModel: string, rawVad: string) {
   const exe = process.platform === 'win32' ? 'whisper-cli.exe' : 'whisper-cli';
   const roots = [join(process.cwd(), 'tools', 'whisper'), ...(process.platform === 'win32' ? [join('C:', 'whisper')] : ['/opt/whisper.cpp', '/usr/local/whisper.cpp'])];
   let bin = rawBin;
@@ -97,17 +97,39 @@ function resolveWhisper(rawBin: string, rawModel: string) {
   }
   let model = rawModel;
   if (!model) {
-    // Ưu tiên model tốt cho tiếng Việt
-    const prefer = ['ggml-large-v3-turbo.bin', 'ggml-large-v3-turbo-q8_0.bin', 'ggml-large-v3-turbo-q5_0.bin', 'ggml-large-v3.bin', 'ggml-large-v3-q5_0.bin', 'ggml-medium.bin', 'ggml-medium-q5_0.bin', 'ggml-small.bin'];
+    // Ưu tiên PhoWhisper chuyên tiếng Việt nếu có, sau đó tới các bản Whisper lớn
+    const prefer = [
+      'ggml-PhoWhisper-large.bin',
+      'ggml-PhoWhisper-large-q5_0.bin',
+      'ggml-PhoWhisper-medium.bin',
+      'ggml-PhoWhisper-medium-q5_0.bin',
+      'ggml-large-v3-turbo.bin',
+      'ggml-large-v3-turbo-q8_0.bin',
+      'ggml-large-v3-turbo-q5_0.bin',
+      'ggml-large-v3.bin',
+      'ggml-large-v3-q5_0.bin',
+      'ggml-medium.bin',
+      'ggml-medium-q5_0.bin',
+      'ggml-small.bin',
+    ];
     outer: for (const r of roots) {
       for (const dir of [join(r, 'models'), r]) {
         for (const f of prefer) if (existsSync(join(dir, f))) { model = join(dir, f); break outer; }
       }
     }
   }
-  return { bin, model };
+  let vadModel = rawVad;
+  if (!vadModel) {
+    const preferVad = ['ggml-silero-v5.1.2.bin', 'ggml-silero-v6.2.0.bin', 'silero-vad.bin'];
+    outerVad: for (const r of roots) {
+      for (const dir of [join(r, 'models'), r]) {
+        for (const f of preferVad) if (existsSync(join(dir, f))) { vadModel = join(dir, f); break outerVad; }
+      }
+    }
+  }
+  return { bin, model, vadModel };
 }
-const whisper = resolveWhisper(env('WHISPER_CPP_PATH', ''), env('WHISPER_MODEL', ''));
+const whisper = resolveWhisper(env('WHISPER_CPP_PATH', ''), env('WHISPER_MODEL', ''), env('WHISPER_VAD_MODEL', ''));
 const rawEngine = env('TRANSCRIBE_ENGINE', 'auto').trim().toLowerCase();
 
 const resolvedFfmpeg = resolveMediaBinary(env('FFMPEG_PATH', 'ffmpeg'), 'ffmpeg');
@@ -146,8 +168,8 @@ export const config = {
     prompt: env('TRANSCRIBE_PROMPT', 'Biên bản cuộc họp bằng tiếng Việt, có dấu câu đầy đủ.'),
     whisperPath: whisper.bin,
     whisperModel: whisper.model,
-    /** Model VAD Silero (ggml-silero-v5.1.2.bin) — bỏ đoạn im lặng, giảm câu "ảo giác". Trống = không dùng. */
-    whisperVadModel: env('WHISPER_VAD_MODEL', ''),
+    /** Model VAD Silero (ggml-silero-v5.1.2.bin) — tự tìm trong tools/whisper/models nếu để trống. */
+    whisperVadModel: whisper.vadModel,
     whisperThreads: Number(env('WHISPER_THREADS', String(Math.max(1, availableParallelism() - 1)))),
     /** Tham số thêm cho whisper-cli, cách nhau bằng khoảng trắng (vd: "-bs 5 -fa"). */
     whisperExtraArgs: env('WHISPER_EXTRA_ARGS', '').split(/\s+/).filter(Boolean),
@@ -156,6 +178,28 @@ export const config = {
     apiModel: env('TRANSCRIBE_MODEL', 'whisper-1'),
     /** Cắt âm thanh thành từng khúc (phút) khi gửi API — giới hạn dung lượng mỗi lần gửi. */
     chunkMinutes: Number(env('TRANSCRIBE_CHUNK_MINUTES', '10')),
+  },
+
+  /** Transcript trực tiếp trong lúc họp: cắt tiếng theo khoảng lặng, gửi từng câu cho whisper-server (model nạp sẵn). */
+  live: {
+    /** auto = bật khi có whisper-server cạnh whisper-cli (hoặc khai báo WHISPER_SERVER_URL) và có model. */
+    mode: env('LIVE_TRANSCRIBE', 'auto').trim().toLowerCase() as 'auto' | 'true' | 'false',
+    /** Dùng whisper-server có sẵn (vd http://127.0.0.1:8178). Trống = recorder tự chạy whisper-server. */
+    serverUrl: env('WHISPER_SERVER_URL', '').trim().replace(/\/+$/, ''),
+    serverPath: env('WHISPER_SERVER_PATH', '') ||
+      join(dirname(whisper.bin), process.platform === 'win32' ? 'whisper-server.exe' : 'whisper-server'),
+    serverPort: Number(env('WHISPER_SERVER_PORT', '8178')),
+    /** Model riêng cho trực tiếp (vd bản nhỏ hơn khi chỉ có CPU). Trống = dùng WHISPER_MODEL. */
+    model: env('WHISPER_LIVE_MODEL', '') || whisper.model,
+    threads: Number(env('WHISPER_LIVE_THREADS', String(Math.max(1, Math.min(8, availableParallelism() - 1))))),
+    /** Câu dài nhất (giây) trước khi buộc cắt. */
+    maxChunkSec: Number(env('LIVE_MAX_CHUNK_SEC', '12')),
+    /** Khoảng lặng (ms) coi là hết câu. */
+    silenceMs: Number(env('LIVE_SILENCE_MS', '700')),
+    /** Tối đa số câu chờ xử lý; vượt thì bỏ câu cũ nhất để chữ không trễ mãi. */
+    maxBacklog: Number(env('LIVE_MAX_BACKLOG', '6')),
+    /** Tắt whisper-server tự chạy sau bao nhiêu phút không còn cuộc họp nào (giải phóng RAM/VRAM). */
+    idleStopMinutes: Number(env('LIVE_IDLE_STOP_MINUTES', '10')),
   },
 
   /** Tóm tắt nội dung cuộc họp từ transcript. */

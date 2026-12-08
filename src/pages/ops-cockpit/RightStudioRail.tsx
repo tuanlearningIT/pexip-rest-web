@@ -4,14 +4,18 @@ import type { DialTarget } from '@contracts/cluster';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
 import { AddressBookDrawer } from '@/features/addressbook/AddressBookDrawer';
 import { LiveMonitorPanel } from '@/features/monitor/LiveMonitorPanel';
+import { LiveTranscriptPanel } from '@/features/monitor/LiveTranscriptPanel';
 import type { LiveMonitorStatus } from '@/hooks/usePexipLiveMonitor';
+import type { PexipParticipant } from '@/types/layout';
 import type { ActivePresenterInfo } from '@/types/pexip';
 
 interface RightStudioRailProps {
     onCloseRail: () => void;
     backendOnline: boolean;
+    recorderEnabled: boolean;
     isConnected: boolean;
     canControl: boolean;
+    participants: readonly PexipParticipant[];
     liveMonitorStatus: LiveMonitorStatus;
     liveMonitorError: string | null;
     remoteStream: MediaStream | null;
@@ -33,8 +37,10 @@ interface RightStudioRailProps {
 const RightStudioRailComponent: FC<RightStudioRailProps> = ({
     onCloseRail,
     backendOnline,
+    recorderEnabled,
     isConnected,
     canControl,
+    participants,
     liveMonitorStatus,
     liveMonitorError,
     remoteStream,
@@ -72,6 +78,18 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                     onStop={onStopMonitor}
                 />
             </div>
+
+            {/* TRANSCRIPT TRỰC TIẾP (chỉ hoạt động khi phòng đang ghi hình REC) */}
+            {backendOnline && (
+                <div style={styles.monitorSection}>
+                    <LiveTranscriptPanel
+                        conferenceAlias={conferenceAlias}
+                        participants={participants}
+                        recorderEnabled={recorderEnabled}
+                        canControl={canControl}
+                    />
+                </div>
+            )}
 
             {/* NỬA DƯỚI (FLEX: 1, CUỘN ĐỘC LẬP): Danh bạ & Mẫu họp */}
             {backendOnline && (

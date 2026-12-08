@@ -4,13 +4,23 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, statSync, unlinkSync } from 'node:fs';
 import { config } from '../config.ts';
 
+/** Lọc nhiễu nền + cân bằng âm lượng thời gian thực (độ trễ thấp) cho luồng PCM gửi whisper-server. */
+const LIVE_VOICE_FILTER = 'highpass=f=80,lowpass=f=7600,dynaudnorm=f=150:g=11:p=0.9:m=5';
+
 export class Capture {
   private proc: ChildProcess | null = null;
   private stderr = '';
   private exited: Promise<number | null> | null = null;
   private stopping = false;
 
-  constructor(public readonly label: string, private sdpPath: string, public readonly outPath: string, private withAudio: boolean) {}
+  constructor(
+    public readonly label: string,
+    private sdpPath: string,
+    public readonly outPath: string,
+    private withAudio: boolean,
+    /** Nhận thêm tiếng PCM s16le 16 kHz mono qua stdout (cho transcript trực tiếp). */
+    private onPcm?: (pcm: Buffer) => void,
+  ) {}
 
   start() {
     const isWin = process.platform === 'win32';
@@ -26,18 +36,30 @@ export class Capture {
       '-c:v', 'copy',
       '-flush_packets', '1',
       '-f', 'mpegts', '-y', this.outPath,
+      // Đầu ra phụ: tiếng thô đã lọc nhiễu & cân bằng âm lượng cho transcript trực tiếp (không ảnh hưởng file ghi)
+      ...(this.withAudio && this.onPcm
+        ? ['-map', '0:a', '-af', LIVE_VOICE_FILTER, '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-f', 's16le', 'pipe:1']
+        : []),
     ];
     const p = spawn(config.ffmpeg, args, {
-      stdio: [isWin ? 'pipe' : 'ignore', 'ignore', 'pipe'],
+      stdio: [isWin ? 'pipe' : 'ignore', this.onPcm && this.withAudio ? 'pipe' : 'ignore', 'pipe'],
       windowsHide: true,
     });
     this.proc = p;
     p.stdin?.on('error', () => {});
+    if (p.stdout && this.onPcm) {
+      const sink = this.onPcm;
+      // Luôn đọc hết stdout (kể cả khi transcript lỗi) để ffmpeg không bị nghẽn và làm hỏng file ghi.
+      p.stdout.on('data', (d: Buffer) => {
+        try { sink(d); } catch { /* bỏ qua lỗi transcript, không ảnh hưởng ghi hình */ }
+      });
+      p.stdout.on('error', () => {});
+    }
     p.stderr?.on('data', (d: Buffer) => {
       this.stderr = (this.stderr + d.toString()).slice(-4000);
     });
     this.exited = new Promise((resolve) => {
-      p.on('close', (code, sig) => {
+      p.on('exit', (code, sig) => {
         if (code !== 0 && sig !== 'SIGKILL' && !this.stopping) {
           console.error(`ffmpeg ${this.label} thoát mã ${code ?? sig}: ${this.lastError()}`);
         }
@@ -114,13 +136,26 @@ export async function finalizeTs(tsPath: string, mp4Path: string): Promise<{ siz
     if (existsSync(tsPath)) unlinkSync(tsPath);
     return null;
   }
-  const r = await run(
-    config.ffmpeg,
-    ['-hide_banner', '-loglevel', 'error', '-y', '-i', tsPath, '-map', '0', '-c', 'copy', '-movflags', '+faststart', mp4Path],
-    5 * 60_000,
-  );
-  if (r.code !== 0 || !existsSync(mp4Path)) {
-    throw new Error(`Chuyển ${tsPath} sang MP4 lỗi: ${r.err.trim().split('\n').pop()}`);
+  const attempts: string[][] = [
+    ['-hide_banner', '-loglevel', 'error', '-y', '-i', tsPath, '-map', '0:v?', '-map', '0:a?', '-c', 'copy', '-movflags', '+faststart', mp4Path],
+    ['-hide_banner', '-loglevel', 'error', '-y', '-i', tsPath, '-map', '0:v?', '-map', '0:a?', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', mp4Path],
+    ['-hide_banner', '-loglevel', 'error', '-y', '-i', tsPath, '-map', '0:v?', '-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', mp4Path],
+  ];
+  let lastErr = '';
+  let ok = false;
+  for (const args of attempts) {
+    const r = await run(config.ffmpeg, args, 5 * 60_000);
+    if (r.code === 0 && existsSync(mp4Path) && statSync(mp4Path).size > 0) {
+      ok = true;
+      break;
+    }
+    lastErr = r.err.trim().split('\n').pop() || lastErr;
+    if (existsSync(mp4Path)) {
+      try { unlinkSync(mp4Path); } catch { /* ignore */ }
+    }
+  }
+  if (!ok) {
+    throw new Error(`Chuyển ${tsPath} sang MP4 lỗi: ${lastErr}`);
   }
   unlinkSync(tsPath);
   return { size: statSync(mp4Path).size, durationSec: await probeDuration(mp4Path) };

@@ -3,11 +3,13 @@
 import http from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { atomicWriteJsonSync } from '../../../shared/node/fs.ts';
 import { HttpBodyError, readJsonBody, sendJson } from '../../../shared/node/http.ts';
 import { verifyBearerToken } from '../../../shared/node/security.ts';
 import { recordingsDir, type SessionManager } from '../application/sessionManager.ts';
 import type { TranscriptService } from '../application/transcriptService.ts';
-import type { RecordingSearchMode } from '../../../shared/recording.ts';
+import type { LiveTranscriptService } from '../application/liveTranscriptService.ts';
+import type { RecordingSearchMode, SpeakerTimelineSample } from '../../../shared/recording.ts';
 import { config } from '../config.ts';
 
 class HttpError extends Error {
@@ -64,7 +66,7 @@ function serveFile(req: http.IncomingMessage, res: http.ServerResponse, path: st
 
 const dialUri = (id: string) => `rec-${id}@${config.publicIp}${config.sipPort === 5060 ? '' : `:${config.sipPort}`}`;
 
-export function startApi(store: SessionManager, transcripts: TranscriptService) {
+export function startApi(store: SessionManager, transcripts: TranscriptService, live: LiveTranscriptService) {
   const server = http.createServer(async (req, res) => {
     try {
       let url: URL;
@@ -79,7 +81,7 @@ export function startApi(store: SessionManager, transcripts: TranscriptService) 
         return sendJson(res, 200, {
           ok: true,
           freePercent: store.freePercent(),
-          transcription: transcripts.status(),
+          transcription: { ...transcripts.status(), live: live.status() },
           activeSessions: store.activeSessions().map((s) => ({
             id: s.id,
             state: s.info.state,
@@ -113,16 +115,35 @@ export function startApi(store: SessionManager, transcripts: TranscriptService) 
       }
       const stopMatch = p.match(/^\/sessions\/([\w-]+)\/stop$/);
       if (stopMatch && req.method === 'POST') {
-        try {
-          return sendJson(res, 200, await store.stop(stopMatch[1]));
-        } catch (e) {
-          throw new HttpError(/Không tìm thấy/.test((e as Error).message) ? 404 : 409, (e as Error).message);
-        }
+        return sendJson(res, 200, await store.stop(stopMatch[1]));
       }
       const keyframeMatch = p.match(/^\/sessions\/([\w-]+)\/keyframe$/);
       if (keyframeMatch && req.method === 'POST') {
         store.get(keyframeMatch[1])?.call?.requestKeyframes();
         return sendJson(res, 200, { ok: true });
+      }
+      const speakersMatch = p.match(/^\/sessions\/([\w-]+)\/speakers$/);
+      if (speakersMatch && req.method === 'POST') {
+        const id = speakersMatch[1];
+        const dir = join(recordingsDir(), id);
+        if (!existsSync(dir)) throw new HttpError(404, 'Không tìm thấy thư mục phiên ghi');
+        const b = await readJsonBody(req, 2_000_000, 'Timeline người nói quá lớn');
+        const raw = Array.isArray(b.samples) ? b.samples : [];
+        const samples: SpeakerTimelineSample[] = [];
+        for (const item of raw) {
+          if (samples.length >= 20_000) break;
+          if (!item || typeof item !== 'object') continue;
+          const t = Number((item as { t?: unknown }).t);
+          const list = (item as { speakers?: unknown }).speakers;
+          if (!Number.isFinite(t) || !Array.isArray(list)) continue;
+          const speakers = list
+            .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+            .map((s) => s.trim().slice(0, 120))
+            .slice(0, 16);
+          samples.push({ t: Math.round(t), speakers });
+        }
+        atomicWriteJsonSync(join(dir, 'speakers.json'), samples);
+        return sendJson(res, 200, { ok: true, count: samples.length });
       }
       if (p === '/recordings' && req.method === 'GET') return sendJson(res, 200, store.listFromDisk());
       if (p === '/recordings/search' && req.method === 'GET') {
@@ -156,14 +177,10 @@ export function startApi(store: SessionManager, transcripts: TranscriptService) 
         }
         if (req.method === 'PATCH') {
           const b = await readJsonBody(req, 100_000, 'Dữ liệu quá lớn');
-          try {
-            return sendJson(res, 200, store.update(recMatch[1], {
-              title: typeof b.title === 'string' ? b.title : undefined,
-              description: typeof b.description === 'string' ? b.description : undefined,
-            }));
-          } catch (e) {
-            throw new HttpError(/Không tìm thấy/.test((e as Error).message) ? 404 : 400, (e as Error).message);
-          }
+          return sendJson(res, 200, store.update(recMatch[1], {
+            title: typeof b.title === 'string' ? b.title : undefined,
+            description: typeof b.description === 'string' ? b.description : undefined,
+          }));
         }
         if (req.method === 'DELETE') {
           try { store.remove(recMatch[1]); } catch (e) {

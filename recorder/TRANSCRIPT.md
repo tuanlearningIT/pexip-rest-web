@@ -9,6 +9,8 @@ Sau khi một bản ghi chốt xong, recorder tự làm tuần tự (từng bả
    - `transcript.txt`: toàn văn có mốc `[HH:MM:SS]`; `transcript.json` dùng cho giao diện và tìm kiếm.
 4. Tóm tắt bằng mô hình ngôn ngữ chạy **nội bộ** (Ollama) → `summary.md`.
 
+**Transcript trực tiếp:** trong lúc phòng đang ghi (REC), recorder cắt tiếng theo từng câu (theo khoảng lặng, tối đa 12 giây) và gửi cho **whisper-server** (cùng gói whisper.cpp, model nạp sẵn trong bộ nhớ). Mỗi câu hiện ngay ở khung **Transcript trực tiếp** trong cột Giám sát, kèm tên người nói (theo tín hiệu "đang nói" của Pexip). Bản này để theo dõi nhanh; transcript SRT đầy đủ, chính xác hơn vẫn được tạo sau cuộc họp.
+
 Không có gì được gửi ra Internet: `ALLOW_EXTERNAL_AI=false` (mặc định) chặn mọi địa chỉ AI không thuộc localhost / mạng LAN.
 
 ## Cài tự động (khuyến nghị)
@@ -26,14 +28,6 @@ Script sẽ:
 - ghi các biến vào `recorder\.env`.
 
 Tùy chọn: `setup-transcript.cmd -CpuOnly` (ép bản CPU), `-Model ggml-medium.bin`, `-SummaryModel qwen2.5:14b`, `-SkipOllama`.
-
-> **Lưu ý khi chạy trên Windows / PowerShell 5.1:**
-> - Nếu script dừng ở bước `==> Thử whisper-cli` với lỗi `NativeCommandError`: chạy thử `.\recorder\tools\whisper\whisper-cli.exe --help`.
->   - Nếu vẫn in ra hướng dẫn bình thường: `whisper-cli` và model đã xong, chỉ cần làm tiếp bước cài Ollama và kiểm tra `recorder\.env` bên dưới.
->   - Nếu báo thiếu DLL CUDA (`cublas64_*.dll`…) do máy không có GPU NVIDIA: xóa `*.exe`, `*.dll` trong `recorder\tools\whisper\` (giữ lại thư mục `models\`) rồi chạy lại `recorder\scripts\setup-transcript.cmd -CpuOnly`.
-> - Sau khi cài Ollama qua `winget`, cửa sổ PowerShell hiện tại chưa nhận `PATH` mới: mở PowerShell mới để chạy `ollama pull qwen2.5:7b`, hoặc chạy `& "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" pull qwen2.5:7b`. Nếu cửa sổ **Run Ollama** bật lên, có thể đóng lại (Ollama vẫn chạy nền ở khay hệ thống).
-> - Nếu script dừng sớm trước khi ghi `recorder\.env`, kiểm tra/thêm các dòng sau vào `recorder\.env`:
->   `TRANSCRIBE_ENGINE=auto`, `TRANSCRIBE_AUTO=true`, `TRANSCRIBE_LANGUAGE=vi`, `WHISPER_VAD_MODEL=recorder\tools\whisper\models\ggml-silero-v5.1.2.bin`, `SUMMARY_PROVIDER=ollama`, `SUMMARY_MODEL=qwen2.5:7b`.
 
 Máy recorder không có Internet: chạy script trên một máy khác có mạng, rồi chép cả thư mục `recorder\tools\whisper\` sang, và cài Ollama offline (chép thư mục `%USERPROFILE%\.ollama\models`).
 
@@ -71,11 +65,33 @@ Với `TRANSCRIBE_ENGINE=auto` (mặc định) recorder tự nhận ra whisper-c
 
 Ollama đặt trên máy khác trong LAN cũng được: `SUMMARY_API_URL=http://10.9.30.50:11434/v1`.
 
-## 3. Khởi động lại recorder
+## 3. Transcript trực tiếp
+
+Không cần cài thêm: `whisper-server.exe` nằm sẵn trong gói whisper.cpp (cạnh `whisper-cli.exe`). Với `LIVE_TRANSCRIBE=auto`, recorder tự chạy whisper-server khi bắt đầu ghi và tự tắt sau 10 phút không có phòng nào ghi.
+
+- **Độ trễ**: chữ hiện sau khi người nói ngừng câu khoảng 1–3 giây với GPU NVIDIA; chỉ có CPU thì lâu hơn và có thể không theo kịp — khi đó khung hiện "Không theo kịp" và bỏ qua một số câu (bản đầy đủ vẫn có sau cuộc họp). Có thể đặt `WHISPER_LIVE_MODEL` là model nhỏ hơn cho phần trực tiếp.
+- **Bộ nhớ**: whisper-server giữ model trong RAM/VRAM (~2 GB với large-v3-turbo) suốt lúc ghi.
+- **Máy GPU riêng**: chạy `whisper-server.exe -m models\ggml-large-v3-turbo.bin -l vi --host 0.0.0.0 --port 8178` trên máy đó và đặt `WHISPER_SERVER_URL=http://<ip-máy-đó>:8178` (phải là IP LAN).
+- **Tên người nói** lấy từ tín hiệu "đang nói" (VAD) của Pexip qua phiên điều khiển của console — gần đúng khi nhiều người nói chen nhau; các câu trước lúc mở màn hình không có tên.
+
+### Phụ đề trên layout cuộc họp
+
+Trong khung **Transcript trực tiếp** (cột Giám sát), bấm nút màn hình ở góc phải để mở tùy chọn, rồi **Hiện phụ đề trên layout**. Từ đó mỗi câu nói được đặt làm *banner thông báo* của cuộc họp (Client API `set_message_text`), nên mọi điểm cầu, luồng streaming và cả bản ghi đều thấy. Người vận hành bật/tắt được bất cứ lúc nào trong cuộc họp (vd chỉ bật trong phần phát biểu chính). Backend gửi phụ đề, nên đóng trình duyệt thì phụ đề vẫn chạy cho tới khi tắt hoặc cuộc họp kết thúc.
+
+Tùy chọn:
+- **Giữ chữ sau khi hết lời**: 3 / 6 / 10 / 20 giây, hoặc giữ tới câu sau.
+- **Độ dài mỗi lần hiện**: câu dài hơn được chia theo từ, hiện lần lượt; nói dồn dập thì bỏ bớt phần cũ để chữ không tụt xa lời nói.
+- **Chữ đứng trước**: vd `Phụ đề: `.
+- **Khi tắt, trả lại banner thông báo đang có**: banner đặt trước khi bật phụ đề được khôi phục.
+
+Lưu ý: trong lúc bật, banner thông báo thường bị phụ đề thay thế; phụ đề đến sau lời nói vài giây (bằng độ trễ của transcript trực tiếp). Bật/tắt được ghi vào nhật ký kiểm toán.
+
+## 4. Khởi động lại recorder
 
 Dòng log khi chạy cho biết cấu hình đã nhận:
 
 ```
+[recorder] Transcript trực tiếp: whisper-server (máy recorder)
 [recorder] Transcript: whisper.cpp · tự động: bật · ngôn ngữ: vi | Tóm tắt: qwen2.5:7b (127.0.0.1:11434)
 ```
 
@@ -97,3 +113,6 @@ Các bản ghi cũ: mở bản ghi trên giao diện → **Tạo transcript**.
 | Lỗi tóm tắt `model not found` | Chưa `ollama pull` đúng tên trong `SUMMARY_MODEL`. |
 | `… trỏ ra ngoài mạng nội bộ — bị chặn` | Đúng thiết kế. Chỉ đặt `ALLOW_EXTERNAL_AI=true` khi đơn vị cho phép gửi dữ liệu ra ngoài. |
 | Có câu lạ ở đoạn im lặng | Bật `WHISPER_VAD_MODEL`. |
+| Khung Transcript trực tiếp báo "Chưa bật" | Không thấy `whisper-server.exe` cạnh `whisper-cli.exe` — chạy lại `setup-transcript.cmd`, hoặc đặt `WHISPER_SERVER_PATH`. |
+| "Đang nạp model…" mãi, rồi báo lỗi | Xem log recorder dòng `[live]`; thường do thiếu RAM/VRAM hoặc cổng 8178 bị chiếm (đổi `WHISPER_SERVER_PORT`). |
+| "Không theo kịp" | Máy chậm hơn tốc độ nói: dùng GPU, đặt `WHISPER_LIVE_MODEL` nhỏ hơn, hoặc trỏ `WHISPER_SERVER_URL` sang máy GPU. |

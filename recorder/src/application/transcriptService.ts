@@ -14,7 +14,9 @@ import type {
   RecordingSearchHit,
   RecordingSearchMode,
   RecordingTranscript,
+  SpeakerTimelineSample,
   TranscriptCue,
+  TranscriptStatus,
 } from '../../../shared/recording.ts';
 import { foldText, matchesAll, queryTerms } from '../../../shared/textSearch.ts';
 import { config } from '../config.ts';
@@ -39,9 +41,41 @@ export interface RecordingSource {
 interface IndexedTranscript {
   mtime: number;
   summaryMtime: number;
-  cues: { segment: number; start: number; end: number; text: string; folded: string }[];
+  cues: { segment: number; start: number; end: number; text: string; speaker?: string; folded: string }[];
   folded: string;
   summaryFolded: string;
+}
+
+const SPEAKER_FALLBACK_LOOKBACK_MS = 4_000;
+
+/** Đối chiếu mốc thời gian thực của câu nói [fromMs, toMs] với timeline VAD đã lưu trong speakers.json. */
+function attributeTimelineSpeaker(samples: readonly SpeakerTimelineSample[], fromMs: number, toMs: number): string | undefined {
+  if (!samples.length || toMs <= fromMs) return undefined;
+  const total = new Map<string, number>();
+  for (let i = 0; i < samples.length; i++) {
+    const a = Math.max(fromMs, samples[i].t);
+    const nextT = i + 1 < samples.length ? samples[i + 1].t : toMs;
+    const b = Math.min(toMs, nextT);
+    if (b <= a) continue;
+    for (const spk of samples[i].speakers) {
+      if (spk) total.set(spk, (total.get(spk) ?? 0) + (b - a));
+    }
+  }
+  let best: string | undefined;
+  let bestMs = 0;
+  for (const [spk, ms] of total) {
+    if (ms > bestMs) {
+      best = spk;
+      bestMs = ms;
+    }
+  }
+  if (best && bestMs >= (toMs - fromMs) * 0.15) return best;
+  for (let i = samples.length - 1; i >= 0; i--) {
+    if (samples[i].t <= toMs && samples[i].t >= fromMs - SPEAKER_FALLBACK_LOOKBACK_MS && samples[i].speakers.length > 0) {
+      return samples[i].speakers[0];
+    }
+  }
+  return undefined;
 }
 
 const dirOf = (id: string) => join(recordingsDir(), id);
@@ -56,6 +90,7 @@ export class TranscriptService {
   constructor(
     private readonly source: RecordingSource,
     private readonly emit: RecorderEventEmitter,
+    private readonly beforeJob?: () => void,
   ) {
     this.engine = TranscriptService.safe(createEngine, 'nhận dạng giọng nói');
     this.summarizer = TranscriptService.safe(createSummarizer, 'tóm tắt');
@@ -152,32 +187,75 @@ export class TranscriptService {
     }
   }
 
+  private readSpeakers(id: string): SpeakerTimelineSample[] {
+    const p = join(dirOf(id), 'speakers.json');
+    if (!existsSync(p)) return [];
+    try {
+      const raw = JSON.parse(readFileSync(p, 'utf8'));
+      if (!Array.isArray(raw)) return [];
+      return raw
+        .filter((x): x is SpeakerTimelineSample =>
+          Boolean(x) && typeof x.t === 'number' && Number.isFinite(x.t) && Array.isArray(x.speakers),
+        )
+        .sort((a, b) => a.t - b.t);
+    } catch {
+      return [];
+    }
+  }
+
   private async runTranscribe(id: string): Promise<void> {
     const engine = this.engine!;
     const info = this.source.read(id);
     if (!info) return;
+    this.beforeJob?.();
     const segs = info.segments.filter((s) => s.main);
     const total = segs.reduce((a, s) => a + Math.max(1, s.main!.durationSec ?? 1), 0);
+    const speakerSamples = this.readSpeakers(id);
     let doneSec = 0;
     let lastEmit = -10;
-    const setProgress = (pct: number) => {
-      if (pct - lastEmit < 5 && pct < 100) return;
+    let lastStage: TranscriptStatus['stage'] | undefined = 'extracting';
+    const setProgress = (pct: number, stage?: TranscriptStatus['stage']) => {
+      const nextStage = stage ?? lastStage;
+      if (nextStage === lastStage && pct - lastEmit < 5 && pct < 100) return;
       lastEmit = pct;
-      this.patch(id, (r) => { if (r.transcript) { r.transcript.progress = pct; r.transcript.updatedAt = Date.now(); } });
+      lastStage = nextStage;
+      this.patch(id, (r) => {
+        if (r.transcript) {
+          r.transcript.progress = pct;
+          if (nextStage) r.transcript.stage = nextStage;
+          r.transcript.updatedAt = Date.now();
+        }
+      });
     };
-    this.patch(id, (r) => { r.transcript = { state: 'running', engine: engine.name, language: config.transcribe.language, progress: 0, updatedAt: Date.now() }; });
-    log(`[${id}] bắt đầu nhận dạng ${segs.length} đoạn bằng ${engine.name}`);
+    this.patch(id, (r) => {
+      r.transcript = {
+        state: 'running',
+        engine: engine.name,
+        language: config.transcribe.language,
+        progress: 0,
+        stage: 'extracting',
+        updatedAt: Date.now(),
+      };
+    });
+    log(`[${id}] bắt đầu nhận dạng ${segs.length} đoạn bằng ${engine.name}${speakerSamples.length ? ` (${speakerSamples.length} mốc người nói)` : ''}`);
     const started = Date.now();
     try {
       const result: RecordingTranscript['segments'] = [];
       for (const seg of segs) {
         const dur = Math.max(1, seg.main!.durationSec ?? 1);
-        const cues = await engine.transcribe(
+        const rawCues = await engine.transcribe(
           join(dirOf(id), seg.main!.name),
           join(dirOf(id), `.tx-seg-${String(seg.index).padStart(3, '0')}`),
           dur,
-          (f) => setProgress(Math.min(99, Math.round(((doneSec + f * dur) / total) * 100))),
+          (f, stage) => setProgress(Math.min(99, Math.round(((doneSec + f * dur) / total) * 100)), stage),
         );
+        const baseMs = seg.mainStartedAt ?? seg.startedAt;
+        const cues: TranscriptCue[] = speakerSamples.length
+          ? rawCues.map((c) => {
+              const speaker = attributeTimelineSpeaker(speakerSamples, baseMs + c.start * 1000, baseMs + c.end * 1000);
+              return speaker ? { ...c, speaker } : c;
+            })
+          : rawCues;
         doneSec += dur;
         const srtName = seg.main!.name.replace(/\.mp4$/i, '.srt');
         writeFileSync(join(dirOf(id), srtName), '﻿' + toSrt(cues), 'utf8');
@@ -221,6 +299,7 @@ export class TranscriptService {
     if (!info || info.summary?.state !== 'pending' || !this.summarizer) return;
     const tPath = join(dirOf(id), 'transcript.json');
     if (!existsSync(tPath)) return;
+    this.beforeJob?.();
     const doc = JSON.parse(readFileSync(tPath, 'utf8')) as RecordingTranscript;
     this.patch(id, (r) => { r.summary = { state: 'running', engine: this.summarizer!.name, updatedAt: Date.now() }; });
     try {
@@ -243,14 +322,14 @@ export class TranscriptService {
     }
   }
 
-  /** Văn bản thuần: mỗi đoạn một tiêu đề, mỗi câu "[HH:MM:SS] nội dung" (giờ tính từ đầu đoạn). */
+  /** Văn bản thuần: mỗi đoạn một tiêu đề, mỗi câu "[HH:MM:SS] Tên: nội dung" (giờ tính từ đầu đoạn). */
   private plainText(info: RecordingInfo, segs: { index: number; cues: TranscriptCue[] }[]): string {
     const multi = segs.length > 1;
     return segs
       .map((s) => {
         const seg = info.segments.find((x) => x.index === s.index);
         const head = multi ? `--- Đoạn ${s.index}${seg ? ` (bắt đầu ${new Date(seg.mainStartedAt ?? seg.startedAt).toLocaleTimeString('vi-VN')})` : ''} ---\n` : '';
-        return head + s.cues.map((c) => `[${clock(c.start)}] ${c.text}`).join('\n');
+        return head + s.cues.map((c) => `[${clock(c.start)}] ${c.speaker ? `${c.speaker}: ` : ''}${c.text}`).join('\n');
       })
       .join('\n\n') + '\n';
   }
@@ -289,7 +368,16 @@ export class TranscriptService {
     if (cached && cached.mtime === mtime && cached.summaryMtime === summaryMtime) return cached;
     const doc = this.read(id);
     if (!doc) return null;
-    const cues = doc.segments.flatMap((s) => s.cues.map((c) => ({ segment: s.index, start: c.start, end: c.end, text: c.text, folded: foldText(c.text) })));
+    const cues = doc.segments.flatMap((s) =>
+      s.cues.map((c) => ({
+        segment: s.index,
+        start: c.start,
+        end: c.end,
+        text: c.text,
+        ...(c.speaker ? { speaker: c.speaker } : {}),
+        folded: foldText(c.speaker ? `${c.speaker} ${c.text}` : c.text),
+      })),
+    );
     const summary = doc.summary ?? (summaryMtime ? readFileSync(sp, 'utf8') : '');
     const entry: IndexedTranscript = { mtime, summaryMtime, cues, folded: cues.map((c) => c.folded).join(' '), summaryFolded: foldText(summary) };
     this.index.set(id, entry);
@@ -314,7 +402,13 @@ export class TranscriptService {
             let hits = ix.cues.filter((c) => matchesAll(c.folded, terms));
             if (!hits.length) hits = ix.cues.filter((c) => terms.some((t) => c.folded.includes(t)));
             totalMatches = hits.length;
-            matches = hits.slice(0, perRecording).map(({ segment, start, end, text }) => ({ segment, start, end, text }));
+            matches = hits.slice(0, perRecording).map(({ segment, start, end, text, speaker }) => ({
+              segment,
+              start,
+              end,
+              text,
+              ...(speaker ? { speaker } : {}),
+            }));
           }
         }
       }

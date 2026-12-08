@@ -639,6 +639,11 @@ export const RecordingsView: FC = () => {
                                                         {formatDuration(Math.floor(m.start))}
                                                     </span>
                                                     <span>
+                                                        {m.speaker && (
+                                                            <strong style={{ color: 'var(--text-accent)', marginRight: 4 }}>
+                                                                <Highlight text={m.speaker} terms={terms} />:
+                                                            </strong>
+                                                        )}
                                                         <Highlight text={m.text} terms={terms} />
                                                     </span>
                                                 </button>
@@ -673,7 +678,13 @@ const TranscriptBadge: FC<{ rec: RecordingInfo }> = ({ rec }) => {
     if (!t || t.state === 'disabled') return <span style={{ color: 'var(--text-muted)' }}>—</span>;
     if (t.state === 'pending') return <span className="ops-badge ops-badge--amber">Chờ xử lý</span>;
     if (t.state === 'running') {
-        return <span className="ops-badge ops-badge--amber">Đang nhận dạng {t.progress ?? 0}%</span>;
+        const label =
+            t.stage === 'extracting'
+                ? 'Đang tách âm thanh…'
+                : t.stage === 'loading'
+                    ? 'Đang nạp model…'
+                    : `Đang nhận dạng ${t.progress ?? 0}%`;
+        return <span className="ops-badge ops-badge--amber">{label}</span>;
     }
     if (t.state === 'error') {
         return (

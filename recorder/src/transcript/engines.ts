@@ -6,12 +6,12 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { basename } from 'node:path';
-import type { TranscriptCue } from '../../../shared/recording.ts';
+import type { TranscriptCue, TranscriptStatus } from '../../../shared/recording.ts';
 import { config } from '../config.ts';
 import { assertInternal } from './internalOnly.ts';
 import { cleanCues, parseSrt } from './srt.ts';
 
-export type ProgressFn = (fraction: number) => void;
+export type ProgressFn = (fraction: number, stage?: TranscriptStatus['stage']) => void;
 
 export interface TranscribeEngine {
   readonly name: string;
@@ -35,13 +35,23 @@ function run(bin: string, args: string[], onStderr?: (chunk: string) => void, ti
 
 const lastLines = (s: string, n = 2) => s.trim().split(/\r?\n/).slice(-n).join(' | ');
 
-/** Tách tiếng từ MP4: mono 16 kHz (định dạng Whisper cần). */
+/** Lọc nhiễu nền tần số thấp/cao + chuẩn hóa âm lượng (EBU R128) trước khi đưa vào Whisper. */
+const VOICE_ENHANCE_FILTER = 'highpass=f=80,lowpass=f=7600,loudnorm=I=-16:TP=-1.5:LRA=11';
+
+/** Tách tiếng từ MP4: mono 16 kHz (định dạng Whisper cần), có lọc nhiễu & nâng chuẩn âm lượng. */
 async function extractAudio(src: string, out: string, opts: { start?: number; length?: number; codec: 'wav' | 'flac' }) {
   const args = ['-hide_banner', '-loglevel', 'error', '-y'];
   if (opts.start) args.push('-ss', String(opts.start));
   args.push('-i', src);
   if (opts.length) args.push('-t', String(opts.length));
-  args.push('-vn', '-ac', '1', '-ar', '16000', ...(opts.codec === 'wav' ? ['-c:a', 'pcm_s16le'] : ['-c:a', 'flac']), out);
+  args.push(
+    '-vn',
+    '-af', VOICE_ENHANCE_FILTER,
+    '-ac', '1',
+    '-ar', '16000',
+    ...(opts.codec === 'wav' ? ['-c:a', 'pcm_s16le'] : ['-c:a', 'flac']),
+    out,
+  );
   const r = await run(config.ffmpeg, args);
   if (r.code !== 0 || !existsSync(out)) throw new Error(`Không tách được âm thanh: ${lastLines(r.err)}`);
 }
@@ -58,19 +68,24 @@ class WhisperCppEngine implements TranscribeEngine {
       throw new Error(`Không thấy model Whisper (WHISPER_MODEL=${t.whisperModel || 'chưa đặt'}) — tải ggml-large-v3-turbo.bin vào recorder/tools/whisper/models`);
     }
     const wav = `${workBase}.wav`;
+    onProgress(0.02, 'extracting');
     await extractAudio(mediaPath, wav, { codec: 'wav' });
     try {
+      onProgress(0.08, 'loading');
       const args = [
         '-m', t.whisperModel, '-f', wav, '-l', t.language || 'auto',
-        '-t', String(t.whisperThreads), '-osrt', '-of', workBase, '-pp',
+        '-t', String(t.whisperThreads), '-sns', '-nth', '0.65', '-et', '2.20',
+        '-osrt', '-of', workBase, '-pp',
         ...(t.prompt ? ['--prompt', t.prompt] : []),
-        ...(t.whisperVadModel && existsSync(t.whisperVadModel) ? ['--vad', '-vm', t.whisperVadModel] : []),
+        ...(t.whisperVadModel && existsSync(t.whisperVadModel)
+          ? ['--vad', '-vm', t.whisperVadModel, '--vad-threshold', '0.50', '--vad-speech-pad-ms', '120']
+          : []),
         ...t.whisperExtraArgs,
       ];
       const r = await run(t.whisperPath, args, (chunk) => {
         // whisper_print_progress_callback: progress =  45%
         const m = [...chunk.matchAll(/progress\s*=\s*(\d+)%/g)].pop();
-        if (m) onProgress(Number(m[1]) / 100);
+        if (m) onProgress(0.08 + (Number(m[1]) / 100) * 0.91, 'transcribing');
       });
       const srt = `${workBase}.srt`;
       if (r.code !== 0 || !existsSync(srt)) {
@@ -107,8 +122,10 @@ class OpenAiCompatibleEngine implements TranscribeEngine {
     const cues: TranscriptCue[] = [];
     for (let start = 0, i = 0; start < total; start += chunk, i++) {
       const part = `${workBase}-${i}.flac`;
+      onProgress(Math.max(0.02, start / total), 'extracting');
       await extractAudio(mediaPath, part, { start, length: chunk, codec: 'flac' });
       try {
+        onProgress(Math.max(0.05, (start + chunk * 0.2) / total), 'transcribing');
         const form = new FormData();
         form.append('file', new Blob([readFileSync(part)], { type: 'audio/flac' }), basename(part));
         form.append('model', t.apiModel);
@@ -134,7 +151,7 @@ class OpenAiCompatibleEngine implements TranscribeEngine {
       } finally {
         rmSync(part, { force: true });
       }
-      onProgress(Math.min(1, (start + chunk) / total));
+      onProgress(Math.min(1, (start + chunk) / total), 'transcribing');
     }
     return cleanCues(cues);
   }

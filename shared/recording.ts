@@ -34,6 +34,8 @@ export interface TranscriptStatus {
     language?: string;
     /** 0–100 khi đang chạy. */
     progress?: number;
+    /** Bước chi tiết khi đang chạy để tránh cảm giác treo ở 0%. */
+    stage?: 'extracting' | 'loading' | 'transcribing';
     error?: string;
     updatedAt?: number;
     /** Số câu (cue) đã nhận dạng. */
@@ -52,6 +54,16 @@ export interface TranscriptCue {
     start: number;
     end: number;
     text: string;
+    /** Tên điểm cầu / người phát biểu chính của câu (nếu có dữ liệu VAD). */
+    speaker?: string;
+}
+
+/** Mốc ghi nhận người đang nói theo thời gian thực (lưu trong speakers.json cạnh meta.json). */
+export interface SpeakerTimelineSample {
+    /** Epoch ms (theo đồng hồ backend). */
+    t: number;
+    /** Danh sách tên hiển thị đang có tiếng nói (VAD > 0); rỗng nếu im lặng. */
+    speakers: string[];
 }
 
 export interface RecordingTranscript {
@@ -71,7 +83,7 @@ export interface RecordingSearchHit {
     /** Khớp ở tiêu đề / mô tả / phòng / người ghi. */
     titleMatch: boolean;
     /** Các câu transcript khớp (tối đa vài câu đầu). */
-    matches: { segment: number; start: number; end: number; text: string }[];
+    matches: { segment: number; start: number; end: number; text: string; speaker?: string }[];
     totalMatches: number;
     /** Khớp trong bản tóm tắt. */
     summaryMatch: boolean;
@@ -103,7 +115,34 @@ export type RecorderEvent =
     | { type: 'finalized'; sessionId: string; recording: RecordingInfo }
     | { type: 'error'; sessionId: string; message: string }
     /** Recorder đổi trạng thái transcript / tóm tắt của một bản ghi. */
-    | { type: 'transcript_state'; sessionId: string; title: string; transcript: TranscriptStatus; summary: SummaryStatus | undefined };
+    | { type: 'transcript_state'; sessionId: string; title: string; transcript: TranscriptStatus; summary: SummaryStatus | undefined }
+    /** Một câu transcript trực tiếp trong lúc đang họp. */
+    | { type: 'live_transcript'; sessionId: string; cue: LiveCue; emittedAt: number }
+    /** Trạng thái transcript trực tiếp của một phiên ghi. */
+    | { type: 'live_status'; sessionId: string; status: LiveTranscriptStatus };
+
+/** Câu nói nhận dạng trực tiếp (gần thời gian thực) trong lúc họp. */
+export interface LiveCue {
+    /** Duy nhất trong phiên: "<đoạn>-<mẫu bắt đầu>". */
+    id: string;
+    segment: number;
+    /** Giây tính từ đầu file seg-NNN-main của đoạn. */
+    start: number;
+    end: number;
+    /** Thời điểm thực (epoch ms, theo đồng hồ máy recorder) lúc câu bắt đầu / kết thúc. */
+    at: number;
+    endAt: number;
+    text: string;
+}
+
+export interface LiveTranscriptStatus {
+    /** starting: đang nạp model; on: đang chạy; lagging: xử lý không kịp, đã bỏ bớt; error; off: không bật. */
+    state: 'starting' | 'on' | 'lagging' | 'error' | 'off';
+    message?: string;
+    engine?: string;
+    /** Độ trễ trung bình (ms) từ lúc nói xong tới lúc có chữ. */
+    latencyMs?: number;
+}
 
 // ---------------------------------------------------------------------------
 // Người dùng và phân quyền (RBAC 4 vai trò)
