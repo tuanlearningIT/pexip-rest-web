@@ -276,13 +276,23 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
 
     const disconnectedRows = useMemo(() => {
         const connectingAliasIndex = buildAliasIndex(connectingRows.map((c) => c.alias));
-        return opsParticipants.filter(
-            (op) =>
-                (op.state === 'disconnected' || op.state === 'failed') &&
-                !liveParticipantLookup.ids.has(op.id) &&
-                !matchesAliasIndex(op.alias, liveParticipantLookup.aliasIndex) &&
-                !matchesAliasIndex(op.alias, connectingAliasIndex)
-        );
+        const seenAliases = new Set<string>();
+        const out: OpsParticipant[] = [];
+        for (const op of opsParticipants) {
+            if (
+                (op.state !== 'disconnected' && op.state !== 'failed') ||
+                liveParticipantLookup.ids.has(op.id) ||
+                matchesAliasIndex(op.alias, liveParticipantLookup.aliasIndex) ||
+                matchesAliasIndex(op.alias, connectingAliasIndex)
+            ) {
+                continue;
+            }
+            const norm = op.alias.trim().toLowerCase();
+            if (norm && seenAliases.has(norm)) continue;
+            if (norm) seenAliases.add(norm);
+            out.push(op);
+        }
+        return out;
     }, [connectingRows, liveParticipantLookup, opsParticipants]);
 
     const counts = useMemo(() => {

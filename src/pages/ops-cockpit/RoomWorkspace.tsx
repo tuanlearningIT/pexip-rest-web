@@ -14,7 +14,7 @@ import {
     type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { AlertCircle, PhoneOutgoing, SlidersHorizontal, Users, X } from 'lucide-react';
-import type { DialTarget, Role } from '@contracts/cluster';
+import type { DialTarget, OpsParticipant, Role } from '@contracts/cluster';
 import { DIAL_DRAG_MIME, isSameEndpointAlias, normalizeEndpointAlias } from '@contracts/constants';
 import { getActiveDialDrag, hasActiveDialDrag, setActiveDialDrag } from '@/constants/dnd';
 import { DEFAULT_SELECTED_ENDPOINT } from '@/constants/endpoints';
@@ -41,9 +41,11 @@ import {
     ensureCustomLayoutSynced,
     getCustomLayoutsVersion,
     getMainSlotCount,
+    getSelectableLayoutOptions,
     normalizePexipLayoutCode,
     resolveLayoutGeometry,
     subscribeCustomLayouts,
+    syncCustomLayoutsFromBackend,
 } from '@/utils/layout';
 import { ParticipantGroupPanel } from '@/features/participants/ParticipantGroupPanel';
 import { RaisedHandsQueue } from '@/features/participants/RaisedHandsQueue';
@@ -67,7 +69,6 @@ const LazyMeetingOpsToolbar = lazy(() =>
     import('@/features/ops-toolbar/MeetingOpsToolbar').then((m) => ({ default: m.MeetingOpsToolbar }))
 );
 
-const FALLBACK_QUICK_LAYOUTS = ['1:0', '1:1', '1:7', '2:21', '2x2', '3x3', '4x4', 'ac'];
 const DEFAULT_STANDBY_LAYOUT = '1:7';
 
 type WorkbenchTab = 'participants' | 'ops';
@@ -204,10 +205,21 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         const [showConnEditor, setShowConnEditor] = useState(false);
         const [optimisticDialing, setOptimisticDialing] = useState<DialTarget[]>(() => []);
         const [cancellingAliases, setCancellingAliases] = useState<string[]>(() => []);
+        const [optimisticCancelled, setOptimisticCancelled] = useState<OpsParticipant[]>(() => []);
+        const optimisticDialingRef = useRef(optimisticDialing);
+        const optimisticCancelledRef = useRef(optimisticCancelled);
         const dialTimersRef = useRef<Map<string, number>>(new Map());
         const cancelTimersRef = useRef<Map<string, number>>(new Map());
         const cancelledDialMapRef = useRef<Map<string, number>>(new Map());
         const cancelSentIdsRef = useRef<Set<string>>(new Set());
+
+        useEffect(() => {
+            optimisticDialingRef.current = optimisticDialing;
+        }, [optimisticDialing]);
+
+        useEffect(() => {
+            optimisticCancelledRef.current = optimisticCancelled;
+        }, [optimisticCancelled]);
 
         useEffect(() => {
             const dialTimers = dialTimersRef.current;
@@ -311,9 +323,24 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             ) || DEFAULT_STANDBY_LAYOUT;
         const standbyLayout = pickedStandbyLayout ?? resolvedRoomDefaultLayout;
 
+        const visibleParticipants = useMemo(() => {
+            return participants.filter((p) => {
+                if (p.service_type === 'connecting') return false;
+                if (
+                    cancellingAliases.length > 0 &&
+                    cancellingAliases.some(
+                        (a) => isSameEndpointAlias(p.uri, a) || isSameEndpointAlias(p.display_name, a)
+                    )
+                ) {
+                    return false;
+                }
+                return true;
+            });
+        }, [cancellingAliases, participants]);
+
         const connectedAliasesKey = useMemo(() => {
             const list: string[] = [];
-            for (const p of participants) {
+            for (const p of visibleParticipants) {
                 if (p.uri) list.push(p.uri);
                 else if (p.display_name) list.push(p.display_name);
             }
@@ -321,7 +348,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                 if (op.state === 'connected' && op.alias) list.push(op.alias);
             }
             return list.join('\u0001');
-        }, [opsParticipants, participants]);
+        }, [opsParticipants, visibleParticipants]);
 
         const connectedAliases = useMemo(
             () => (connectedAliasesKey ? connectedAliasesKey.split('\u0001') : []),
@@ -342,13 +369,21 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         }, [connectedAliases]);
 
         const visibleOpsParticipants = useMemo(() => {
-            if (cancellingAliases.length === 0) return opsParticipants;
-            return opsParticipants.filter(
-                (op) =>
-                    op.state !== 'connecting' ||
-                    !cancellingAliases.some((a) => isSameEndpointAlias(op.alias, a))
+            const mapped =
+                cancellingAliases.length === 0
+                    ? opsParticipants
+                    : opsParticipants.map((op) =>
+                          op.state === 'connecting' &&
+                          cancellingAliases.some((a) => isSameEndpointAlias(op.alias, a))
+                              ? { ...op, state: 'disconnected' as const, failReason: 'Operator ngắt' }
+                              : op
+                      );
+            if (optimisticCancelled.length === 0) return mapped;
+            const extra = optimisticCancelled.filter(
+                (c) => !mapped.some((op) => isSameEndpointAlias(op.alias, c.alias))
             );
-        }, [cancellingAliases, opsParticipants]);
+            return extra.length > 0 ? [...mapped, ...extra] : mapped;
+        }, [cancellingAliases, opsParticipants, optimisticCancelled]);
 
         const dialingAliasesKey = useMemo(() => {
             const isConnectedAlias = (alias: string): boolean => {
@@ -406,16 +441,22 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                 const atIdx = n.indexOf('@');
                 return atIdx >= 0 && full.has(n.slice(0, atIdx));
             };
-            return opsParticipants
-                .filter(
-                    (op) =>
-                        (op.state === 'disconnected' || op.state === 'failed') &&
-                        !matchesSet(op.alias, connectedAliasIndex.fullSet, connectedAliasIndex.shortSet) &&
-                        !matchesSet(op.alias, dialingFull, dialingShort)
-                )
-                .map((op) => op.alias)
-                .join('\u0001');
-        }, [connectedAliasIndex, dialingAliases, opsParticipants]);
+            const seenNorm = new Set<string>();
+            const list: string[] = [];
+            for (const op of visibleOpsParticipants) {
+                if (
+                    (op.state === 'disconnected' || op.state === 'failed') &&
+                    !matchesSet(op.alias, connectedAliasIndex.fullSet, connectedAliasIndex.shortSet) &&
+                    !matchesSet(op.alias, dialingFull, dialingShort)
+                ) {
+                    const n = normalizeEndpointAlias(op.alias);
+                    if (n && seenNorm.has(n)) continue;
+                    if (n) seenNorm.add(n);
+                    list.push(op.alias);
+                }
+            }
+            return list.join('\u0001');
+        }, [connectedAliasIndex, dialingAliases, visibleOpsParticipants]);
 
         const disconnectedAliases = useMemo(
             () => (disconnectedAliasesKey ? disconnectedAliasesKey.split('\u0001') : []),
@@ -787,6 +828,9 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                 setCancellingAliases((prev) =>
                     prev.filter((a) => !dialedNow.some((d) => isSameEndpointAlias(a, d)))
                 );
+                setOptimisticCancelled((prev) =>
+                    prev.filter((c) => !dialedNow.some((d) => isSameEndpointAlias(c.alias, d)))
+                );
                 setOptimisticDialing((prev) => [
                     ...prev.filter((p) => !dialedNow.some((d) => isSameEndpointAlias(p.alias, d))),
                     ...eligibleTargets,
@@ -799,14 +843,14 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
 
                 try {
                     if (backendOnline) {
-                        const targetId = backendConfId ?? conferenceAlias.trim();
-                        await opsApi.inviteParticipants(targetId, eligibleTargets, saveToGuests);
                         if (!silentNotice) {
                             setDragNotice({
                                 tone: 'info',
                                 text: `Đã gửi lệnh mời ${eligibleTargets.length} đầu cuối vào phòng ${conferenceAlias}.`,
                             });
                         }
+                        const targetId = backendConfId ?? conferenceAlias.trim();
+                        await opsApi.inviteParticipants(targetId, eligibleTargets, saveToGuests);
                     } else {
                         for (const t of eligibleTargets) {
                             const proto =
@@ -874,17 +918,56 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                 setCancellingAliases((prev) =>
                     prev.some((a) => isSameEndpointAlias(a, trimmed)) ? prev : [...prev, trimmed]
                 );
+                const optMatch = optimisticDialingRef.current.find((p) =>
+                    isSameEndpointAlias(p.alias, trimmed)
+                );
+                const hasExistingOp = opsParticipantsRef.current.some((op) =>
+                    isSameEndpointAlias(op.alias, trimmed)
+                );
+                if (!hasExistingOp) {
+                    const syntheticCancelled: OpsParticipant = {
+                        id: `cancel:${trimmed}`,
+                        conferenceId: conferenceAlias,
+                        alias: trimmed,
+                        displayName: optMatch?.displayName || trimmed,
+                        protocol: optMatch?.protocol || 'sip',
+                        role: optMatch?.role === 'chair' ? 'chair' : 'guest',
+                        state: 'disconnected',
+                        direction: 'out',
+                        audioMuted: false,
+                        videoMuted: false,
+                        presenting: false,
+                        isStreaming: false,
+                        connectTime: 0,
+                        endedAt: Date.now(),
+                        failReason: 'Operator ngắt',
+                        rxBitrate: 0,
+                        txBitrate: 0,
+                        packetLoss: 0,
+                        vendor: '',
+                        node: '',
+                    };
+                    setOptimisticCancelled((prev) => [
+                        ...prev.filter((c) => !isSameEndpointAlias(c.alias, trimmed)),
+                        syntheticCancelled,
+                    ]);
+                }
+
                 const prevCancelTimer = cancelTimersRef.current.get(normKey);
                 if (prevCancelTimer !== undefined) window.clearTimeout(prevCancelTimer);
                 const cancelTimerId = window.setTimeout(() => {
                     cancelTimersRef.current.delete(normKey);
                     setCancellingAliases((prev) => prev.filter((a) => !isSameEndpointAlias(a, trimmed)));
+                    setOptimisticCancelled((prev) =>
+                        prev.filter((c) => !isSameEndpointAlias(c.alias, trimmed))
+                    );
                 }, 8_000);
                 cancelTimersRef.current.set(normKey, cancelTimerId);
 
                 setOptimisticDialing((prev) =>
                     prev.filter((p) => !isSameEndpointAlias(p.alias, trimmed))
                 );
+                setDragNotice(null);
                 pendingSlotPinsRef.current = pendingSlotPinsRef.current.filter(
                     (item) => !isSameEndpointAlias(item.alias, trimmed)
                 );
@@ -928,7 +1011,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                     handleBatchAction([...clientIds], 'disconnect');
                 }
             },
-            [backendOnline, handleBatchAction, setDragNotice]
+            [backendOnline, conferenceAlias, handleBatchAction, setDragNotice]
         );
 
         useEffect(() => {
@@ -952,6 +1035,16 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                     }
                 }
             }
+            for (const p of participants) {
+                if (!p.uuid || cancelSentIdsRef.current.has(p.uuid)) continue;
+                for (const normKey of map.keys()) {
+                    if (isSameEndpointAlias(p.uri, normKey) || isSameEndpointAlias(p.display_name, normKey)) {
+                        lateIds.push(p.uuid);
+                        cancelSentIdsRef.current.add(p.uuid);
+                        break;
+                    }
+                }
+            }
             if (lateIds.length === 0) return;
 
             if (backendOnline) {
@@ -961,7 +1054,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             } else {
                 handleBatchAction(lateIds, 'disconnect');
             }
-        }, [backendOnline, handleBatchAction, opsParticipants]);
+        }, [backendOnline, handleBatchAction, opsParticipants, participants]);
 
         const handleDialFromDrawer = useCallback(
             (target: DialTarget) => {
@@ -1019,8 +1112,9 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                 if (!firstMatch) {
                     const found = participants.find(
                         (p) =>
-                            isSameEndpointAlias(p.uri, item.alias) ||
-                            isSameEndpointAlias(p.display_name, item.alias)
+                            p.service_type !== 'connecting' &&
+                            (isSameEndpointAlias(p.uri, item.alias) ||
+                                isSameEndpointAlias(p.display_name, item.alias))
                     );
                     if (found) {
                         firstMatch = { uuid: found.uuid, slotIndex: item.slotIndex };
@@ -1054,24 +1148,117 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         const handleReconnectParticipants = useCallback(
             (uuids: string[]) => {
                 if (!backendOnline || uuids.length === 0) return;
+                const realIds = uuids.filter((id) => !id.startsWith('cancel:'));
+                const syntheticIds = uuids.filter((id) => id.startsWith('cancel:'));
+                const matchedOps = opsParticipantsRef.current.filter((op) => realIds.includes(op.id));
+                const matchedSynth = optimisticCancelledRef.current.filter((c) =>
+                    syntheticIds.includes(c.id)
+                );
+                const allTargets: DialTarget[] = [...matchedOps, ...matchedSynth]
+                    .filter((op) => Boolean(op.alias))
+                    .map((op) => ({
+                        alias: op.alias,
+                        displayName: op.displayName || op.alias,
+                        protocol: op.protocol || 'sip',
+                        role: op.role === 'chair' ? 'chair' : 'guest',
+                    }));
+                const reconnectingAliases = allTargets.map((t) => t.alias);
+                if (reconnectingAliases.length > 0) {
+                    for (const alias of reconnectingAliases) {
+                        const normKey = normalizeEndpointAlias(alias) || alias;
+                        cancelledDialMapRef.current.delete(normKey);
+                        const prevCancelTimer = cancelTimersRef.current.get(normKey);
+                        if (prevCancelTimer !== undefined) {
+                            window.clearTimeout(prevCancelTimer);
+                            cancelTimersRef.current.delete(normKey);
+                        }
+                    }
+                    setCancellingAliases((prev) =>
+                        prev.filter((a) => !reconnectingAliases.some((r) => isSameEndpointAlias(a, r)))
+                    );
+                    setOptimisticCancelled((prev) =>
+                        prev.filter((c) => !reconnectingAliases.some((r) => isSameEndpointAlias(c.alias, r)))
+                    );
+                }
+
+                if (matchedSynth.length > 0) {
+                    const synthTargets: DialTarget[] = matchedSynth.map((c) => ({
+                        alias: c.alias,
+                        displayName: c.displayName || c.alias,
+                        protocol: c.protocol || 'sip',
+                        role: c.role === 'chair' ? 'chair' : 'guest',
+                    }));
+                    void handleInviteSubmit(synthTargets, false).catch((err) => {
+                        setDragNotice({ tone: 'error', text: `Lỗi gọi lại: ${getErrorMessage(err)}` });
+                    });
+                }
+
+                if (realIds.length === 0) return;
+
+                const realTargets: DialTarget[] = matchedOps
+                    .filter((op) => Boolean(op.alias))
+                    .map((op) => ({
+                        alias: op.alias,
+                        displayName: op.displayName || op.alias,
+                        protocol: op.protocol || 'sip',
+                        role: op.role === 'chair' ? 'chair' : 'guest',
+                    }));
+                if (realTargets.length > 0) {
+                    const realAliases = realTargets.map((t) => t.alias);
+                    setOptimisticDialing((prev) => [
+                        ...prev.filter((p) => !realAliases.some((d) => isSameEndpointAlias(p.alias, d))),
+                        ...realTargets,
+                    ]);
+                    for (const alias of realAliases) {
+                        const normKey = normalizeEndpointAlias(alias) || alias;
+                        const prevTimer = dialTimersRef.current.get(normKey);
+                        if (prevTimer !== undefined) window.clearTimeout(prevTimer);
+                        const timerId = window.setTimeout(() => {
+                            dialTimersRef.current.delete(normKey);
+                            setOptimisticDialing((prev) =>
+                                prev.filter((p) => !isSameEndpointAlias(p.alias, alias))
+                            );
+                        }, 10_000);
+                        dialTimersRef.current.set(normKey, timerId);
+                    }
+                }
+
+                setDragNotice({ tone: 'info', text: `Đã gửi lệnh gọi lại ${realIds.length} điểm cầu.` });
                 setParticipantsActionBusy(true);
                 void opsApi
-                    .reconnectParticipants(uuids)
-                    .then(() => {
-                        setDragNotice({ tone: 'info', text: `Đã gửi lệnh gọi lại ${uuids.length} điểm cầu.` });
-                    })
+                    .reconnectParticipants(realIds)
                     .catch((err) => {
+                        if (realTargets.length > 0) {
+                            const realAliases = realTargets.map((t) => t.alias);
+                            setOptimisticDialing((prev) =>
+                                prev.filter((p) => !realAliases.some((d) => isSameEndpointAlias(p.alias, d)))
+                            );
+                        }
                         setDragNotice({ tone: 'error', text: `Lỗi gọi lại: ${getErrorMessage(err)}` });
                     })
                     .finally(() => setParticipantsActionBusy(false));
             },
-            [backendOnline, setDragNotice]
+            [backendOnline, handleInviteSubmit, setDragNotice]
         );
 
         const handleRemoveKeptParticipants = useCallback(
             (uuids: string[]) => {
                 if (!backendOnline || uuids.length === 0) return;
-                void opsApi.removeKeptParticipants(uuids).catch(() => undefined);
+                const idSet = new Set(uuids);
+                const removedAliases = opsParticipantsRef.current
+                    .filter((op) => idSet.has(op.id) && op.alias)
+                    .map((op) => op.alias);
+                setOptimisticCancelled((prev) =>
+                    prev.filter(
+                        (c) =>
+                            !idSet.has(c.id) &&
+                            !removedAliases.some((a) => isSameEndpointAlias(c.alias, a))
+                    )
+                );
+                const realIds = uuids.filter((id) => !id.startsWith('cancel:'));
+                if (realIds.length > 0) {
+                    void opsApi.removeKeptParticipants(realIds).catch(() => undefined);
+                }
             },
             [backendOnline]
         );
@@ -1344,7 +1531,6 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             },
             [canControlSlots, handleDialFromDrawer, handleInviteSubmit, setDragNotice]
         );
-        const quickLayouts = availableLayouts.length > 0 ? availableLayouts : FALLBACK_QUICK_LAYOUTS;
         const roomStripBusy = roomActionBusy || pinning.isReordering;
         const participantsBusy = participantsActionBusy || Boolean(commands.batchProgress);
         const isLiveMonitorActive =
@@ -1416,10 +1602,17 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         );
 
         useEffect(() => {
-            if (isStandby && backendOnline && standbyLayout) {
-                ensureCustomLayoutSynced(standbyLayout);
+            if (isStandby && backendOnline) {
+                void syncCustomLayoutsFromBackend();
+                if (standbyLayout) ensureCustomLayoutSynced(standbyLayout);
             }
         }, [backendOnline, isStandby, standbyLayout]);
+
+        const quickLayouts = useMemo(() => {
+            void standbyCustomLayoutsVersion;
+            if (availableLayouts.length > 0) return availableLayouts;
+            return getSelectableLayoutOptions(standbyLayout);
+        }, [availableLayouts, standbyCustomLayoutsVersion, standbyLayout]);
 
         const currentLayoutValue = isConnected ? snapshot?.layout || currentView : standbyLayout;
         const standbyGeometry = useMemo(() => {
@@ -1680,7 +1873,20 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                 />
                             )}
 
-                            <section className="ops-panel" style={styles.heroStagePanel}>
+                            <section
+                                className="ops-panel"
+                                style={
+                                    workspaceMode === 'stage'
+                                        ? {
+                                              ...styles.heroStagePanel,
+                                              flex: 1,
+                                              minHeight: 0,
+                                              display: 'flex',
+                                              flexDirection: 'column',
+                                          }
+                                        : styles.heroStagePanel
+                                }
+                            >
                                 <SlotStageView
                                     snapshot={effectiveStageSnapshot}
                                     geometry={effectiveStageGeometry}
@@ -1727,7 +1933,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                     >
                                         <Users size={13} />
                                         <span>Điểm cầu</span>
-                                        <span className="ops-badge ops-tabular">{participants.length}</span>
+                                        <span className="ops-badge ops-tabular">{visibleParticipants.length}</span>
                                         {disconnectedCount > 0 && (
                                             <span className="ops-badge ops-badge--red ops-tabular">
                                                 {disconnectedCount} ngắt
@@ -1759,7 +1965,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                     {workbenchTab === 'participants' && (
                                         <ParticipantGroupPanel
                                             embedded
-                                            participants={participants}
+                                            participants={visibleParticipants}
                                             opsParticipants={visibleOpsParticipants}
                                             optimisticDialing={optimisticDialing}
                                             snapshot={snapshot}
@@ -1776,10 +1982,10 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                             onQuickPinSlot={isConnected ? pinning.handleReorderSlot : undefined}
                                             onCancelDialing={canControlSlots ? handleCancelDialing : undefined}
                                             onReconnectParticipants={
-                                                backendOnline ? handleReconnectParticipants : undefined
+                                                backendOnline && canControlSlots ? handleReconnectParticipants : undefined
                                             }
                                             onRemoveKeptParticipants={
-                                                backendOnline ? handleRemoveKeptParticipants : undefined
+                                                backendOnline && canControlSlots ? handleRemoveKeptParticipants : undefined
                                             }
                                             onSetRoleParticipants={
                                                 backendOnline ? handleSetRoleParticipants : undefined

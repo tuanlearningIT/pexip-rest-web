@@ -151,16 +151,20 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
     const { minX, minY, tightW, tightH, flushedRects, minHFrac } = layoutMetrics;
     const totalSlots = flushedRects.length;
     const canvasHeight = expanded
-        ? 'min(58vh, 460px)'
+        ? '100%'
         : Math.min(320, Math.max(205, Math.round(52 / Math.max(0.08, minHFrac))));
 
     return (
-        <div style={styles.svgStageWrapper} data-testid="svg-stage-canvas">
+        <div
+            style={expanded ? { ...styles.svgStageWrapper, flex: 1, minHeight: 0 } : styles.svgStageWrapper}
+            data-testid="svg-stage-canvas"
+        >
             <div
                 style={{
                     position: 'relative',
                     width: '100%',
                     height: canvasHeight,
+                    minHeight: expanded ? 360 : undefined,
                     overflow: 'hidden',
                 }}
             >

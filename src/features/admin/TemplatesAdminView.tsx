@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type FC } from 'react';
 import { Edit3, FileText, Play, Plus, Save, Trash2, X } from 'lucide-react';
 import type { ConferenceTemplate } from '@contracts/cluster';
+import { SmartLayoutPicker } from '@/components/SmartLayoutPicker';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
 import { opsApi } from '@/services';
 import { getErrorMessage } from '@/utils/formatters';
@@ -152,11 +153,13 @@ export const TemplatesAdminView: FC = () => {
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <input className="ops-input ops-input--sm" style={{ flex: '1 1 180px' }} value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên mẫu (VD: Họp Ban Giám đốc)" />
                     <input className="ops-input ops-input--sm" style={{ width: 150 }} value={vmrAlias} onChange={(e) => setVmrAlias(e.target.value)} placeholder="VMR Alias" />
-                    <select className="ops-select ops-select--sm" value={layout} onChange={(e) => setLayout(e.target.value)}>
-                        {layoutOptions.map((l) => (
-                            <option key={l} value={l}>Layout {l}</option>
-                        ))}
-                    </select>
+                    <SmartLayoutPicker
+                        busy={busy}
+                        currentLayout={layout}
+                        quickLayouts={layoutOptions}
+                        onSelectLayout={setLayout}
+                        align="left"
+                    />
                     <input className="ops-input ops-input--sm" style={{ flex: '1 1 180px' }} value={bannerText} onChange={(e) => setBannerText(e.target.value)} placeholder="Banner mặc định (tùy chọn)" />
                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--text-secondary)' }}>
                         <input type="checkbox" checked={record} onChange={(e) => setRecord(e.target.checked)} />

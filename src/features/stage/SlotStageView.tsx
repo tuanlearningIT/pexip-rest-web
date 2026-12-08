@@ -346,7 +346,7 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
     ) : null;
 
     return (
-        <div style={styles.wrapper}>
+        <div style={expanded ? { ...styles.wrapper, flex: 1, minHeight: 0 } : styles.wrapper}>
             <StageKpiBar
                 snapshot={snapshot}
                 isAdaptive={isAdaptive}

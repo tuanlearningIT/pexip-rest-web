@@ -282,9 +282,14 @@ export class ClusterSyncService {
 
     const nextLive = new Map<string, OpsParticipant>();
     const nextPex = new Map<string, PexParticipant>();
+    const seenConnectingIds = new Set<string>();
     for (const p of parts) {
       const conf = this.store.confByName.get(p.conference);
       if (!conf) continue;
+      if (p.service_type === 'connecting') {
+        seenConnectingIds.add(p.id);
+        if (this.store.operatorDisconnected.has(p.id)) continue;
+      }
       const mapped = mapParticipant(p, conf.id, this.store.nodeName, this.store.videoMuted.has(p.id));
       nextLive.set(p.id, mapped);
       nextPex.set(p.id, p);
@@ -328,6 +333,11 @@ export class ClusterSyncService {
     }
     this.store.live = nextLive;
     this.store.livePex = nextPex;
+    for (const id of [...this.store.operatorDisconnected]) {
+      if (!nextLive.has(id) && !seenConnectingIds.has(id)) {
+        this.store.operatorDisconnected.delete(id);
+      }
+    }
 
     const keepMs = this.repo.read().settings.retentionMinutes * 60_000;
     const activeAliasesByConf = new Map<string, AliasIndex>();

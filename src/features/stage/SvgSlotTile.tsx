@@ -87,8 +87,8 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
         const area = (rect.width / canvasW) * (rect.height / canvasH);
         const slotZ = Math.max(1, 20 - Math.round(area * 20));
 
-        const isMicro = heightPct < 15 || widthPct < 13;
-        const isCompact = !isMicro && (heightPct < 24 || widthPct < 22);
+        const isMicro = heightPct < 21 || widthPct < 13;
+        const isCompact = !isMicro && (heightPct < 28 || widthPct < 22);
         const isPinned = occupant?.reason === 'pinned';
         const isQueuedSpotlight = occupant?.spotlight_state === 'queued_pip';
         const isMainSpotlight = occupant?.spotlight_state === 'active_main';
@@ -159,12 +159,12 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                         height: '100%',
                         boxSizing: 'border-box',
                         borderRadius: 0,
-                        padding: isMicro ? '1px 4px' : isCompact ? '3px 5px' : '4px 6px',
+                        padding: isMicro ? '2px 5px' : isCompact ? '2px 5px' : '4px 6px',
                         display: 'flex',
                         flexDirection: isMicro ? 'row' : 'column',
                         alignItems: isMicro ? 'center' : undefined,
                         justifyContent: 'space-between',
-                        gap: isMicro ? 3 : 2,
+                        gap: isMicro ? 4 : isCompact ? 1 : 2,
                         overflow: 'hidden',
                         userSelect: 'none',
                         background: isHovered
@@ -183,30 +183,49 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                             <span
                                 className="ops-mono ops-tabular"
                                 style={{
+                                    ...styles.slotTag,
                                     fontSize: 9,
-                                    fontWeight: 700,
-                                    color: occupant ? 'var(--text-secondary)' : 'var(--text-dim)',
+                                    lineHeight: '14px',
+                                    backgroundColor: isMainSlot ? 'var(--badge-sky-bg)' : 'var(--surface-sub)',
+                                    color: isMainSlot ? 'var(--badge-sky-text)' : occupant ? 'var(--text-secondary)' : 'var(--text-dim)',
+                                    borderColor: isMainSlot ? 'var(--badge-sky-border)' : 'var(--border-subtle)',
                                     flexShrink: 0,
                                 }}
                             >
                                 #{rect.slot + 1}
                             </span>
-                            {occupant && (
+                            {occupant ? (
                                 <span
                                     style={{
-                                        fontSize: 9.5,
+                                        fontSize: 10.5,
                                         fontWeight: 700,
                                         color: 'var(--text-primary)',
                                         overflow: 'hidden',
                                         textOverflow: 'ellipsis',
                                         whiteSpace: 'nowrap',
+                                        lineHeight: 1.2,
                                         flex: 1,
                                         minWidth: 0,
                                     }}
                                 >
                                     {occupant.name}
                                 </span>
-                            )}
+                            ) : widthPct >= 14 ? (
+                                <span
+                                    style={{
+                                        fontSize: 10,
+                                        color: 'var(--text-dim)',
+                                        overflow: 'hidden',
+                                        textOverflow: 'ellipsis',
+                                        whiteSpace: 'nowrap',
+                                        lineHeight: 1.2,
+                                        flex: 1,
+                                        minWidth: 0,
+                                    }}
+                                >
+                                    Trống
+                                </span>
+                            ) : null}
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
                                 {isSpeaking && <AudioLines size={9} color="var(--badge-emerald-text)" />}
                                 {occupant?.is_muted && <MicOff size={9} color="var(--status-danger)" />}
@@ -301,7 +320,16 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
 
                             <div style={styles.slotBottom}>
                                 {isHovered ? (
-                                    <div style={{ fontSize: isCompact ? 10.5 : 12, fontWeight: 700, color: 'var(--text-accent-strong)' }}>
+                                    <div
+                                        style={{
+                                            fontSize: isCompact ? 10.5 : 12,
+                                            fontWeight: 700,
+                                            color: 'var(--text-accent-strong)',
+                                            overflow: 'hidden',
+                                            textOverflow: 'ellipsis',
+                                            whiteSpace: 'nowrap',
+                                        }}
+                                    >
                                         Thả vào #{rect.slot + 1}
                                     </div>
                                 ) : occupant ? (
@@ -314,7 +342,7 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                                 overflow: 'hidden',
                                                 textOverflow: 'ellipsis',
                                                 whiteSpace: 'nowrap',
-                                                lineHeight: 1.2,
+                                                lineHeight: 1.15,
                                             }}
                                         >
                                             {occupant.name}
@@ -329,7 +357,7 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                                             ? 'var(--text-accent)'
                                                             : 'var(--text-muted)',
                                                     fontWeight: isSpeaking ? 600 : 400,
-                                                    lineHeight: 1.2,
+                                                    lineHeight: 1.15,
                                                 }}
                                             >
                                                 {statusSubtitle}
@@ -337,8 +365,8 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                         )}
                                     </>
                                 ) : (
-                                    <div style={{ fontSize: isCompact ? 10 : 11, color: 'var(--text-dim)' }}>
-                                        {isCompact ? 'Trống' : 'Ô trống'}
+                                    <div style={{ fontSize: isCompact ? 10 : 11, color: 'var(--text-dim)', lineHeight: 1.15 }}>
+                                        Trống
                                     </div>
                                 )}
                             </div>
@@ -365,6 +393,8 @@ const styles: Record<string, CSSProperties> = {
         padding: '0 4px',
         border: '1px solid var(--border-subtle)',
         lineHeight: '15px',
+        whiteSpace: 'nowrap',
+        flexShrink: 0,
     },
     slotBottom: {
         minWidth: 0,

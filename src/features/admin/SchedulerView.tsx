@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type FC } from 'react';
 import { CalendarClock, Edit3, Play, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
 import type { DialTarget, ScheduledMeeting } from '@contracts/cluster';
+import { SmartLayoutPicker } from '@/components/SmartLayoutPicker';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
 import { opsApi } from '@/services';
 import { getErrorMessage } from '@/utils/formatters';
@@ -252,11 +253,14 @@ export const SchedulerView: FC = () => {
                     <input className="ops-input ops-input--sm" value={vmrAlias} onChange={(e) => setVmrAlias(e.target.value)} placeholder="Alias VMR (VD: 20500200)" />
                     <input className="ops-input ops-input--sm" type="datetime-local" value={startVal} onChange={(e) => setStartVal(e.target.value)} title="Giờ tự động mở phòng" />
                     <input className="ops-input ops-input--sm" type="datetime-local" value={endVal} onChange={(e) => setEndVal(e.target.value)} title="Giờ kết thúc" />
-                    <select className="ops-select ops-select--sm" value={layout} onChange={(e) => setLayout(e.target.value)}>
-                        {layoutOptions.map((l) => (
-                            <option key={l} value={l}>Layout: {l}</option>
-                        ))}
-                    </select>
+                    <SmartLayoutPicker
+                        busy={saving}
+                        currentLayout={layout}
+                        quickLayouts={layoutOptions}
+                        onSelectLayout={setLayout}
+                        align="right"
+                        fullWidth
+                    />
                     <input className="ops-input ops-input--sm" value={bannerText} onChange={(e) => setBannerText(e.target.value)} placeholder="Banner tự hiển thị (tùy chọn)" />
                     <input className="ops-input ops-input--sm" value={hostPin} onChange={(e) => setHostPin(e.target.value)} placeholder="Host PIN (nếu tạo VMR mới)" />
                     {templates.length > 0 && (

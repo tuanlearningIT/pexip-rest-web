@@ -180,24 +180,32 @@ export class ConferenceControlService {
 
   async disconnect(ids: string[]) {
     for (const id of ids) {
-      const wasPending = this.store.pending.has(id);
-      const wasLive = this.store.live.has(id);
-      if (wasPending) {
-        const p = this.store.pending.get(id)!;
+      const pendingP = this.store.pending.get(id);
+      const liveP = this.store.live.get(id);
+      if (pendingP) {
         this.store.pending.delete(id);
         this.store.operatorDisconnected.add(id);
-        this.deps.endParticipant(p);
+        this.deps.endParticipant(pendingP);
+        const kept = this.store.kept.get(id);
+        if (kept) {
+          this.emitter.sendDiff({ type: 'participant_upsert', participant: structuredClone(kept) }, `p:${id}`, kept);
+        }
+      } else if (liveP && liveP.state === 'connecting') {
+        this.store.live.delete(id);
+        this.store.livePex.delete(id);
+        this.store.operatorDisconnected.add(id);
+        this.deps.endParticipant(liveP);
         const kept = this.store.kept.get(id);
         if (kept) {
           this.emitter.sendDiff({ type: 'participant_upsert', participant: structuredClone(kept) }, `p:${id}`, kept);
         }
       }
-      if (!wasPending && !wasLive) continue;
+      if (!pendingP && !liveP) continue;
       this.store.operatorDisconnected.add(id);
       try {
         await mgmt.command('participant/disconnect', { participant_id: id });
       } catch (err) {
-        if (wasLive) throw err;
+        if (liveP && liveP.state !== 'connecting') throw err;
       }
     }
     this.deps.refreshSoon(300);
