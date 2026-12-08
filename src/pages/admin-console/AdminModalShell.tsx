@@ -152,19 +152,19 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
     const activeKey = currentDef?.key ?? moduleKey;
 
     return (
-        <div style={styles.overlay} onClick={onClose}>
+        <div className="ops-modal-overlay" style={styles.overlay} onClick={onClose}>
             <div
-                className="ops-panel"
+                className="ops-panel ops-admin-window"
                 data-testid="admin-modal"
                 style={styles.window}
                 onClick={(e) => e.stopPropagation()}
             >
-                <aside style={styles.sidebar}>
+                <aside className="ops-admin-sidebar">
                     <div className="rmx-pane-header rmx-pane-header--crimson" style={styles.sidebarHead}>
                         <Settings size={13} />
                         <span>Trung tâm Quản trị</span>
                     </div>
-                    <div style={styles.navList}>
+                    <div className="ops-admin-nav">
                         {allowedModules.map((m) => {
                             const isSelected = m.key === activeKey;
                             return (
@@ -226,30 +226,10 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
 
 const styles: Record<string, CSSProperties> = {
     overlay: {
-        position: 'fixed',
-        inset: 0,
         zIndex: Z_INDEX.modal,
-        backgroundColor: 'var(--surface-overlay)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 'var(--space-4)',
     },
     window: {
-        width: '100%',
-        maxWidth: 1260,
-        height: 'calc(88vh / var(--ui-zoom, 1))',
-        display: 'grid',
-        gridTemplateColumns: '216px minmax(0, 1fr)',
-        overflow: 'hidden',
         boxShadow: 'var(--shadow-popover)',
-    },
-    sidebar: {
-        backgroundColor: 'var(--surface-rail)',
-        borderRight: '1px solid var(--border-subtle)',
-        display: 'flex',
-        flexDirection: 'column',
-        minHeight: 0,
     },
     sidebarHead: {
         height: 44,
@@ -258,13 +238,6 @@ const styles: Record<string, CSSProperties> = {
         gap: 7,
         fontSize: 12,
         fontWeight: 700,
-    },
-    navList: {
-        padding: 8,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 3,
-        overflowY: 'auto',
     },
     navItem: {
         display: 'flex',

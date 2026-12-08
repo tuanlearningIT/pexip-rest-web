@@ -237,7 +237,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                 </td>
 
                 {/* Thời gian gọi (chỉ ô này re-render mỗi 1 giây) */}
-                <td>
+                <td className="ops-col-hide-sm">
                     <DurationCell startTime={startTime} paused={!isTabActive} />
                 </td>
 
@@ -268,7 +268,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                 </td>
 
                 {/* Vai trò */}
-                <td>
+                <td className="ops-col-hide-sm">
                     <span
                         style={{
                             fontSize: 11,
@@ -281,21 +281,21 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                 </td>
 
                 {/* Địa chỉ IP / Alias */}
-                <td>
+                <td className="ops-col-hide-md">
                     <span className="ops-mono" style={styles.uriText} title={p.uri || p.uuid}>
                         {p.uri || p.uuid}
                     </span>
                 </td>
 
                 {/* Giao thức */}
-                <td>
+                <td className="ops-col-hide-md">
                     <span className="ops-mono" style={styles.protoText}>
                         {(p.protocol || '—').toUpperCase()}
                     </span>
                 </td>
 
                 {/* Node */}
-                <td>
+                <td className="ops-col-hide-md">
                     <span style={styles.nodeText} title={nodeName || undefined}>
                         {nodeName || '—'}
                     </span>

@@ -380,6 +380,13 @@
   background-color: var(--surface-sub);
   border: 1px solid var(--border-subtle);
   gap: 2px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ops-segmented::-webkit-scrollbar {
+  display: none;
 }
 
 .ops-segmented__btn {

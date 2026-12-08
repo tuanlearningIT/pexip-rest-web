@@ -234,7 +234,7 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                 </section>
 
                 {/* Khu vực chính: Phòng họp nhanh + Trạng thái Node */}
-                <div style={styles.contentGrid}>
+                <div className="ops-overview-grid">
                     {/* Cột trái: Danh sách phòng họp nhanh */}
                     <section className="ops-panel" style={styles.sectionCard}>
                         <div style={styles.sectionHeader}>
@@ -527,12 +527,6 @@ const styles: Record<string, CSSProperties> = {
         height: '100%',
         borderRadius: 999,
         transition: 'width 0.25s ease',
-    },
-    contentGrid: {
-        display: 'grid',
-        gridTemplateColumns: 'minmax(0, 1.55fr) minmax(260px, 1fr)',
-        gap: 12,
-        alignItems: 'start',
     },
     sectionCard: {
         padding: '12px 14px',

@@ -1,13 +1,16 @@
-import { memo, type CSSProperties, type FC } from 'react';
-import { BookUser, X } from 'lucide-react';
+import { memo, useState, type CSSProperties, type FC } from 'react';
+import { BookUser, Captions, Monitor, X } from 'lucide-react';
 import type { DialTarget } from '@contracts/cluster';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
 import { AddressBookDrawer } from '@/features/addressbook/AddressBookDrawer';
 import { LiveMonitorPanel } from '@/features/monitor/LiveMonitorPanel';
 import { LiveTranscriptPanel } from '@/features/monitor/LiveTranscriptPanel';
 import type { LiveMonitorStatus } from '@/hooks/usePexipLiveMonitor';
+import { useViewportTier } from '@/hooks/useViewportTier';
 import type { PexipParticipant } from '@/types/layout';
 import type { ActivePresenterInfo } from '@/types/pexip';
+
+type DockTab = 'addressbook' | 'monitor' | 'transcript';
 
 interface RightStudioRailProps {
     onCloseRail: () => void;
@@ -59,6 +62,117 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
     onStartTemplate,
 }) => {
     const { addressGroups, addressEntries, templates, registrations } = useOpsDirectory();
+    const { isNarrowViewport } = useViewportTier();
+    const [dockTab, setDockTab] = useState<DockTab>('addressbook');
+
+    if (isNarrowViewport) {
+        const activeTab: DockTab = !backendOnline ? 'monitor' : dockTab;
+        return (
+            <aside className="cockpit-right" aria-label="Giám sát trực tiếp và Danh bạ">
+                <div style={styles.dockTabBar}>
+                    <div style={styles.dockTabGroup} role="tablist" aria-label="Công cụ điều hành">
+                        {backendOnline && (
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={activeTab === 'addressbook'}
+                                onClick={() => setDockTab('addressbook')}
+                                className={`ops-workbench-tab${activeTab === 'addressbook' ? ' ops-workbench-tab--active' : ''}`}
+                                style={styles.dockTabBtn}
+                            >
+                                <BookUser size={12} />
+                                <span>Danh bạ</span>
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTab === 'monitor'}
+                            onClick={() => setDockTab('monitor')}
+                            className={`ops-workbench-tab${activeTab === 'monitor' ? ' ops-workbench-tab--active' : ''}`}
+                            style={styles.dockTabBtn}
+                        >
+                            <Monitor size={12} />
+                            <span>Giám sát</span>
+                            {liveMonitorStatus === 'live' && <span className="ops-dot ops-dot--sm ops-dot--connected" />}
+                        </button>
+                        {backendOnline && (
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={activeTab === 'transcript'}
+                                onClick={() => setDockTab('transcript')}
+                                className={`ops-workbench-tab${activeTab === 'transcript' ? ' ops-workbench-tab--active' : ''}`}
+                                style={styles.dockTabBtn}
+                            >
+                                <Captions size={12} />
+                                <span>Transcript</span>
+                            </button>
+                        )}
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onCloseRail}
+                        className="ops-icon-btn"
+                        style={{ width: 24, height: 24, border: 'none' }}
+                        title="Thu gọn thanh Giám sát & Danh bạ"
+                    >
+                        <X size={13} />
+                    </button>
+                </div>
+
+                {/* Giữ LiveMonitorPanel mounted để không ngắt luồng WebRTC khi chuyển sang tab Danh bạ */}
+                <div style={{ ...styles.dockPane, display: activeTab === 'monitor' ? 'flex' : 'none' }}>
+                    <LiveMonitorPanel
+                        embedded
+                        connected={isConnected}
+                        conferenceAlias={conferenceAlias}
+                        isRoomActiveOnCluster={isRoomActiveOnCluster}
+                        status={liveMonitorStatus}
+                        error={liveMonitorError}
+                        remoteStream={remoteStream}
+                        presenter={presenter}
+                        presentationStream={presentationStream}
+                        onStart={onStartMonitor}
+                        onStop={onStopMonitor}
+                    />
+                </div>
+
+                {backendOnline && (
+                    <div style={{ ...styles.dockPane, display: activeTab === 'transcript' ? 'flex' : 'none' }}>
+                        <LiveTranscriptPanel
+                            conferenceAlias={conferenceAlias}
+                            participants={participants}
+                            recorderEnabled={recorderEnabled}
+                            canControl={canControl}
+                        />
+                    </div>
+                )}
+
+                {backendOnline && (
+                    <div style={{ ...styles.dockPane, display: activeTab === 'addressbook' ? 'flex' : 'none' }}>
+                        <AddressBookDrawer
+                            embedded
+                            canControl={canControl}
+                            addressGroups={addressGroups}
+                            addressEntries={addressEntries}
+                            templates={templates}
+                            registrations={registrations}
+                            activeConferenceAlias={conferenceAlias}
+                            connectedAliases={connectedAliases}
+                            dialingAliases={dialingAliases}
+                            disconnectedAliases={disconnectedAliases}
+                            busy={busy}
+                            onClose={onCloseRail}
+                            onDialTarget={onDialTarget}
+                            onCancelDialing={onCancelDialing}
+                            onStartTemplate={onStartTemplate}
+                        />
+                    </div>
+                )}
+            </aside>
+        );
+    }
 
     return (
         <aside className="cockpit-right" aria-label="Giám sát trực tiếp và Danh bạ">
@@ -159,5 +273,34 @@ const styles: Record<string, CSSProperties> = {
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
+    },
+    dockTabBar: {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 4,
+        padding: '0 6px',
+        backgroundColor: 'var(--surface-sub)',
+        borderBottom: '1px solid var(--border-subtle)',
+        flexShrink: 0,
+    },
+    dockTabGroup: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 2,
+        overflowX: 'auto',
+        minWidth: 0,
+    },
+    dockTabBtn: {
+        height: 30,
+        padding: '0 8px',
+        fontSize: 11.5,
+    },
+    dockPane: {
+        flex: 1,
+        minHeight: 0,
+        flexDirection: 'column',
+        overflowY: 'auto',
+        backgroundColor: 'var(--surface-panel)',
     },
 };

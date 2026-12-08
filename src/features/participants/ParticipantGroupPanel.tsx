@@ -574,7 +574,8 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
         const observer = new ResizeObserver((entries) => {
             const h = entries[0]?.contentRect.height;
             if (typeof h === 'number' && h > 0) {
-                setViewportHeight(h);
+                const rounded = Math.round(h);
+                setViewportHeight((prev) => (Math.abs(prev - rounded) >= 2 ? rounded : prev));
             }
         });
         observer.observe(el);
@@ -790,12 +791,12 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                 </th>
                             )}
                             <th>Tên điểm cầu</th>
-                            <th>Thời gian gọi</th>
+                            <th className="ops-col-hide-sm">Thời gian gọi</th>
                             <th>Trạng thái</th>
-                            <th>Vai trò</th>
-                            <th>Địa chỉ IP / Alias</th>
-                            <th>Giao thức</th>
-                            <th>Node</th>
+                            <th className="ops-col-hide-sm">Vai trò</th>
+                            <th className="ops-col-hide-md">Địa chỉ IP / Alias</th>
+                            <th className="ops-col-hide-md">Giao thức</th>
+                            <th className="ops-col-hide-md">Node</th>
                             <th style={{ width: 42, textAlign: 'center' }}>Ô</th>
                             {canControl && <th style={{ textAlign: 'right' }}>Thao tác</th>}
                         </tr>
@@ -847,7 +848,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                                 {c.displayName}
                                             </strong>
                                         </td>
-                                        <td className="ops-mono" style={{ color: 'var(--text-dim)' }}>
+                                        <td className="ops-mono ops-col-hide-sm" style={{ color: 'var(--text-dim)' }}>
                                             —
                                         </td>
                                         <td>
@@ -864,10 +865,10 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                                 <Loader2 size={10} className="ops-spin" /> Đang gọi...
                                             </span>
                                         </td>
-                                        <td style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                                        <td className="ops-col-hide-sm" style={{ color: 'var(--text-muted)', fontSize: 11 }}>
                                             {c.role === 'chair' ? 'Host' : 'Guest'}
                                         </td>
-                                        <td>
+                                        <td className="ops-col-hide-md">
                                             <span
                                                 className="ops-mono"
                                                 style={{ fontSize: 10.5, color: 'var(--text-muted)' }}
@@ -875,7 +876,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                                 {c.alias}
                                             </span>
                                         </td>
-                                        <td>
+                                        <td className="ops-col-hide-md">
                                             <span
                                                 className="ops-mono"
                                                 style={{ fontSize: 10.5, color: 'var(--text-muted)' }}
@@ -883,7 +884,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                                 {c.protocol.toUpperCase()}
                                             </span>
                                         </td>
-                                        <td>{c.node || '—'}</td>
+                                        <td className="ops-col-hide-md">{c.node || '—'}</td>
                                         <td style={{ textAlign: 'center', color: 'var(--text-dim)' }}>—</td>
                                         {canControl && (
                                             <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
@@ -927,7 +928,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                             )}
                                         </div>
                                     </td>
-                                    <td className="ops-mono" style={{ color: 'var(--text-dim)' }}>
+                                    <td className="ops-mono ops-col-hide-sm" style={{ color: 'var(--text-dim)' }}>
                                         —
                                     </td>
                                     <td>
@@ -941,10 +942,10 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                             {d.state === 'failed' ? 'Gọi lỗi' : 'Đã ngắt'}
                                         </span>
                                     </td>
-                                    <td style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                                    <td className="ops-col-hide-sm" style={{ color: 'var(--text-muted)', fontSize: 11 }}>
                                         {d.role === 'chair' ? 'Host' : 'Guest'}
                                     </td>
-                                    <td>
+                                    <td className="ops-col-hide-md">
                                         <span
                                             className="ops-mono"
                                             style={{ fontSize: 10.5, color: 'var(--text-muted)' }}
@@ -952,7 +953,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                             {d.alias}
                                         </span>
                                     </td>
-                                    <td>
+                                    <td className="ops-col-hide-md">
                                         <span
                                             className="ops-mono"
                                             style={{ fontSize: 10.5, color: 'var(--text-muted)' }}
@@ -960,7 +961,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                             {d.protocol.toUpperCase()}
                                         </span>
                                     </td>
-                                    <td style={{ color: 'var(--text-secondary)' }}>{d.node || '—'}</td>
+                                    <td className="ops-col-hide-md" style={{ color: 'var(--text-secondary)' }}>{d.node || '—'}</td>
                                     <td style={{ textAlign: 'center', color: 'var(--text-dim)' }}>—</td>
                                     {canControl && (
                                         <td>
@@ -1022,8 +1023,28 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                         className="ops-panel ops-popover"
                         style={{
                             position: 'fixed',
-                            left: Math.min(activePinMenu.left, window.innerWidth - 210),
-                            top: Math.min(activePinMenu.top, window.innerHeight - 230),
+                            left: Math.max(
+                                8,
+                                Math.min(
+                                    activePinMenu.left,
+                                    window.innerWidth /
+                                        (Number.parseFloat(
+                                            document.documentElement.style.getPropertyValue('--ui-zoom')
+                                        ) || 1) -
+                                        210
+                                )
+                            ),
+                            top: Math.max(
+                                8,
+                                Math.min(
+                                    activePinMenu.top,
+                                    window.innerHeight /
+                                        (Number.parseFloat(
+                                            document.documentElement.style.getPropertyValue('--ui-zoom')
+                                        ) || 1) -
+                                        230
+                                )
+                            ),
                             width: 200,
                             maxHeight: 220,
                             overflowY: 'auto',

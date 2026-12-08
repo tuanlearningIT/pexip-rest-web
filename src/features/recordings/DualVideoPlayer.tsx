@@ -125,12 +125,12 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment, cu
         };
     }, [layoutMode, offsetSec, recId, segment.main, segment.slides, syncEnabled]);
 
-    const gridCols =
+    const gridClass =
         !segment.slides || layoutMode === 'main-only'
-            ? '1fr'
+            ? 'ops-dual-video-grid ops-dual-video-grid--single'
             : layoutMode === 'slides-focus'
-                ? 'minmax(0, 0.75fr) minmax(0, 1.45fr)'
-                : 'minmax(0, 1fr) minmax(0, 1fr)';
+                ? 'ops-dual-video-grid ops-dual-video-grid--slides'
+                : 'ops-dual-video-grid ops-dual-video-grid--equal';
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -171,7 +171,7 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment, cu
                 </div>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: gridCols, gap: 12 }}>
+            <div className={gridClass}>
                 {segment.main ? (
                     <div style={styles.videoCard}>
                         <div style={styles.videoCardHead}>
@@ -214,7 +214,7 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment, cu
                             src={opsApi.recordingFileUrl(recId, segment.main.name)}
                             controls
                             preload="metadata"
-                            style={styles.videoEl}
+                            className="ops-dual-video-el"
                         >
                             {vttUrl && <track kind="subtitles" srcLang="vi" label="Tiếng Việt" src={vttUrl} default />}
                         </video>
@@ -244,7 +244,7 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment, cu
                             controls={!syncEnabled}
                             muted
                             preload="metadata"
-                            style={styles.videoEl}
+                            className="ops-dual-video-el"
                         />
                     </div>
                 )}
@@ -281,17 +281,13 @@ const styles: Record<string, CSSProperties> = {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: 6,
         padding: '6px 10px',
         backgroundColor: 'var(--surface-sub)',
         borderBottom: '1px solid var(--border-subtle)',
         fontSize: 'var(--text-sm)',
         color: 'var(--text-secondary)',
-    },
-    videoEl: {
-        width: '100%',
-        maxHeight: 380,
-        display: 'block',
-        backgroundColor: 'var(--surface-video)',
     },
     emptyBox: {
         padding: 'var(--space-4)',

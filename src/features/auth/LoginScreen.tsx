@@ -53,7 +53,7 @@ export const LoginScreen: FC = () => {
                             <User size={13} color="var(--text-dim)" style={{ flexShrink: 0 }} />
                             <input
                                 id="ops-login-user"
-                                className="ops-bare-input"
+                                className="ops-bare-input ops-login-input"
                                 style={styles.bareInput}
                                 value={username}
                                 onChange={(e) => setUsername(e.target.value)}
@@ -72,7 +72,7 @@ export const LoginScreen: FC = () => {
                             <Lock size={13} color="var(--text-dim)" style={{ flexShrink: 0 }} />
                             <input
                                 id="ops-login-pass"
-                                className="ops-bare-input"
+                                className="ops-bare-input ops-login-input"
                                 style={styles.bareInput}
                                 type={showPassword ? 'text' : 'password'}
                                 value={password}
@@ -98,7 +98,7 @@ export const LoginScreen: FC = () => {
                 <button
                     type="submit"
                     disabled={busy || !username.trim() || !password}
-                    className="ops-btn ops-btn--primary"
+                    className="ops-btn ops-btn--primary ops-login-submit"
                     style={styles.submitBtn}
                 >
                     <LogIn size={13} />

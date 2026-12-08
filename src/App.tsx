@@ -7,6 +7,7 @@ import { ClusterSidebar, ClusterStatusFooter } from '@/features/cluster';
 import { useResizableSidebars } from '@/hooks/useResizableSidebars';
 import { useRoomTabs } from '@/hooks/useRoomTabs';
 import { useThemeMode } from '@/hooks/useThemeMode';
+import { useViewportTier } from '@/hooks/useViewportTier';
 import { AppHeader, ClusterOverviewHome, RoomWorkspace } from '@/pages/ops-cockpit';
 import { checkPexipNodesHealthApi, opsApi } from '@/services';
 import type { AdminModuleKey, ClusterRoomOverview, NodeHealthResult, RoomTabSummary } from '@/types/pexip';
@@ -95,8 +96,20 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
     const [activeModule, setActiveModule] = useState<AdminModuleKey | null>(null);
     const [showChangePw, setShowChangePw] = useState(false);
     const [leftCollapsed, setLeftCollapsed] = useState<boolean>(loadLeftCollapsed);
+    const [mobileLeftOpen, setMobileLeftOpen] = useState<boolean>(false);
+    const { isCompactViewport } = useViewportTier();
+    const effectiveLeftCollapsed = isCompactViewport ? !mobileLeftOpen : leftCollapsed;
     const { startResizeLeft, resetLeftWidth, startResizeRight, resetRightWidth } =
         useResizableSidebars();
+
+    useEffect(() => {
+        if (!isCompactViewport || !mobileLeftOpen) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setMobileLeftOpen(false);
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [isCompactViewport, mobileLeftOpen]);
 
     const {
         tabs,
@@ -117,6 +130,10 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
     } = useRoomTabs(storageScope);
 
     const handleToggleLeft = useCallback(() => {
+        if (isCompactViewport) {
+            setMobileLeftOpen((prev) => !prev);
+            return;
+        }
         setLeftCollapsed((prev) => {
             const next = !prev;
             try {
@@ -126,7 +143,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
             }
             return next;
         });
-    }, []);
+    }, [isCompactViewport]);
 
     const handleOpenChangePassword = useCallback(() => setShowChangePw(true), []);
     const handleCloseChangePassword = useCallback(() => setShowChangePw(false), []);
@@ -183,10 +200,11 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                 })
                 .catch(() => {
                     if (reqSeq !== openRoomReqSeqRef.current) return;
+                    if (isCompactViewport) setMobileLeftOpen(false);
                     handleOpenRoomFromDashboard(room);
                 });
         },
-        [backendOnline, handleOpenRoomFromDashboard]
+        [backendOnline, handleOpenRoomFromDashboard, isCompactViewport]
     );
 
     const handleJumpToConference = useCallback(
@@ -240,7 +258,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
             <AppHeader
                 theme={theme}
                 onToggleTheme={onToggleTheme}
-                leftCollapsed={leftCollapsed}
+                leftCollapsed={effectiveLeftCollapsed}
                 onToggleLeft={handleToggleLeft}
                 checkingHealth={checkingHealth}
                 onCheckHealth={handleCheckHealthClick}
@@ -250,8 +268,15 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
             />
 
             <div className="cockpit-body">
+                {isCompactViewport && mobileLeftOpen && (
+                    <div
+                        className="cockpit-drawer-backdrop"
+                        onClick={() => setMobileLeftOpen(false)}
+                        aria-hidden="true"
+                    />
+                )}
                 <ClusterSidebar
-                    collapsed={leftCollapsed}
+                    collapsed={effectiveLeftCollapsed}
                     onToggleCollapse={handleToggleLeft}
                     mgmtNode={mgmtNode}
                     setMgmtNode={setMgmtNode}
@@ -267,7 +292,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                     onLogResponse={logToActiveTab}
                 />
 
-                {!leftCollapsed && (
+                {!effectiveLeftCollapsed && !isCompactViewport && (
                     <div
                         className="cockpit-resizer"
                         role="separator"

@@ -378,7 +378,9 @@ const styles: Record<string, CSSProperties> = {
     },
     mediaEl: {
         width: '100%',
-        height: 168,
+        aspectRatio: '16 / 9',
+        height: 'auto',
+        maxHeight: 260,
         objectFit: 'contain',
         display: 'block',
         backgroundColor: 'var(--surface-video)',

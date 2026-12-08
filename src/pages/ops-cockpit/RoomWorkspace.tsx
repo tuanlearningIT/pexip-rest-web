@@ -26,6 +26,7 @@ import {
 import { setSpeakerBackendTarget } from '@/context/speakerActivity';
 import { usePexipLiveMonitor } from '@/hooks/usePexipLiveMonitor';
 import { usePexipRestSession } from '@/hooks/session/usePexipRestSession';
+import { useViewportTier } from '@/hooks/useViewportTier';
 import { opsApi } from '@/services';
 import type { RoomSlotsSnapshot } from '@/types/layout';
 import type {
@@ -58,7 +59,7 @@ import { findMatchingEndpoint, useRoomCommands } from '@/features/workspace/hook
 import { useRoomQosPolling } from '@/features/workspace/hooks/useRoomQosPolling';
 import { useRoomShortcuts } from '@/features/workspace/hooks/useRoomShortcuts';
 import { RoomCommandStrip } from '@/features/workspace/quick-bar/RoomCommandStrip';
-import { SmartLayoutPicker } from '@/features/workspace/quick-bar/SmartLayoutPicker';
+import { SmartLayoutPicker } from '@/components/SmartLayoutPicker';
 import { DevStudioModal } from './DevStudioModal';
 import { RightStudioRail } from './RightStudioRail';
 import { WorkspaceTabBar } from './WorkspaceTabBar';
@@ -237,6 +238,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         const [opsTabMounted, setOpsTabMounted] = useState(false);
         const [workspaceMode, setWorkspaceMode] = useState<'list' | 'balanced' | 'stage'>('balanced');
         const [rightPanelOpen, setRightPanelOpen] = useState<boolean>(true);
+        const { isCompactViewport } = useViewportTier();
         const [pickedStandbyLayout, setPickedStandbyLayout] = useState<string | null>(null);
         const pendingStandbyLayoutRef = useRef<string | null>(null);
         const [isDragDialOver, setIsDragDialOver] = useState(false);
@@ -1363,7 +1365,9 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         const handleEndConferenceClick = useCallback(() => {
             void handleEndConference();
         }, [handleEndConference]);
-        const handleToggleRightPanel = useCallback(() => setRightPanelOpen((v) => !v), []);
+        const handleToggleRightPanel = useCallback(() => {
+            setRightPanelOpen((v) => !v);
+        }, []);
         const handleToggleConnEditor = useCallback(() => {
             if (!showConnEditor) {
                 setDraftNode(nodeAddress);
@@ -2043,15 +2047,17 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
 
                     {rightPanelOpen && (
                         <>
-                            <div
-                                className="cockpit-resizer"
-                                role="separator"
-                                aria-orientation="vertical"
-                                aria-label="Kéo để thay đổi độ rộng cột bên phải"
-                                title="Kéo để đổi độ rộng cột phải (Nháy đúp để khôi phục mặc định)"
-                                onPointerDown={onResizeRightStart}
-                                onDoubleClick={onResetRightWidth}
-                            />
+                            {!isCompactViewport && (
+                                <div
+                                    className="cockpit-resizer"
+                                    role="separator"
+                                    aria-orientation="vertical"
+                                    aria-label="Kéo để thay đổi độ rộng cột bên phải"
+                                    title="Kéo để đổi độ rộng cột phải (Nháy đúp để khôi phục mặc định)"
+                                    onPointerDown={onResizeRightStart}
+                                    onDoubleClick={onResetRightWidth}
+                                />
+                            )}
                             <RightStudioRail
                                 onCloseRail={handleToggleRightPanel}
                                 backendOnline={backendOnline}

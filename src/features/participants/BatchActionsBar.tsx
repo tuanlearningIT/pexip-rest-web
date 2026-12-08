@@ -123,15 +123,21 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                     setMenuOpen(false);
                 }
             };
+            let rafId = 0;
             const onViewportChange = () => {
-                const next = computeMenuPosition();
-                if (next) setMenuPos(next);
+                if (rafId) return;
+                rafId = window.requestAnimationFrame(() => {
+                    rafId = 0;
+                    const next = computeMenuPosition();
+                    if (next) setMenuPos(next);
+                });
             };
             document.addEventListener('mousedown', onDocMouseDown);
             window.addEventListener('keydown', onKeyDown);
-            window.addEventListener('resize', onViewportChange);
-            window.addEventListener('scroll', onViewportChange, true);
+            window.addEventListener('resize', onViewportChange, { passive: true });
+            window.addEventListener('scroll', onViewportChange, { capture: true, passive: true });
             return () => {
+                if (rafId) window.cancelAnimationFrame(rafId);
                 document.removeEventListener('mousedown', onDocMouseDown);
                 window.removeEventListener('keydown', onKeyDown);
                 window.removeEventListener('resize', onViewportChange);

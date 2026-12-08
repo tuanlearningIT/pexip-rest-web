@@ -184,6 +184,8 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
                 style={{
                     position: 'relative',
                     width: '100%',
+                    maxWidth: expanded ? undefined : 1440,
+                    margin: expanded ? undefined : '0 auto',
                     height: canvasHeight,
                     overflow: 'hidden',
                 }}

@@ -159,7 +159,7 @@ const ClusterStatusFooterComponent: FC<ClusterStatusFooterProps> = ({ onJumpToCo
                 )}
             </div>
 
-            <div style={styles.rightGroup}>
+            <div className="ops-hide-mobile" style={styles.rightGroup}>
                 {backendOnline && license.portsTotal > 0 && (
                     <div
                         style={styles.portGaugeWrap}

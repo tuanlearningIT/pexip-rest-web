@@ -374,3 +374,51 @@
   --radius-xl: 0px;
   --radius-full: 0px;
 }
+
+/* --- Adaptive Scale Tokens by Screen Class & Input Modality --- */
+
+/* Compact Laptop (1025px–1366px, e.g. 1366x768) */
+@media (min-width: 1025px) and (max-width: 1366px) {
+  :root {
+    --topbar-h: 34px;
+    --cmdbar-h: 32px;
+    --footer-h: 22px;
+    --left-rail-w: 212px;
+    --right-rail-w: 244px;
+  }
+}
+
+/* Ultrawide / 2K / 4K (>= 2048px) */
+@media (min-width: 2048px) {
+  :root {
+    --text-2xs: 11px;
+    --text-xs: 12px;
+    --text-sm: 13px;
+    --text-base: 14px;
+    --text-md: 15px;
+    --text-lg: 17px;
+    --ctrl-xs: 26px;
+    --ctrl-sm: 30px;
+    --ctrl-md: 32px;
+    --ctrl-lg: 40px;
+    --topbar-h: 40px;
+    --cmdbar-h: 38px;
+    --footer-h: 26px;
+    --left-rail-w: 264px;
+    --right-rail-w: 310px;
+  }
+}
+
+/* Touch Devices (Tablet / Mobile touchscreens) — WCAG 40–44px tap targets */
+@media (pointer: coarse) {
+  :root {
+    --ctrl-xs: 34px;
+    --ctrl-sm: 38px;
+    --ctrl-md: 42px;
+    --ctrl-lg: 44px;
+    --topbar-h: 44px;
+    --cmdbar-h: 42px;
+    --footer-h: 28px;
+    --table-cell-pad: 7px 8px;
+  }
+}

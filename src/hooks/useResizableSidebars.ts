@@ -10,6 +10,37 @@ const MIN_LEFT_W = 180;
 const MAX_LEFT_W = 360;
 const MIN_RIGHT_W = 220;
 const MAX_RIGHT_W = 440;
+const MAX_RIGHT_W_ULTRAWIDE = 520;
+const MIN_CENTER_W = 520;
+const RESIZERS_W = 12;
+
+function getEffectiveViewportWidth(): number {
+    if (typeof window === 'undefined') return 1440;
+    const zoom = getCurrentUiZoom();
+    return window.innerWidth / zoom;
+}
+
+function getDynamicRightMax(): number {
+    return getEffectiveViewportWidth() >= 2048 ? MAX_RIGHT_W_ULTRAWIDE : MAX_RIGHT_W;
+}
+
+function clampPairToViewport(leftW: number, rightW: number): [number, number] {
+    const vw = getEffectiveViewportWidth();
+    if (vw <= 1024) return [leftW, rightW];
+    const budget = Math.max(MIN_LEFT_W + MIN_RIGHT_W, vw - MIN_CENTER_W - RESIZERS_W);
+    let l = clamp(leftW, MIN_LEFT_W, MAX_LEFT_W);
+    let r = clamp(rightW, MIN_RIGHT_W, getDynamicRightMax());
+    if (l + r > budget) {
+        const overflow = l + r - budget;
+        const reduceRight = Math.min(overflow, Math.max(0, r - MIN_RIGHT_W));
+        r -= reduceRight;
+        const remaining = overflow - reduceRight;
+        if (remaining > 0) {
+            l = Math.max(MIN_LEFT_W, l - remaining);
+        }
+    }
+    return [Math.round(l), Math.round(r)];
+}
 
 function clamp(value: number, min: number, max: number): number {
     return Math.max(min, Math.min(max, Math.round(value)));
@@ -44,14 +75,26 @@ export function useResizableSidebars() {
     const activeCleanupRef = useRef<(() => void) | null>(null);
 
     useEffect(() => {
-        document.documentElement.style.setProperty('--left-rail-w', `${leftWidthRef.current}px`);
-        document.documentElement.style.setProperty('--right-rail-w', `${rightWidthRef.current}px`);
+        const applyClamped = () => {
+            const [l, r] = clampPairToViewport(leftWidthRef.current, rightWidthRef.current);
+            document.documentElement.style.setProperty('--left-rail-w', `${l}px`);
+            document.documentElement.style.setProperty('--right-rail-w', `${r}px`);
+        };
+        applyClamped();
+
+        let rafId = 0;
+        const onResize = () => {
+            if (rafId) return;
+            rafId = window.requestAnimationFrame(() => {
+                rafId = 0;
+                applyClamped();
+            });
+        };
 
         const onReset = () => {
             leftWidthRef.current = DEFAULT_LEFT_RAIL_W;
             rightWidthRef.current = DEFAULT_RIGHT_RAIL_W;
-            document.documentElement.style.setProperty('--left-rail-w', `${DEFAULT_LEFT_RAIL_W}px`);
-            document.documentElement.style.setProperty('--right-rail-w', `${DEFAULT_RIGHT_RAIL_W}px`);
+            applyClamped();
             try {
                 window.localStorage.removeItem(LEFT_WIDTH_KEY);
                 window.localStorage.removeItem(RIGHT_WIDTH_KEY);
@@ -60,8 +103,11 @@ export function useResizableSidebars() {
             }
         };
 
+        window.addEventListener('resize', onResize, { passive: true });
         window.addEventListener('ops:reset-display-defaults', onReset);
         return () => {
+            if (rafId) window.cancelAnimationFrame(rafId);
+            window.removeEventListener('resize', onResize);
             window.removeEventListener('ops:reset-display-defaults', onReset);
             activeCleanupRef.current?.();
             activeCleanupRef.current = null;
@@ -91,7 +137,10 @@ export function useResizableSidebars() {
 
             const onMove = (ev: PointerEvent) => {
                 const rawDelta = side === 'left' ? ev.clientX - startX : startX - ev.clientX;
-                latestW = clamp(startW + rawDelta / zoom, min, max);
+                const vw = getEffectiveViewportWidth();
+                const otherW = side === 'left' ? rightWidthRef.current : leftWidthRef.current;
+                const dynamicMax = Math.min(max, Math.max(min, vw - MIN_CENTER_W - RESIZERS_W - otherW));
+                latestW = clamp(startW + rawDelta / zoom, min, dynamicMax);
                 document.documentElement.style.setProperty(cssVar, `${latestW}px`);
             };
 
@@ -138,7 +187,7 @@ export function useResizableSidebars() {
     }, []);
 
     const startResizeRight = useCallback(
-        (e: ReactPointerEvent<HTMLDivElement>) => beginDrag(e, 'right', MIN_RIGHT_W, MAX_RIGHT_W),
+        (e: ReactPointerEvent<HTMLDivElement>) => beginDrag(e, 'right', MIN_RIGHT_W, getDynamicRightMax()),
         [beginDrag]
     );
 

@@ -34,7 +34,7 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
 
     return (
         <div style={styles.portalShell}>
-            <header style={styles.topBar}>
+            <header className="ops-portal-topbar">
                 <div style={styles.brandLeft}>
                     {branding.logoUrl ? (
                         <img src={branding.logoUrl} alt={branding.appName} style={styles.logo} />
@@ -155,18 +155,8 @@ const styles: Record<string, CSSProperties> = {
         flexDirection: 'column',
         backgroundColor: 'var(--bg-canvas)',
     },
-    topBar: {
-        height: 'var(--topbar-h)',
-        padding: '0 var(--space-4)',
-        backgroundColor: 'var(--surface-topbar)',
-        borderBottom: '1px solid var(--border-subtle)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 14,
-    },
     brandLeft: { display: 'flex', alignItems: 'center', gap: 'var(--space-2)' },
-    navTabs: { display: 'flex', alignItems: 'center', height: '100%', gap: 'var(--space-1)' },
+    navTabs: { display: 'flex', alignItems: 'center', height: '100%', gap: 'var(--space-1)', overflowX: 'auto', maxWidth: '100%' },
     rightActions: { display: 'flex', alignItems: 'center', gap: 'var(--space-2)' },
     emblem: {
         width: 28,

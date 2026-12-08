@@ -174,6 +174,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                 )}
 
                 <strong
+                    className="ops-hide-mobile"
                     style={styles.brandTitle}
                     title={
                         branding.subtitle
@@ -184,7 +185,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                     {branding.appName}
                 </strong>
 
-                <span style={styles.brandDivider} />
+                <span className="ops-hide-mobile" style={styles.brandDivider} />
 
                 <nav aria-label="Thanh menu chính" style={styles.menuGroup}>
                     {/* Menu: Hiển thị */}
@@ -199,7 +200,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                         {openMenu === 'view' && (
                             <div className="ops-popover" style={styles.dropdown}>
                                 <div style={styles.zoomRow}>
-                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
                                         <ZoomIn size={13} color="var(--text-muted)" />
                                         Thu phóng (Zoom)
                                     </span>
@@ -425,9 +426,9 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                             title="Thư viện Bản ghi hình Dual-Stream"
                         >
                             <Film size={12} color="var(--rmx-brandbar-emblem-fg)" />
-                            <span>Bản ghi</span>
+                            <span className="ops-hide-tablet">Bản ghi</span>
                         </button>
-                        <span style={styles.brandDivider} />
+                        <span className="ops-hide-mobile" style={styles.brandDivider} />
                     </>
                 )}
 
@@ -457,7 +458,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                             title={`${user.displayName} (${ROLE_LABELS[user.role]})`}
                         >
                             <span style={styles.avatar}>{initials}</span>
-                            <span style={styles.userName}>{user.displayName}</span>
+                            <span className="ops-hide-mobile" style={styles.userName}>{user.displayName}</span>
                             <ChevronDown size={11} color="var(--rmx-brandbar-muted)" />
                         </button>
                         {openMenu === 'user' && (
@@ -634,8 +635,9 @@ const styles: Record<string, CSSProperties> = {
         left: 0,
         top: 'calc(100% + 5px)',
         zIndex: Z_INDEX.popover,
-        minWidth: 252,
-        maxHeight: 'calc(100vh - 52px)',
+        minWidth: 256,
+        maxWidth: 'calc(100vw - 16px)',
+        maxHeight: 'calc(100dvh - 52px)',
         overflowY: 'auto',
         padding: 5,
         display: 'flex',
@@ -661,6 +663,7 @@ const styles: Record<string, CSSProperties> = {
         cursor: 'pointer',
         textAlign: 'left',
         width: '100%',
+        whiteSpace: 'nowrap',
     },
     divider: {
         height: 1,
