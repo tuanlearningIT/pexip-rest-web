@@ -1,5 +1,6 @@
 import { useState, type CSSProperties, type FC, type FormEvent } from 'react';
 import { Eye, EyeOff, Lock, LogIn, Radio, ShieldCheck, User } from 'lucide-react';
+import loginBgUrl from '@/assets/login-bg.jpg';
 import { useOpsAuth } from '@/context/OpsBackendContext';
 import { getErrorMessage } from '@/utils/formatters';
 
@@ -27,14 +28,14 @@ export const LoginScreen: FC = () => {
 
     return (
         <div style={styles.backdrop}>
-            <div style={styles.ambientGlow} aria-hidden="true" />
+            <div style={styles.scrim} aria-hidden="true" />
             <form onSubmit={(e) => void handleSubmit(e)} className="ops-panel" style={styles.card}>
                 <div style={styles.brandBlock}>
                     {branding.logoUrl ? (
                         <img src={branding.logoUrl} alt={branding.appName} style={styles.logoImg} />
                     ) : (
                         <div style={styles.emblem}>
-                            <Radio size={22} color="var(--text-accent)" />
+                            <Radio size={18} color="var(--text-accent)" />
                         </div>
                     )}
                     <h1 style={styles.title}>{branding.appName}</h1>
@@ -49,7 +50,7 @@ export const LoginScreen: FC = () => {
                             Tên đăng nhập
                         </label>
                         <div className="ops-input-group" style={styles.inputWrap}>
-                            <User size={14} color="var(--text-dim)" style={{ flexShrink: 0 }} />
+                            <User size={13} color="var(--text-dim)" style={{ flexShrink: 0 }} />
                             <input
                                 id="ops-login-user"
                                 className="ops-bare-input"
@@ -68,7 +69,7 @@ export const LoginScreen: FC = () => {
                             Mật khẩu
                         </label>
                         <div className="ops-input-group" style={styles.inputWrap}>
-                            <Lock size={14} color="var(--text-dim)" style={{ flexShrink: 0 }} />
+                            <Lock size={13} color="var(--text-dim)" style={{ flexShrink: 0 }} />
                             <input
                                 id="ops-login-pass"
                                 className="ops-bare-input"
@@ -86,7 +87,7 @@ export const LoginScreen: FC = () => {
                                 tabIndex={-1}
                                 title={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                             >
-                                {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                                {showPassword ? <EyeOff size={13} /> : <Eye size={13} />}
                             </button>
                         </div>
                     </div>
@@ -100,7 +101,7 @@ export const LoginScreen: FC = () => {
                     className="ops-btn ops-btn--primary"
                     style={styles.submitBtn}
                 >
-                    <LogIn size={14} />
+                    <LogIn size={13} />
                     {busy ? 'Đang xác thực...' : 'Đăng nhập hệ thống'}
                 </button>
 
@@ -122,87 +123,91 @@ const styles: Record<string, CSSProperties> = {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: 20,
-        backgroundImage: 'radial-gradient(var(--pattern-dot) 1px, transparent 1px)',
-        backgroundSize: '24px 24px',
+        padding: 16,
+        backgroundColor: 'var(--bg-canvas)',
+        backgroundImage: `url(${loginBgUrl})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat',
     },
-    ambientGlow: {
+    scrim: {
         position: 'absolute',
-        width: 560,
-        height: 360,
-        borderRadius: '50%',
-        background: 'radial-gradient(circle, var(--accent-glow), transparent 70%)',
+        inset: 0,
+        background: 'radial-gradient(circle at center, transparent 35%, color-mix(in srgb, #000000 28%, transparent) 100%)',
         pointerEvents: 'none',
     },
     card: {
         position: 'relative',
         width: '100%',
-        maxWidth: 390,
-        padding: '28px 26px 22px',
+        maxWidth: 330,
+        padding: '20px 20px 16px',
         display: 'flex',
         flexDirection: 'column',
-        gap: 16,
+        gap: 12,
+        backgroundColor: 'color-mix(in srgb, var(--surface-panel) 94%, transparent)',
+        backdropFilter: 'blur(10px)',
         boxShadow: 'var(--shadow-popover)',
+        borderRadius: 'var(--radius-xl)',
     },
     brandBlock: {
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         textAlign: 'center',
-        gap: 6,
+        gap: 4,
     },
     emblem: {
-        width: 48,
-        height: 48,
-        borderRadius: 'var(--radius-xl)',
+        width: 38,
+        height: 38,
+        borderRadius: 'var(--radius-lg)',
         backgroundColor: 'var(--badge-sky-bg)',
         border: '1px solid var(--badge-sky-border)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        marginBottom: 4,
+        marginBottom: 2,
     },
     logoImg: {
-        width: 48,
-        height: 48,
-        borderRadius: 'var(--radius-xl)',
+        width: 38,
+        height: 38,
+        borderRadius: 'var(--radius-lg)',
         objectFit: 'contain',
         backgroundColor: 'var(--surface-sub)',
-        padding: 5,
+        padding: 4,
         border: '1px solid var(--border-subtle)',
-        marginBottom: 4,
+        marginBottom: 2,
     },
     title: {
         margin: 0,
-        fontSize: 17,
+        fontSize: 15.5,
         fontWeight: 800,
         letterSpacing: '-0.02em',
         color: 'var(--text-primary)',
     },
     subtitle: {
-        fontSize: 12,
+        fontSize: 11,
         color: 'var(--text-muted)',
-        lineHeight: 1.4,
+        lineHeight: 1.35,
     },
     fieldsStack: {
         display: 'flex',
         flexDirection: 'column',
-        gap: 12,
+        gap: 9,
     },
     field: {
         display: 'flex',
         flexDirection: 'column',
-        gap: 5,
+        gap: 4,
     },
     label: {
-        fontSize: 11.5,
+        fontSize: 11,
         fontWeight: 600,
         color: 'var(--text-secondary)',
     },
     inputWrap: {
-        height: 'var(--ctrl-lg)',
-        padding: '0 11px',
-        gap: 8,
+        height: 'var(--ctrl-md)',
+        padding: '0 9px',
+        gap: 6,
     },
     bareInput: {
         flex: 1,
@@ -210,7 +215,7 @@ const styles: Record<string, CSSProperties> = {
         outline: 'none',
         background: 'transparent',
         color: 'var(--text-primary)',
-        fontSize: 13,
+        fontSize: 12.5,
         minWidth: 0,
     },
     eyeBtn: {
@@ -222,27 +227,27 @@ const styles: Record<string, CSSProperties> = {
         cursor: 'pointer',
     },
     errorBox: {
-        padding: '8px 10px',
+        padding: '6px 9px',
         borderRadius: 'var(--radius-md)',
         backgroundColor: 'var(--badge-red-bg)',
         border: '1px solid var(--badge-red-border)',
         color: 'var(--badge-red-text)',
-        fontSize: 12,
+        fontSize: 11.5,
     },
     submitBtn: {
         width: '100%',
-        height: 38,
-        fontSize: 13,
+        height: 33,
+        fontSize: 12.5,
         justifyContent: 'center',
     },
     footerBadge: {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 6,
-        paddingTop: 8,
+        gap: 5,
+        paddingTop: 7,
         borderTop: '1px solid var(--border-subtle)',
-        fontSize: 11,
+        fontSize: 10.5,
         color: 'var(--text-dim)',
     },
 };

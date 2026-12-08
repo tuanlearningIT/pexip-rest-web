@@ -156,15 +156,19 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
 
     return (
         <div
-            style={expanded ? { ...styles.svgStageWrapper, flex: 1, minHeight: 0 } : styles.svgStageWrapper}
+            style={
+                expanded
+                    ? { ...styles.svgStageWrapper, flex: 1, minHeight: 0, overflow: 'hidden', alignItems: 'stretch' }
+                    : styles.svgStageWrapper
+            }
             data-testid="svg-stage-canvas"
         >
             <div
+                className={expanded ? 'ops-stage-canvas--expanded' : undefined}
                 style={{
                     position: 'relative',
                     width: '100%',
                     height: canvasHeight,
-                    minHeight: expanded ? 360 : undefined,
                     overflow: 'hidden',
                 }}
             >
