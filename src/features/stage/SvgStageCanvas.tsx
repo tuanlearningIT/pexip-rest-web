@@ -1,16 +1,18 @@
 import {
     memo,
+    useMemo,
     type CSSProperties,
     type DragEvent,
     type FC,
 } from 'react';
-import type { ActiveSlotItem, LayoutGeometry } from '@/types/layout';
+import type { ActiveSlotItem, LayoutGeometry, SvgSlotRect } from '@/types/layout';
 import { SvgSlotTile } from './SvgSlotTile';
 
 interface SvgStageCanvasProps {
     geometry: LayoutGeometry;
     mainSlotCount: number;
     slotByIndex: ReadonlyMap<number, ActiveSlotItem>;
+    expanded?: boolean;
     canDrag: boolean;
     hoverSlotIndex: number | null;
     draggedUuid: string | null;
@@ -19,12 +21,104 @@ interface SvgStageCanvasProps {
     onDragOverSlot: (e: DragEvent<HTMLDivElement>, slotIndex: number) => void;
     onDragLeaveSlot: (e: DragEvent<HTMLDivElement>, slotIndex: number) => void;
     onDropOnSlot: (e: DragEvent<HTMLDivElement>, slotIndex: number) => void;
+    onUnpinSlot?: (slotIndex: number) => void;
+}
+
+/**
+ * Loại bỏ các khe hở (gutter) thừa có sẵn trong SVG của Pexip để các ô liền nhau khít cạnh như Vinteo,
+ * đồng thời giữ nguyên các ô PiP chồng lớp (nếu có).
+ */
+function snapFlushRects(rects: SvgSlotRect[], minX: number, minY: number, tightW: number, tightH: number): SvgSlotRect[] {
+    if (rects.length <= 1) return rects;
+    const eps = 1e-3;
+    const maxGapX = tightW * 0.14;
+    const maxGapY = tightH * 0.14;
+    const maxX = minX + tightW;
+    const maxY = minY + tightH;
+
+    const overlaps = (a: SvgSlotRect, b: SvgSlotRect) =>
+        a.x < b.x + b.width - eps &&
+        a.x + a.width > b.x + eps &&
+        a.y < b.y + b.height - eps &&
+        a.y + a.height > b.y + eps;
+
+    return rects.map((r, i) => {
+        const hasOverlap = rects.some((o, j) => j !== i && overlaps(r, o));
+        if (hasOverlap) return r;
+
+        let nearestLeft: number | null = null;
+        let nearestRight: number | null = null;
+        let nearestTop: number | null = null;
+        let nearestBottom: number | null = null;
+
+        for (let j = 0; j < rects.length; j++) {
+            if (j === i) continue;
+            const o = rects[j];
+            if (overlaps(r, o)) continue;
+
+            const overlapY = o.y < r.y + r.height - eps && o.y + o.height > r.y + eps;
+            if (overlapY) {
+                const oRight = o.x + o.width;
+                if (oRight <= r.x + eps && (nearestLeft === null || oRight > nearestLeft)) {
+                    nearestLeft = oRight;
+                }
+                if (o.x >= r.x + r.width - eps && (nearestRight === null || o.x < nearestRight)) {
+                    nearestRight = o.x;
+                }
+            }
+
+            const overlapX = o.x < r.x + r.width - eps && o.x + o.width > r.x + eps;
+            if (overlapX) {
+                const oBottom = o.y + o.height;
+                if (oBottom <= r.y + eps && (nearestTop === null || oBottom > nearestTop)) {
+                    nearestTop = oBottom;
+                }
+                if (o.y >= r.y + r.height - eps && (nearestBottom === null || o.y < nearestBottom)) {
+                    nearestBottom = o.y;
+                }
+            }
+        }
+
+        const left =
+            nearestLeft !== null && r.x - nearestLeft <= maxGapX
+                ? (nearestLeft + r.x) / 2
+                : r.x - minX <= tightW * 0.03
+                    ? minX
+                    : r.x;
+        const right =
+            nearestRight !== null && nearestRight - (r.x + r.width) <= maxGapX
+                ? (r.x + r.width + nearestRight) / 2
+                : maxX - (r.x + r.width) <= tightW * 0.03
+                    ? maxX
+                    : r.x + r.width;
+        const top =
+            nearestTop !== null && r.y - nearestTop <= maxGapY
+                ? (nearestTop + r.y) / 2
+                : r.y - minY <= tightH * 0.03
+                    ? minY
+                    : r.y;
+        const bottom =
+            nearestBottom !== null && nearestBottom - (r.y + r.height) <= maxGapY
+                ? (r.y + r.height + nearestBottom) / 2
+                : maxY - (r.y + r.height) <= tightH * 0.03
+                    ? maxY
+                    : r.y + r.height;
+
+        return {
+            ...r,
+            x: left,
+            y: top,
+            width: Math.max(eps, right - left),
+            height: Math.max(eps, bottom - top),
+        };
+    });
 }
 
 const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
     geometry,
     mainSlotCount,
     slotByIndex,
+    expanded = false,
     canDrag,
     hoverSlotIndex,
     draggedUuid,
@@ -33,20 +127,32 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
     onDragOverSlot,
     onDragLeaveSlot,
     onDropOnSlot,
+    onUnpinSlot,
 }) => {
-    if (!geometry.canvasWidth || !geometry.canvasHeight || geometry.rects.length === 0) {
+    const layoutMetrics = useMemo(() => {
+        if (!geometry.canvasWidth || !geometry.canvasHeight || geometry.rects.length === 0) {
+            return null;
+        }
+        const minX = Math.min(...geometry.rects.map((r) => r.x));
+        const minY = Math.min(...geometry.rects.map((r) => r.y));
+        const maxX = Math.max(...geometry.rects.map((r) => r.x + r.width));
+        const maxY = Math.max(...geometry.rects.map((r) => r.y + r.height));
+        const tightW = Math.max(1, maxX - minX);
+        const tightH = Math.max(1, maxY - minY);
+        const flushedRects = snapFlushRects(geometry.rects, minX, minY, tightW, tightH);
+        const minHFrac = Math.min(...flushedRects.map((r) => r.height / tightH));
+        return { minX, minY, tightW, tightH, flushedRects, minHFrac };
+    }, [geometry.canvasHeight, geometry.canvasWidth, geometry.rects]);
+
+    if (!layoutMetrics) {
         return null;
     }
 
-    const canvasX = geometry.canvasX ?? 0;
-    const canvasY = geometry.canvasY ?? 0;
-    const canvasW = geometry.canvasWidth;
-    const canvasH = geometry.canvasHeight;
-    const ratio = canvasW / canvasH;
-    const isDense = geometry.rects.length >= 16;
-
-    // Kích thước cân đối để quan sát rõ Sân khấu (tận dụng màn hình rộng) và vẫn thấy ngay bảng điểm cầu phía dưới
-    const balancedMaxWidth = Math.max(520, Math.min(680, Math.round(360 * ratio)));
+    const { minX, minY, tightW, tightH, flushedRects, minHFrac } = layoutMetrics;
+    const totalSlots = flushedRects.length;
+    const canvasHeight = expanded
+        ? 'min(58vh, 460px)'
+        : Math.min(320, Math.max(205, Math.round(52 / Math.max(0.08, minHFrac))));
 
     return (
         <div style={styles.svgStageWrapper} data-testid="svg-stage-canvas">
@@ -54,27 +160,22 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
                 style={{
                     position: 'relative',
                     width: '100%',
-                    maxWidth: balancedMaxWidth,
-                    aspectRatio: `${canvasW} / ${canvasH}`,
-                    backgroundColor: 'var(--surface-stage)',
-                    borderRadius: 0,
-                    border: '1px solid var(--border-default)',
+                    height: canvasHeight,
                     overflow: 'hidden',
                 }}
             >
-                {geometry.rects.map((rect) => {
+                {flushedRects.map((rect) => {
                     const occupant = slotByIndex.get(rect.slot);
                     return (
                         <SvgSlotTile
                             key={rect.slot}
                             rect={rect}
                             occupant={occupant}
-                            isMainSlot={rect.slot < mainSlotCount}
-                            canvasX={canvasX}
-                            canvasY={canvasY}
-                            canvasW={canvasW}
-                            canvasH={canvasH}
-                            isDense={isDense}
+                            isMainSlot={rect.slot < mainSlotCount && mainSlotCount < totalSlots}
+                            canvasX={minX}
+                            canvasY={minY}
+                            canvasW={tightW}
+                            canvasH={tightH}
                             canDrag={canDrag}
                             isHovered={hoverSlotIndex === rect.slot}
                             isDragging={Boolean(occupant && draggedUuid === occupant.uuid)}
@@ -83,6 +184,7 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
                             onDragOverSlot={onDragOverSlot}
                             onDragLeaveSlot={onDragLeaveSlot}
                             onDropOnSlot={onDropOnSlot}
+                            onUnpinSlot={onUnpinSlot}
                         />
                     );
                 })}
@@ -96,10 +198,9 @@ export const SvgStageCanvas = memo(SvgStageCanvasComponent);
 const styles: Record<string, CSSProperties> = {
     svgStageWrapper: {
         padding: 4,
-        borderRadius: 0,
-        backgroundColor: 'var(--surface-stage-wrap)',
-        border: '1px solid var(--border-default)',
+        backgroundColor: 'var(--surface-stage)',
         display: 'flex',
+        alignItems: 'center',
         justifyContent: 'center',
     },
 };

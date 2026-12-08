@@ -345,14 +345,17 @@ export function useRoomCommands({
             const activeLayout = snapshotRef.current?.layout || ctxRef.current.currentView;
             if (isAdaptiveLayout(activeLayout)) return;
 
-            // Chỉ gửi lệnh spotlighton/spotlightoff lên MCU — vị trí ô cuối cùng cập nhật thuần theo SSE `stage` từ MCU
-            await runEndpoint(
+            patchParticipantLocal(uuid, { spotlight: enabled ? Date.now() / 1000 : 0 });
+            const res = await runEndpoint(
                 'POST',
                 `participants/${encodeURIComponent(uuid)}/${enabled ? 'spotlighton' : 'spotlightoff'}`,
                 '{}'
             );
+            if (!res?.ok) {
+                void refreshParticipants();
+            }
         },
-        [runEndpoint, snapshotRef]
+        [patchParticipantLocal, refreshParticipants, runEndpoint, snapshotRef]
     );
 
     const handleToggleMute = useCallback(
@@ -519,6 +522,15 @@ export function useRoomCommands({
                 batchRunIdRef.current !== runId;
 
             const actionLabel = BATCH_ACTION_LABELS[action] ?? action;
+            if (action === 'mute') {
+                patchParticipantLocal(uuids, { is_muted: 'YES' });
+            } else if (action === 'unmute') {
+                patchParticipantLocal(uuids, { is_muted: 'NO' });
+            } else if (action === 'video_muted') {
+                patchParticipantLocal(uuids, { is_video_muted: true });
+            } else if (action === 'video_unmuted') {
+                patchParticipantLocal(uuids, { is_video_muted: false });
+            }
             if (uuids.length > 1) {
                 setBatchProgress({ label: actionLabel, completed: 0, total: uuids.length, failed: 0 });
             }
@@ -575,16 +587,8 @@ export function useRoomCommands({
 
                 if (isStale()) return;
 
-                if (succeededUuids.length > 0) {
-                    if (action === 'mute') {
-                        patchParticipantLocal(succeededUuids, { is_muted: 'YES' });
-                    } else if (action === 'unmute') {
-                        patchParticipantLocal(succeededUuids, { is_muted: 'NO' });
-                    } else if (action === 'video_muted') {
-                        patchParticipantLocal(succeededUuids, { is_video_muted: true });
-                    } else if (action === 'video_unmuted') {
-                        patchParticipantLocal(succeededUuids, { is_video_muted: false });
-                    }
+                if (failedCount > 0) {
+                    void refreshParticipants();
                 }
 
                 const previewResults = results.length > 50 ? results.slice(0, 50) : results;

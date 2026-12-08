@@ -180,15 +180,25 @@ export class ConferenceControlService {
 
   async disconnect(ids: string[]) {
     for (const id of ids) {
-      if (this.store.pending.has(id)) {
+      const wasPending = this.store.pending.has(id);
+      const wasLive = this.store.live.has(id);
+      if (wasPending) {
         const p = this.store.pending.get(id)!;
         this.store.pending.delete(id);
         this.store.operatorDisconnected.add(id);
         this.deps.endParticipant(p);
+        const kept = this.store.kept.get(id);
+        if (kept) {
+          this.emitter.sendDiff({ type: 'participant_upsert', participant: structuredClone(kept) }, `p:${id}`, kept);
+        }
       }
-      if (!this.store.live.has(id)) continue;
+      if (!wasPending && !wasLive) continue;
       this.store.operatorDisconnected.add(id);
-      await mgmt.command('participant/disconnect', { participant_id: id });
+      try {
+        await mgmt.command('participant/disconnect', { participant_id: id });
+      } catch (err) {
+        if (wasLive) throw err;
+      }
     }
     this.deps.refreshSoon(300);
   }

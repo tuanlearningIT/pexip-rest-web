@@ -161,6 +161,8 @@ export const opsApi = {
         ),
     dialParticipants: (conferenceIdOrAlias: string, targets: DialTarget[]) =>
         req<string[]>('POST', `/api/conferences/${encodeURIComponent(conferenceIdOrAlias)}/dial`, { targets }),
+    disconnectParticipants: (participantIds: string[]) =>
+        req<{ status: string }>('POST', '/api/participants/disconnect', { participantIds }),
     reconnectParticipants: (participantIds: string[]) =>
         req<{ status: string }>('POST', '/api/participants/reconnect', { participantIds }),
     removeKeptParticipants: (participantIds: string[]) =>

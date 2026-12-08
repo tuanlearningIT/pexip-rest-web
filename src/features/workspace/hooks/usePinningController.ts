@@ -297,7 +297,7 @@ export function usePinningController({
                 if (item.uuid === draggedUuid) sourceSlotIdx = item.slot;
             }
 
-            if (sourceSlotIdx === targetSlotIdx) return;
+            if (sourceSlotIdx === targetSlotIdx && pinnedSlotMapRef.current[targetSlotIdx] === draggedUuid) return;
 
             const targetOccupantUuid = nextSlotMap[targetSlotIdx];
             if (targetOccupantUuid && sourceSlotIdx !== null) {
@@ -310,7 +310,84 @@ export function usePinningController({
 
             await applyPinningSlotMap(nextSlotMap, targetSlotIdx);
         },
-        [applyPinningSlotMap, snapshotRef, token]
+        [applyPinningSlotMap, pinnedSlotMapRef, snapshotRef, token]
+    );
+
+    const handleUnpinSlot = useCallback(
+        async (slotIdx: number) => {
+            if (!token || isReorderingRef.current) return;
+            const prevPinnedMap = { ...pinnedSlotMapRef.current };
+            if (!(slotIdx in prevPinnedMap)) return;
+
+            const nextSlotMap: Record<number, string> = { ...prevPinnedMap };
+            delete nextSlotMap[slotIdx];
+            setDragNotice(null);
+
+            if (Object.keys(nextSlotMap).length > 0) {
+                await applyPinningSlotMap(nextSlotMap, 0);
+                return;
+            }
+
+            isReorderingRef.current = true;
+            setIsReordering(true);
+            try {
+                const res = await sendRawPexipRequest({
+                    nodeAddress: resolvedNode,
+                    conferenceAlias,
+                    token,
+                    method: 'POST',
+                    path: 'set_pinning_config',
+                    body: JSON.stringify({ pinning_config: '' }),
+                });
+                syncCalledEndpoint('POST', 'set_pinning_config', JSON.stringify({ pinning_config: '' }));
+                if (!isPexipApiSuccess(res)) {
+                    pinnedSlotMapRef.current = prevPinnedMap;
+                    setPinnedSlotMap(prevPinnedMap);
+                    setDragNotice({
+                        tone: 'error',
+                        text: `Không thể bỏ ghim ô #${slotIdx + 1} (HTTP ${res.status}).`,
+                    });
+                    setLastResponse(
+                        `POST /set_pinning_config (reset slot #${slotIdx + 1}, HTTP ${res.status}):\n${JSON.stringify(
+                            res.data,
+                            null,
+                            2
+                        )}`
+                    );
+                    return;
+                }
+                pinnedSlotMapRef.current = {};
+                setPinnedSlotMap({});
+                setLastResponse(
+                    `POST /set_pinning_config (reset slot #${slotIdx + 1}, HTTP ${res.status}):\n${JSON.stringify(
+                        res.data,
+                        null,
+                        2
+                    )}`
+                );
+                await refreshParticipants();
+            } catch (err: unknown) {
+                pinnedSlotMapRef.current = prevPinnedMap;
+                setPinnedSlotMap(prevPinnedMap);
+                const msg = getErrorMessage(err);
+                setDragNotice({ tone: 'error', text: `Lỗi bỏ ghim ô #${slotIdx + 1}: ${msg}` });
+                setLastResponse(`Request Error: ${msg}`);
+            } finally {
+                isReorderingRef.current = false;
+                setIsReordering(false);
+            }
+        },
+        [
+            applyPinningSlotMap,
+            conferenceAlias,
+            pinnedSlotMapRef,
+            refreshParticipants,
+            resolvedNode,
+            setLastResponse,
+            setPinnedSlotMap,
+            syncCalledEndpoint,
+            token,
+        ]
     );
 
     const handleClearSpotlights = useCallback(async () => {
@@ -376,6 +453,7 @@ export function usePinningController({
             lastKnownLayoutRef,
             syncReflowPinningForLayout,
             handleReorderSlot,
+            handleUnpinSlot,
             handleClearSpotlights,
         }),
         [
@@ -383,6 +461,7 @@ export function usePinningController({
             dragNotice,
             handleClearSpotlights,
             handleReorderSlot,
+            handleUnpinSlot,
             isReordering,
             syncReflowPinningForLayout,
         ]

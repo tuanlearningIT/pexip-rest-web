@@ -1,5 +1,5 @@
 import { memo, type CSSProperties, type FC, type ReactNode } from 'react';
-import { Clock, GripVertical, Radio, RotateCcw, Tv, X } from 'lucide-react';
+import { Clock, GripVertical, Radio, Trash2, Tv, X } from 'lucide-react';
 import type { RoomSlotsSnapshot } from '@/types/layout';
 import type { StageNotice } from '@/types/pexip';
 
@@ -9,6 +9,9 @@ interface StageKpiBarProps {
     canControl: boolean;
     isSyncing: boolean;
     hasAnySpotlight: boolean;
+    pinnedCount?: number;
+    compact?: boolean;
+    compactStripSlot?: ReactNode;
     liveMonitorActive: boolean;
     layoutPickerSlot?: ReactNode;
     dragNotice?: StageNotice | null;
@@ -26,6 +29,9 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
     canControl,
     isSyncing,
     hasAnySpotlight,
+    pinnedCount = 0,
+    compact = false,
+    compactStripSlot,
     liveMonitorActive,
     layoutPickerSlot,
     dragNotice,
@@ -38,7 +44,7 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
 }) => (
     <div style={styles.wrap}>
         <div style={styles.compactBar}>
-            <div style={styles.leftMeta}>
+            <div style={{ ...styles.leftMeta, flex: 1, minWidth: 0 }}>
                 {layoutPickerSlot ?? (
                     <span className="ops-badge ops-tabular" style={{ fontSize: 10.5 }}>
                         {snapshot.layout}
@@ -54,11 +60,16 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
                         AI Adaptive · <b>{snapshot.active_slots.length}</b> điểm cầu
                     </span>
                 )}
-                {!isAdaptive && canControl && (
-                    <span style={styles.dragHint}>
-                        <GripVertical size={11} color="var(--text-dim)" />
-                        Kéo thả ô để ghim
-                    </span>
+                {compact ? (
+                    compactStripSlot
+                ) : (
+                    !isAdaptive &&
+                    canControl && (
+                        <span style={styles.dragHint}>
+                            <GripVertical size={11} color="var(--text-dim)" />
+                            Kéo thả điểm cầu vào ô để ghim · Kéo ô ↔ ô để hoán đổi
+                        </span>
+                    )
                 )}
                 {isSyncing && (
                     <span className="ops-badge ops-badge--sky">⟳ Đang đồng bộ MCU...</span>
@@ -88,15 +99,15 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
                         disabled={isSyncing}
                         onClick={onClearSpotlights}
                         className="ops-btn ops-btn--xs ops-btn--red-soft"
-                        title="Gỡ toàn bộ vị trí đang ghim & Spotlight"
+                        title="Bỏ ghim toàn bộ ô để hệ thống tự động sắp xếp"
                     >
-                        <RotateCcw size={11} /> Bỏ Pin
+                        <Trash2 size={11} /> Bỏ ghim{pinnedCount > 0 ? ` (${pinnedCount})` : ''}
                     </button>
                 )}
             </div>
         </div>
 
-        {isAdaptive && (
+        {!compact && isAdaptive && (
             <div style={styles.adaptiveModeBox}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: '1 1 300px' }}>
                     <strong style={{ fontSize: 12, color: 'var(--text-primary)' }}>

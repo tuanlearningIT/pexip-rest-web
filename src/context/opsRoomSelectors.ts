@@ -23,7 +23,7 @@ import type { Permission, UserInfo } from '@contracts/recording';
 
 export const DEFAULT_BRANDING: BrandingConfig = {
     appName: 'Pexip Meeting Operations Console',
-    orgName: 'Trung tâm Điều hành Hội nghị',
+    orgName: 'Trung tâm Điều hành Hội nghị Truyền hình',
     subtitle: 'Điều hành phòng họp đa luồng · Layout Pinning · Live Monitor · Dual-Stream Recording',
     accentColor: '#38BDF8',
     logoUrl: '',
@@ -90,9 +90,9 @@ export interface OpsRoomStore {
 
 export interface OpsBackendContextValue
     extends OpsAuthContextValue,
-        OpsInfraContextValue,
-        OpsAlertsContextValue,
-        OpsDirectoryContextValue {
+    OpsInfraContextValue,
+    OpsAlertsContextValue,
+    OpsDirectoryContextValue {
     conferences: Conference[];
     participants: OpsParticipant[];
     findConferenceByAlias: (alias: string) => Conference | undefined;

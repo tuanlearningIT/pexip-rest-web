@@ -742,6 +742,14 @@
   border-bottom: none;
 }
 
+.rmx-table tbody [draggable='true'],
+.rmx-tree-header[draggable='true'],
+.rmx-entry-row[draggable='true'] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: element;
+}
+
 .rmx-entry-row:hover {
   background-color: var(--surface-row-hover);
 }

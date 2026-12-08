@@ -26,6 +26,7 @@ interface RightStudioRailProps {
     disconnectedAliases: readonly string[];
     busy: boolean;
     onDialTarget: (target: DialTarget) => void;
+    onCancelDialing?: (alias: string) => void;
     onStartTemplate: (templateId: string) => void;
 }
 
@@ -48,6 +49,7 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
     disconnectedAliases,
     busy,
     onDialTarget,
+    onCancelDialing,
     onStartTemplate,
 }) => {
     const { addressGroups, addressEntries, templates, registrations } = useOpsDirectory();
@@ -106,6 +108,7 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                             busy={busy}
                             onClose={onCloseRail}
                             onDialTarget={onDialTarget}
+                            onCancelDialing={onCancelDialing}
                             onStartTemplate={onStartTemplate}
                         />
                     </div>

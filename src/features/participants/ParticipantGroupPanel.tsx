@@ -8,6 +8,7 @@ import {
     type CSSProperties,
     type FC,
 } from 'react';
+import { createPortal } from 'react-dom';
 import {
     ChevronDown,
     ChevronUp,
@@ -18,8 +19,9 @@ import {
     Users,
     X,
 } from 'lucide-react';
-import type { OpsParticipant, Role } from '@contracts/cluster';
+import type { DialTarget, OpsParticipant, Role } from '@contracts/cluster';
 import { buildAliasIndex, matchesAliasIndex } from '@contracts/constants';
+import { Z_INDEX } from '@/styles/zIndex';
 import type { ActiveSlotItem, PexipParticipant, RoomSlotsSnapshot } from '@/types/layout';
 import type {
     BatchParticipantAction,
@@ -42,6 +44,7 @@ type VirtualTableRow =
     | { kind: 'disconnected'; key: string; row: OpsParticipant };
 
 const EMPTY_OPS_PARTICIPANTS: OpsParticipant[] = [];
+const EMPTY_OPTIMISTIC_DIALING: readonly DialTarget[] = [];
 const EMPTY_UUIDS: string[] = [];
 const VIRTUAL_THRESHOLD = 50;
 const VIRTUAL_ROW_HEIGHT = 31;
@@ -51,6 +54,7 @@ interface ParticipantGroupPanelProps {
     embedded?: boolean;
     participants: PexipParticipant[];
     opsParticipants?: OpsParticipant[];
+    optimisticDialing?: readonly DialTarget[];
     snapshot?: RoomSlotsSnapshot | null;
     isTabActive?: boolean;
     canControl: boolean;
@@ -62,6 +66,8 @@ interface ParticipantGroupPanelProps {
     onBatchAction: (uuids: string[], action: BatchParticipantAction) => void;
     onBatchTransfer: (uuids: string[], targetAlias: string, role: 'guest' | 'chair') => void;
     onToggleSpotlight?: (uuid: string, enabled: boolean) => void;
+    onQuickPinSlot?: (uuid: string, targetSlotIndex: number) => void;
+    onCancelDialing?: (alias: string) => void;
     onReconnectParticipants?: (uuids: string[]) => void;
     onRemoveKeptParticipants?: (uuids: string[]) => void;
     onSetRoleParticipants?: (uuids: string[], role: Role) => void;
@@ -71,6 +77,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     embedded = false,
     participants,
     opsParticipants = EMPTY_OPS_PARTICIPANTS,
+    optimisticDialing = EMPTY_OPTIMISTIC_DIALING,
     snapshot = null,
     isTabActive = true,
     canControl,
@@ -82,12 +89,66 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     onBatchAction,
     onBatchTransfer,
     onToggleSpotlight,
+    onQuickPinSlot,
+    onCancelDialing,
     onReconnectParticipants,
     onRemoveKeptParticipants,
     onSetRoleParticipants,
 }) => {
     const [expanded, setExpanded] = useState(false);
     const [selectedSet, setSelectedSet] = useState<Set<string>>(() => new Set());
+    const [pinMenu, setPinMenu] = useState<{
+        room: string;
+        uuid: string;
+        label: string;
+        left: number;
+        top: number;
+    } | null>(null);
+    const pinMenuRef = useRef<HTMLDivElement | null>(null);
+    const activePinMenu = pinMenu && pinMenu.room === currentAlias ? pinMenu : null;
+
+    useEffect(() => {
+        if (!activePinMenu) return;
+        const close = () => setPinMenu(null);
+        const onMouseDown = (e: MouseEvent) => {
+            if (pinMenuRef.current && e.target instanceof Node && pinMenuRef.current.contains(e.target)) {
+                return;
+            }
+            close();
+        };
+        const onScroll = (e: Event) => {
+            if (pinMenuRef.current && e.target instanceof Node && pinMenuRef.current.contains(e.target)) {
+                return;
+            }
+            close();
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') close();
+        };
+        window.addEventListener('mousedown', onMouseDown);
+        window.addEventListener('scroll', onScroll, true);
+        window.addEventListener('resize', close);
+        window.addEventListener('keydown', onKey);
+        return () => {
+            window.removeEventListener('mousedown', onMouseDown);
+            window.removeEventListener('scroll', onScroll, true);
+            window.removeEventListener('resize', close);
+            window.removeEventListener('keydown', onKey);
+        };
+    }, [activePinMenu]);
+
+    const handleOpenPinMenu = useCallback(
+        (uuid: string, label: string, rect: DOMRect) => {
+            setPinMenu({
+                room: currentAlias,
+                uuid,
+                label,
+                left: Math.max(8, rect.left - 90),
+                top: rect.bottom + 4,
+            });
+        },
+        [currentAlias]
+    );
     const [searchText, setSearchText] = useState('');
     const [filterChip, setFilterChip] = useState<FilterChip>('all');
     const [copiedUuid, setCopiedUuid] = useState<string | null>(null);
@@ -167,16 +228,51 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
         return { ids, aliasIndex: buildAliasIndex(aliases) };
     }, [participants]);
 
-    const connectingRows = useMemo(
-        () =>
-            opsParticipants.filter(
-                (op) =>
-                    op.state === 'connecting' &&
-                    !liveParticipantLookup.ids.has(op.id) &&
-                    !matchesAliasIndex(op.alias, liveParticipantLookup.aliasIndex)
-            ),
-        [liveParticipantLookup, opsParticipants]
-    );
+    const connectingRows = useMemo(() => {
+        const backendConnecting = opsParticipants.filter(
+            (op) =>
+                op.state === 'connecting' &&
+                !liveParticipantLookup.ids.has(op.id) &&
+                !matchesAliasIndex(op.alias, liveParticipantLookup.aliasIndex)
+        );
+        if (optimisticDialing.length === 0) return backendConnecting;
+        const existingIndex = buildAliasIndex(backendConnecting.map((c) => c.alias));
+        const seenOptKeys = new Set<string>();
+        const extra: OpsParticipant[] = [];
+        for (const t of optimisticDialing) {
+            const normKey = t.alias.trim().toLowerCase();
+            if (
+                !normKey ||
+                seenOptKeys.has(normKey) ||
+                matchesAliasIndex(t.alias, liveParticipantLookup.aliasIndex) ||
+                matchesAliasIndex(t.alias, existingIndex)
+            ) {
+                continue;
+            }
+            seenOptKeys.add(normKey);
+            extra.push({
+                id: `opt:${t.alias}`,
+                conferenceId: currentAlias,
+                alias: t.alias,
+                displayName: t.displayName || t.alias,
+                protocol: t.protocol || 'sip',
+                role: t.role === 'chair' ? 'chair' : 'guest',
+                state: 'connecting',
+                direction: 'out',
+                audioMuted: false,
+                videoMuted: false,
+                presenting: false,
+                isStreaming: false,
+                connectTime: 0,
+                rxBitrate: 0,
+                txBitrate: 0,
+                packetLoss: 0,
+                vendor: '',
+                node: '',
+            });
+        }
+        return extra.length > 0 ? [...backendConnecting, ...extra] : backendConnecting;
+    }, [currentAlias, liveParticipantLookup, opsParticipants, optimisticDialing]);
 
     const disconnectedRows = useMemo(() => {
         const connectingAliasIndex = buildAliasIndex(connectingRows.map((c) => c.alias));
@@ -526,7 +622,9 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
         );
     }
 
-    const totalColCount = canControl ? 9 : 7;
+    const totalColCount = canControl ? 10 : 8;
+    const totalSlots = snapshot?.total_slots ?? 0;
+    const canDragToSlot = Boolean(canControl && !isAdaptive && onQuickPinSlot);
     const progressPct = batchProgress
         ? Math.min(100, Math.round((batchProgress.completed / Math.max(1, batchProgress.total)) * 100))
         : 0;
@@ -688,6 +786,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                             <th>Địa chỉ IP / Alias</th>
                             <th>Giao thức</th>
                             <th>Node</th>
+                            <th style={{ width: 42, textAlign: 'center' }}>Ô</th>
                             {canControl && <th style={{ textAlign: 'right' }}>Thao tác</th>}
                         </tr>
                     </thead>
@@ -707,6 +806,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                         key={item.key}
                                         participant={p}
                                         slotItem={slotByUuid.get(p.uuid)}
+                                        totalSlots={totalSlots}
                                         isAdaptive={isAdaptive}
                                         isTabActive={isTabActive}
                                         nodeName={op?.node}
@@ -714,12 +814,14 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                         isChecked={selectedSet.has(p.uuid)}
                                         isCopied={copiedUuid === p.uuid}
                                         canControl={canControl}
+                                        canDragToSlot={canDragToSlot}
                                         busy={busy}
                                         qos={qosByUuid[p.uuid]}
                                         onToggleSelect={toggleOne}
                                         onSingleAction={onBatchAction}
                                         onToggleRole={handleToggleSingleRole}
                                         onToggleSpotlight={onToggleSpotlight}
+                                        onOpenPinMenu={onQuickPinSlot ? handleOpenPinMenu : undefined}
                                         onCopyUuid={handleCopyUuid}
                                     />
                                 );
@@ -772,7 +874,22 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                             </span>
                                         </td>
                                         <td>{c.node || '—'}</td>
-                                        {canControl && <td />}
+                                        <td style={{ textAlign: 'center', color: 'var(--text-dim)' }}>—</td>
+                                        {canControl && (
+                                            <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                                {onCancelDialing && (
+                                                    <button
+                                                        type="button"
+                                                        className="ops-btn ops-btn--xs ops-btn--red-soft"
+                                                        style={{ height: 22, padding: '0 7px' }}
+                                                        title="Hủy cuộc gọi đang thực hiện"
+                                                        onClick={() => onCancelDialing(c.alias)}
+                                                    >
+                                                        <X size={10} /> Hủy
+                                                    </button>
+                                                )}
+                                            </td>
+                                        )}
                                     </tr>
                                 );
                             }
@@ -834,6 +951,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                         </span>
                                     </td>
                                     <td style={{ color: 'var(--text-secondary)' }}>{d.node || '—'}</td>
+                                    <td style={{ textAlign: 'center', color: 'var(--text-dim)' }}>—</td>
                                     {canControl && (
                                         <td>
                                             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}>
@@ -884,6 +1002,59 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                     </tbody>
                 </table>
             </div>
+
+            {activePinMenu &&
+                totalSlots > 0 &&
+                onQuickPinSlot &&
+                createPortal(
+                    <div
+                        ref={pinMenuRef}
+                        className="ops-panel ops-popover"
+                        style={{
+                            position: 'fixed',
+                            left: Math.min(activePinMenu.left, window.innerWidth - 210),
+                            top: Math.min(activePinMenu.top, window.innerHeight - 230),
+                            width: 200,
+                            maxHeight: 220,
+                            overflowY: 'auto',
+                            padding: 8,
+                            zIndex: Z_INDEX.popover,
+                            boxShadow: 'var(--shadow-popover)',
+                        }}
+                        onMouseDown={(e) => e.stopPropagation()}
+                    >
+                        <div
+                            style={{
+                                fontSize: 10.5,
+                                fontWeight: 700,
+                                color: 'var(--text-secondary)',
+                                marginBottom: 6,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                            }}
+                        >
+                            Ghim {activePinMenu.label} vào ô:
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
+                            {Array.from({ length: totalSlots }, (_, idx) => (
+                                <button
+                                    key={idx}
+                                    type="button"
+                                    className={`ops-btn ops-btn--xs${idx < (snapshot?.main_slot_count ?? 1) ? ' ops-btn--sky-soft' : ''}`}
+                                    style={{ justifyContent: 'center', fontWeight: 700 }}
+                                    onClick={() => {
+                                        onQuickPinSlot(activePinMenu.uuid, idx);
+                                        setPinMenu(null);
+                                    }}
+                                >
+                                    #{idx + 1}
+                                </button>
+                            ))}
+                        </div>
+                    </div>,
+                    document.body
+                )}
         </div>
     );
 

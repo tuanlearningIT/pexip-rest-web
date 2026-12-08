@@ -16,6 +16,7 @@ import {
 import { AlertCircle, PhoneOutgoing, SlidersHorizontal, Users, X } from 'lucide-react';
 import type { DialTarget, Role } from '@contracts/cluster';
 import { DIAL_DRAG_MIME, isSameEndpointAlias, normalizeEndpointAlias } from '@contracts/constants';
+import { getActiveDialDrag, hasActiveDialDrag, setActiveDialDrag } from '@/constants/dnd';
 import { DEFAULT_SELECTED_ENDPOINT } from '@/constants/endpoints';
 import {
     useConferenceByAlias,
@@ -201,25 +202,31 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         const [showInviteModal, setShowInviteModal] = useState(false);
         const [showDevStudio, setShowDevStudio] = useState(false);
         const [showConnEditor, setShowConnEditor] = useState(false);
-        const [optimisticDialing, setOptimisticDialing] = useState<string[]>(() => []);
-        const dialTimersRef = useRef<Set<number>>(new Set());
+        const [optimisticDialing, setOptimisticDialing] = useState<DialTarget[]>(() => []);
+        const [cancellingAliases, setCancellingAliases] = useState<string[]>(() => []);
+        const dialTimersRef = useRef<Map<string, number>>(new Map());
+        const cancelTimersRef = useRef<Map<string, number>>(new Map());
+        const cancelledDialMapRef = useRef<Map<string, number>>(new Map());
+        const cancelSentIdsRef = useRef<Set<string>>(new Set());
 
-        useEffect(
-            () => () => {
-                for (const id of dialTimersRef.current) window.clearTimeout(id);
-                dialTimersRef.current.clear();
-            },
-            []
-        );
+        useEffect(() => {
+            const dialTimers = dialTimersRef.current;
+            const cancelTimers = cancelTimersRef.current;
+            return () => {
+                for (const id of dialTimers.values()) window.clearTimeout(id);
+                dialTimers.clear();
+                for (const id of cancelTimers.values()) window.clearTimeout(id);
+                cancelTimers.clear();
+            };
+        }, []);
 
         const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('participants');
         const [opsTabMounted, setOpsTabMounted] = useState(false);
-        const [stageVisible, setStageVisible] = useState(true);
+        const [workspaceMode, setWorkspaceMode] = useState<'list' | 'balanced' | 'stage'>('balanced');
         const [rightPanelOpen, setRightPanelOpen] = useState<boolean>(true);
         const [pickedStandbyLayout, setPickedStandbyLayout] = useState<string | null>(null);
         const pendingStandbyLayoutRef = useRef<string | null>(null);
         const [isDragDialOver, setIsDragDialOver] = useState(false);
-        const dragDialDepthRef = useRef(0);
         const [draftNode, setDraftNode] = useState(initialNodeAddress);
         const [draftAlias, setDraftAlias] = useState(initialConferenceAlias);
         const [draftDisplayName, setDraftDisplayName] = useState(initialDisplayName);
@@ -334,6 +341,15 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             return { fullSet, shortSet };
         }, [connectedAliases]);
 
+        const visibleOpsParticipants = useMemo(() => {
+            if (cancellingAliases.length === 0) return opsParticipants;
+            return opsParticipants.filter(
+                (op) =>
+                    op.state !== 'connecting' ||
+                    !cancellingAliases.some((a) => isSameEndpointAlias(op.alias, a))
+            );
+        }, [cancellingAliases, opsParticipants]);
+
         const dialingAliasesKey = useMemo(() => {
             const isConnectedAlias = (alias: string): boolean => {
                 const n = normalizeEndpointAlias(alias);
@@ -345,7 +361,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             };
             const list: string[] = [];
             const seenNorm = new Set<string>();
-            for (const op of opsParticipants) {
+            for (const op of visibleOpsParticipants) {
                 if (op.state === 'connecting' && op.alias && !isConnectedAlias(op.alias)) {
                     const n = normalizeEndpointAlias(op.alias);
                     if (n && !seenNorm.has(n)) {
@@ -354,7 +370,8 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                     }
                 }
             }
-            for (const alias of optimisticDialing) {
+            for (const target of optimisticDialing) {
+                const alias = target.alias;
                 if (!isConnectedAlias(alias)) {
                     const n = normalizeEndpointAlias(alias);
                     if (n && !seenNorm.has(n)) {
@@ -364,7 +381,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                 }
             }
             return list.join('\u0001');
-        }, [connectedAliasIndex, opsParticipants, optimisticDialing]);
+        }, [connectedAliasIndex, optimisticDialing, visibleOpsParticipants]);
 
         const dialingAliases = useMemo(
             () => (dialingAliasesKey ? dialingAliasesKey.split('\u0001') : []),
@@ -562,8 +579,12 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             syncReflowPinningForLayout: pinning.syncReflowPinningForLayout,
         });
 
-        const { setDragNotice } = pinning;
-        const { runEndpoint, handleDialOut, handleApplyPreset } = commands;
+        const { setDragNotice, handleReorderSlot, isReordering } = pinning;
+        const { runEndpoint, handleDialOut, handleApplyPreset, handleBatchAction } = commands;
+        const opsParticipantsRef = useRef(opsParticipants);
+        useEffect(() => {
+            opsParticipantsRef.current = opsParticipants;
+        }, [opsParticipants]);
 
         const ticketFetchedForAliasRef = useRef<string>('');
 
@@ -731,25 +752,48 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         }, [backendConfId, backendOnline, conferenceAlias, releaseToken, resetQos, runEndpoint, setDragNotice, setToken, stopAllMedia]);
 
         const handleInviteSubmit = useCallback(
-            async (targets: DialTarget[], saveToGuests: boolean) => {
-                const eligibleTargets = targets.filter(
-                    (t) =>
-                        !connectedAliasesRef.current.some((a) => isSameEndpointAlias(a, t.alias)) &&
-                        !dialingAliasesRef.current.some((a) => isSameEndpointAlias(a, t.alias))
-                );
+            async (targets: DialTarget[], saveToGuests: boolean, silentNotice = false) => {
+                const eligibleTargets: DialTarget[] = [];
+                for (const t of targets) {
+                    if (
+                        connectedAliasesRef.current.some((a) => isSameEndpointAlias(a, t.alias)) ||
+                        dialingAliasesRef.current.some((a) => isSameEndpointAlias(a, t.alias)) ||
+                        eligibleTargets.some((e) => isSameEndpointAlias(e.alias, t.alias))
+                    ) {
+                        continue;
+                    }
+                    eligibleTargets.push(t);
+                }
                 if (eligibleTargets.length === 0) {
-                    setDragNotice({
-                        tone: 'info',
-                        text: 'Các đầu cuối đã chọn hiện đã có mặt hoặc đang được gọi trong phòng.',
-                    });
+                    if (!silentNotice) {
+                        setDragNotice({
+                            tone: 'info',
+                            text: 'Các đầu cuối đã chọn hiện đã có mặt hoặc đang được gọi trong phòng.',
+                        });
+                    }
                     return;
                 }
 
                 const dialedNow = eligibleTargets.map((t) => t.alias);
-                setOptimisticDialing((prev) => [...prev, ...dialedNow]);
-                const clearOptimistic = () => {
+                for (const alias of dialedNow) {
+                    const normKey = normalizeEndpointAlias(alias) || alias;
+                    cancelledDialMapRef.current.delete(normKey);
+                    const prevCancelTimer = cancelTimersRef.current.get(normKey);
+                    if (prevCancelTimer !== undefined) {
+                        window.clearTimeout(prevCancelTimer);
+                        cancelTimersRef.current.delete(normKey);
+                    }
+                }
+                setCancellingAliases((prev) =>
+                    prev.filter((a) => !dialedNow.some((d) => isSameEndpointAlias(a, d)))
+                );
+                setOptimisticDialing((prev) => [
+                    ...prev.filter((p) => !dialedNow.some((d) => isSameEndpointAlias(p.alias, d))),
+                    ...eligibleTargets,
+                ]);
+                const clearOptimistic = (aliases: string[]) => {
                     setOptimisticDialing((prev) =>
-                        prev.filter((a) => !dialedNow.some((d) => isSameEndpointAlias(a, d)))
+                        prev.filter((p) => !aliases.some((d) => isSameEndpointAlias(p.alias, d)))
                     );
                 };
 
@@ -757,10 +801,12 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                     if (backendOnline) {
                         const targetId = backendConfId ?? conferenceAlias.trim();
                         await opsApi.inviteParticipants(targetId, eligibleTargets, saveToGuests);
-                        setDragNotice({
-                            tone: 'info',
-                            text: `Đã gửi lệnh mời ${eligibleTargets.length} đầu cuối vào phòng ${conferenceAlias}.`,
-                        });
+                        if (!silentNotice) {
+                            setDragNotice({
+                                tone: 'info',
+                                text: `Đã gửi lệnh mời ${eligibleTargets.length} đầu cuối vào phòng ${conferenceAlias}.`,
+                            });
+                        }
                     } else {
                         for (const t of eligibleTargets) {
                             const proto =
@@ -776,13 +822,26 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                         }
                     }
                     // Sau 10s bàn giao hoàn toàn cho trạng thái realtime từ Pexip SSE / Backend WS
-                    const timerId = window.setTimeout(() => {
-                        dialTimersRef.current.delete(timerId);
-                        clearOptimistic();
-                    }, 10_000);
-                    dialTimersRef.current.add(timerId);
+                    for (const alias of dialedNow) {
+                        const normKey = normalizeEndpointAlias(alias) || alias;
+                        const prevTimer = dialTimersRef.current.get(normKey);
+                        if (prevTimer !== undefined) window.clearTimeout(prevTimer);
+                        const timerId = window.setTimeout(() => {
+                            dialTimersRef.current.delete(normKey);
+                            clearOptimistic([alias]);
+                        }, 10_000);
+                        dialTimersRef.current.set(normKey, timerId);
+                    }
                 } catch (err) {
-                    clearOptimistic();
+                    for (const alias of dialedNow) {
+                        const normKey = normalizeEndpointAlias(alias) || alias;
+                        const prevTimer = dialTimersRef.current.get(normKey);
+                        if (prevTimer !== undefined) {
+                            window.clearTimeout(prevTimer);
+                            dialTimersRef.current.delete(normKey);
+                        }
+                    }
+                    clearOptimistic(dialedNow);
                     throw err;
                 }
             },
@@ -795,6 +854,115 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             ]
         );
 
+        const pendingSlotPinsRef = useRef<Array<{ alias: string; slotIndex: number; expiresAt: number }>>([]);
+
+        useEffect(() => {
+            pendingSlotPinsRef.current = [];
+        }, [conferenceAlias, isConnected]);
+
+        const handleCancelDialing = useCallback(
+            (alias: string) => {
+                const trimmed = alias.trim();
+                if (!trimmed) return;
+                const normKey = normalizeEndpointAlias(trimmed) || trimmed;
+                const prevTimer = dialTimersRef.current.get(normKey);
+                if (prevTimer !== undefined) {
+                    window.clearTimeout(prevTimer);
+                    dialTimersRef.current.delete(normKey);
+                }
+                cancelledDialMapRef.current.set(normKey, Date.now() + 15_000);
+                setCancellingAliases((prev) =>
+                    prev.some((a) => isSameEndpointAlias(a, trimmed)) ? prev : [...prev, trimmed]
+                );
+                const prevCancelTimer = cancelTimersRef.current.get(normKey);
+                if (prevCancelTimer !== undefined) window.clearTimeout(prevCancelTimer);
+                const cancelTimerId = window.setTimeout(() => {
+                    cancelTimersRef.current.delete(normKey);
+                    setCancellingAliases((prev) => prev.filter((a) => !isSameEndpointAlias(a, trimmed)));
+                }, 8_000);
+                cancelTimersRef.current.set(normKey, cancelTimerId);
+
+                setOptimisticDialing((prev) =>
+                    prev.filter((p) => !isSameEndpointAlias(p.alias, trimmed))
+                );
+                pendingSlotPinsRef.current = pendingSlotPinsRef.current.filter(
+                    (item) => !isSameEndpointAlias(item.alias, trimmed)
+                );
+
+                const backendIds = new Set<string>();
+                const clientIds = new Set<string>();
+                const liveMatch = participantsRef.current.find(
+                    (p) =>
+                        isSameEndpointAlias(p.uri, trimmed) ||
+                        isSameEndpointAlias(p.display_name, trimmed)
+                );
+                if (liveMatch) {
+                    backendIds.add(liveMatch.uuid);
+                    clientIds.add(liveMatch.uuid);
+                }
+                const opMatches = opsParticipantsRef.current.filter(
+                    (op) => op.state === 'connecting' && isSameEndpointAlias(op.alias, trimmed)
+                );
+                for (const op of opMatches) {
+                    if (op.id && !op.id.startsWith('opt:')) {
+                        backendIds.add(op.id);
+                        clientIds.add(op.id);
+                    }
+                }
+
+                if (backendOnline && backendIds.size > 0) {
+                    const ids = [...backendIds];
+                    for (const id of ids) cancelSentIdsRef.current.add(id);
+                    void opsApi.disconnectParticipants(ids).catch((err) => {
+                        for (const id of ids) cancelSentIdsRef.current.delete(id);
+                        cancelledDialMapRef.current.delete(normKey);
+                        setCancellingAliases((prev) =>
+                            prev.filter((a) => !isSameEndpointAlias(a, trimmed))
+                        );
+                        setDragNotice({
+                            tone: 'error',
+                            text: `Lỗi hủy cuộc gọi "${trimmed}": ${getErrorMessage(err)}`,
+                        });
+                    });
+                } else if (clientIds.size > 0) {
+                    handleBatchAction([...clientIds], 'disconnect');
+                }
+            },
+            [backendOnline, handleBatchAction, setDragNotice]
+        );
+
+        useEffect(() => {
+            const map = cancelledDialMapRef.current;
+            if (map.size === 0) return;
+            const now = Date.now();
+            for (const [k, exp] of map.entries()) {
+                if (exp <= now) map.delete(k);
+            }
+            if (map.size === 0) return;
+
+            const lateIds: string[] = [];
+            for (const op of opsParticipants) {
+                if (op.state !== 'connecting' || !op.id || op.id.startsWith('opt:')) continue;
+                if (cancelSentIdsRef.current.has(op.id)) continue;
+                for (const normKey of map.keys()) {
+                    if (isSameEndpointAlias(op.alias, normKey)) {
+                        lateIds.push(op.id);
+                        cancelSentIdsRef.current.add(op.id);
+                        break;
+                    }
+                }
+            }
+            if (lateIds.length === 0) return;
+
+            if (backendOnline) {
+                void opsApi.disconnectParticipants(lateIds).catch(() => {
+                    for (const id of lateIds) cancelSentIdsRef.current.delete(id);
+                });
+            } else {
+                handleBatchAction(lateIds, 'disconnect');
+            }
+        }, [backendOnline, handleBatchAction, opsParticipants]);
+
         const handleDialFromDrawer = useCallback(
             (target: DialTarget) => {
                 void handleInviteSubmit([target], false).catch((err) => {
@@ -803,6 +971,69 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             },
             [handleInviteSubmit, setDragNotice]
         );
+
+        const handleDialToSlot = useCallback(
+            (target: DialTarget, targetSlotIndex: number) => {
+                setIsDragDialOver(false);
+                const existing = participantsRef.current.find(
+                    (p) =>
+                        isSameEndpointAlias(p.uri, target.alias) ||
+                        isSameEndpointAlias(p.display_name, target.alias)
+                );
+                if (existing) {
+                    void handleReorderSlot(existing.uuid, targetSlotIndex);
+                    return;
+                }
+                const now = Date.now();
+                pendingSlotPinsRef.current = [
+                    ...pendingSlotPinsRef.current.filter(
+                        (item) =>
+                            item.expiresAt > now &&
+                            !isSameEndpointAlias(item.alias, target.alias) &&
+                            item.slotIndex !== targetSlotIndex
+                    ),
+                    { alias: target.alias, slotIndex: targetSlotIndex, expiresAt: now + 30_000 },
+                ];
+                setDragNotice({
+                    tone: 'info',
+                    text: `Đang gọi "${target.displayName || target.alias}" và sẽ tự động ghim vào ô #${targetSlotIndex + 1} khi kết nối.`,
+                });
+                void handleInviteSubmit([target], false, true).catch((err) => {
+                    pendingSlotPinsRef.current = pendingSlotPinsRef.current.filter(
+                        (item) => !isSameEndpointAlias(item.alias, target.alias)
+                    );
+                    setDragNotice({ tone: 'error', text: `Lỗi gọi ra: ${getErrorMessage(err)}` });
+                });
+            },
+            [handleInviteSubmit, handleReorderSlot, setDragNotice]
+        );
+
+        useEffect(() => {
+            const pending = pendingSlotPinsRef.current;
+            if (!isConnected || isReordering || pending.length === 0) return;
+            const now = Date.now();
+            const remaining: typeof pending = [];
+            let firstMatch: { uuid: string; slotIndex: number } | null = null;
+            for (const item of pending) {
+                if (item.expiresAt <= now) continue;
+                if (!firstMatch) {
+                    const found = participants.find(
+                        (p) =>
+                            isSameEndpointAlias(p.uri, item.alias) ||
+                            isSameEndpointAlias(p.display_name, item.alias)
+                    );
+                    if (found) {
+                        firstMatch = { uuid: found.uuid, slotIndex: item.slotIndex };
+                        continue;
+                    }
+                }
+                remaining.push(item);
+            }
+            pendingSlotPinsRef.current = remaining;
+            if (firstMatch) {
+                void handleReorderSlot(firstMatch.uuid, firstMatch.slotIndex);
+            }
+        }, [handleReorderSlot, isConnected, isReordering, participants]);
 
         const handleStartTemplateFromDrawer = useCallback(
             (templateId: string) => {
@@ -900,8 +1131,10 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             });
             const result = await syncLayoutOnce();
             markMcuSyncFinished();
+            const latestParticipants = participantsRef.current;
             const allVideoMuted =
-                participants.length > 0 && participants.every((p) => Boolean(p.is_video_muted));
+                latestParticipants.length > 0 &&
+                latestParticipants.every((p) => Boolean(p.is_video_muted));
             if (!result.ok && allVideoMuted) {
                 setDragNotice({
                     tone: 'info',
@@ -913,7 +1146,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                 tone: result.ok ? 'info' : 'error',
                 text: result.message,
             });
-        }, [markMcuSyncFinished, participants, setDragNotice, syncLayoutOnce]);
+        }, [markMcuSyncFinished, setDragNotice, syncLayoutOnce]);
 
         const handleSyncMcuLayoutClick = useCallback(() => {
             void handleSyncMcuLayout();
@@ -934,7 +1167,6 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             void handleEndConference();
         }, [handleEndConference]);
         const handleToggleRightPanel = useCallback(() => setRightPanelOpen((v) => !v), []);
-        const handleToggleStage = useCallback(() => setStageVisible((v) => !v), []);
         const handleToggleConnEditor = useCallback(() => {
             if (!showConnEditor) {
                 setDraftNode(nodeAddress);
@@ -1015,7 +1247,6 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
 
         useEffect(() => {
             const clearDragState = () => {
-                dragDialDepthRef.current = 0;
                 setIsDragDialOver(false);
             };
             window.addEventListener('dragend', clearDragState);
@@ -1024,11 +1255,12 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
 
         const handleCenterDragEnter = useCallback(
             (e: DragEvent<HTMLDivElement>) => {
-                if (!canControlSlots || !Array.from(e.dataTransfer.types).includes(DIAL_DRAG_MIME)) {
+                const isDial =
+                    hasActiveDialDrag() || Array.from(e.dataTransfer.types).includes(DIAL_DRAG_MIME);
+                if (!canControlSlots || !isDial) {
                     return;
                 }
                 e.preventDefault();
-                dragDialDepthRef.current += 1;
                 setIsDragDialOver(true);
             },
             [canControlSlots]
@@ -1036,51 +1268,81 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
 
         const handleCenterDragOver = useCallback(
             (e: DragEvent<HTMLDivElement>) => {
-                if (!canControlSlots || !Array.from(e.dataTransfer.types).includes(DIAL_DRAG_MIME)) {
+                const isDial =
+                    hasActiveDialDrag() || Array.from(e.dataTransfer.types).includes(DIAL_DRAG_MIME);
+                if (!canControlSlots || !isDial) {
                     return;
                 }
                 e.preventDefault();
                 e.dataTransfer.dropEffect = 'copy';
+                setIsDragDialOver((prev) => (prev ? prev : true));
             },
             [canControlSlots]
         );
 
         const handleCenterDragLeave = useCallback((e: DragEvent<HTMLDivElement>) => {
-            if (!Array.from(e.dataTransfer.types).includes(DIAL_DRAG_MIME)) return;
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                dragDialDepthRef.current = 0;
-                setIsDragDialOver(false);
+            const isDial =
+                hasActiveDialDrag() || Array.from(e.dataTransfer.types).includes(DIAL_DRAG_MIME);
+            if (!isDial) return;
+            if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) {
                 return;
             }
-            dragDialDepthRef.current = Math.max(0, dragDialDepthRef.current - 1);
-            if (dragDialDepthRef.current === 0) setIsDragDialOver(false);
+            setIsDragDialOver(false);
         }, []);
 
         const handleCenterDrop = useCallback(
             (e: DragEvent<HTMLDivElement>) => {
-                dragDialDepthRef.current = 0;
                 setIsDragDialOver(false);
-                if (!canControlSlots || !Array.from(e.dataTransfer.types).includes(DIAL_DRAG_MIME)) {
+                const fallbackPayload = getActiveDialDrag();
+                const isDial =
+                    Boolean(fallbackPayload) ||
+                    Array.from(e.dataTransfer.types).includes(DIAL_DRAG_MIME);
+                setActiveDialDrag(null);
+                if (!canControlSlots || !isDial) {
                     return;
                 }
                 e.preventDefault();
+                let parsed: unknown = fallbackPayload;
                 const raw = e.dataTransfer.getData(DIAL_DRAG_MIME);
-                if (!raw) return;
-                try {
-                    const parsed: unknown = JSON.parse(raw);
-                    if (
-                        parsed &&
-                        typeof parsed === 'object' &&
-                        typeof (parsed as { alias?: unknown }).alias === 'string' &&
-                        (parsed as { alias: string }).alias.trim()
-                    ) {
-                        handleDialFromDrawer(parsed as DialTarget);
+                if (raw) {
+                    try {
+                        parsed = JSON.parse(raw);
+                    } catch {
+                        // fallback to in-memory payload
                     }
-                } catch {
-                    // ignore malformed drop payload
+                }
+                if (!parsed) return;
+                if (
+                    typeof parsed === 'object' &&
+                    (parsed as { kind?: unknown }).kind === 'group' &&
+                    Array.isArray((parsed as { targets?: unknown }).targets)
+                ) {
+                    const targets = (parsed as { targets: unknown[] }).targets.filter(
+                        (t): t is DialTarget =>
+                            Boolean(
+                                t &&
+                                    typeof t === 'object' &&
+                                    typeof (t as { alias?: unknown }).alias === 'string' &&
+                                    (t as { alias: string }).alias.trim()
+                            )
+                    );
+                    if (targets.length > 0) {
+                        void handleInviteSubmit(targets, false).catch((err) => {
+                            setDragNotice({
+                                tone: 'error',
+                                text: `Lỗi gọi nhóm: ${getErrorMessage(err)}`,
+                            });
+                        });
+                    }
+                } else if (
+                    typeof parsed === 'object' &&
+                    typeof (parsed as { alias?: unknown }).alias === 'string' &&
+                    (parsed as { alias: string }).alias.trim()
+                ) {
+                    handleDialFromDrawer(parsed as DialTarget);
                 }
             },
-            [canControlSlots, handleDialFromDrawer]
+            [canControlSlots, handleDialFromDrawer, handleInviteSubmit, setDragNotice]
         );
         const quickLayouts = availableLayouts.length > 0 ? availableLayouts : FALLBACK_QUICK_LAYOUTS;
         const roomStripBusy = roomActionBusy || pinning.isReordering;
@@ -1236,17 +1498,13 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                     connectTiming={connectTiming}
                     lastLayoutSource={snapshot?.last_layout_triggered_by ?? undefined}
                     lastLayoutAt={formattedLastLayoutAt}
-                    currentLayout={snapshot?.layout || currentView}
-                    quickLayouts={quickLayouts}
-                    layoutGeometries={layoutGeometries}
                     conferenceStatus={conferenceStatus}
                     recording={backendConf?.recording ?? null}
                     backendOnline={backendOnline}
                     recorderEnabled={recorderEnabled}
                     rightPanelOpen={rightPanelOpen}
-                    stageVisible={stageVisible}
+                    workspaceMode={workspaceMode}
                     liveMonitorStatus={liveMonitor.status}
-                    onSelectLayout={commands.handleQuickLayout}
                     onOpenInvite={handleOpenInvite}
                     onToggleLock={commands.handleToggleLock}
                     onToggleMuteGuests={commands.handleToggleMuteGuests}
@@ -1254,7 +1512,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                     onStopRecording={handleStopRecordingClick}
                     onEndConference={handleEndConferenceClick}
                     onToggleRightPanel={handleToggleRightPanel}
-                    onToggleStage={handleToggleStage}
+                    onChangeWorkspaceMode={setWorkspaceMode}
                     onResyncSSE={resyncSSE}
                     onEditConnection={handleToggleConnEditor}
                     onReleaseToken={handleReleaseTokenClick}
@@ -1367,15 +1625,16 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                             onDragOver={handleCenterDragOver}
                             onDragLeave={handleCenterDragLeave}
                             onDrop={handleCenterDrop}
-                            style={
-                                effectiveDragDialOver
+                            style={{
+                                position: 'relative',
+                                ...(effectiveDragDialOver
                                     ? {
                                           outline: '2px dashed var(--accent-primary)',
-                                          outlineOffset: -6,
+                                          outlineOffset: -4,
                                           backgroundColor: 'var(--surface-hover-drop)',
                                       }
-                                    : undefined
-                            }
+                                    : undefined),
+                            }}
                         >
                             {effectiveDragDialOver && (
                                 <div style={styles.dropDialBanner}>
@@ -1421,39 +1680,42 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                 />
                             )}
 
-                            {stageVisible && (
-                                <section className="ops-panel" style={styles.heroStagePanel}>
-                                    <SlotStageView
-                                        snapshot={effectiveStageSnapshot}
-                                        geometry={effectiveStageGeometry}
-                                        canControl={canControlSlots}
-                                        isSyncing={isConnected && (pinning.isReordering || isLayoutSyncing)}
-                                        isLayoutSyncing={isConnected && isLayoutSyncing}
-                                        isSyncingMcu={isConnected && liveMonitor.isSyncingLayout}
-                                        dragNotice={isConnected ? pinning.dragNotice : null}
-                                        overflowParticipants={overflowParticipants}
-                                        liveMonitorActive={isConnected && isLiveMonitorActive}
-                                        layoutPickerSlot={stageLayoutPickerSlot}
-                                        onSyncMcuLayout={isConnected ? handleSyncMcuLayoutClick : undefined}
-                                        onStartLiveMonitor={
-                                            isConnected ? handleStartLiveMonitorFromStage : undefined
-                                        }
-                                        onSwitchLayout={
-                                            isConnected
-                                                ? commands.handleQuickLayout
-                                                : handleSelectStandbyLayout
-                                        }
-                                        onReorderSlot={isConnected ? pinning.handleReorderSlot : undefined}
-                                        onClearSpotlights={
-                                            isConnected ? pinning.handleClearSpotlights : undefined
-                                        }
-                                        onDismissNotice={
-                                            isConnected ? pinning.dismissDragNotice : undefined
-                                        }
-                                    />
-                                </section>
-                            )}
+                            <section className="ops-panel" style={styles.heroStagePanel}>
+                                <SlotStageView
+                                    snapshot={effectiveStageSnapshot}
+                                    geometry={effectiveStageGeometry}
+                                    compact={workspaceMode === 'list'}
+                                    expanded={workspaceMode === 'stage'}
+                                    canControl={canControlSlots}
+                                    isSyncing={isConnected && (pinning.isReordering || isLayoutSyncing)}
+                                    isLayoutSyncing={isConnected && isLayoutSyncing}
+                                    isSyncingMcu={isConnected && liveMonitor.isSyncingLayout}
+                                    dragNotice={isConnected ? pinning.dragNotice : null}
+                                    overflowParticipants={overflowParticipants}
+                                    liveMonitorActive={isConnected && isLiveMonitorActive}
+                                    layoutPickerSlot={stageLayoutPickerSlot}
+                                    onSyncMcuLayout={isConnected ? handleSyncMcuLayoutClick : undefined}
+                                    onStartLiveMonitor={
+                                        isConnected ? handleStartLiveMonitorFromStage : undefined
+                                    }
+                                    onSwitchLayout={
+                                        isConnected
+                                            ? commands.handleQuickLayout
+                                            : handleSelectStandbyLayout
+                                    }
+                                    onReorderSlot={isConnected ? pinning.handleReorderSlot : undefined}
+                                    onDialToSlot={isConnected ? handleDialToSlot : undefined}
+                                    onUnpinSlot={isConnected ? pinning.handleUnpinSlot : undefined}
+                                    onClearSpotlights={
+                                        isConnected ? pinning.handleClearSpotlights : undefined
+                                    }
+                                    onDismissNotice={
+                                        isConnected ? pinning.dismissDragNotice : undefined
+                                    }
+                                />
+                            </section>
 
+                            {workspaceMode !== 'stage' && (
                             <section className="ops-panel" style={styles.workbenchPanel}>
                                 <div className="ops-workbench-tabs" role="tablist">
                                     <button
@@ -1498,7 +1760,8 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                         <ParticipantGroupPanel
                                             embedded
                                             participants={participants}
-                                            opsParticipants={opsParticipants}
+                                            opsParticipants={visibleOpsParticipants}
+                                            optimisticDialing={optimisticDialing}
                                             snapshot={snapshot}
                                             isTabActive={isActive}
                                             canControl={canControlSlots}
@@ -1510,6 +1773,8 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                             onBatchAction={commands.handleBatchAction}
                                             onBatchTransfer={commands.handleBatchTransfer}
                                             onToggleSpotlight={commands.handleToggleSpotlight}
+                                            onQuickPinSlot={isConnected ? pinning.handleReorderSlot : undefined}
+                                            onCancelDialing={canControlSlots ? handleCancelDialing : undefined}
                                             onReconnectParticipants={
                                                 backendOnline ? handleReconnectParticipants : undefined
                                             }
@@ -1556,6 +1821,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                     )}
                                 </div>
                             </section>
+                            )}
                         </div>
                     )}
 
@@ -1589,6 +1855,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                 disconnectedAliases={disconnectedAliases}
                                 busy={drawerBusy}
                                 onDialTarget={handleDialFromDrawer}
+                                onCancelDialing={canControlSlots ? handleCancelDialing : undefined}
                                 onStartTemplate={handleStartTemplateFromDrawer}
                             />
                         </>
@@ -1675,7 +1942,7 @@ const styles: Record<string, CSSProperties> = {
         right: 18,
     },
     heroStagePanel: {
-        padding: '6px 8px',
+        padding: '5px 6px 6px',
         minWidth: 0,
         flexShrink: 0,
     },
@@ -1689,18 +1956,25 @@ const styles: Record<string, CSSProperties> = {
         padding: '6px 8px',
     },
     dropDialBanner: {
+        position: 'absolute',
+        top: 10,
+        left: '50%',
+        transform: 'translateX(-50%)',
+        zIndex: 800,
+        pointerEvents: 'none',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         gap: 8,
-        padding: '9px 14px',
+        padding: '8px 16px',
         borderRadius: 'var(--radius-md)',
-        backgroundColor: 'var(--badge-sky-bg)',
-        border: '1px dashed var(--badge-sky-border)',
-        color: 'var(--badge-sky-text)',
+        backgroundColor: 'var(--surface-panel)',
+        border: '1.5px dashed var(--accent-primary)',
+        color: 'var(--text-accent)',
         fontSize: 12.5,
         fontWeight: 600,
-        flexShrink: 0,
+        boxShadow: 'var(--shadow-popover)',
+        whiteSpace: 'nowrap',
     },
     standbyNoticeBanner: {
         display: 'flex',

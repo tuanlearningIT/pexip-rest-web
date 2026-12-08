@@ -5,11 +5,13 @@ import {
     Clock,
     Copy,
     DoorOpen,
+    GripVertical,
     Hand,
     Mic,
     MicOff,
     Monitor,
     PhoneOff,
+    Pin,
     ShieldCheck,
     Star,
     Video,
@@ -17,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { Role } from '@contracts/cluster';
 import { QOS_BADGE_STYLES } from '@/constants/qos';
+import { setActiveSlotDrag, SLOT_DRAG_MIME } from '@/constants/dnd';
 import { useSharedSecondClock } from '@/hooks/useSharedSecondClock';
 import type { ActiveSlotItem, PexipParticipant } from '@/types/layout';
 import type { BatchParticipantAction, ParticipantQosSummary, QosQualityLevel } from '@/types/pexip';
@@ -26,6 +29,7 @@ import { resolveParticipantQuality } from './participantQuality';
 interface ParticipantGroupRowProps {
     participant: PexipParticipant;
     slotItem?: ActiveSlotItem;
+    totalSlots?: number;
     isAdaptive?: boolean;
     isTabActive?: boolean;
     nodeName?: string;
@@ -33,12 +37,14 @@ interface ParticipantGroupRowProps {
     isChecked: boolean;
     isCopied?: boolean;
     canControl: boolean;
+    canDragToSlot?: boolean;
     busy: boolean;
     qos?: ParticipantQosSummary;
     onToggleSelect: (uuid: string, shiftKey?: boolean) => void;
     onSingleAction: (uuids: string[], action: BatchParticipantAction) => void;
     onToggleRole?: (uuid: string, nextRole: Role) => void;
     onToggleSpotlight?: (uuid: string, enabled: boolean) => void;
+    onOpenPinMenu?: (uuid: string, label: string, rect: DOMRect) => void;
     onCopyUuid?: (uuid: string) => void;
 }
 
@@ -63,6 +69,8 @@ function areSlotFieldsEqual(a?: ActiveSlotItem, b?: ActiveSlotItem): boolean {
     if (a === b) return true;
     if (!a || !b) return false;
     return (
+        a.slot === b.slot &&
+        a.reason === b.reason &&
         a.start_time === b.start_time &&
         a.hand_raised === b.hand_raised &&
         a.is_speaking === b.is_speaking &&
@@ -79,6 +87,7 @@ function areRowPropsEqual(
 ): boolean {
     return (
         prev.participant === next.participant &&
+        prev.totalSlots === next.totalSlots &&
         prev.isAdaptive === next.isAdaptive &&
         prev.isTabActive === next.isTabActive &&
         prev.nodeName === next.nodeName &&
@@ -86,12 +95,14 @@ function areRowPropsEqual(
         prev.isChecked === next.isChecked &&
         prev.isCopied === next.isCopied &&
         prev.canControl === next.canControl &&
+        prev.canDragToSlot === next.canDragToSlot &&
         prev.busy === next.busy &&
         prev.qos === next.qos &&
         prev.onToggleSelect === next.onToggleSelect &&
         prev.onSingleAction === next.onSingleAction &&
         prev.onToggleRole === next.onToggleRole &&
         prev.onToggleSpotlight === next.onToggleSpotlight &&
+        prev.onOpenPinMenu === next.onOpenPinMenu &&
         prev.onCopyUuid === next.onCopyUuid &&
         areSlotFieldsEqual(prev.slotItem, next.slotItem)
     );
@@ -101,6 +112,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
     ({
         participant: p,
         slotItem,
+        totalSlots = 0,
         isAdaptive = false,
         isTabActive = true,
         nodeName,
@@ -108,12 +120,14 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
         isChecked,
         isCopied = false,
         canControl,
+        canDragToSlot = false,
         busy,
         qos,
         onToggleSelect,
         onSingleAction,
         onToggleRole,
         onToggleSpotlight,
+        onOpenPinMenu,
         onCopyUuid,
     }) => {
         const lastShiftRef = useRef(false);
@@ -170,9 +184,29 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                     </td>
                 )}
 
-                {/* Tên điểm cầu + icon trạng thái nhanh */}
+                {/* Tên điểm cầu + kéo thả vào ô sân khấu + icon trạng thái nhanh */}
                 <td>
-                    <div style={styles.nameCell}>
+                    <div
+                        draggable={canDragToSlot}
+                        onDragStart={(e) => {
+                            if (!canDragToSlot) return;
+                            e.stopPropagation();
+                            setActiveSlotDrag(p.uuid);
+                            e.dataTransfer.setData(SLOT_DRAG_MIME, p.uuid);
+                            e.dataTransfer.setData('text/plain', p.uuid);
+                            e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onDragEnd={() => setActiveSlotDrag(null)}
+                        style={{
+                            ...styles.nameCell,
+                            cursor: canDragToSlot ? 'grab' : undefined,
+                            userSelect: canDragToSlot ? 'none' : undefined,
+                        }}
+                        title={canDragToSlot ? `${displayName} — kéo thả vào ô trên Sân khấu để ghim` : displayName}
+                    >
+                        {canDragToSlot && (
+                            <GripVertical size={11} color="var(--text-dim)" style={{ flexShrink: 0 }} />
+                        )}
                         <strong style={styles.nameText} title={displayName}>
                             {displayName}
                         </strong>
@@ -265,6 +299,40 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                     <span style={styles.nodeText} title={nodeName || undefined}>
                         {nodeName || '—'}
                     </span>
+                </td>
+
+                {/* Ô sân khấu & Ghim nhanh */}
+                <td style={{ textAlign: 'center' }}>
+                    {!isAdaptive && totalSlots > 0 && canControl && onOpenPinMenu ? (
+                        <button
+                            type="button"
+                            disabled={busy}
+                            className={
+                                slotItem
+                                    ? 'ops-badge ops-badge--sky ops-tabular'
+                                    : 'ops-btn ops-btn--xs ops-btn--ghost'
+                            }
+                            style={{
+                                cursor: 'pointer',
+                                padding: slotItem ? '1px 5px' : '0 4px',
+                                height: 20,
+                                fontSize: 10,
+                            }}
+                            title="Ghim nhanh vào ô trên sân khấu"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenPinMenu(p.uuid, displayName, e.currentTarget.getBoundingClientRect());
+                            }}
+                        >
+                            {slotItem ? `#${slotItem.slot + 1}` : <Pin size={10} />}
+                        </button>
+                    ) : slotItem ? (
+                        <span className="ops-badge ops-badge--sky ops-tabular">
+                            #{slotItem.slot + 1}
+                        </span>
+                    ) : (
+                        <span style={{ color: 'var(--text-dim)' }}>—</span>
+                    )}
                 </td>
 
                 {/* Thao tác: nút vuông phẳng trung tính, chỉ đổi màu icon khi kích hoạt */}

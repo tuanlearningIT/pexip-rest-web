@@ -1,7 +1,10 @@
 import { memo, useEffect, useRef, useState, type CSSProperties, type FC, type ReactNode } from 'react';
 import {
+    Check,
+    ChevronDown,
     CircleDot,
     LayoutTemplate,
+    List,
     Loader2,
     Lock,
     LockOpen,
@@ -10,19 +13,21 @@ import {
     PanelRight,
     PhoneOff,
     Play,
+    Rows2,
     SlidersHorizontal,
     Square,
     UserPlus,
 } from 'lucide-react';
 import type { ConferenceRecordingState } from '@contracts/cluster';
-import type { LayoutGeometry } from '@/types/layout';
+import { Z_INDEX } from '@/styles/zIndex';
 import type {
     ConferenceStatusState,
     ConnectTimingMetrics,
     ParticipantSyncState,
 } from '@/types/pexip';
 import { ConnectionInspectorPopover } from './ConnectionInspectorPopover';
-import { SmartLayoutPicker } from './SmartLayoutPicker';
+
+export type WorkspaceMode = 'list' | 'balanced' | 'stage';
 
 interface RoomCommandStripProps {
     isConnected: boolean;
@@ -44,17 +49,13 @@ interface RoomCommandStripProps {
     connectTiming?: ConnectTimingMetrics | null;
     lastLayoutSource?: string;
     lastLayoutAt?: string;
-    currentLayout: string;
-    quickLayouts: string[];
-    layoutGeometries?: Record<string, LayoutGeometry>;
     conferenceStatus: ConferenceStatusState;
     recording: ConferenceRecordingState | null;
     backendOnline: boolean;
     recorderEnabled: boolean;
     rightPanelOpen: boolean;
-    stageVisible?: boolean;
+    workspaceMode?: WorkspaceMode;
     liveMonitorStatus: 'idle' | 'connecting' | 'live' | 'error';
-    onSelectLayout: (layout: string) => void;
     onOpenInvite: () => void;
     onToggleLock: (lock: boolean) => void;
     onToggleMuteGuests: (mute: boolean) => void;
@@ -62,7 +63,7 @@ interface RoomCommandStripProps {
     onStopRecording: () => void;
     onEndConference: () => void;
     onToggleRightPanel: () => void;
-    onToggleStage?: () => void;
+    onChangeWorkspaceMode?: (mode: WorkspaceMode) => void;
     onResyncSSE?: () => void;
     onEditConnection: () => void;
     onReleaseToken: () => void;
@@ -89,17 +90,13 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
     connectTiming,
     lastLayoutSource,
     lastLayoutAt,
-    currentLayout,
-    quickLayouts,
-    layoutGeometries,
     conferenceStatus,
     recording,
     backendOnline,
     recorderEnabled,
     rightPanelOpen,
-    stageVisible = true,
+    workspaceMode = 'balanced',
     liveMonitorStatus,
-    onSelectLayout,
     onOpenInvite,
     onToggleLock,
     onToggleMuteGuests,
@@ -107,16 +104,40 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
     onStopRecording,
     onEndConference,
     onToggleRightPanel,
-    onToggleStage,
+    onChangeWorkspaceMode,
     onResyncSSE,
     onEditConnection,
     onReleaseToken,
     onStartRoom,
 }) => {
     const [confirmEnd, setConfirmEnd] = useState(false);
+    const [modeMenuOpen, setModeMenuOpen] = useState(false);
     const inspectorRef = useRef<HTMLDivElement | null>(null);
     const confirmEndRef = useRef<HTMLSpanElement | null>(null);
+    const modeMenuRef = useRef<HTMLDivElement | null>(null);
     const showConfirmEnd = confirmEnd && isConnected && canControl;
+
+    useEffect(() => {
+        if (!modeMenuOpen) return;
+        const onDocClick = (e: MouseEvent) => {
+            if (
+                modeMenuRef.current &&
+                e.target instanceof Node &&
+                !modeMenuRef.current.contains(e.target)
+            ) {
+                setModeMenuOpen(false);
+            }
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setModeMenuOpen(false);
+        };
+        document.addEventListener('mousedown', onDocClick);
+        window.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('mousedown', onDocClick);
+            window.removeEventListener('keydown', onKey);
+        };
+    }, [modeMenuOpen]);
 
     useEffect(() => {
         if (!inspectorOpen) return;
@@ -338,28 +359,132 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                         )}
 
                         <div className="ops-divider-v" />
-
-                        {!stageVisible && (
-                            <SmartLayoutPicker
-                                busy={busy}
-                                currentLayout={currentLayout}
-                                quickLayouts={quickLayouts}
-                                layoutGeometries={layoutGeometries}
-                                onSelectLayout={onSelectLayout}
-                            />
-                        )}
                     </>
                 )}
 
-                {(isConnected || isStandby) && onToggleStage && (
-                    <button
-                        type="button"
-                        onClick={onToggleStage}
-                        className={`ops-icon-btn ${stageVisible ? 'ops-icon-btn--active' : ''}`}
-                        title={stageVisible ? 'Thu gọn Sơ đồ Sân khấu SVG' : 'Hiển thị lại Sơ đồ Sân khấu SVG'}
-                    >
-                        <LayoutTemplate size={14} />
-                    </button>
+                {(isConnected || isStandby) && onChangeWorkspaceMode && (
+                    <div ref={modeMenuRef} style={{ position: 'relative' }}>
+                        <button
+                            type="button"
+                            className="ops-btn ops-btn--sm"
+                            aria-haspopup="menu"
+                            aria-expanded={modeMenuOpen}
+                            onClick={() => setModeMenuOpen((v) => !v)}
+                            title="Chế độ hiển thị phòng họp"
+                        >
+                            {workspaceMode === 'list' ? (
+                                <List size={12} />
+                            ) : workspaceMode === 'stage' ? (
+                                <LayoutTemplate size={12} />
+                            ) : (
+                                <Rows2 size={12} />
+                            )}
+                            <span>
+                                {workspaceMode === 'list'
+                                    ? 'Danh sách'
+                                    : workspaceMode === 'stage'
+                                        ? 'Sân khấu'
+                                        : 'Cân bằng'}
+                            </span>
+                            <ChevronDown size={11} style={{ opacity: 0.7 }} />
+                        </button>
+
+                        {modeMenuOpen && (
+                            <div
+                                role="menu"
+                                className="ops-panel ops-popover"
+                                style={{
+                                    position: 'absolute',
+                                    top: 'calc(100% + 4px)',
+                                    right: 0,
+                                    minWidth: 205,
+                                    padding: 4,
+                                    zIndex: Z_INDEX.popover,
+                                    boxShadow: 'var(--shadow-popover)',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: 2,
+                                }}
+                            >
+                                {(
+                                    [
+                                        {
+                                            id: 'list',
+                                            label: 'Danh sách',
+                                            desc: 'Thu gọn sân khấu thành 1 dòng',
+                                            icon: List,
+                                        },
+                                        {
+                                            id: 'balanced',
+                                            label: 'Cân bằng',
+                                            desc: 'Sân khấu + Bảng điểm cầu',
+                                            icon: Rows2,
+                                        },
+                                        {
+                                            id: 'stage',
+                                            label: 'Sân khấu',
+                                            desc: 'Mở rộng toàn bộ sân khấu',
+                                            icon: LayoutTemplate,
+                                        },
+                                    ] as const
+                                ).map(({ id, label, desc, icon: Icon }) => {
+                                    const active = workspaceMode === id;
+                                    return (
+                                        <button
+                                            key={id}
+                                            type="button"
+                                            role="menuitemradio"
+                                            aria-checked={active}
+                                            className={`ops-btn ops-btn--sm${active ? ' ops-btn--sky-soft' : ' ops-btn--ghost'}`}
+                                            style={{
+                                                border: 'none',
+                                                justifyContent: 'space-between',
+                                                height: 'auto',
+                                                padding: '5px 8px',
+                                                textAlign: 'left',
+                                            }}
+                                            onClick={() => {
+                                                onChangeWorkspaceMode(id);
+                                                setModeMenuOpen(false);
+                                            }}
+                                        >
+                                            <span
+                                                style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: 7,
+                                                    minWidth: 0,
+                                                }}
+                                            >
+                                                <Icon size={13} style={{ flexShrink: 0 }} />
+                                                <span
+                                                    style={{
+                                                        display: 'flex',
+                                                        flexDirection: 'column',
+                                                        lineHeight: 1.25,
+                                                    }}
+                                                >
+                                                    <span style={{ fontSize: 12, fontWeight: 600 }}>
+                                                        {label}
+                                                    </span>
+                                                    <span
+                                                        style={{
+                                                            fontSize: 10.5,
+                                                            fontWeight: 400,
+                                                            color: 'var(--text-muted)',
+                                                        }}
+                                                    >
+                                                        {desc}
+                                                    </span>
+                                                </span>
+                                            </span>
+                                            {active && <Check size={12} style={{ flexShrink: 0 }} />}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
                 )}
 
                 <button

@@ -27,6 +27,7 @@ import {
     X,
 } from 'lucide-react';
 import { opsApi } from '@/services';
+import { setActiveDialDrag } from '@/constants/dnd';
 import {
     buildAliasIndex,
     DIAL_DRAG_MIME,
@@ -56,6 +57,7 @@ interface AddressBookDrawerProps {
     busy: boolean;
     onClose: () => void;
     onDialTarget: (target: DialTarget) => void;
+    onCancelDialing?: (alias: string) => void;
     onStartTemplate: (templateId: string) => void;
 }
 
@@ -75,6 +77,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
     busy,
     onClose,
     onDialTarget,
+    onCancelDialing,
     onStartTemplate,
 }) => {
     const [tab, setTab] = useState<'contacts' | 'templates'>('contacts');
@@ -205,8 +208,20 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
 
     const handleDragStart = useCallback(
         (e: DragEvent<HTMLDivElement>, payload: DialTarget) => {
+            setActiveDialDrag(payload);
             e.dataTransfer.setData(DIAL_DRAG_MIME, JSON.stringify(payload));
             e.dataTransfer.setData('text/plain', payload.displayName || payload.alias);
+            e.dataTransfer.effectAllowed = 'copy';
+        },
+        []
+    );
+
+    const handleGroupDragStart = useCallback(
+        (e: DragEvent<HTMLDivElement>, groupName: string, targets: DialTarget[]) => {
+            const groupPayload = { kind: 'group' as const, name: groupName, targets };
+            setActiveDialDrag(groupPayload);
+            e.dataTransfer.setData(DIAL_DRAG_MIME, JSON.stringify(groupPayload));
+            e.dataTransfer.setData('text/plain', groupName);
             e.dataTransfer.effectAllowed = 'copy';
         },
         []
@@ -309,7 +324,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                 padding: 6,
                                 borderRadius: 6,
                                 border: '1px solid var(--border-subtle)',
-                                backgroundColor: 'var(--surface-2)',
+                                backgroundColor: 'var(--surface-sub)',
                                 display: 'flex',
                                 flexDirection: 'column',
                                 gap: 4,
@@ -396,13 +411,58 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                 >
                     {groupedEntries.map(({ group, entries }) => {
                         const isCollapsed = !search.trim() && collapsedGroups.has(group.id);
+                        const dialableTargets: DialTarget[] = entries
+                            .filter((entry) => {
+                                const st = entryStatusById.get(entry.id) ?? 'idle';
+                                return st !== 'connected' && st !== 'dialing';
+                            })
+                            .map((entry) => ({
+                                alias: entry.alias,
+                                protocol: entry.protocol,
+                                displayName: entry.name,
+                                role: entry.defaultRole,
+                                dtmf: entry.dtmf,
+                                source: 'addressbook',
+                            }));
+                        const canDragGroup =
+                            !busy &&
+                            canControl &&
+                            Boolean(activeConferenceAlias) &&
+                            dialableTargets.length > 0;
                         return (
                             <div key={group.id} className="rmx-tree-group">
-                                <button
-                                    type="button"
+                                <div
+                                    role="button"
+                                    tabIndex={0}
+                                    draggable={canDragGroup}
+                                    onDragStart={
+                                        canDragGroup
+                                            ? (e) => handleGroupDragStart(e, group.name, dialableTargets)
+                                            : undefined
+                                    }
+                                    onDragEnd={() => setActiveDialDrag(null)}
                                     onClick={() => toggleGroup(group.id)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            toggleGroup(group.id);
+                                        }
+                                    }}
                                     className="rmx-tree-header"
+                                    style={{ cursor: canDragGroup ? 'grab' : 'pointer' }}
+                                    title={
+                                        canDragGroup
+                                            ? `Nhấp để mở/thu gọn · Kéo thả nhóm "${group.name}" vào phòng để mời ${dialableTargets.length} điểm cầu`
+                                            : group.name
+                                    }
                                 >
+                                    {canDragGroup && (
+                                        <GripVertical
+                                            size={11}
+                                            color="var(--text-dim)"
+                                            style={{ flexShrink: 0 }}
+                                        />
+                                    )}
                                     {isCollapsed ? (
                                         <ChevronRight size={11} color="var(--text-dim)" />
                                     ) : (
@@ -417,7 +477,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                     <span className="ops-tabular" style={styles.groupCount}>
                                         {entries.length}
                                     </span>
-                                </button>
+                                </div>
 
                                 {!isCollapsed && (
                                     <div className="rmx-tree-branch">
@@ -460,6 +520,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                                 ? (e) => handleDragStart(e, dialPayload)
                                                                 : undefined
                                                         }
+                                                        onDragEnd={() => setActiveDialDrag(null)}
                                                         style={{
                                                             ...(isConnectedInRoom
                                                                 ? styles.entryRowConnected
@@ -554,15 +615,30 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                                 <Check size={10} /> Trong phòng
                                                             </button>
                                                         ) : isDialingInRoom ? (
-                                                            <button
-                                                                type="button"
-                                                                disabled
-                                                                className="ops-btn ops-btn--xs ops-btn--sky-soft"
-                                                                style={{ cursor: 'wait', flexShrink: 0, opacity: 0.9 }}
-                                                                title="Đang gửi lệnh gọi tới điểm cầu này..."
-                                                            >
-                                                                <Loader2 size={10} className="ops-spin" /> Đang gọi
-                                                            </button>
+                                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled
+                                                                    className="ops-btn ops-btn--xs ops-btn--sky-soft"
+                                                                    style={{ cursor: 'wait', flexShrink: 0, opacity: 0.9 }}
+                                                                    title="Đang gửi lệnh gọi tới điểm cầu này..."
+                                                                >
+                                                                    <Loader2 size={10} className="ops-spin" /> Đang gọi
+                                                                </button>
+                                                                {onCancelDialing && (
+                                                                    <button
+                                                                        type="button"
+                                                                        className="ops-btn ops-btn--xs ops-btn--red-soft"
+                                                                        title="Hủy cuộc gọi đang thực hiện"
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            onCancelDialing(entry.alias);
+                                                                        }}
+                                                                    >
+                                                                        <X size={10} /> Hủy
+                                                                    </button>
+                                                                )}
+                                                            </span>
                                                         ) : isDroppedInRoom ? (
                                                             <button
                                                                 type="button"
