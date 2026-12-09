@@ -26,9 +26,9 @@
   --radius-xl: 11px;
   --radius-full: 9999px;
 
-  /* Unified Typography Scale */
-  --text-2xs: 10px;
-  --text-xs: 11px;
+  /* Unified Typography Scale (Vietnamese-legible minimums) */
+  --text-2xs: 10.5px;
+  --text-xs: 11.5px;
   --text-sm: 12px;
   --text-base: 13px;
   --text-md: 14px;
@@ -37,8 +37,8 @@
   /* Unified Control Heights */
   --ctrl-xs: 24px;
   --ctrl-sm: 28px;
-  --ctrl-md: 30px;
-  --ctrl-lg: 38px;
+  --ctrl-md: 32px;
+  --ctrl-lg: 40px;
 
   /* Unified Z-Index Layers */
   --z-sticky: 10;
@@ -49,30 +49,31 @@
   --z-modal: 950;
   --z-dialog: 1000;
 
-  /* Layer 3: Cockpit Component Dimensions (High-Density Operator Workstation) */
-  --topbar-h: 36px;
-  --cmdbar-h: 34px;
-  --worktabs-h: 28px;
-  --footer-h: 24px;
-  --modal-header-h: 42px;
-  --left-rail-w: 232px;
-  --right-rail-w: 264px;
-  --table-cell-pad: 4px 6px;
+  /* Layer 3: Cockpit Component Dimensions (Linear/Vercel/Grafana Precision) */
+  --topbar-h: 42px;
+  --portal-topbar-h: 48px;
+  --cmdbar-h: 38px;
+  --worktabs-h: 32px;
+  --footer-h: 0px;
+  --modal-header-h: 46px;
+  --left-rail-w: 204px;
+  --right-rail-w: 228px;
+  --table-cell-pad: 6px 8px;
 
-  /* Primitive Palette Anchors */
-  --raw-sky-400: #38bdf8;
-  --raw-sky-500: #0ea5e9;
-  --raw-sky-600: #0284c7;
-  --raw-sky-700: #0369a1;
+  /* Primitive Palette Anchors (Restrained Muted Semantics) */
+  --raw-sky-400: #60a5fa;
+  --raw-sky-500: #2563eb;
+  --raw-sky-600: #2563eb;
+  --raw-sky-700: #1d4ed8;
   --raw-emerald-400: #34d399;
-  --raw-emerald-500: #10b981;
+  --raw-emerald-500: #059669;
   --raw-emerald-600: #047857;
   --raw-amber-400: #fbbf24;
-  --raw-amber-500: #f59e0b;
+  --raw-amber-500: #d97706;
   --raw-amber-600: #b45309;
-  --raw-orange-500: #f97316;
-  --raw-red-500: #ef4444;
-  --raw-red-600: #dc2626;
+  --raw-orange-500: #ea580c;
+  --raw-red-500: #e11d48;
+  --raw-red-600: #be123c;
   --raw-indigo-500: #6366f1;
   --raw-indigo-600: #4f46e5;
   --raw-pink-700: #be185d;
@@ -83,6 +84,8 @@
   --text-on-media: #e2e8f0;
   --text-on-media-muted: #94a3b8;
   --surface-overlay: rgba(2, 6, 23, 0.72);
+  --login-scrim-inner: rgba(8, 12, 20, 0.34);
+  --login-scrim-outer: rgba(8, 12, 20, 0.68);
   --status-fg: #ffffff;
 }
 
@@ -208,10 +211,10 @@
   --rmx-brandbar-avatar-bg: color-mix(in srgb, var(--accent-primary) 26%, transparent);
   --rmx-brandbar-avatar-border: color-mix(in srgb, var(--accent-primary) 52%, transparent);
   --rmx-brandbar-avatar-fg: var(--text-accent-strong);
-  --rmx-pane-head-bg: linear-gradient(180deg, #1b2842 0%, #131d31 100%);
+  --rmx-pane-head-bg: #131d31;
   --rmx-pane-head-fg: #e2e8f0;
-  --rmx-pane-head-accent: linear-gradient(180deg, #991b1b 0%, #6f1414 100%);
-  --rmx-pane-head-accent-fg: #ffffff;
+  --rmx-pane-head-accent: linear-gradient(180deg, #17253f 0%, #101a2e 100%);
+  --rmx-pane-head-accent-fg: #f8fafc;
   --rmx-table-head-bg: #121c30;
   --rmx-table-stripe: rgba(255, 255, 255, 0.02);
   --rmx-table-row-selected: color-mix(in srgb, var(--accent-primary) 18%, transparent);
@@ -236,35 +239,35 @@
   --accent-ring: color-mix(in srgb, var(--accent-primary) 26%, transparent);
   --accent-glow: color-mix(in srgb, var(--accent-primary) 10%, transparent);
 
-  /* Surfaces */
-  --bg-canvas: #eef2f6;
+  /* Surfaces (Monochrome Slate-50 Canvas + Crisp White Floating Panels) */
+  --bg-canvas: #f8fafc;
   --surface-topbar: #ffffff;
-  --surface-rail: #f8fafc;
+  --surface-rail: #ffffff;
   --surface-panel: #ffffff;
-  --surface-sub: #f4f7fa;
+  --surface-sub: #f8fafc;
   --surface-card: #ffffff;
   --surface-card-empty: #f8fafc;
   --surface-input: #ffffff;
   --surface-elevated: #f1f5f9;
   --surface-code: #f8fafc;
-  --surface-stage: #e4ebf3;
-  --surface-stage-wrap: #edf2f7;
-  --surface-stage-tile: linear-gradient(180deg, #ffffff, #f8fafc);
-  --surface-stage-tile-empty: rgba(255, 255, 255, 0.65);
-  --surface-hover-drop: color-mix(in srgb, var(--accent-primary) 12%, #ffffff);
-  --surface-tab-active: color-mix(in srgb, var(--accent-primary) 10%, #ffffff);
+  --surface-stage: #f8fafc;
+  --surface-stage-wrap: #ffffff;
+  --surface-stage-tile: #ffffff;
+  --surface-stage-tile-empty: rgba(241, 245, 249, 0.72);
+  --surface-hover-drop: color-mix(in srgb, var(--accent-primary) 10%, #ffffff);
+  --surface-tab-active: color-mix(in srgb, var(--accent-primary) 8%, #ffffff);
   --surface-tab-hover: #f1f5f9;
-  --surface-row-hover: #f4f7fb;
+  --surface-row-hover: #f8fafc;
   --surface-endpoint-idle: #ffffff;
-  --surface-endpoint-active: color-mix(in srgb, var(--accent-primary) 12%, #ffffff);
+  --surface-endpoint-active: color-mix(in srgb, var(--accent-primary) 10%, #ffffff);
   --surface-endpoint-hover: #f1f5f9;
-  --pattern-dot: rgba(15, 23, 42, 0.08);
+  --pattern-dot: rgba(15, 23, 42, 0.06);
 
   /* Borders & Highlights */
-  --border-subtle: rgba(15, 23, 42, 0.08);
-  --border-default: rgba(15, 23, 42, 0.13);
-  --border-strong: rgba(15, 23, 42, 0.24);
-  --highlight-inset: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --border-subtle: rgba(226, 232, 240, 0.9);
+  --border-default: #cbd5e1;
+  --border-strong: #94a3b8;
+  --highlight-inset: inset 0 1px 0 rgba(255, 255, 255, 0.9);
 
   /* Typography */
   --text-primary: #0f172a;
@@ -332,28 +335,28 @@
   --btn-teal-text: #0f766e;
 
   /* RMX Workstation Surface & Header Tokens (Light Precision) */
-  --rmx-brandbar-bg: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+  --rmx-brandbar-bg: #ffffff;
   --rmx-brandbar-fg: #0f172a;
   --rmx-brandbar-muted: #475569;
-  --rmx-brandbar-border: rgba(15, 23, 42, 0.14);
+  --rmx-brandbar-border: rgba(226, 232, 240, 0.9);
   --rmx-brandbar-btn-bg: #ffffff;
-  --rmx-brandbar-btn-border: rgba(15, 23, 42, 0.14);
-  --rmx-brandbar-hover-bg: color-mix(in srgb, var(--accent-primary) 9%, #ffffff);
-  --rmx-brandbar-hover-border: color-mix(in srgb, var(--accent-primary) 34%, #ffffff);
-  --rmx-brandbar-divider: rgba(15, 23, 42, 0.14);
-  --rmx-brandbar-emblem-bg: color-mix(in srgb, var(--accent-primary) 12%, #ffffff);
-  --rmx-brandbar-emblem-border: color-mix(in srgb, var(--accent-primary) 34%, #ffffff);
+  --rmx-brandbar-btn-border: rgba(226, 232, 240, 0.95);
+  --rmx-brandbar-hover-bg: #f1f5f9;
+  --rmx-brandbar-hover-border: #cbd5e1;
+  --rmx-brandbar-divider: #e2e8f0;
+  --rmx-brandbar-emblem-bg: color-mix(in srgb, var(--accent-primary) 10%, #ffffff);
+  --rmx-brandbar-emblem-border: color-mix(in srgb, var(--accent-primary) 26%, #ffffff);
   --rmx-brandbar-emblem-fg: var(--accent-primary);
-  --rmx-brandbar-avatar-bg: color-mix(in srgb, var(--accent-primary) 14%, #ffffff);
-  --rmx-brandbar-avatar-border: color-mix(in srgb, var(--accent-primary) 38%, #ffffff);
-  --rmx-brandbar-avatar-fg: var(--accent-primary-end);
-  --rmx-pane-head-bg: linear-gradient(180deg, #dde6f3 0%, #c8d7eb 100%);
+  --rmx-brandbar-avatar-bg: #0f172a;
+  --rmx-brandbar-avatar-border: #0f172a;
+  --rmx-brandbar-avatar-fg: #ffffff;
+  --rmx-pane-head-bg: #f8fafc;
   --rmx-pane-head-fg: #0f172a;
-  --rmx-pane-head-accent: linear-gradient(180deg, #b91c1c 0%, #8e1515 100%);
-  --rmx-pane-head-accent-fg: #ffffff;
-  --rmx-table-head-bg: #eaf0f7;
-  --rmx-table-stripe: #f8fafd;
-  --rmx-table-row-selected: color-mix(in srgb, var(--accent-primary) 13%, #ffffff);
+  --rmx-pane-head-accent: #f8fafc;
+  --rmx-pane-head-accent-fg: #0f172a;
+  --rmx-table-head-bg: #f8fafc;
+  --rmx-table-stripe: rgba(248, 250, 252, 0.65);
+  --rmx-table-row-selected: color-mix(in srgb, var(--accent-primary) 10%, #ffffff);
 
   /* Elevation & Scrollbars */
   --shadow-panel: 0 1px 2px rgba(15, 23, 42, 0.04);
@@ -365,7 +368,7 @@
   --scrollbar-thumb-hover: rgba(100, 116, 139, 0.55);
 }
 
-/* --- Operations Cockpit: Crisp Square Geometry (LoginScreen keeps soft radii) --- */
+/* --- Operations Cockpit: Crisp Square 0px Geometry (LoginScreen keeps soft radii) --- */
 .ops-cockpit-shell {
   --radius-xs: 0px;
   --radius-sm: 0px;
@@ -380,11 +383,11 @@
 /* Compact Laptop (1025px–1366px, e.g. 1366x768) */
 @media (min-width: 1025px) and (max-width: 1366px) {
   :root {
-    --topbar-h: 34px;
-    --cmdbar-h: 32px;
-    --footer-h: 22px;
-    --left-rail-w: 212px;
-    --right-rail-w: 244px;
+    --ctrl-sm: 26px;
+    --topbar-h: 38px;
+    --cmdbar-h: 36px;
+    --left-rail-w: 188px;
+    --right-rail-w: 212px;
   }
 }
 
@@ -401,11 +404,10 @@
     --ctrl-sm: 30px;
     --ctrl-md: 32px;
     --ctrl-lg: 40px;
-    --topbar-h: 40px;
-    --cmdbar-h: 38px;
-    --footer-h: 26px;
-    --left-rail-w: 264px;
-    --right-rail-w: 310px;
+    --topbar-h: 42px;
+    --cmdbar-h: 40px;
+    --left-rail-w: 228px;
+    --right-rail-w: 256px;
   }
 }
 
@@ -418,7 +420,6 @@
     --ctrl-lg: 44px;
     --topbar-h: 44px;
     --cmdbar-h: 42px;
-    --footer-h: 28px;
     --table-cell-pad: 7px 8px;
   }
 }

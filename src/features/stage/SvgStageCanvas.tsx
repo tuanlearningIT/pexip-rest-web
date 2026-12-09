@@ -174,8 +174,16 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
         <div
             style={
                 expanded
-                    ? { ...styles.svgStageWrapper, flex: 1, minHeight: 0, overflow: 'hidden', alignItems: 'stretch' }
-                    : styles.svgStageWrapper
+                    ? {
+                          ...styles.svgStageWrapper,
+                          flex: 1,
+                          minHeight: 0,
+                          padding: 12,
+                          overflow: 'hidden',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                      }
+                    : { ...styles.svgStageWrapper, padding: 12 }
             }
             data-testid="svg-stage-canvas"
         >
@@ -187,6 +195,7 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
                     maxWidth: expanded ? undefined : 1440,
                     margin: expanded ? undefined : '0 auto',
                     height: canvasHeight,
+                    maxHeight: '100%',
                     overflow: 'hidden',
                 }}
             >

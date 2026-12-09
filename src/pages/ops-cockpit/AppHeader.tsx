@@ -25,7 +25,9 @@ import {
 } from 'lucide-react';
 import { ROLE_LABELS } from '@contracts/recording';
 import { useOpsAuth } from '@/context/OpsBackendContext';
+import { TopbarStatusPills } from '@/features/cluster';
 import type { ThemeMode } from '@/hooks/useThemeMode';
+import { useViewportTier } from '@/hooks/useViewportTier';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { AdminModuleKey } from '@/types/pexip';
 
@@ -66,6 +68,7 @@ interface AppHeaderProps {
     onOpenModule?: (key: AdminModuleKey) => void;
     onOpenDevStudio?: () => void;
     onOpenChangePassword?: () => void;
+    onJumpToConference?: (conferenceId: string) => void;
 }
 
 const AppHeaderComponent: FC<AppHeaderProps> = ({
@@ -78,10 +81,13 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
     onOpenModule,
     onOpenDevStudio,
     onOpenChangePassword,
+    onJumpToConference,
 }) => {
     const { backendOnline, authDisabled, branding, user, hasPerm, logout } = useOpsAuth();
     const [openMenu, setOpenMenu] = useState<MenuKey>(null);
+    const [alertsPopoverOpen, setAlertsPopoverOpen] = useState(false);
     const [uiZoom, setUiZoom] = useState<string>(loadSavedZoom);
+    const { isCompactViewport } = useViewportTier();
     const headerRef = useRef<HTMLElement | null>(null);
 
     useEffect(() => {
@@ -105,7 +111,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
 
     const handleResetDisplayDefaults = () => {
         setUiZoom('100%');
-        if (leftCollapsed) onToggleLeft();
+        if (!isCompactViewport && leftCollapsed) onToggleLeft();
         window.dispatchEvent(new CustomEvent('ops:reset-display-defaults'));
         setOpenMenu(null);
     };
@@ -149,7 +155,13 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
         .join('');
 
     return (
-        <header ref={headerRef} style={styles.headerRoot}>
+        <header
+            ref={headerRef}
+            style={{
+                ...styles.headerRoot,
+                zIndex: openMenu || alertsPopoverOpen ? Z_INDEX.popover + 5 : Z_INDEX.topbar,
+            }}
+        >
             {/* Bên trái: Toggle cột + Thương hiệu gọn + Menu điều khiển */}
             <div style={styles.leftZone}>
                 <button
@@ -415,6 +427,12 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                 </nav>
             </div>
 
+            {/* Giữa: Status Pills gộp từ Footer */}
+            <TopbarStatusPills
+                onJumpToConference={onJumpToConference}
+                onAlertsOpenChange={setAlertsPopoverOpen}
+            />
+
             {/* Bên phải: Bản ghi + Sáng/Tối + Tài khoản */}
             <div style={styles.rightZone}>
                 {backendOnline && onOpenModule && hasPerm('recordings.view') && (
@@ -533,7 +551,7 @@ const styles: Record<string, CSSProperties> = {
         alignItems: 'center',
         gap: 6,
         minWidth: 0,
-        flex: 1,
+        flexShrink: 1,
     },
     rightZone: {
         display: 'flex',
@@ -542,9 +560,9 @@ const styles: Record<string, CSSProperties> = {
         flexShrink: 0,
     },
     brandIconBtn: {
-        width: 24,
-        height: 24,
-        borderRadius: 'var(--radius-xs)',
+        width: 28,
+        height: 28,
+        borderRadius: 'var(--radius-sm)',
         border: '1px solid var(--rmx-brandbar-btn-border)',
         backgroundColor: 'var(--rmx-brandbar-btn-bg)',
         color: 'var(--rmx-brandbar-fg)',
@@ -555,9 +573,9 @@ const styles: Record<string, CSSProperties> = {
         flexShrink: 0,
     },
     brandEmblem: {
-        width: 22,
-        height: 22,
-        borderRadius: 'var(--radius-xs)',
+        width: 26,
+        height: 26,
+        borderRadius: 'var(--radius-sm)',
         backgroundColor: 'var(--rmx-brandbar-emblem-bg)',
         border: '1px solid var(--rmx-brandbar-emblem-border)',
         display: 'flex',
@@ -566,16 +584,16 @@ const styles: Record<string, CSSProperties> = {
         flexShrink: 0,
     },
     logoImg: {
-        width: 22,
-        height: 22,
-        borderRadius: 'var(--radius-xs)',
+        width: 26,
+        height: 26,
+        borderRadius: 'var(--radius-sm)',
         objectFit: 'contain',
         backgroundColor: 'rgba(255, 255, 255, 0.92)',
         padding: 2,
         flexShrink: 0,
     },
     brandTitle: {
-        fontSize: 12.5,
+        fontSize: 13,
         fontWeight: 800,
         letterSpacing: '-0.01em',
         color: 'var(--rmx-brandbar-fg)',
@@ -586,7 +604,7 @@ const styles: Record<string, CSSProperties> = {
     },
     brandDivider: {
         width: 1,
-        height: 14,
+        height: 16,
         backgroundColor: 'var(--rmx-brandbar-divider)',
         flexShrink: 0,
         margin: '0 2px',
@@ -595,31 +613,31 @@ const styles: Record<string, CSSProperties> = {
         display: 'inline-flex',
         alignItems: 'center',
         gap: 6,
-        height: 24,
-        padding: '0 7px 0 3px',
-        borderRadius: 'var(--radius-xs)',
+        height: 28,
+        padding: '0 8px 0 4px',
+        borderRadius: 'var(--radius-sm)',
         border: '1px solid var(--rmx-brandbar-btn-border)',
         backgroundColor: 'var(--rmx-brandbar-btn-bg)',
         color: 'var(--rmx-brandbar-fg)',
         cursor: 'pointer',
     },
     avatar: {
-        width: 18,
-        height: 18,
+        width: 20,
+        height: 20,
         borderRadius: 'var(--radius-xs)',
         backgroundColor: 'var(--rmx-brandbar-avatar-bg)',
         border: '1px solid var(--rmx-brandbar-avatar-border)',
         color: 'var(--rmx-brandbar-avatar-fg)',
-        fontSize: 9.5,
+        fontSize: 10.5,
         fontWeight: 800,
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
     },
     userName: {
-        fontSize: 11.5,
+        fontSize: 12,
         fontWeight: 600,
-        maxWidth: 115,
+        maxWidth: 120,
         whiteSpace: 'nowrap',
         overflow: 'hidden',
         textOverflow: 'ellipsis',
@@ -634,10 +652,10 @@ const styles: Record<string, CSSProperties> = {
         position: 'absolute',
         left: 0,
         top: 'calc(100% + 5px)',
-        zIndex: Z_INDEX.popover,
+        zIndex: Z_INDEX.popover + 6,
         minWidth: 256,
-        maxWidth: 'calc(100vw - 16px)',
-        maxHeight: 'calc(100dvh - 52px)',
+        maxWidth: 'calc(100vw / var(--ui-zoom, 1) - 16px)',
+        maxHeight: 'calc(100dvh / var(--ui-zoom, 1) - 56px)',
         overflowY: 'auto',
         padding: 5,
         display: 'flex',

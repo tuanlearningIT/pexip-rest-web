@@ -10,8 +10,6 @@ import { useViewportTier } from '@/hooks/useViewportTier';
 import type { PexipParticipant } from '@/types/layout';
 import type { ActivePresenterInfo } from '@/types/pexip';
 
-type DockTab = 'addressbook' | 'monitor' | 'transcript';
-
 interface RightStudioRailProps {
     onCloseRail: () => void;
     backendOnline: boolean;
@@ -62,122 +60,76 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
     onStartTemplate,
 }) => {
     const { addressGroups, addressEntries, templates, registrations } = useOpsDirectory();
-    const { isNarrowViewport } = useViewportTier();
-    const [dockTab, setDockTab] = useState<DockTab>('addressbook');
+    const { isCompactViewport } = useViewportTier();
+    const [topTab, setTopTab] = useState<'monitor' | 'transcript'>('monitor');
 
-    if (isNarrowViewport) {
-        const activeTab: DockTab = !backendOnline ? 'monitor' : dockTab;
-        return (
-            <aside className="cockpit-right" aria-label="Giám sát trực tiếp và Danh bạ">
-                <div style={styles.dockTabBar}>
-                    <div style={styles.dockTabGroup} role="tablist" aria-label="Công cụ điều hành">
-                        {backendOnline && (
-                            <button
-                                type="button"
-                                role="tab"
-                                aria-selected={activeTab === 'addressbook'}
-                                onClick={() => setDockTab('addressbook')}
-                                className={`ops-workbench-tab${activeTab === 'addressbook' ? ' ops-workbench-tab--active' : ''}`}
-                                style={styles.dockTabBtn}
-                            >
-                                <BookUser size={12} />
-                                <span>Danh bạ</span>
-                            </button>
-                        )}
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={activeTab === 'monitor'}
-                            onClick={() => setDockTab('monitor')}
-                            className={`ops-workbench-tab${activeTab === 'monitor' ? ' ops-workbench-tab--active' : ''}`}
-                            style={styles.dockTabBtn}
-                        >
-                            <Monitor size={12} />
-                            <span>Giám sát</span>
-                            {liveMonitorStatus === 'live' && <span className="ops-dot ops-dot--sm ops-dot--connected" />}
-                        </button>
-                        {backendOnline && (
-                            <button
-                                type="button"
-                                role="tab"
-                                aria-selected={activeTab === 'transcript'}
-                                onClick={() => setDockTab('transcript')}
-                                className={`ops-workbench-tab${activeTab === 'transcript' ? ' ops-workbench-tab--active' : ''}`}
-                                style={styles.dockTabBtn}
-                            >
-                                <Captions size={12} />
-                                <span>Transcript</span>
-                            </button>
-                        )}
-                    </div>
-                    <button
-                        type="button"
-                        onClick={onCloseRail}
-                        className="ops-icon-btn"
-                        style={{ width: 24, height: 24, border: 'none' }}
-                        title="Thu gọn thanh Giám sát & Danh bạ"
-                    >
-                        <X size={13} />
-                    </button>
-                </div>
-
-                {/* Giữ LiveMonitorPanel mounted để không ngắt luồng WebRTC khi chuyển sang tab Danh bạ */}
-                <div style={{ ...styles.dockPane, display: activeTab === 'monitor' ? 'flex' : 'none' }}>
-                    <LiveMonitorPanel
-                        embedded
-                        connected={isConnected}
-                        conferenceAlias={conferenceAlias}
-                        isRoomActiveOnCluster={isRoomActiveOnCluster}
-                        status={liveMonitorStatus}
-                        error={liveMonitorError}
-                        remoteStream={remoteStream}
-                        presenter={presenter}
-                        presentationStream={presentationStream}
-                        onStart={onStartMonitor}
-                        onStop={onStopMonitor}
-                    />
-                </div>
-
-                {backendOnline && (
-                    <div style={{ ...styles.dockPane, display: activeTab === 'transcript' ? 'flex' : 'none' }}>
-                        <LiveTranscriptPanel
-                            conferenceAlias={conferenceAlias}
-                            participants={participants}
-                            recorderEnabled={recorderEnabled}
-                            canControl={canControl}
-                        />
-                    </div>
-                )}
-
-                {backendOnline && (
-                    <div style={{ ...styles.dockPane, display: activeTab === 'addressbook' ? 'flex' : 'none' }}>
-                        <AddressBookDrawer
-                            embedded
-                            canControl={canControl}
-                            addressGroups={addressGroups}
-                            addressEntries={addressEntries}
-                            templates={templates}
-                            registrations={registrations}
-                            activeConferenceAlias={conferenceAlias}
-                            connectedAliases={connectedAliases}
-                            dialingAliases={dialingAliases}
-                            disconnectedAliases={disconnectedAliases}
-                            busy={busy}
-                            onClose={onCloseRail}
-                            onDialTarget={onDialTarget}
-                            onCancelDialing={onCancelDialing}
-                            onStartTemplate={onStartTemplate}
-                        />
-                    </div>
-                )}
-            </aside>
-        );
-    }
+    const showMonitor = topTab === 'monitor' || !backendOnline;
+    const showTranscript = backendOnline && topTab === 'transcript';
 
     return (
         <aside className="cockpit-right" aria-label="Giám sát trực tiếp và Danh bạ">
-            {/* NỬA TRÊN (GỌN): Giám sát trực tiếp */}
-            <div style={styles.monitorSection}>
+            {/* Segmented Tabs gộp Giám sát & Transcript ở nửa trên để nhường nửa dưới cho Danh bạ */}
+            {backendOnline ? (
+                <div style={styles.desktopSegmentedBar}>
+                    <div className="ops-segmented" style={{ flex: 1 }}>
+                        <button
+                            type="button"
+                            onClick={() => setTopTab('monitor')}
+                            className={`ops-segmented__btn${topTab === 'monitor' ? ' ops-segmented__btn--active' : ''}`}
+                            style={styles.segBtn}
+                        >
+                            <Monitor size={11} />
+                            <span>Giám sát</span>
+                            {liveMonitorStatus === 'live' && (
+                                <span className="ops-dot ops-dot--sm ops-dot--connected" />
+                            )}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setTopTab('transcript')}
+                            className={`ops-segmented__btn${topTab === 'transcript' ? ' ops-segmented__btn--active' : ''}`}
+                            style={styles.segBtn}
+                        >
+                            <Captions size={11} />
+                            <span>Transcript</span>
+                        </button>
+                    </div>
+                    {isCompactViewport && (
+                        <button
+                            type="button"
+                            onClick={onCloseRail}
+                            className="ops-icon-btn"
+                            style={styles.closeBtn}
+                            title="Đóng bảng Giám sát & Danh bạ"
+                            aria-label="Đóng bảng Giám sát và Danh bạ"
+                        >
+                            <X size={13} />
+                        </button>
+                    )}
+                </div>
+            ) : (
+                <div className="rmx-pane-header">
+                    <div style={styles.paneTitle}>
+                        <Monitor size={12} />
+                        <span>Giám sát trực tiếp</span>
+                    </div>
+                    {isCompactViewport && (
+                        <button
+                            type="button"
+                            onClick={onCloseRail}
+                            className="ops-icon-btn"
+                            style={styles.closeBtn}
+                            title="Đóng bảng Giám sát"
+                            aria-label="Đóng bảng Giám sát"
+                        >
+                            <X size={12} />
+                        </button>
+                    )}
+                </div>
+            )}
+
+            {/* Giữ LiveMonitorPanel luôn mounted (chỉ ẩn bằng display:none) để không ngắt WebRTC khi chuyển tab */}
+            <div style={{ ...styles.monitorSection, display: showMonitor ? 'block' : 'none' }}>
                 <LiveMonitorPanel
                     embedded
                     connected={isConnected}
@@ -193,9 +145,8 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                 />
             </div>
 
-            {/* TRANSCRIPT TRỰC TIẾP (chỉ hoạt động khi phòng đang ghi hình REC) */}
             {backendOnline && (
-                <div style={styles.monitorSection}>
+                <div style={{ ...styles.monitorSection, display: showTranscript ? 'block' : 'none' }}>
                     <LiveTranscriptPanel
                         conferenceAlias={conferenceAlias}
                         participants={participants}
@@ -205,25 +156,13 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                 </div>
             )}
 
-            {/* NỬA DƯỚI (FLEX: 1, CUỘN ĐỘC LẬP): Danh bạ & Mẫu họp */}
             {backendOnline && (
                 <div style={styles.addressSection}>
                     <div className="rmx-pane-header">
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
-                            <BookUser size={11} />
-                            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                Danh bạ &amp; Mẫu họp
-                            </span>
+                        <div style={styles.paneTitle}>
+                            <BookUser size={12} />
+                            <span style={styles.paneTitleText}>Danh bạ &amp; Mẫu họp</span>
                         </div>
-                        <button
-                            type="button"
-                            onClick={onCloseRail}
-                            className="ops-icon-btn"
-                            style={{ width: 20, height: 20, border: 'none' }}
-                            title="Ẩn cột Giám sát & Danh bạ"
-                        >
-                            <X size={12} />
-                        </button>
                     </div>
                     <div style={styles.addressBody}>
                         <AddressBookDrawer
@@ -255,13 +194,31 @@ export const RightStudioRail = memo(RightStudioRailComponent);
 const styles: Record<string, CSSProperties> = {
     monitorSection: {
         padding: 0,
-        borderBottom: '1px solid var(--border-default)',
+        borderBottom: '1px solid var(--border-subtle)',
         flexShrink: 0,
         backgroundColor: 'var(--surface-panel)',
     },
+    desktopSegmentedBar: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 4,
+        padding: '6px 6px 5px',
+        backgroundColor: 'var(--surface-sub)',
+        borderBottom: '1px solid var(--border-subtle)',
+        flexShrink: 0,
+    },
+    segBtn: {
+        flex: 1,
+        fontSize: 'var(--text-xs)',
+        padding: '3px 6px',
+        gap: 4,
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
     addressSection: {
-        flex: '1 0 240px',
-        minHeight: 240,
+        flex: '1 1 0',
+        minHeight: 180,
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
@@ -274,33 +231,20 @@ const styles: Record<string, CSSProperties> = {
         flexDirection: 'column',
         overflow: 'hidden',
     },
-    dockTabBar: {
+    paneTitle: {
         display: 'flex',
         alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 4,
-        padding: '0 6px',
-        backgroundColor: 'var(--surface-sub)',
-        borderBottom: '1px solid var(--border-subtle)',
-        flexShrink: 0,
-    },
-    dockTabGroup: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 2,
-        overflowX: 'auto',
+        gap: 6,
         minWidth: 0,
     },
-    dockTabBtn: {
-        height: 30,
-        padding: '0 8px',
-        fontSize: 11.5,
+    paneTitleText: {
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
     },
-    dockPane: {
-        flex: 1,
-        minHeight: 0,
-        flexDirection: 'column',
-        overflowY: 'auto',
-        backgroundColor: 'var(--surface-panel)',
+    closeBtn: {
+        width: 'var(--ctrl-xs)',
+        height: 'var(--ctrl-xs)',
+        border: 'none',
     },
 };

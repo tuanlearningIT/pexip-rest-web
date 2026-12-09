@@ -87,8 +87,8 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
         const area = (rect.width / canvasW) * (rect.height / canvasH);
         const slotZ = Math.max(1, 20 - Math.round(area * 20));
 
-        const isMicro = heightPct < 21 || widthPct < 13;
-        const isCompact = !isMicro && (heightPct < 28 || widthPct < 22);
+        const isMicro = heightPct < 27 || widthPct < 13;
+        const isCompact = !isMicro && (heightPct < 34 || widthPct < 22);
         const isPinned = occupant?.reason === 'pinned';
         const isQueuedSpotlight = occupant?.spotlight_state === 'queued_pip';
         const isMainSpotlight = occupant?.spotlight_state === 'active_main';
@@ -112,7 +112,7 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                       ? 'var(--accent-primary)'
                                       : 'var(--border-strong, var(--border-default))'
                       }`
-                : '1px solid var(--border-default)';
+                : '1px dashed var(--border-default)';
 
         const statusSubtitle = isSpeaking
             ? 'Đang nói'
@@ -140,7 +140,7 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                     width: `${widthPct}%`,
                     height: `${heightPct}%`,
                     zIndex: slotZ,
-                    padding: 0,
+                    padding: isMicro ? 1.5 : 3,
                     cursor: occupant && canDrag ? 'grab' : 'default',
                     opacity: isDragging ? 0.45 : 1,
                     transition: 'opacity 0.12s ease',
@@ -183,12 +183,10 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                             <span
                                 className="ops-mono ops-tabular"
                                 style={{
-                                    ...styles.slotTag,
-                                    fontSize: 9,
+                                    fontSize: 10,
+                                    fontWeight: 600,
                                     lineHeight: '14px',
-                                    backgroundColor: isMainSlot ? 'var(--badge-sky-bg)' : 'var(--surface-sub)',
-                                    color: isMainSlot ? 'var(--badge-sky-text)' : occupant ? 'var(--text-secondary)' : 'var(--text-dim)',
-                                    borderColor: isMainSlot ? 'var(--badge-sky-border)' : 'var(--border-subtle)',
+                                    color: isMainSlot ? 'var(--text-accent)' : occupant ? 'var(--text-secondary)' : 'var(--text-dim)',
                                     flexShrink: 0,
                                 }}
                             >
@@ -253,10 +251,10 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                 <span
                                     className="ops-mono ops-tabular"
                                     style={{
-                                        ...styles.slotTag,
-                                        backgroundColor: isMainSlot ? 'var(--badge-sky-bg)' : 'var(--surface-sub)',
-                                        color: isMainSlot ? 'var(--badge-sky-text)' : 'var(--text-muted)',
-                                        borderColor: isMainSlot ? 'var(--badge-sky-border)' : 'var(--border-subtle)',
+                                        fontSize: 10.5,
+                                        fontWeight: 600,
+                                        letterSpacing: '0.01em',
+                                        color: isMainSlot ? 'var(--text-accent)' : 'var(--text-dim)',
                                     }}
                                 >
                                     {slotRoleLabel}
@@ -385,15 +383,6 @@ const styles: Record<string, CSSProperties> = {
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 4,
-        flexShrink: 0,
-    },
-    slotTag: {
-        fontSize: 9.5,
-        fontWeight: 700,
-        padding: '0 4px',
-        border: '1px solid var(--border-subtle)',
-        lineHeight: '15px',
-        whiteSpace: 'nowrap',
         flexShrink: 0,
     },
     slotBottom: {

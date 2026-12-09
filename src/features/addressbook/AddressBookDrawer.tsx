@@ -513,7 +513,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                 return (
                                                     <div
                                                         key={entry.id}
-                                                        className="rmx-entry-row"
+                                                        className="rmx-entry-row ops-contact-row"
                                                         draggable={canDrag}
                                                         onDragStart={
                                                             canDrag
@@ -564,12 +564,12 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                                     <strong style={styles.entryName} title={entry.name}>
                                                                         {entry.name}
                                                                     </strong>
-                                                                    <span style={styles.protoTag}>
+                                                                    <span className="ops-mono" style={styles.protoTag}>
                                                                         {entry.protocol.toUpperCase()}
                                                                     </span>
                                                                 </div>
                                                                 <div
-                                                                    className="ops-mono"
+                                                                    className="ops-mono ops-tabular"
                                                                     style={styles.entryAlias}
                                                                     title={entry.alias}
                                                                 >
@@ -578,32 +578,37 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                             </div>
                                                         </div>
                                                         <div style={{ display: 'flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
-                                                            <button
-                                                                type="button"
-                                                                disabled={editBusy}
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    handleStartEdit(entry);
-                                                                }}
-                                                                className="ops-icon-btn"
-                                                                style={{ width: 20, height: 20, border: 'none' }}
-                                                                title={`Sửa "${entry.name}"`}
+                                                            <span
+                                                                className="ops-contact-hover-actions"
+                                                                style={{ alignItems: 'center', gap: 2 }}
                                                             >
-                                                                <Pencil size={10} />
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                disabled={editBusy}
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    void handleDeleteEntry(entry);
-                                                                }}
-                                                                className="ops-icon-btn"
-                                                                style={{ width: 20, height: 20, border: 'none', color: 'var(--status-danger)' }}
-                                                                title={`Xóa "${entry.name}"`}
-                                                            >
-                                                                <Trash2 size={10} />
-                                                            </button>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={editBusy}
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        handleStartEdit(entry);
+                                                                    }}
+                                                                    className="ops-icon-btn"
+                                                                    style={{ width: 20, height: 20, border: 'none' }}
+                                                                    title={`Sửa "${entry.name}"`}
+                                                                >
+                                                                    <Pencil size={10} />
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={editBusy}
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        void handleDeleteEntry(entry);
+                                                                    }}
+                                                                    className="ops-icon-btn"
+                                                                    style={{ width: 20, height: 20, border: 'none', color: 'var(--status-danger)' }}
+                                                                    title={`Xóa "${entry.name}"`}
+                                                                >
+                                                                    <Trash2 size={10} />
+                                                                </button>
+                                                            </span>
                                                             {isConnectedInRoom ? (
                                                             <button
                                                                 type="button"
@@ -612,7 +617,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                                 style={styles.inRoomBtn}
                                                                 title="Điểm cầu đã có mặt trong phòng — chỉ gọi lại được khi rời phòng hoặc mất kết nối"
                                                             >
-                                                                <Check size={10} /> Trong phòng
+                                                                <Check size={10} /> Đã vào
                                                             </button>
                                                         ) : isDialingInRoom ? (
                                                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>

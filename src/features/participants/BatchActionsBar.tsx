@@ -15,6 +15,7 @@ import {
     X,
 } from 'lucide-react';
 import type { Role } from '@contracts/cluster';
+import { getCurrentUiZoom, POPOVER_BOUNDS } from '@/constants/layout';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { BatchParticipantAction, QuickSelectMode } from '@/types/pexip';
 
@@ -64,18 +65,15 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
         const computeMenuPosition = useCallback(() => {
             const btn = triggerBtnRef.current;
             if (!btn) return null;
-            const rawZoom = Number.parseFloat(
-                getComputedStyle(document.documentElement).getPropertyValue('--ui-zoom')
-            );
-            const zoom = Number.isFinite(rawZoom) && rawZoom > 0 ? rawZoom : 1;
+            const zoom = getCurrentUiZoom();
             const rect = btn.getBoundingClientRect();
             const top = rect.top / zoom;
             const bottom = rect.bottom / zoom;
             const leftRaw = rect.left / zoom;
             const viewW = window.innerWidth / zoom;
             const viewH = window.innerHeight / zoom;
-            const margin = 8;
-            const estimatedHeight = 250;
+            const margin = POPOVER_BOUNDS.viewportMargin;
+            const estimatedHeight = POPOVER_BOUNDS.batchMenuHeight;
             const spaceBelow = viewH - bottom - margin;
             const spaceAbove = top - margin;
             const openUpward = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
@@ -321,132 +319,133 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                         )}
                 </div>
 
-                <span style={styles.sep} />
-
-                <button
-                    type="button"
-                    disabled={busy || !hasSelection}
-                    onClick={() => triggerAction('mute', 'Tắt tiếng nhóm')}
-                    className="ops-btn ops-btn--xs"
-                    style={styles.iconBtn}
-                    title="Tắt tiếng nhóm"
-                    aria-label="Tắt tiếng nhóm"
-                >
-                    <MicOff size={12} />
-                </button>
-                <button
-                    type="button"
-                    disabled={busy || !hasSelection}
-                    onClick={() => triggerAction('unmute', 'Mở tiếng nhóm')}
-                    className="ops-btn ops-btn--xs"
-                    style={styles.iconBtn}
-                    title="Mở tiếng nhóm"
-                    aria-label="Mở tiếng nhóm"
-                >
-                    <Mic size={12} />
-                </button>
-                <button
-                    type="button"
-                    disabled={busy || !hasSelection}
-                    onClick={() => triggerAction('video_muted', 'Tắt hình nhóm')}
-                    className="ops-btn ops-btn--xs"
-                    style={styles.iconBtn}
-                    title="Tắt hình nhóm"
-                    aria-label="Tắt hình nhóm"
-                >
-                    <VideoOff size={12} />
-                </button>
-                <button
-                    type="button"
-                    disabled={busy || !hasSelection}
-                    onClick={() => triggerAction('video_unmuted', 'Mở hình nhóm')}
-                    className="ops-btn ops-btn--xs"
-                    style={styles.iconBtn}
-                    title="Mở hình nhóm"
-                    aria-label="Mở hình nhóm"
-                >
-                    <Video size={12} />
-                </button>
-
-                <span style={styles.sep} />
-
-                <button
-                    type="button"
-                    disabled={busy || !hasSelection}
-                    onClick={() => triggerAction('allowrxpresentation', 'Cho phép nhóm nhận chia sẻ')}
-                    className="ops-btn ops-btn--xs"
-                    style={styles.iconBtn}
-                    title="Cho phép nhóm nhận nội dung chia sẻ"
-                    aria-label="Cho phép nhóm nhận chia sẻ"
-                >
-                    <Monitor size={12} />
-                </button>
-                <button
-                    type="button"
-                    disabled={busy || !hasSelection}
-                    onClick={() => triggerAction('denyrxpresentation', 'Chặn nhóm nhận chia sẻ')}
-                    className="ops-btn ops-btn--xs"
-                    style={styles.iconBtn}
-                    title="Chặn nhóm nhận nội dung chia sẻ"
-                    aria-label="Chặn nhóm nhận chia sẻ"
-                >
-                    <MonitorOff size={12} />
-                </button>
-
-                {onSetRoleParticipants && (
-                    <>
+                {hasSelection && (
+                    <div style={styles.contextualGroup}>
                         <span style={styles.sep} />
                         <button
                             type="button"
-                            disabled={busy || !hasSelection}
-                            onClick={() => triggerRoleChange('chair', 'Nâng nhóm đã chọn lên Host')}
+                            disabled={busy}
+                            onClick={() => triggerAction('mute', 'Tắt tiếng nhóm')}
                             className="ops-btn ops-btn--xs"
                             style={styles.iconBtn}
-                            title="Nâng nhóm đã chọn lên Host"
-                            aria-label="Nâng lên Host"
+                            title="Tắt tiếng nhóm"
+                            aria-label="Tắt tiếng nhóm"
                         >
-                            <ShieldCheck size={12} />
+                            <MicOff size={12} />
                         </button>
                         <button
                             type="button"
-                            disabled={busy || !hasSelection}
-                            onClick={() => triggerRoleChange('guest', 'Chuyển nhóm đã chọn thành Guest')}
+                            disabled={busy}
+                            onClick={() => triggerAction('unmute', 'Mở tiếng nhóm')}
                             className="ops-btn ops-btn--xs"
                             style={styles.iconBtn}
-                            title="Chuyển nhóm đã chọn thành Guest"
-                            aria-label="Chuyển thành Guest"
+                            title="Mở tiếng nhóm"
+                            aria-label="Mở tiếng nhóm"
                         >
-                            <User size={12} />
+                            <Mic size={12} />
                         </button>
-                    </>
-                )}
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => triggerAction('video_muted', 'Tắt hình nhóm')}
+                            className="ops-btn ops-btn--xs"
+                            style={styles.iconBtn}
+                            title="Tắt hình nhóm"
+                            aria-label="Tắt hình nhóm"
+                        >
+                            <VideoOff size={12} />
+                        </button>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => triggerAction('video_unmuted', 'Mở hình nhóm')}
+                            className="ops-btn ops-btn--xs"
+                            style={styles.iconBtn}
+                            title="Mở hình nhóm"
+                            aria-label="Mở hình nhóm"
+                        >
+                            <Video size={12} />
+                        </button>
 
-                <span style={styles.sep} />
+                        <span style={styles.sep} />
 
-                <button
-                    type="button"
-                    disabled={busy || !hasSelection}
-                    onClick={() => triggerAction('disconnect', 'Ngắt kết nối nhóm')}
-                    className="ops-btn ops-btn--xs ops-btn--red-soft"
-                    style={styles.iconBtn}
-                    title="Ngắt kết nối nhóm đã chọn"
-                    aria-label="Ngắt nhóm"
-                >
-                    <PhoneOff size={12} />
-                </button>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => triggerAction('allowrxpresentation', 'Cho phép nhóm nhận chia sẻ')}
+                            className="ops-btn ops-btn--xs"
+                            style={styles.iconBtn}
+                            title="Cho phép nhóm nhận nội dung chia sẻ"
+                            aria-label="Cho phép nhóm nhận chia sẻ"
+                        >
+                            <Monitor size={12} />
+                        </button>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => triggerAction('denyrxpresentation', 'Chặn nhóm nhận chia sẻ')}
+                            className="ops-btn ops-btn--xs"
+                            style={styles.iconBtn}
+                            title="Chặn nhóm nhận nội dung chia sẻ"
+                            aria-label="Chặn nhóm nhận chia sẻ"
+                        >
+                            <MonitorOff size={12} />
+                        </button>
 
-                {hasSelection && (
-                    <button
-                        type="button"
-                        onClick={onClearSelection}
-                        className="ops-btn ops-btn--xs ops-btn--sky-soft"
-                        style={styles.clearBtn}
-                        title="Bỏ chọn tất cả điểm cầu đang chọn (Esc)"
-                        aria-label="Bỏ chọn tất cả"
-                    >
-                        <span className="ops-tabular">Chọn {selectedUuids.length}</span>
-                        <X size={11} />
-                    </button>
+                        {onSetRoleParticipants && (
+                            <>
+                                <span style={styles.sep} />
+                                <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => triggerRoleChange('chair', 'Nâng nhóm đã chọn lên Host')}
+                                    className="ops-btn ops-btn--xs"
+                                    style={styles.iconBtn}
+                                    title="Nâng nhóm đã chọn lên Host"
+                                    aria-label="Nâng lên Host"
+                                >
+                                    <ShieldCheck size={12} />
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => triggerRoleChange('guest', 'Chuyển nhóm đã chọn thành Guest')}
+                                    className="ops-btn ops-btn--xs"
+                                    style={styles.iconBtn}
+                                    title="Chuyển nhóm đã chọn thành Guest"
+                                    aria-label="Chuyển thành Guest"
+                                >
+                                    <User size={12} />
+                                </button>
+                            </>
+                        )}
+
+                        <span style={styles.sep} />
+
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => triggerAction('disconnect', 'Ngắt kết nối nhóm')}
+                            className="ops-btn ops-btn--xs ops-btn--red-soft"
+                            style={styles.iconBtn}
+                            title="Ngắt kết nối nhóm đã chọn"
+                            aria-label="Ngắt nhóm"
+                        >
+                            <PhoneOff size={12} />
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={onClearSelection}
+                            className="ops-btn ops-btn--xs ops-btn--sky-soft"
+                            style={styles.clearBtn}
+                            title="Bỏ chọn tất cả điểm cầu đang chọn (Esc)"
+                            aria-label="Bỏ chọn tất cả"
+                        >
+                            <span className="ops-tabular">Chọn {selectedUuids.length}</span>
+                            <X size={11} />
+                        </button>
+                    </div>
                 )}
             </div>
         );
@@ -460,16 +459,22 @@ const styles: Record<string, CSSProperties> = {
         gap: 3,
         flexWrap: 'wrap',
     },
-    quickBtn: {
-        height: 24,
-        padding: '0 6px',
+    contextualGroup: {
+        display: 'inline-flex',
+        alignItems: 'center',
         gap: 3,
+        flexWrap: 'wrap',
+    },
+    quickBtn: {
+        height: 'var(--ctrl-xs)',
+        padding: '0 7px',
+        gap: 4,
     },
     quickMenu: {
         position: 'fixed',
-        minWidth: 215,
+        minWidth: 220,
         padding: 4,
-        borderRadius: 0,
+        borderRadius: 'var(--radius-md)',
         display: 'flex',
         flexDirection: 'column',
         gap: 1,
@@ -482,12 +487,12 @@ const styles: Record<string, CSSProperties> = {
         justifyContent: 'space-between',
         gap: 10,
         width: '100%',
-        padding: '5px 8px',
+        padding: '6px 8px',
         border: 'none',
-        borderRadius: 0,
+        borderRadius: 'var(--radius-xs)',
         backgroundColor: 'transparent',
         color: 'var(--text-primary)',
-        fontSize: 11.5,
+        fontSize: 'var(--text-sm)',
         fontWeight: 500,
         textAlign: 'left',
         cursor: 'pointer',

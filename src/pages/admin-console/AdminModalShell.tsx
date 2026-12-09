@@ -160,8 +160,8 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
                 onClick={(e) => e.stopPropagation()}
             >
                 <aside className="ops-admin-sidebar">
-                    <div className="rmx-pane-header rmx-pane-header--crimson" style={styles.sidebarHead}>
-                        <Settings size={13} />
+                    <div className="rmx-pane-header" style={styles.sidebarHead}>
+                        <Settings size={14} color="var(--text-accent)" />
                         <span>Trung tâm Quản trị</span>
                     </div>
                     <div className="ops-admin-nav">
@@ -201,8 +201,8 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
                                 {currentDef?.title}
                             </strong>
                         </div>
-                        <button type="button" onClick={onClose} className="ops-btn ops-btn--xs">
-                            <X size={13} /> Esc
+                        <button type="button" onClick={onClose} className="ops-btn ops-btn--sm" title="Đóng (Esc)">
+                            <X size={13} /> Đóng
                         </button>
                     </div>
                     <div style={styles.body}>
@@ -230,6 +230,7 @@ const styles: Record<string, CSSProperties> = {
     },
     window: {
         boxShadow: 'var(--shadow-popover)',
+        borderRadius: 'var(--radius-xl)',
     },
     sidebarHead: {
         height: 44,

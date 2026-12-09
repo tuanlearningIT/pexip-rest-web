@@ -274,6 +274,7 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                                             key={room.key}
                                             type="button"
                                             onClick={() => onOpenRoom(room)}
+                                            className="ops-row-card"
                                             style={styles.roomCard}
                                             title={
                                                 isLive
@@ -417,7 +418,7 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                 {/* Dải phím tắt nhanh */}
                 <footer style={styles.shortcutBar}>
                     <span style={styles.shortcutLead}>
-                        <Keyboard size={12} /> Phím tắt nhanh:
+                        <Keyboard size={12} /> Phím tắt trong phòng họp:
                     </span>
                     {SHORTCUTS.map((item) => (
                         <span key={item.key} style={styles.shortcutItem}>
@@ -439,7 +440,7 @@ const styles: Record<string, CSSProperties> = {
         minHeight: 0,
         overflowY: 'auto',
         padding: '20px 24px',
-        backgroundColor: 'var(--surface-canvas)',
+        backgroundColor: 'var(--bg-canvas)',
     },
     container: {
         maxWidth: 1120,

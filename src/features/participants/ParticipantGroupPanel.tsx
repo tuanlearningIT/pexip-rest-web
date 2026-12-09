@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import type { DialTarget, OpsParticipant, Role } from '@contracts/cluster';
 import { buildAliasIndex, matchesAliasIndex } from '@contracts/constants';
+import { getCurrentUiZoom, POPOVER_BOUNDS } from '@/constants/layout';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { ActiveSlotItem, PexipParticipant, RoomSlotsSnapshot } from '@/types/layout';
 import type {
@@ -139,12 +140,13 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
 
     const handleOpenPinMenu = useCallback(
         (uuid: string, label: string, rect: DOMRect) => {
+            const zoom = getCurrentUiZoom();
             setPinMenu({
                 room: currentAlias,
                 uuid,
                 label,
-                left: Math.max(8, rect.left - 90),
-                top: rect.bottom + 4,
+                left: Math.max(POPOVER_BOUNDS.viewportMargin, rect.left / zoom - 90),
+                top: rect.bottom / zoom + 4,
             });
         },
         [currentAlias]
@@ -1024,25 +1026,17 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                         style={{
                             position: 'fixed',
                             left: Math.max(
-                                8,
+                                POPOVER_BOUNDS.viewportMargin,
                                 Math.min(
                                     activePinMenu.left,
-                                    window.innerWidth /
-                                        (Number.parseFloat(
-                                            document.documentElement.style.getPropertyValue('--ui-zoom')
-                                        ) || 1) -
-                                        210
+                                    window.innerWidth / getCurrentUiZoom() - POPOVER_BOUNDS.pinMenuWidth
                                 )
                             ),
                             top: Math.max(
-                                8,
+                                POPOVER_BOUNDS.viewportMargin,
                                 Math.min(
                                     activePinMenu.top,
-                                    window.innerHeight /
-                                        (Number.parseFloat(
-                                            document.documentElement.style.getPropertyValue('--ui-zoom')
-                                        ) || 1) -
-                                        230
+                                    window.innerHeight / getCurrentUiZoom() - POPOVER_BOUNDS.pinMenuHeight
                                 )
                             ),
                             width: 200,

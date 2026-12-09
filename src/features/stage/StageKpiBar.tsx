@@ -1,5 +1,7 @@
 import { memo, type CSSProperties, type FC, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Clock, GripVertical, Radio, Trash2, Tv, X } from 'lucide-react';
+import { Z_INDEX } from '@/styles/zIndex';
 import type { RoomSlotsSnapshot } from '@/types/layout';
 import type { StageNotice } from '@/types/pexip';
 
@@ -153,37 +155,39 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
             </div>
         )}
 
-        {dragNotice && (
-            <div
-                role="status"
-                style={{
-                    ...styles.noticeBanner,
-                    backgroundColor:
-                        dragNotice.tone === 'info' ? 'var(--badge-sky-bg)' : 'var(--badge-red-bg)',
-                    borderColor:
-                        dragNotice.tone === 'info'
-                            ? 'var(--badge-sky-border)'
-                            : 'var(--badge-red-border)',
-                    color:
-                        dragNotice.tone === 'info'
-                            ? 'var(--badge-sky-text)'
-                            : 'var(--badge-red-text)',
-                }}
-            >
-                <span style={{ flex: 1, minWidth: 0 }}>{dragNotice.text}</span>
-                {onDismissNotice && (
-                    <button
-                        type="button"
-                        onClick={onDismissNotice}
-                        aria-label="Đóng thông báo"
-                        title="Đóng thông báo"
-                        style={styles.noticeCloseBtn}
-                    >
-                        <X size={13} />
-                    </button>
-                )}
-            </div>
-        )}
+        {dragNotice &&
+            typeof document !== 'undefined' &&
+            createPortal(
+                <div
+                    role="status"
+                    aria-live="polite"
+                    style={{
+                        ...styles.toastFloating,
+                        borderLeftColor:
+                            dragNotice.tone === 'info'
+                                ? 'var(--accent-primary)'
+                                : 'var(--status-danger)',
+                        color:
+                            dragNotice.tone === 'info'
+                                ? 'var(--text-primary)'
+                                : 'var(--badge-red-text)',
+                    }}
+                >
+                    <span style={{ flex: 1, minWidth: 0 }}>{dragNotice.text}</span>
+                    {onDismissNotice && (
+                        <button
+                            type="button"
+                            onClick={onDismissNotice}
+                            aria-label="Đóng thông báo"
+                            title="Đóng thông báo"
+                            style={styles.noticeCloseBtn}
+                        >
+                            <X size={13} />
+                        </button>
+                    )}
+                </div>,
+                document.body
+            )}
     </div>
 );
 
@@ -236,15 +240,22 @@ const styles: Record<string, CSSProperties> = {
         backgroundColor: 'var(--surface-sub)',
         border: '1px solid var(--border-default)',
     },
-    noticeBanner: {
+    toastFloating: {
+        position: 'fixed',
+        right: 16,
+        bottom: 16,
+        zIndex: Z_INDEX.dialog,
+        maxWidth: 'min(420px, calc(100vw / var(--ui-zoom, 1) - 32px))',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: 8,
-        padding: '6px 10px',
-        borderRadius: 0,
-        border: '1px solid transparent',
-        fontSize: 11.5,
+        gap: 10,
+        padding: '9px 12px',
+        backgroundColor: 'var(--surface-panel)',
+        border: '1px solid var(--border-default)',
+        borderLeftWidth: 3,
+        boxShadow: 'var(--shadow-popover)',
+        fontSize: 'var(--text-sm)',
         lineHeight: 1.4,
     },
     noticeCloseBtn: {

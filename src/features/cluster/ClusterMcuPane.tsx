@@ -9,6 +9,31 @@ import {
     X,
 } from 'lucide-react';
 import type { ConferencingNode } from '@contracts/cluster';
+import { LOAD_THRESHOLDS } from '@/constants/layout';
+
+function getLoadStyle(loadPct: number, backendOnline: boolean, maintenance: boolean) {
+    const isCritical = loadPct > LOAD_THRESHOLDS.criticalPct;
+    const isWarning = !isCritical && loadPct > LOAD_THRESHOLDS.warningPct;
+    return {
+        barColor: isCritical
+            ? 'var(--status-danger)'
+            : isWarning
+                ? 'var(--status-warning)'
+                : 'var(--status-success)',
+        textColor: isCritical
+            ? 'var(--badge-red-text)'
+            : isWarning
+                ? 'var(--badge-amber-text)'
+                : 'var(--text-secondary)',
+        dotClass: !backendOnline
+            ? 'ops-dot ops-dot--sm ops-dot--disconnected'
+            : isCritical
+                ? 'ops-dot ops-dot--sm ops-dot--error'
+                : maintenance || isWarning
+                    ? 'ops-dot ops-dot--sm ops-dot--warning'
+                    : 'ops-dot ops-dot--sm ops-dot--connected',
+    };
+}
 
 interface ClusterMcuPaneProps {
     backendOnline: boolean;
@@ -118,73 +143,73 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                     <div style={styles.body}>
                         {nodes.length > 0 ? (
                             filteredNodes.length > 0 ? (
-                                <table style={styles.miniTable}>
-                                    <thead>
-                                        <tr>
-                                            <th style={{ ...styles.th, minWidth: 74 }}>Tên Node</th>
-                                            <th style={{ ...styles.th, minWidth: 80 }}>IP</th>
-                                            <th style={{ ...styles.th, textAlign: 'right', width: 34 }}>Tải</th>
-                                            <th style={{ ...styles.th, textAlign: 'right', width: 32 }}>Điểm</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {filteredNodes.map((n) => {
-                                            const onNodeCount =
-                                                nodeParticipantCounts[n.name.trim().toLowerCase()] ??
-                                                (n.ip ? nodeParticipantCounts[n.ip.trim().toLowerCase()] : undefined) ??
-                                                0;
-                                            const loadColor =
-                                                n.mediaLoad > 80
-                                                    ? 'var(--badge-red-text)'
-                                                    : n.mediaLoad > 55
-                                                        ? 'var(--badge-amber-text)'
-                                                        : 'var(--badge-emerald-text)';
-                                            const nodeDotClass = !backendOnline
-                                                ? 'ops-dot ops-dot--disconnected'
-                                                : n.mediaLoad > 80
-                                                    ? 'ops-dot ops-dot--error'
-                                                    : n.maintenance || n.mediaLoad > 55
-                                                        ? 'ops-dot ops-dot--warning'
-                                                        : 'ops-dot ops-dot--connected';
-                                            return (
-                                                <tr
-                                                    key={n.id}
-                                                    style={styles.tr}
-                                                    title={`${n.name} (${n.ip || '—'}) · ${n.role} · ${n.location} · ${onNodeCount} điểm cầu${n.maintenance ? ' · Đang bảo trì' : ''}`}
-                                                >
-                                                    <td style={styles.td}>
-                                                        <div style={styles.nodeCell}>
-                                                            <span className={nodeDotClass} />
-                                                            <span style={styles.nodeName}>{n.name}</span>
-                                                        </div>
-                                                    </td>
-                                                    <td style={styles.td}>
-                                                        <span className="ops-mono" style={styles.nodeIp}>
-                                                            {n.ip || '—'}
-                                                        </span>
-                                                    </td>
-                                                    <td style={{ ...styles.td, textAlign: 'right' }} className="ops-tabular">
-                                                        <span style={{ color: loadColor, fontWeight: 700, fontSize: 10.5 }}>
-                                                            {n.mediaLoad}%
-                                                        </span>
-                                                    </td>
-                                                    <td style={{ ...styles.td, textAlign: 'right' }} className="ops-tabular">
-                                                        <strong
+                                <div style={styles.nodeList}>
+                                    <div style={styles.listHead}>
+                                        <span style={{ flex: 1, minWidth: 0 }}>Node</span>
+                                        <span style={{ textAlign: 'right' }}>Tải</span>
+                                        <span style={{ width: 24, textAlign: 'right' }}>Điểm</span>
+                                    </div>
+                                    {filteredNodes.map((n) => {
+                                        const onNodeCount =
+                                            nodeParticipantCounts[n.name.trim().toLowerCase()] ??
+                                            (n.ip ? nodeParticipantCounts[n.ip.trim().toLowerCase()] : undefined) ??
+                                            0;
+                                        const loadPct = Math.max(0, Math.min(100, Math.round(n.mediaLoad)));
+                                        const loadStyle = getLoadStyle(loadPct, backendOnline, Boolean(n.maintenance));
+                                        return (
+                                            <div
+                                                key={n.id}
+                                                style={styles.nodeRow}
+                                                title={`${n.name} (${n.ip || '—'}) · ${n.role} · ${n.location} · ${onNodeCount} điểm cầu${n.maintenance ? ' · Đang bảo trì' : ''}`}
+                                            >
+                                                <div style={styles.nodeCell}>
+                                                    <span className={loadStyle.dotClass} style={{ marginTop: 4 }} />
+                                                    <div style={styles.nodeTextStack}>
+                                                        <span style={styles.nodeName}>{n.name}</span>
+                                                        {n.ip && (
+                                                            <span className="ops-mono ops-tabular" style={styles.nodeIp}>
+                                                                {n.ip}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <div style={styles.loadCol}>
+                                                    <div className="ops-mcu-bar-track" style={styles.loadTrack}>
+                                                        <div
                                                             style={{
-                                                                color:
-                                                                    onNodeCount > 0
-                                                                        ? 'var(--text-primary)'
-                                                                        : 'var(--text-dim)',
+                                                                ...styles.loadFill,
+                                                                width: `${loadPct}%`,
+                                                                backgroundColor: loadStyle.barColor,
                                                             }}
-                                                        >
-                                                            {onNodeCount}
-                                                        </strong>
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
+                                                        />
+                                                    </div>
+                                                    <span
+                                                        className="ops-tabular"
+                                                        style={{
+                                                            ...styles.loadPctText,
+                                                            color: loadStyle.textColor,
+                                                        }}
+                                                    >
+                                                        {loadPct}%
+                                                    </span>
+                                                </div>
+                                                <strong
+                                                    className="ops-tabular"
+                                                    style={{
+                                                        ...styles.countCol,
+                                                        color:
+                                                            onNodeCount > 0
+                                                                ? 'var(--text-primary)'
+                                                                : 'var(--text-dim)',
+                                                    }}
+                                                    title={`${onNodeCount} điểm cầu đang kết nối trên ${n.name}`}
+                                                >
+                                                    {onNodeCount}
+                                                </strong>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
                             ) : (
                                 <div style={styles.emptySearch}>Không tìm thấy Node khớp.</div>
                             )
@@ -260,45 +285,51 @@ const styles: Record<string, CSSProperties> = {
         color: 'var(--text-muted)',
     },
     body: {
-        maxHeight: 150,
+        maxHeight: 168,
         overflowY: 'auto',
-        overflowX: 'auto',
+        overflowX: 'hidden',
     },
-    miniTable: {
-        width: '100%',
-        minWidth: 220,
-        borderCollapse: 'collapse',
-        fontSize: 11,
+    nodeList: {
+        display: 'flex',
+        flexDirection: 'column',
     },
-    th: {
+    listHead: {
         position: 'sticky',
         top: 0,
         zIndex: 1,
-        padding: '3px 5px',
-        fontSize: 10,
-        fontWeight: 700,
+        display: 'flex',
+        alignItems: 'center',
+        gap: 4,
+        padding: '3px 6px',
+        fontSize: 'var(--text-2xs)',
+        fontWeight: 600,
         color: 'var(--text-muted)',
         backgroundColor: 'var(--rmx-table-head-bg)',
         borderBottom: '1px solid var(--border-subtle)',
-        textAlign: 'left',
-        whiteSpace: 'nowrap',
     },
-    tr: {
+    nodeRow: {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 4,
+        padding: '4px 6px',
         borderBottom: '1px solid var(--border-subtle)',
-    },
-    td: {
-        padding: '4px 7px',
-        verticalAlign: 'middle',
-        whiteSpace: 'nowrap',
     },
     nodeCell: {
         display: 'flex',
-        alignItems: 'center',
+        alignItems: 'flex-start',
         gap: 5,
         minWidth: 0,
+        flex: 1,
+    },
+    nodeTextStack: {
+        display: 'flex',
+        flexDirection: 'column',
+        minWidth: 0,
+        lineHeight: 1.25,
     },
     nodeName: {
-        fontSize: 11,
+        fontSize: 'var(--text-xs)',
         fontWeight: 600,
         color: 'var(--text-primary)',
         whiteSpace: 'nowrap',
@@ -306,9 +337,42 @@ const styles: Record<string, CSSProperties> = {
         textOverflow: 'ellipsis',
     },
     nodeIp: {
-        fontSize: 9.5,
+        fontSize: 'var(--text-2xs)',
         color: 'var(--text-dim)',
-        lineHeight: 1.2,
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+    },
+    loadCol: {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
+        gap: 4,
+        flexShrink: 0,
+    },
+    loadTrack: {
+        width: 24,
+        height: 4,
+        backgroundColor: 'var(--surface-elevated)',
+        overflow: 'hidden',
+        flexShrink: 0,
+    },
+    loadFill: {
+        height: '100%',
+        transition: 'width 0.2s ease',
+    },
+    loadPctText: {
+        minWidth: 26,
+        textAlign: 'right',
+        fontSize: 'var(--text-xs)',
+        fontWeight: 600,
+    },
+    countCol: {
+        width: 24,
+        textAlign: 'right',
+        fontSize: 'var(--text-xs)',
+        fontWeight: 700,
+        flexShrink: 0,
     },
     mgmtFallback: {
         display: 'flex',

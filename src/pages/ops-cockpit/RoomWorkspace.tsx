@@ -18,6 +18,7 @@ import type { DialTarget, OpsParticipant, Role } from '@contracts/cluster';
 import { DIAL_DRAG_MIME, isSameEndpointAlias, normalizeEndpointAlias } from '@contracts/constants';
 import { getActiveDialDrag, hasActiveDialDrag, setActiveDialDrag } from '@/constants/dnd';
 import { DEFAULT_SELECTED_ENDPOINT } from '@/constants/endpoints';
+import { getCurrentUiZoom, STAGE_RESIZE_BOUNDS } from '@/constants/layout';
 import {
     useConferenceByAlias,
     useOpsAuth,
@@ -38,7 +39,7 @@ import type {
     RoomTabSummary,
     RoomWorkspaceHandle,
 } from '@/types/pexip';
-import { formatTimeVi, getErrorMessage } from '@/utils/formatters';
+import { getErrorMessage } from '@/utils/formatters';
 import {
     ensureCustomLayoutSynced,
     getCustomLayoutsVersion,
@@ -168,7 +169,6 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             presenter,
             disconnectNotice,
             clearDisconnectNotice,
-            connectTiming,
             markMcuSyncFinished,
             setMcuProbeActive,
             clearLayoutParticipants,
@@ -237,8 +237,31 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('participants');
         const [opsTabMounted, setOpsTabMounted] = useState(false);
         const [workspaceMode, setWorkspaceMode] = useState<'list' | 'balanced' | 'stage'>('balanced');
-        const [rightPanelOpen, setRightPanelOpen] = useState<boolean>(true);
+        const [stageHeight, setStageHeight] = useState<number | null>(null);
+        const stageHeightRef = useRef<number | null>(null);
+        const stageResizeCleanupRef = useRef<(() => void) | null>(null);
+        const [desktopRightOpen, setDesktopRightOpen] = useState<boolean>(
+            Boolean(initialConferenceAlias.trim())
+        );
+        const [compactRightOpen, setCompactRightOpen] = useState<boolean>(false);
         const { isCompactViewport } = useViewportTier();
+        const effectiveRightOpen = isCompactViewport ? compactRightOpen : desktopRightOpen;
+
+        useEffect(() => {
+            return () => {
+                stageResizeCleanupRef.current?.();
+                stageResizeCleanupRef.current = null;
+            };
+        }, []);
+
+        useEffect(() => {
+            if (!isCompactViewport || !compactRightOpen) return;
+            const onKey = (e: KeyboardEvent) => {
+                if (e.key === 'Escape') setCompactRightOpen(false);
+            };
+            window.addEventListener('keydown', onKey);
+            return () => window.removeEventListener('keydown', onKey);
+        }, [compactRightOpen, isCompactViewport]);
         const [pickedStandbyLayout, setPickedStandbyLayout] = useState<string | null>(null);
         const pendingStandbyLayoutRef = useRef<string | null>(null);
         const [isDragDialOver, setIsDragDialOver] = useState(false);
@@ -640,8 +663,11 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         }, [opsParticipants]);
 
         const ticketFetchedForAliasRef = useRef<string>('');
+        const manualDisconnectRef = useRef<boolean>(false);
+        const autoConnectAttemptedRef = useRef<string>('');
 
         const handleRequestToken = useCallback(async () => {
+            manualDisconnectRef.current = false;
             setLoading(true);
             setConnectError(null);
             try {
@@ -723,7 +749,37 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             });
         }, [autoConnect, backendOnline, conferenceAlias, displayName, handleRequestToken, nodeAddress]);
 
+        // Tự động kết nối ngay khi phòng đã bật trên cụm (khi load trang, bấm sidebar trái, hoặc chuyển tab)
+        useEffect(() => {
+            const trimmedAlias = conferenceAlias.trim();
+            if (!isActive || !isRoomActiveOnCluster) {
+                autoConnectAttemptedRef.current = '';
+                if (!isActive) manualDisconnectRef.current = false;
+                return;
+            }
+            if (!isStandby || loading || manualDisconnectRef.current) return;
+            if ((!backendOnline && !nodeAddress.trim()) || !trimmedAlias || !displayName.trim()) {
+                return;
+            }
+            if (autoConnectAttemptedRef.current === trimmedAlias) return;
+            autoConnectAttemptedRef.current = trimmedAlias;
+            queueMicrotask(() => {
+                void handleRequestToken();
+            });
+        }, [
+            backendOnline,
+            conferenceAlias,
+            displayName,
+            handleRequestToken,
+            isActive,
+            isRoomActiveOnCluster,
+            isStandby,
+            loading,
+            nodeAddress,
+        ]);
+
         const handleReleaseToken = useCallback(async () => {
+            manualDisconnectRef.current = true;
             await stopAllMedia();
             resetQos();
             syncCalledEndpoint('POST', 'release_token', '');
@@ -1352,9 +1408,10 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         }, [handleSyncMcuLayout]);
 
         const handleStartLiveMonitorFromStage = useCallback(() => {
-            setRightPanelOpen(true);
+            if (isCompactViewport) setCompactRightOpen(true);
+            else setDesktopRightOpen(true);
             void startMonitor();
-        }, [startMonitor]);
+        }, [isCompactViewport, startMonitor]);
 
         const handleStartRecordingClick = useCallback(() => {
             void handleStartRecording();
@@ -1366,8 +1423,12 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             void handleEndConference();
         }, [handleEndConference]);
         const handleToggleRightPanel = useCallback(() => {
-            setRightPanelOpen((v) => !v);
-        }, []);
+            if (isCompactViewport) {
+                setCompactRightOpen((v) => !v);
+            } else {
+                setDesktopRightOpen((v) => !v);
+            }
+        }, [isCompactViewport]);
         const handleToggleConnEditor = useCallback(() => {
             if (!showConnEditor) {
                 setDraftNode(nodeAddress);
@@ -1558,24 +1619,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             syncedSessionUuid !== selfUuid;
         const isLayoutSyncing = liveMonitor.isSyncingLayout || isWaitingInitialLayoutSync;
 
-        const [inspectorOpen, setInspectorOpen] = useState(false);
-        const toggleInspector = useCallback(() => setInspectorOpen((v) => !v), []);
-        const closeInspector = useCallback(() => setInspectorOpen(false), []);
-        const handleSelectTabAndCloseInspector = useCallback(
-            (nextTabId: string) => {
-                setInspectorOpen(false);
-                onSelectRoomTab(nextTabId);
-            },
-            [onSelectRoomTab]
-        );
-        const effectiveInspectorOpen = inspectorOpen && isConnected && isActive;
         const effectiveDragDialOver = isDragDialOver && canControlSlots && isActive;
-
-        const lastLayoutTriggeredAt = snapshot?.last_layout_triggered_at;
-        const formattedLastLayoutAt = useMemo(
-            () => (lastLayoutTriggeredAt ? formatTimeVi(lastLayoutTriggeredAt) : undefined),
-            [lastLayoutTriggeredAt]
-        );
 
         const leftTabsSlot = useMemo(
             () => (
@@ -1586,10 +1630,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                     summaries={tabSummaries}
                     closingTabIds={closingTabIds}
                     liveSseCount={liveSseCount}
-                    activeTabConnected={isConnected}
-                    activeInspectorOpen={effectiveInspectorOpen}
-                    onToggleActiveInspector={toggleInspector}
-                    onSelectRoomTab={handleSelectTabAndCloseInspector}
+                    onSelectRoomTab={onSelectRoomTab}
                     onAddRoomTab={onAddRoomTab}
                     onCloseRoomTab={onCloseRoomTab}
                 />
@@ -1598,14 +1639,11 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                 activeTabId,
                 allTabs,
                 closingTabIds,
-                effectiveInspectorOpen,
-                handleSelectTabAndCloseInspector,
-                isConnected,
                 liveSseCount,
                 onAddRoomTab,
                 onCloseRoomTab,
+                onSelectRoomTab,
                 tabSummaries,
-                toggleInspector,
             ]
         );
 
@@ -1683,6 +1721,44 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             ]
         );
 
+        const handleStartResizeStage = useCallback(
+            (e: ReactPointerEvent<HTMLDivElement>) => {
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                e.preventDefault();
+                stageResizeCleanupRef.current?.();
+                const startY = e.clientY;
+                const startH = stageHeightRef.current ?? STAGE_RESIZE_BOUNDS.defaultHeight;
+                const zoom = getCurrentUiZoom();
+                document.body.style.cursor = 'row-resize';
+                document.body.style.userSelect = 'none';
+
+                const onMove = (ev: PointerEvent) => {
+                    const deltaY = (ev.clientY - startY) / zoom;
+                    const nextH = Math.max(
+                        STAGE_RESIZE_BOUNDS.minHeight,
+                        Math.min(STAGE_RESIZE_BOUNDS.maxHeight, Math.round(startH + deltaY))
+                    );
+                    stageHeightRef.current = nextH;
+                    setStageHeight(nextH);
+                };
+                const finish = () => {
+                    window.removeEventListener('pointermove', onMove);
+                    window.removeEventListener('pointerup', finish);
+                    window.removeEventListener('pointercancel', finish);
+                    window.removeEventListener('blur', finish);
+                    document.body.style.cursor = '';
+                    document.body.style.userSelect = '';
+                    stageResizeCleanupRef.current = null;
+                };
+                stageResizeCleanupRef.current = finish;
+                window.addEventListener('pointermove', onMove);
+                window.addEventListener('pointerup', finish);
+                window.addEventListener('pointercancel', finish);
+                window.addEventListener('blur', finish);
+            },
+            []
+        );
+
         return (
             <div className="cockpit-workspace" style={{ display: isActive ? 'flex' : 'none' }}>
                 <RoomCommandStrip
@@ -1691,25 +1767,13 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                     isRoomActiveOnCluster={isRoomActiveOnCluster}
                     isConnecting={loading}
                     leftTabsSlot={leftTabsSlot}
-                    inspectorOpen={effectiveInspectorOpen}
-                    onCloseInspector={closeInspector}
                     canControl={canControlSlots}
                     busy={roomStripBusy}
-                    conferenceAlias={conferenceAlias}
-                    nodeLabel={resolvedNode}
-                    selfUuid={selfUuid}
-                    token={token}
-                    sseConnected={sseConnected}
-                    sseRetryCount={sseRetryCount}
-                    syncState={syncState}
-                    connectTiming={connectTiming}
-                    lastLayoutSource={snapshot?.last_layout_triggered_by ?? undefined}
-                    lastLayoutAt={formattedLastLayoutAt}
                     conferenceStatus={conferenceStatus}
                     recording={backendConf?.recording ?? null}
                     backendOnline={backendOnline}
                     recorderEnabled={recorderEnabled}
-                    rightPanelOpen={rightPanelOpen}
+                    rightPanelOpen={effectiveRightOpen}
                     workspaceMode={workspaceMode}
                     liveMonitorStatus={liveMonitor.status}
                     onOpenInvite={handleOpenInvite}
@@ -1720,14 +1784,27 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                     onEndConference={handleEndConferenceClick}
                     onToggleRightPanel={handleToggleRightPanel}
                     onChangeWorkspaceMode={setWorkspaceMode}
-                    onResyncSSE={resyncSSE}
                     onEditConnection={handleToggleConnEditor}
-                    onReleaseToken={handleReleaseTokenClick}
                     onStartRoom={handleRequestTokenClick}
                 />
 
                 {(isConnected || isStandby) && showConnEditor && (
                     <div style={styles.inlineConnEditor}>
+                        <div style={styles.inlineConnEditorHead}>
+                            <span style={styles.inlineConnEditorTitle}>
+                                Chỉnh sửa thông số kết nối phòng
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setShowConnEditor(false)}
+                                className="ops-icon-btn"
+                                style={styles.closeEditorBtn}
+                                title="Đóng form sửa kết nối"
+                                aria-label="Đóng form sửa kết nối"
+                            >
+                                <X size={13} />
+                            </button>
+                        </div>
                         <ConnectionBar
                             nodeAddress={draftNode}
                             setNodeAddress={setDraftNode}
@@ -1752,19 +1829,12 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                             onResyncSSE={resyncSSE}
                             onReleaseToken={handleReleaseTokenClick}
                         />
-                        <button
-                            type="button"
-                            onClick={() => setShowConnEditor(false)}
-                            className="ops-icon-btn"
-                            style={styles.closeEditorBtn}
-                            title="Đóng form sửa kết nối"
-                        >
-                            <X size={13} />
-                        </button>
                     </div>
                 )}
 
-                <div className={`cockpit-room-grid${rightPanelOpen ? '' : ' cockpit-room-grid--solo'}`}>
+                <div
+                    className={`cockpit-room-grid${!effectiveRightOpen || isCompactViewport ? ' cockpit-room-grid--solo' : ''}`}
+                >
                     {!isConnected && !isStandby ? (
                         <div style={styles.disconnectedCanvas}>
                             <div style={styles.connectCardWrap}>
@@ -1898,14 +1968,21 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                               display: 'flex',
                                               flexDirection: 'column',
                                           }
-                                        : styles.heroStagePanel
+                                        : workspaceMode === 'balanced' && stageHeight !== null
+                                            ? {
+                                                  ...styles.heroStagePanel,
+                                                  height: stageHeight,
+                                                  display: 'flex',
+                                                  flexDirection: 'column',
+                                              }
+                                            : styles.heroStagePanel
                                 }
                             >
                                 <SlotStageView
                                     snapshot={effectiveStageSnapshot}
                                     geometry={effectiveStageGeometry}
                                     compact={workspaceMode === 'list'}
-                                    expanded={workspaceMode === 'stage'}
+                                    expanded={workspaceMode === 'stage' || (workspaceMode === 'balanced' && stageHeight !== null)}
                                     canControl={canControlSlots}
                                     isSyncing={isConnected && (pinning.isReordering || isLayoutSyncing)}
                                     isLayoutSyncing={isConnected && isLayoutSyncing}
@@ -1936,46 +2013,69 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                             </section>
 
                             {workspaceMode !== 'stage' && (
-                            <section className="ops-panel" style={styles.workbenchPanel}>
-                                <div className="ops-workbench-tabs" role="tablist">
-                                    <button
-                                        type="button"
-                                        role="tab"
-                                        aria-selected={workbenchTab === 'participants'}
-                                        onClick={() => setWorkbenchTab('participants')}
-                                        className={`ops-workbench-tab${workbenchTab === 'participants' ? ' ops-workbench-tab--active' : ''}`}
-                                    >
-                                        <Users size={13} />
-                                        <span>Điểm cầu</span>
-                                        <span className="ops-badge ops-tabular">{visibleParticipants.length}</span>
-                                        {disconnectedCount > 0 && (
-                                            <span className="ops-badge ops-badge--red ops-tabular">
-                                                {disconnectedCount} ngắt
-                                            </span>
-                                        )}
-                                    </button>
-
-                                    {canControlSlots && (
-                                        <button
-                                            type="button"
-                                            role="tab"
-                                            aria-selected={workbenchTab === 'ops'}
-                                            onClick={() => {
-                                                setOpsTabMounted(true);
-                                                setWorkbenchTab('ops');
+                                <>
+                                    {workspaceMode === 'balanced' && (
+                                        <div
+                                            className="ops-row-resizer"
+                                            role="separator"
+                                            aria-orientation="horizontal"
+                                            aria-label="Kéo để thay đổi chiều cao sân khấu và danh sách Điểm cầu"
+                                            title="Kéo để đổi chiều cao Sân khấu / Điểm cầu (Nháy đúp để khôi phục mặc định)"
+                                            onPointerDown={handleStartResizeStage}
+                                            onDoubleClick={() => {
+                                                stageHeightRef.current = null;
+                                                setStageHeight(null);
                                             }}
-                                            className={`ops-workbench-tab${workbenchTab === 'ops' ? ' ops-workbench-tab--active' : ''}`}
-                                        >
-                                            <SlidersHorizontal size={13} />
-                                            <span>Banner · Đồng hồ · Chia sẻ</span>
-                                            {qos.qosEnabled && (
-                                                <span className="ops-badge ops-badge--emerald">QoS</span>
-                                            )}
-                                        </button>
+                                        />
                                     )}
-                                </div>
+                                    <section
+                                        className="ops-panel"
+                                        style={{
+                                            ...styles.workbenchPanel,
+                                            flex: 1,
+                                            minHeight: 180,
+                                            overflowY: 'auto',
+                                        }}
+                                    >
+                                        <div className="ops-workbench-tabs" role="tablist">
+                                            <button
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={workbenchTab === 'participants'}
+                                                onClick={() => setWorkbenchTab('participants')}
+                                                className={`ops-workbench-tab${workbenchTab === 'participants' ? ' ops-workbench-tab--active' : ''}`}
+                                            >
+                                                <Users size={13} />
+                                                <span>Điểm cầu</span>
+                                                <span className="ops-badge ops-tabular">{visibleParticipants.length}</span>
+                                                {disconnectedCount > 0 && (
+                                                    <span className="ops-badge ops-badge--red ops-tabular">
+                                                        {disconnectedCount} ngắt
+                                                    </span>
+                                                )}
+                                            </button>
 
-                                <div style={styles.workbenchBody}>
+                                            {canControlSlots && (
+                                                <button
+                                                    type="button"
+                                                    role="tab"
+                                                    aria-selected={workbenchTab === 'ops'}
+                                                    onClick={() => {
+                                                        setOpsTabMounted(true);
+                                                        setWorkbenchTab('ops');
+                                                    }}
+                                                    className={`ops-workbench-tab${workbenchTab === 'ops' ? ' ops-workbench-tab--active' : ''}`}
+                                                >
+                                                    <SlidersHorizontal size={13} />
+                                                    <span>Banner · Đồng hồ · Chia sẻ</span>
+                                                    {qos.qosEnabled && (
+                                                        <span className="ops-badge ops-badge--emerald">QoS</span>
+                                                    )}
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        <div style={styles.workbenchBody}>
                                     {workbenchTab === 'participants' && (
                                         <ParticipantGroupPanel
                                             embedded
@@ -2039,14 +2139,22 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                             </Suspense>
                                         </div>
                                     )}
-                                </div>
-                            </section>
+                                        </div>
+                                    </section>
+                                </>
                             )}
                         </div>
                     )}
 
-                    {rightPanelOpen && (
+                    {effectiveRightOpen && (
                         <>
+                            {isCompactViewport && (
+                                <div
+                                    className="cockpit-drawer-backdrop"
+                                    onClick={() => setCompactRightOpen(false)}
+                                    aria-hidden="true"
+                                />
+                            )}
                             {!isCompactViewport && (
                                 <div
                                     className="cockpit-resizer"
@@ -2155,20 +2263,33 @@ const styles: Record<string, CSSProperties> = {
         paddingLeft: 2,
     },
     inlineConnEditor: {
-        position: 'relative',
-        padding: '8px 12px 0',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 6,
+        padding: '6px 12px 4px',
         backgroundColor: 'var(--surface-sub)',
         borderBottom: '1px solid var(--border-subtle)',
     },
+    inlineConnEditorHead: {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
+    },
+    inlineConnEditorTitle: {
+        fontSize: 'var(--text-xs)',
+        fontWeight: 700,
+        color: 'var(--text-secondary)',
+    },
     closeEditorBtn: {
-        position: 'absolute',
-        top: 14,
-        right: 18,
+        width: 'var(--ctrl-xs)',
+        height: 'var(--ctrl-xs)',
     },
     heroStagePanel: {
-        padding: '5px 6px 6px',
+        padding: '6px 8px 8px',
         minWidth: 0,
         flexShrink: 0,
+        overflow: 'hidden',
     },
     workbenchPanel: {
         minWidth: 0,

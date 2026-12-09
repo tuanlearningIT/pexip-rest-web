@@ -369,8 +369,13 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
 
             {!compact &&
                 (isLayoutSyncing ? (
-                    <div style={styles.svgLoadingBox}>
-                        <Loader2 size={24} color="var(--text-accent)" className="ops-spin" />
+                    <div
+                        style={{
+                            ...styles.svgLoadingBox,
+                            ...(expanded ? { flex: 1, minHeight: 0 } : { height: 205 }),
+                        }}
+                    >
+                        <Loader2 size={22} color="var(--text-accent)" className="ops-spin" />
                         <div style={styles.svgLoadingTitle}>
                             Đang đồng bộ vị trí chính xác từ Pexip MCU...
                         </div>
@@ -442,17 +447,17 @@ const styles: Record<string, CSSProperties> = {
         fontSize: 12.5,
     },
     svgLoadingBox: {
-        padding: '30px 18px',
-        borderRadius: 'var(--radius-md)',
-        border: '1px solid var(--border-default)',
+        padding: '16px 18px',
+        border: '1px solid var(--border-subtle)',
         backgroundColor: 'var(--surface-sub)',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
         textAlign: 'center',
-        gap: 8,
-        minHeight: 190,
+        gap: 6,
+        minHeight: 0,
+        overflow: 'hidden',
     },
     svgLoadingTitle: {
         fontSize: 13.5,

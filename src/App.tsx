@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { ENV_CONFIG } from '@/config/env';
 import { useOpsAuth, useOpsRoomStore } from '@/context/OpsBackendContext';
 import { LoginScreen } from '@/features/auth/LoginScreen';
-import { ClusterSidebar, ClusterStatusFooter } from '@/features/cluster';
+import { ClusterSidebar } from '@/features/cluster';
 import { useResizableSidebars } from '@/hooks/useResizableSidebars';
 import { useRoomTabs } from '@/hooks/useRoomTabs';
 import { useThemeMode } from '@/hooks/useThemeMode';
@@ -100,7 +100,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
     const { isCompactViewport } = useViewportTier();
     const effectiveLeftCollapsed = isCompactViewport ? !mobileLeftOpen : leftCollapsed;
     const { startResizeLeft, resetLeftWidth, startResizeRight, resetRightWidth } =
-        useResizableSidebars();
+        useResizableSidebars({ leftCollapsed: effectiveLeftCollapsed });
 
     useEffect(() => {
         if (!isCompactViewport || !mobileLeftOpen) return;
@@ -183,6 +183,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
 
     const handleOpenRoomUnified = useCallback(
         (room: ClusterRoomOverview) => {
+            if (isCompactViewport) setMobileLeftOpen(false);
             if (!backendOnline) {
                 handleOpenRoomFromDashboard(room);
                 return;
@@ -200,7 +201,6 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                 })
                 .catch(() => {
                     if (reqSeq !== openRoomReqSeqRef.current) return;
-                    if (isCompactViewport) setMobileLeftOpen(false);
                     handleOpenRoomFromDashboard(room);
                 });
         },
@@ -265,6 +265,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                 onOpenModule={setActiveModule}
                 onOpenDevStudio={openDevStudioOnActiveTab}
                 onOpenChangePassword={handleOpenChangePassword}
+                onJumpToConference={handleJumpToConference}
             />
 
             <div className="cockpit-body">
@@ -351,8 +352,6 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                     })}
                 </main>
             </div>
-
-            <ClusterStatusFooter onJumpToConference={handleJumpToConference} />
 
             {activeModule && (
                 <Suspense fallback={null}>

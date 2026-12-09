@@ -192,7 +192,7 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                                     ? 'Bấm Giám sát để xem màn hình chia sẻ kèm âm thanh (1 luồng WebRTC duy nhất).'
                                     : !connected && conferenceAlias.trim()
                                         ? isRoomActiveOnCluster
-                                            ? `Hội nghị ${conferenceAlias.trim()} đang họp — bấm Vào điều hành để kết nối.`
+                                            ? `Hội nghị ${conferenceAlias.trim()} đang họp — đang tự động kết nối...`
                                             : `Hội nghị ${conferenceAlias.trim()} chưa bật`
                                         : 'Gộp camera, trình chiếu và âm thanh trên 1 luồng WebRTC duy nhất.'}
                             </div>

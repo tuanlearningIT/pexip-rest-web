@@ -20,12 +20,7 @@ import {
 } from 'lucide-react';
 import type { ConferenceRecordingState } from '@contracts/cluster';
 import { Z_INDEX } from '@/styles/zIndex';
-import type {
-    ConferenceStatusState,
-    ConnectTimingMetrics,
-    ParticipantSyncState,
-} from '@/types/pexip';
-import { ConnectionInspectorPopover } from './ConnectionInspectorPopover';
+import type { ConferenceStatusState } from '@/types/pexip';
 
 export type WorkspaceMode = 'list' | 'balanced' | 'stage';
 
@@ -35,20 +30,8 @@ interface RoomCommandStripProps {
     isRoomActiveOnCluster?: boolean;
     isConnecting?: boolean;
     leftTabsSlot: ReactNode;
-    inspectorOpen: boolean;
-    onCloseInspector: () => void;
     canControl: boolean;
     busy: boolean;
-    conferenceAlias: string;
-    nodeLabel: string;
-    selfUuid: string;
-    token: string;
-    sseConnected: boolean;
-    sseRetryCount?: number;
-    syncState?: ParticipantSyncState;
-    connectTiming?: ConnectTimingMetrics | null;
-    lastLayoutSource?: string;
-    lastLayoutAt?: string;
     conferenceStatus: ConferenceStatusState;
     recording: ConferenceRecordingState | null;
     backendOnline: boolean;
@@ -64,9 +47,7 @@ interface RoomCommandStripProps {
     onEndConference: () => void;
     onToggleRightPanel: () => void;
     onChangeWorkspaceMode?: (mode: WorkspaceMode) => void;
-    onResyncSSE?: () => void;
     onEditConnection: () => void;
-    onReleaseToken: () => void;
     onStartRoom?: () => void;
 }
 
@@ -76,20 +57,8 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
     isRoomActiveOnCluster = false,
     isConnecting = false,
     leftTabsSlot,
-    inspectorOpen,
-    onCloseInspector,
     canControl,
     busy,
-    conferenceAlias,
-    nodeLabel,
-    selfUuid,
-    token,
-    sseConnected,
-    sseRetryCount = 0,
-    syncState,
-    connectTiming,
-    lastLayoutSource,
-    lastLayoutAt,
     conferenceStatus,
     recording,
     backendOnline,
@@ -105,14 +74,11 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
     onEndConference,
     onToggleRightPanel,
     onChangeWorkspaceMode,
-    onResyncSSE,
     onEditConnection,
-    onReleaseToken,
     onStartRoom,
 }) => {
     const [confirmEnd, setConfirmEnd] = useState(false);
     const [modeMenuOpen, setModeMenuOpen] = useState(false);
-    const inspectorRef = useRef<HTMLDivElement | null>(null);
     const confirmEndRef = useRef<HTMLSpanElement | null>(null);
     const modeMenuRef = useRef<HTMLDivElement | null>(null);
     const showConfirmEnd = confirmEnd && isConnected && canControl;
@@ -138,28 +104,6 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
             window.removeEventListener('keydown', onKey);
         };
     }, [modeMenuOpen]);
-
-    useEffect(() => {
-        if (!inspectorOpen) return;
-        const onDocClick = (e: MouseEvent) => {
-            if (
-                inspectorRef.current &&
-                e.target instanceof Node &&
-                !inspectorRef.current.contains(e.target)
-            ) {
-                onCloseInspector();
-            }
-        };
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onCloseInspector();
-        };
-        document.addEventListener('mousedown', onDocClick);
-        window.addEventListener('keydown', onKey);
-        return () => {
-            document.removeEventListener('mousedown', onDocClick);
-            window.removeEventListener('keydown', onKey);
-        };
-    }, [inspectorOpen, onCloseInspector]);
 
     useEffect(() => {
         if (!showConfirmEnd) return;
@@ -191,60 +135,37 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
 
     return (
         <div style={styles.strip}>
-            {/* Trái: Gộp Tab phòng họp + Popover Chi tiết phiên kết nối */}
-            <div ref={inspectorRef} style={styles.leftTabsZone}>
-                {leftTabsSlot}
-
-                {isConnected && inspectorOpen && (
-                    <ConnectionInspectorPopover
-                        conferenceAlias={conferenceAlias}
-                        nodeLabel={nodeLabel}
-                        selfUuid={selfUuid}
-                        token={token}
-                        sseConnected={sseConnected}
-                        sseRetryCount={sseRetryCount}
-                        syncState={syncState}
-                        connectTiming={connectTiming}
-                        lastLayoutSource={lastLayoutSource}
-                        lastLayoutAt={lastLayoutAt}
-                        onResyncSSE={onResyncSSE}
-                        onEditConnection={onEditConnection}
-                        onReleaseToken={onReleaseToken}
-                        onClose={onCloseInspector}
-                    />
-                )}
-            </div>
+            {/* Trái: Tab phòng họp */}
+            <div style={styles.leftTabsZone}>{leftTabsSlot}</div>
 
             {/* Phải: Hành động cốt lõi & Bố cục */}
             <div style={styles.actionsZone}>
                 {!isConnected && isStandby && onStartRoom && (
                     <>
-                        <button
-                            type="button"
-                            disabled={busy || isConnecting}
-                            onClick={onStartRoom}
-                            className="ops-btn ops-btn--sm ops-btn--success"
-                            title={
-                                isRoomActiveOnCluster
-                                    ? 'Phòng đang hoạt động — bấm để vào điều hành'
-                                    : 'Bật phòng họp và kết nối điều hành'
-                            }
-                        >
-                            {isConnecting ? (
+                        {!isRoomActiveOnCluster ? (
+                            <button
+                                type="button"
+                                disabled={busy || isConnecting}
+                                onClick={onStartRoom}
+                                className="ops-btn ops-btn--sm ops-btn--success"
+                                title="Bật phòng họp và kết nối điều hành"
+                            >
+                                {isConnecting ? (
+                                    <Loader2 size={12} className="ops-spin" />
+                                ) : (
+                                    <Play size={12} />
+                                )}
+                                <span>{isConnecting ? 'Đang bật phòng...' : 'Bật phòng'}</span>
+                            </button>
+                        ) : isConnecting ? (
+                            <span
+                                className="ops-badge ops-badge--sky"
+                                style={{ height: 'var(--ctrl-sm)', padding: '0 8px', gap: 5 }}
+                            >
                                 <Loader2 size={12} className="ops-spin" />
-                            ) : (
-                                <Play size={12} />
-                            )}
-                            <span>
-                                {isConnecting
-                                    ? isRoomActiveOnCluster
-                                        ? 'Đang vào phòng...'
-                                        : 'Đang bật phòng...'
-                                    : isRoomActiveOnCluster
-                                        ? 'Vào điều hành'
-                                        : 'Bật phòng'}
+                                <span>Đang kết nối...</span>
                             </span>
-                        </button>
+                        ) : null}
                         <button
                             type="button"
                             onClick={onEditConnection}
@@ -518,6 +439,8 @@ export const RoomCommandStrip = memo(RoomCommandStripComponent);
 
 const styles: Record<string, CSSProperties> = {
     strip: {
+        position: 'relative',
+        zIndex: Z_INDEX.bar,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
@@ -534,14 +457,16 @@ const styles: Record<string, CSSProperties> = {
         position: 'relative',
         display: 'flex',
         alignItems: 'center',
+        gap: 6,
         minWidth: 0,
-        flexShrink: 1,
+        flex: '1 1 200px',
     },
     actionsZone: {
         display: 'flex',
         alignItems: 'center',
         gap: 4,
         marginLeft: 'auto',
+        flexShrink: 0,
         flexWrap: 'wrap',
     },
     livePipDot: {
