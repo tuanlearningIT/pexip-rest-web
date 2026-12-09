@@ -1,7 +1,6 @@
 import {
     memo,
     useMemo,
-    type CSSProperties,
     type DragEvent,
     type FC,
 } from 'react';
@@ -172,32 +171,16 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
 
     return (
         <div
-            style={
-                expanded
-                    ? {
-                          ...styles.svgStageWrapper,
-                          flex: 1,
-                          minHeight: 0,
-                          padding: 12,
-                          overflow: 'hidden',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                      }
-                    : { ...styles.svgStageWrapper, padding: 12 }
-            }
+            className={`p-3 bg-[var(--surface-stage)] flex items-center justify-center ${
+                expanded ? 'flex-1 min-h-0 overflow-hidden' : ''
+            }`}
             data-testid="svg-stage-canvas"
         >
             <div
-                className={expanded ? 'ops-stage-canvas--expanded' : undefined}
-                style={{
-                    position: 'relative',
-                    width: '100%',
-                    maxWidth: expanded ? undefined : 1440,
-                    margin: expanded ? undefined : '0 auto',
-                    height: canvasHeight,
-                    maxHeight: '100%',
-                    overflow: 'hidden',
-                }}
+                className={`relative w-full max-h-full overflow-hidden ${
+                    expanded ? 'ops-stage-canvas--expanded' : 'max-w-[1440px] mx-auto'
+                }`}
+                style={{ height: canvasHeight }}
             >
                 {flushedRects.map((rect) => {
                     const occupant = slotByIndex.get(rect.slot);
@@ -229,13 +212,3 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
 };
 
 export const SvgStageCanvas = memo(SvgStageCanvasComponent);
-
-const styles: Record<string, CSSProperties> = {
-    svgStageWrapper: {
-        padding: 4,
-        backgroundColor: 'var(--surface-stage)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-};

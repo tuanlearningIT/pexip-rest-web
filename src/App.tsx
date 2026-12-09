@@ -24,6 +24,15 @@ const LazyPortalView = lazy(() =>
 const LazyChangePasswordModal = lazy(() =>
     import('@/features/auth/ChangePasswordModal').then((m) => ({ default: m.ChangePasswordModal }))
 );
+const LazyCalendarPage = lazy(() =>
+    import('@/features/calendar').then((m) => ({ default: m.CalendarPage }))
+);
+
+function isCalendarUrlInitial(): boolean {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    return window.location.hash === '#calendar' || params.get('view') === 'calendar';
+}
 
 const LEFT_RAIL_STORAGE_KEY = 'pexip_ops_left_collapsed_v1';
 
@@ -95,6 +104,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
     const [clusterRooms, setClusterRooms] = useState<ClusterRoomOverview[]>([]);
     const [activeModule, setActiveModule] = useState<AdminModuleKey | null>(null);
     const [showChangePw, setShowChangePw] = useState(false);
+    const [showCalendar, setShowCalendar] = useState<boolean>(isCalendarUrlInitial);
     const [leftCollapsed, setLeftCollapsed] = useState<boolean>(loadLeftCollapsed);
     const [mobileLeftOpen, setMobileLeftOpen] = useState<boolean>(false);
     const { isCompactViewport } = useViewportTier();
@@ -148,6 +158,18 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
     const handleOpenChangePassword = useCallback(() => setShowChangePw(true), []);
     const handleCloseChangePassword = useCallback(() => setShowChangePw(false), []);
     const handleCloseAdminModule = useCallback(() => setActiveModule(null), []);
+    const handleOpenCalendar = useCallback(() => {
+        setShowCalendar(true);
+        if (window.location.hash !== '#calendar') {
+            window.history.replaceState(null, '', '#calendar');
+        }
+    }, []);
+    const handleCloseCalendar = useCallback(() => {
+        setShowCalendar(false);
+        if (window.location.hash === '#calendar') {
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        }
+    }, []);
 
     const handleCheckHealth = useCallback(async () => {
         const activeSummary = getActiveSummary();
@@ -226,6 +248,29 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
         [handleOpenRoomUnified, roomStore]
     );
 
+    const handleOpenOpsConsoleFromCalendar = useCallback(
+        (vmrAlias: string) => {
+            handleCloseCalendar();
+            const normalized = vmrAlias.trim();
+            if (!normalized) return;
+            const existing = roomStore
+                .getConferences()
+                .find((c) => c.alias.toLowerCase() === normalized.toLowerCase());
+            handleOpenRoomUnified({
+                key: existing?.id ?? `cal-${normalized}`,
+                name: existing?.name ?? normalized,
+                primaryAlias: existing?.alias ?? normalized,
+                aliases: [existing?.alias ?? normalized],
+                serviceType: existing?.serviceType ?? 'conference',
+                isActive: true,
+                participantCount: 0,
+                isLocked: existing?.locked ?? false,
+                hostPin: '',
+            });
+        },
+        [handleCloseCalendar, handleOpenRoomUnified, roomStore]
+    );
+
     const handleCloseTabClick = useCallback(
         (tabId: string) => {
             void handleCloseTab(tabId);
@@ -254,7 +299,26 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
         .toLowerCase();
 
     return (
-        <div className="ops-cockpit-shell">
+        <>
+            {showCalendar && (
+                <Suspense
+                    fallback={
+                        <div className="h-full flex items-center justify-center bg-[var(--bg-canvas)] text-[var(--text-muted)] gap-2">
+                            <Loader2 size={16} className="ops-spin" />
+                            <span>Đang mở Pexip Meeting Calendar...</span>
+                        </div>
+                    }
+                >
+                    <LazyCalendarPage
+                        theme={theme}
+                        onToggleTheme={onToggleTheme}
+                        onExitCalendar={handleCloseCalendar}
+                        onOpenOpsConsole={handleOpenOpsConsoleFromCalendar}
+                    />
+                </Suspense>
+            )}
+
+            <div className={showCalendar ? 'ops-cockpit-shell hidden' : 'ops-cockpit-shell'}>
             <AppHeader
                 theme={theme}
                 onToggleTheme={onToggleTheme}
@@ -265,6 +329,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                 onOpenModule={setActiveModule}
                 onOpenDevStudio={openDevStudioOnActiveTab}
                 onOpenChangePassword={handleOpenChangePassword}
+                onOpenCalendar={handleOpenCalendar}
                 onJumpToConference={handleJumpToConference}
             />
 
@@ -358,6 +423,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                     <LazyAdminModalShell
                         moduleKey={activeModule}
                         onSelectModule={setActiveModule}
+                        onOpenCalendar={handleOpenCalendar}
                         onClose={handleCloseAdminModule}
                     />
                 </Suspense>
@@ -369,6 +435,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                 </Suspense>
             )}
         </div>
+        </>
     );
 }
 

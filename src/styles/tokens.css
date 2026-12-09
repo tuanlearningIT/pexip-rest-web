@@ -1,5 +1,5 @@
 /* ============================================================================
-   Pexip Meeting Operations Console — 3-Layer Design Token Architecture
+   Pexip Ops Console — 3-Layer Design Token Architecture
    Layer 1: Primitive Scales (Colors, Spacing 4px, Radius, Type, Z-Index, Controls)
    Layer 2: Semantic Tokens (Dark Studio & Light Precision Themes)
    Layer 3: Component Tokens (Cockpit Layout, Tables, Overlays, Media)

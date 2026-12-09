@@ -1,16 +1,22 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type FC } from 'react';
-import { CalendarClock, Edit3, Play, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
-import type { DialTarget, ScheduledMeeting } from '@contracts/cluster';
-import { SmartLayoutPicker } from '@/components/SmartLayoutPicker';
-import { useOpsDirectory } from '@/context/OpsBackendContext';
+import { useCallback, useEffect, useMemo, useState, type FC } from 'react';
+import {
+    CalendarDays,
+    Clock,
+    Play,
+    RefreshCw,
+    Search,
+    Trash2,
+    Users,
+    Video,
+} from 'lucide-react';
+import type { ScheduledMeeting } from '@contracts/cluster';
 import { opsApi } from '@/services';
 import { getErrorMessage } from '@/utils/formatters';
-import {
-    getCustomLayoutsVersion,
-    getSelectableLayoutOptions,
-    subscribeCustomLayouts,
-    syncCustomLayoutsFromBackend,
-} from '@/utils/layout';
+
+const TH_CLASS =
+    'text-left px-3 py-2 bg-[var(--surface-sub)] text-[var(--text-secondary)] text-xs font-semibold border-b border-[var(--border-subtle)] sticky top-0 z-[1] whitespace-nowrap';
+const TD_CLASS =
+    'px-3 py-2.5 border-b border-[var(--border-subtle)] text-[var(--text-primary)] align-top';
 
 const SCHEDULE_STATUS_LABELS: Record<ScheduledMeeting['status'], string> = {
     scheduled: 'Đã lên lịch',
@@ -20,54 +26,63 @@ const SCHEDULE_STATUS_LABELS: Record<ScheduledMeeting['status'], string> = {
     error: 'Lỗi',
 };
 
-function toLocalDateTimeInput(epochMs: number): string {
-    const d = new Date(epochMs);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function formatDurationMinutes(startAt: number, endAt: number): string {
+    const mins = Math.max(0, Math.round((endAt - startAt) / 60_000));
+    if (mins < 60) return `${mins} phút`;
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? `${h} giờ ${m} phút` : `${h} giờ`;
 }
 
-export const SchedulerView: FC = () => {
-    const { addressEntries, templates } = useOpsDirectory();
+function formatDateTimeShort(epochMs: number): string {
+    return new Date(epochMs).toLocaleString('vi-VN', {
+        hour12: false,
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+}
+
+function formatRelativeStart(s: ScheduledMeeting, nowMs: number): string | null {
+    if (s.status === 'active' && s.startedAtActual) {
+        return `Đã mở phòng lúc ${formatDateTimeShort(s.startedAtActual)}`;
+    }
+    if (s.status === 'completed' && s.endedAtActual) {
+        return `Đã kết thúc lúc ${formatDateTimeShort(s.endedAtActual)}`;
+    }
+    if (s.status !== 'scheduled') return null;
+
+    const diffMin = Math.round((s.startAt - nowMs) / 60_000);
+    if (diffMin > 60) {
+        const h = Math.floor(diffMin / 60);
+        const m = diffMin % 60;
+        return m > 0 ? `Còn ${h} giờ ${m} phút nữa mở` : `Còn ${h} giờ nữa mở`;
+    }
+    if (diffMin > 0) return `Còn ${diffMin} phút nữa mở`;
+    if (diffMin === 0) return 'Đến giờ mở phòng';
+    return `Đã quá giờ mở ${Math.abs(diffMin)} phút`;
+}
+
+export interface SchedulerViewProps {
+    onOpenCalendar?: () => void;
+}
+
+export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar }) => {
     const [items, setItems] = useState<ScheduledMeeting[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [editingId, setEditingId] = useState<string | null>(null);
-
-    const [title, setTitle] = useState('');
-    const [description, setDescription] = useState('');
-    const [templateId, setTemplateId] = useState('');
-    const [vmrAlias, setVmrAlias] = useState('');
-    const [startVal, setStartVal] = useState(() => toLocalDateTimeInput(Date.now() + 5 * 60_000));
-    const [endVal, setEndVal] = useState(() => toLocalDateTimeInput(Date.now() + 65 * 60_000));
-    const [layout, setLayout] = useState('1:7');
-    const [bannerText, setBannerText] = useState('');
-    const [autoCreateVmr, setAutoCreateVmr] = useState(false);
-    const [hostPin, setHostPin] = useState('');
-    const [autoRecord, setAutoRecord] = useState(true);
-    const [autoEnd, setAutoEnd] = useState(false);
-    const [selectedEntryIds, setSelectedEntryIds] = useState<Set<string>>(() => new Set());
-    const [saving, setSaving] = useState(false);
-
-    const customLayoutsVersion = useSyncExternalStore(
-        subscribeCustomLayouts,
-        getCustomLayoutsVersion,
-        getCustomLayoutsVersion
-    );
-
-    useEffect(() => {
-        void syncCustomLayoutsFromBackend();
-    }, []);
-
-    const layoutOptions = useMemo(() => {
-        void customLayoutsVersion;
-        return getSelectableLayoutOptions(layout);
-    }, [customLayoutsVersion, layout]);
+    const [searchText, setSearchText] = useState('');
+    const [statusFilter, setStatusFilter] = useState<'all' | ScheduledMeeting['status']>('all');
+    const [nowMs, setNowMs] = useState(() => Date.now());
 
     const load = useCallback(async () => {
         setLoading(true);
         setError(null);
         try {
             setItems(await opsApi.listSchedules());
+            setNowMs(Date.now());
         } catch (err) {
             setError(getErrorMessage(err));
         } finally {
@@ -83,6 +98,7 @@ export const SchedulerView: FC = () => {
                 if (!cancelled) {
                     setItems(list);
                     setError(null);
+                    setNowMs(Date.now());
                 }
             })
             .catch((err: unknown) => {
@@ -96,118 +112,28 @@ export const SchedulerView: FC = () => {
         };
     }, []);
 
-    const toggleEntry = (id: string) => {
-        setSelectedEntryIds((prev) => {
-            const next = new Set(prev);
-            if (next.has(id)) next.delete(id);
-            else next.add(id);
-            return next;
-        });
-    };
+    useEffect(() => {
+        const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+        return () => window.clearInterval(timer);
+    }, []);
 
-    const resetForm = () => {
-        setEditingId(null);
-        setTitle('');
-        setDescription('');
-        setTemplateId('');
-        setVmrAlias('');
-        setStartVal(toLocalDateTimeInput(Date.now() + 5 * 60_000));
-        setEndVal(toLocalDateTimeInput(Date.now() + 65 * 60_000));
-        setLayout('1:7');
-        setBannerText('');
-        setAutoCreateVmr(false);
-        setHostPin('');
-        setAutoRecord(true);
-        setAutoEnd(false);
-        setSelectedEntryIds(new Set());
-    };
-
-    const handleSelectTemplate = (id: string) => {
-        setTemplateId(id);
-        const tpl = templates.find((t) => t.id === id);
-        if (!tpl) return;
-        if (!title.trim()) setTitle(tpl.name);
-        setVmrAlias(tpl.vmrAlias);
-        setLayout(tpl.layout || '1:7');
-        setBannerText(tpl.bannerText ?? '');
-        setAutoRecord(Boolean(tpl.record));
-        setSelectedEntryIds(new Set(tpl.participantIds));
-    };
-
-    const startEdit = (s: ScheduledMeeting) => {
-        setEditingId(s.id);
-        setTitle(s.title);
-        setDescription(s.description ?? '');
-        setTemplateId(s.templateId ?? '');
-        setVmrAlias(s.vmrAlias);
-        setStartVal(toLocalDateTimeInput(s.startAt));
-        setEndVal(toLocalDateTimeInput(s.endAt));
-        setLayout(s.layout || '1:7');
-        setBannerText(s.bannerText ?? '');
-        setAutoCreateVmr(Boolean(s.autoCreateVmr));
-        setHostPin(s.hostPin ?? '');
-        setAutoRecord(Boolean(s.autoRecord));
-        setAutoEnd(Boolean(s.autoEnd));
-        const targetAliases = new Set(s.inviteTargets.map((t) => t.alias.toLowerCase()));
-        const matchedIds = addressEntries
-            .filter((e) => targetAliases.has(e.alias.toLowerCase()))
-            .map((e) => e.id);
-        setSelectedEntryIds(new Set(matchedIds));
-        setError(null);
-    };
-
-    const handleSave = async () => {
-        if (!title.trim() || !vmrAlias.trim()) {
-            setError('Nhập tiêu đề cuộc họp và Alias VMR.');
-            return;
-        }
-        const startAt = new Date(startVal).getTime();
-        const endAt = new Date(endVal).getTime();
-        if (!Number.isFinite(startAt) || !Number.isFinite(endAt) || endAt <= startAt) {
-            setError('Giờ kết thúc phải lớn hơn giờ bắt đầu.');
-            return;
-        }
-        const inviteTargets: DialTarget[] = addressEntries
-            .filter((e) => selectedEntryIds.has(e.id))
-            .map((e) => ({
-                alias: e.alias,
-                protocol: e.protocol,
-                displayName: e.name,
-                role: e.defaultRole,
-                dtmf: e.dtmf,
-                source: 'addressbook',
-            }));
-
-        setSaving(true);
-        setError(null);
-        try {
-            await opsApi.saveSchedule({
-                ...(editingId ? { id: editingId } : {}),
-                title: title.trim(),
-                description: description.trim(),
-                templateId: templateId || undefined,
-                vmrAlias: vmrAlias.trim(),
-                startAt,
-                endAt,
-                layout,
-                bannerText: bannerText.trim(),
-                autoCreateVmr,
-                hostPin: hostPin.trim(),
-                autoRecord,
-                autoEnd,
-                inviteTargets,
-            });
-            resetForm();
-            await load();
-        } catch (err) {
-            setError(getErrorMessage(err));
-        } finally {
-            setSaving(false);
-        }
-    };
+    const filteredItems = useMemo(() => {
+        const q = searchText.trim().toLowerCase();
+        return items
+            .filter((s) => {
+                if (statusFilter !== 'all' && s.status !== statusFilter) return false;
+                if (!q) return true;
+                return (
+                    s.title.toLowerCase().includes(q) ||
+                    s.vmrAlias.toLowerCase().includes(q) ||
+                    s.description.toLowerCase().includes(q) ||
+                    s.createdBy.toLowerCase().includes(q)
+                );
+            })
+            .sort((a, b) => b.startAt - a.startAt);
+    }, [items, searchText, statusFilter]);
 
     const handleRunNow = async (s: ScheduledMeeting) => {
-        setError(null);
         try {
             await opsApi.runScheduleNow(s.id);
             await load();
@@ -217,11 +143,8 @@ export const SchedulerView: FC = () => {
     };
 
     const handleDelete = async (s: ScheduledMeeting) => {
-        if (!window.confirm(`Xóa lịch họp "${s.title}"?`)) return;
-        setError(null);
         try {
             await opsApi.deleteSchedule(s.id);
-            if (editingId === s.id) resetForm();
             await load();
         } catch (err) {
             setError(getErrorMessage(err));
@@ -229,243 +152,277 @@ export const SchedulerView: FC = () => {
     };
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="ops-subpanel" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <strong style={{ fontSize: 12.5, color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        <CalendarClock size={14} color="var(--text-accent)" />
-                        {editingId ? 'Đang chỉnh sửa Lịch họp Tự động' : 'Đăng ký Lịch họp Tự động (Server Cron 15s)'}
+        <div className="flex flex-col gap-3 h-full min-h-0">
+            {/* Header Toolbar */}
+            <div className="flex items-center justify-between gap-2.5 flex-wrap pb-2 border-b border-[var(--border-subtle)]">
+                <div className="flex items-center gap-2 min-w-0">
+                    <strong className="text-[13px] text-[var(--text-primary)]">
+                        Danh sách lịch họp tự động (kiểm tra mỗi 15 giây)
                     </strong>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                        {editingId && (
-                            <button type="button" onClick={resetForm} className="ops-btn ops-btn--xs">
-                                <X size={11} /> Hủy sửa
-                            </button>
-                        )}
-                        <button type="button" onClick={() => void load()} className="ops-btn ops-btn--xs">
-                            <RefreshCw size={11} /> Làm mới
-                        </button>
+                    <span className="ops-badge ops-tabular">{items.length} lịch</span>
+                </div>
+
+                <div className="flex items-center gap-1.5 flex-wrap">
+                    <div className="ops-search-box h-7 w-[210px] px-2">
+                        <Search size={12} className="text-[var(--text-dim)] shrink-0" />
+                        <input
+                            className="ops-bare-input text-xs"
+                            value={searchText}
+                            onChange={(e) => setSearchText(e.target.value)}
+                            placeholder="Tìm cuộc họp, VMR..."
+                        />
                     </div>
-                </div>
-
-                <div style={styles.formGrid}>
-                    <input className="ops-input ops-input--sm" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Tên cuộc họp (VD: Giao ban đầu tuần)" />
-                    <input className="ops-input ops-input--sm" value={vmrAlias} onChange={(e) => setVmrAlias(e.target.value)} placeholder="Alias VMR (VD: 20500200)" />
-                    <input className="ops-input ops-input--sm" type="datetime-local" value={startVal} onChange={(e) => setStartVal(e.target.value)} title="Giờ tự động mở phòng" />
-                    <input className="ops-input ops-input--sm" type="datetime-local" value={endVal} onChange={(e) => setEndVal(e.target.value)} title="Giờ kết thúc" />
-                    <SmartLayoutPicker
-                        busy={saving}
-                        currentLayout={layout}
-                        quickLayouts={layoutOptions}
-                        onSelectLayout={setLayout}
-                        align="right"
-                        fullWidth
-                    />
-                    <input className="ops-input ops-input--sm" value={bannerText} onChange={(e) => setBannerText(e.target.value)} placeholder="Banner tự hiển thị (tùy chọn)" />
-                    <input className="ops-input ops-input--sm" value={hostPin} onChange={(e) => setHostPin(e.target.value)} placeholder="Host PIN (nếu tạo VMR mới)" />
-                    {templates.length > 0 && (
-                        <select
-                            className="ops-select ops-select--sm"
-                            value={templateId}
-                            onChange={(e) => handleSelectTemplate(e.target.value)}
-                            title="Điền nhanh cấu hình từ Mẫu cuộc họp"
-                        >
-                            <option value="">Chọn nhanh từ Mẫu cuộc họp...</option>
-                            {templates.map((tpl) => (
-                                <option key={tpl.id} value={tpl.id}>
-                                    Mẫu: {tpl.name} ({tpl.vmrAlias})
-                                </option>
-                            ))}
-                        </select>
-                    )}
-                </div>
-
-                <textarea
-                    className="ops-input ops-input--sm"
-                    rows={2}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Nội dung họp / chương trình nghị sự (tùy chọn)..."
-                    style={{ resize: 'vertical', minHeight: 46, fontFamily: 'inherit' }}
-                />
-
-                <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12, color: 'var(--text-secondary)' }}>
-                    <label style={styles.checkLabel}>
-                        <input type="checkbox" checked={autoCreateVmr} onChange={(e) => setAutoCreateVmr(e.target.checked)} />
-                        Tự tạo VMR nếu chưa tồn tại
-                    </label>
-                    <label style={styles.checkLabel}>
-                        <input type="checkbox" checked={autoRecord} onChange={(e) => setAutoRecord(e.target.checked)} />
-                        Tự động bật Ghi hình Dual-Stream
-                    </label>
-                    <label style={styles.checkLabel}>
-                        <input type="checkbox" checked={autoEnd} onChange={(e) => setAutoEnd(e.target.checked)} />
-                        Tự động kết thúc phòng khi hết giờ
-                    </label>
-                </div>
-
-                {addressEntries.length > 0 && (
-                    <div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 5 }}>
-                            Chọn điểm cầu tự động gọi ra khi đến giờ ({selectedEntryIds.size} đã chọn):
-                        </div>
-                        <div style={styles.chipsWrap}>
-                            {addressEntries.map((e) => {
-                                const picked = selectedEntryIds.has(e.id);
-                                return (
-                                    <button
-                                        key={e.id}
-                                        type="button"
-                                        onClick={() => toggleEntry(e.id)}
-                                        className={`ops-btn ops-btn--xs ${picked ? 'ops-btn--sky-soft' : ''}`}
-                                    >
-                                        {picked ? '✓ ' : ''}{e.name}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    </div>
-                )}
-
-                <div>
+                    <select
+                        className="ops-select ops-select--sm h-7 text-xs"
+                        value={statusFilter}
+                        onChange={(e) =>
+                            setStatusFilter(e.target.value as 'all' | ScheduledMeeting['status'])
+                        }
+                        aria-label="Lọc theo trạng thái"
+                    >
+                        <option value="all">Tất cả trạng thái</option>
+                        <option value="scheduled">Đã lên lịch</option>
+                        <option value="active">Đang diễn ra</option>
+                        <option value="completed">Hoàn tất</option>
+                        <option value="cancelled">Đã hủy</option>
+                        <option value="error">Lỗi</option>
+                    </select>
                     <button
                         type="button"
-                        disabled={saving}
-                        onClick={() => void handleSave()}
-                        className="ops-btn ops-btn--sm ops-btn--success"
+                        onClick={() => void load()}
+                        className="ops-btn ops-btn--sm h-7"
+                        disabled={loading}
                     >
-                        {editingId ? <Save size={12} /> : <Plus size={12} />}
-                        {saving ? 'Đang lưu...' : editingId ? 'Cập nhật lịch họp' : 'Tạo lịch họp tự động'}
+                        <RefreshCw size={12} className={loading ? 'ops-spin' : undefined} /> Làm mới
                     </button>
+                    {onOpenCalendar && (
+                        <button
+                            type="button"
+                            onClick={onOpenCalendar}
+                            className="ops-btn ops-btn--sm ops-btn--primary h-7"
+                            title="Mở Lịch họp (Calendar) để xem lưới lịch và đặt lịch mới"
+                        >
+                            <CalendarDays size={13} /> Mở Lịch họp (Calendar)
+                        </button>
+                    )}
                 </div>
             </div>
 
-            {error && <div style={styles.errorBox}>{error}</div>}
+            {error && (
+                <div className="px-2.5 py-2 bg-[var(--badge-red-bg)] border border-[var(--badge-red-border)] text-[var(--badge-red-text)] text-xs">
+                    {error}
+                </div>
+            )}
 
-            <div style={styles.tableWrap}>
-                <table style={styles.table}>
+            {/* Schedules Table */}
+            <div className="flex-1 min-h-[260px] overflow-auto border border-[var(--border-subtle)] bg-[var(--surface-panel)]">
+                <table className="w-full border-collapse text-xs">
                     <thead>
                         <tr>
-                            <th style={styles.th}>Cuộc họp</th>
-                            <th style={styles.th}>VMR</th>
-                            <th style={styles.th}>Bắt đầu → Kết thúc</th>
-                            <th style={styles.th}>Tự động</th>
-                            <th style={styles.th}>Trạng thái</th>
-                            <th style={styles.th}>Thao tác</th>
+                            <th className={TH_CLASS}>Tên cuộc họp</th>
+                            <th className={TH_CLASS}>Phòng họp (VMR)</th>
+                            <th className={TH_CLASS}>Thời gian họp</th>
+                            <th className={TH_CLASS}>Bố cục &amp; Điểm cầu</th>
+                            <th className={TH_CLASS}>Chế độ tự động</th>
+                            <th className={TH_CLASS}>Người tạo</th>
+                            <th className={TH_CLASS}>Trạng thái</th>
+                            <th className={TH_CLASS}>Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {items.length === 0 ? (
+                        {filteredItems.length === 0 ? (
                             <tr>
-                                <td colSpan={6} style={{ ...styles.td, textAlign: 'center', color: 'var(--text-muted)' }}>
-                                    {loading ? 'Đang tải lịch họp...' : 'Chưa có lịch họp nào được đăng ký.'}
+                                <td
+                                    colSpan={8}
+                                    className={`${TD_CLASS} py-8 text-center text-[var(--text-muted)]`}
+                                >
+                                    {loading
+                                        ? 'Đang tải danh sách lịch họp...'
+                                        : 'Chưa có lịch họp nào. Bấm "Mở Lịch họp (Calendar)" để đặt lịch mới.'}
                                 </td>
                             </tr>
                         ) : (
-                            items.map((s) => (
-                                <tr key={s.id}>
-                                    <td style={styles.td}>
-                                        <strong>{s.title}</strong>
-                                        {s.description && (
-                                            <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 2 }}>
-                                                {s.description}
+                            filteredItems.map((s) => {
+                                const relLabel = formatRelativeStart(s, nowMs);
+                                return (
+                                    <tr key={s.id} className="hover:bg-[var(--surface-sub)]/60">
+                                        {/* Tên cuộc họp */}
+                                        <td className={`${TD_CLASS} max-w-[230px]`}>
+                                            <div
+                                                className="font-semibold text-[var(--text-primary)] truncate"
+                                                title={s.title}
+                                            >
+                                                {s.title}
                                             </div>
-                                        )}
-                                        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                                            Layout {s.layout} · {s.inviteTargets.length} đầu cuối mời
-                                        </div>
-                                    </td>
-                                    <td style={styles.td} className="ops-mono">{s.vmrAlias}</td>
-                                    <td style={styles.td} className="ops-tabular">
-                                        {new Date(s.startAt).toLocaleString('vi-VN', { hour12: false })}
-                                        <br />
-                                        → {new Date(s.endAt).toLocaleString('vi-VN', { hour12: false })}
-                                    </td>
-                                    <td style={styles.td}>
-                                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                                            {s.autoRecord && <span className="ops-badge ops-badge--red">REC</span>}
-                                            {s.autoEnd && <span className="ops-badge ops-badge--amber">Auto-End</span>}
-                                            {s.autoCreateVmr && <span className="ops-badge ops-badge--sky">Auto-VMR</span>}
-                                        </div>
-                                    </td>
-                                    <td style={styles.td}>
-                                        <span
-                                            className={`ops-badge ${
-                                                s.status === 'active'
-                                                    ? 'ops-badge--emerald'
-                                                    : s.status === 'error'
-                                                        ? 'ops-badge--red'
-                                                        : s.status === 'completed'
+                                            <div className="text-[11px] text-[var(--text-secondary)] mt-0.5 line-clamp-2">
+                                                {s.description || 'Không có mô tả'}
+                                            </div>
+                                            {s.bannerText && (
+                                                <div className="text-[11px] text-[var(--text-muted)] mt-0.5 truncate">
+                                                    Banner: {s.bannerText}
+                                                </div>
+                                            )}
+                                        </td>
+
+                                        {/* Phòng họp (VMR) */}
+                                        <td className={TD_CLASS}>
+                                            <div className="inline-flex items-center gap-1.5">
+                                                <Video size={12} className="text-[var(--text-accent)] shrink-0" />
+                                                <span className="ops-mono font-semibold">{s.vmrAlias}</span>
+                                            </div>
+                                            <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                                                {s.autoCreateVmr ? 'Tự tạo VMR mới nếu chưa có' : 'Dùng VMR sẵn có'}
+                                            </div>
+                                            <div className="ops-mono ops-tabular text-[11px] text-[var(--text-secondary)] mt-0.5">
+                                                {s.hostPin || s.guestPin ? (
+                                                    <>
+                                                        {s.hostPin ? `PIN chủ trì: ${s.hostPin}` : ''}
+                                                        {s.hostPin && s.guestPin ? ' · ' : ''}
+                                                        {s.guestPin ? `PIN khách: ${s.guestPin}` : ''}
+                                                    </>
+                                                ) : (
+                                                    <span className="font-sans text-[var(--text-dim)]">Không đặt PIN</span>
+                                                )}
+                                            </div>
+                                        </td>
+
+                                        {/* Thời gian họp */}
+                                        <td className={`${TD_CLASS} ops-tabular whitespace-nowrap`}>
+                                            <div className="text-[var(--text-primary)]">
+                                                Bắt đầu: {formatDateTimeShort(s.startAt)}
+                                            </div>
+                                            <div className="text-[var(--text-secondary)] mt-0.5">
+                                                Kết thúc: {formatDateTimeShort(s.endAt)}
+                                            </div>
+                                            <div className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] mt-0.5">
+                                                <Clock size={11} />
+                                                <span>Thời lượng: {formatDurationMinutes(s.startAt, s.endAt)}</span>
+                                            </div>
+                                            {relLabel && (
+                                                <div className="text-[11px] text-[var(--text-accent)] mt-0.5">
+                                                    {relLabel}
+                                                </div>
+                                            )}
+                                        </td>
+
+                                        {/* Bố cục & Điểm cầu */}
+                                        <td className={TD_CLASS}>
+                                            <div className="flex items-center gap-1.5">
+                                                <span className="ops-badge ops-mono">Bố cục {s.layout || '1:7'}</span>
+                                                <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)] ops-tabular">
+                                                    <Users size={11} /> {s.inviteTargets.length} điểm cầu
+                                                </span>
+                                            </div>
+                                            {s.inviteTargets.length > 0 ? (
+                                                <div className="flex flex-wrap gap-1 mt-1 max-w-[230px]">
+                                                    {s.inviteTargets.map((t, idx) => (
+                                                        <span
+                                                            key={`${t.alias}-${idx}`}
+                                                            className="px-1.5 py-[1px] text-[10.5px] bg-[var(--surface-sub)] border border-[var(--border-subtle)] text-[var(--text-secondary)]"
+                                                            title={`${t.displayName || t.alias} · ${t.protocol.toUpperCase()} (${t.alias})`}
+                                                        >
+                                                            {t.displayName || t.alias}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            ) : (
+                                                <div className="text-[11px] text-[var(--text-dim)] mt-1">
+                                                    Không gọi điểm cầu tự động
+                                                </div>
+                                            )}
+                                        </td>
+
+                                        {/* Chế độ tự động */}
+                                        <td className={`${TD_CLASS} whitespace-nowrap`}>
+                                            <div className="flex flex-col gap-1 text-[11px]">
+                                                <span
+                                                    className={
+                                                        s.autoRecord
+                                                            ? 'text-[var(--badge-red-text)] font-semibold'
+                                                            : 'text-[var(--text-muted)]'
+                                                    }
+                                                >
+                                                    Ghi hình tự động: {s.autoRecord ? 'Bật' : 'Tắt'}
+                                                </span>
+                                                <span
+                                                    className={
+                                                        s.autoEnd
+                                                            ? 'text-[var(--badge-amber-text)] font-semibold'
+                                                            : 'text-[var(--text-muted)]'
+                                                    }
+                                                >
+                                                    Tự đóng khi hết giờ: {s.autoEnd ? 'Bật' : 'Tắt'}
+                                                </span>
+                                            </div>
+                                        </td>
+
+                                        {/* Người tạo */}
+                                        <td className={TD_CLASS}>
+                                            <div className="font-medium text-[var(--text-primary)] whitespace-nowrap">
+                                                {s.createdBy || 'Quản trị hệ thống'}
+                                            </div>
+                                            <div className="ops-tabular text-[11px] text-[var(--text-muted)] whitespace-nowrap mt-0.5">
+                                                Tạo lúc: {formatDateTimeShort(s.createdAt)}
+                                            </div>
+                                        </td>
+
+                                        {/* Trạng thái */}
+                                        <td className={`${TD_CLASS} whitespace-nowrap`}>
+                                            <span
+                                                className={`ops-badge ${
+                                                    s.status === 'active'
+                                                        ? 'ops-badge--emerald'
+                                                        : s.status === 'error'
+                                                          ? 'ops-badge--red'
+                                                          : s.status === 'completed'
                                                             ? ''
                                                             : 'ops-badge--sky'
-                                            }`}
-                                            title={s.lastError}
-                                        >
-                                            {SCHEDULE_STATUS_LABELS[s.status] ?? s.status}
-                                        </span>
-                                    </td>
-                                    <td style={styles.td}>
-                                        <div style={{ display: 'flex', gap: 5 }}>
-                                            {s.status !== 'active' && (
+                                                }`}
+                                                title={s.lastError}
+                                            >
+                                                {SCHEDULE_STATUS_LABELS[s.status] ?? s.status}
+                                            </span>
+                                            {s.lastError && (
+                                                <div
+                                                    className="text-[10.5px] text-[var(--badge-red-text)] mt-1 max-w-[150px] truncate"
+                                                    title={s.lastError}
+                                                >
+                                                    {s.lastError}
+                                                </div>
+                                            )}
+                                        </td>
+
+                                        {/* Thao tác */}
+                                        <td className={`${TD_CLASS} whitespace-nowrap`}>
+                                            <div className="flex items-center gap-1">
+                                                {s.status !== 'active' && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => void handleRunNow(s)}
+                                                        className="ops-btn ops-btn--xs ops-btn--primary"
+                                                        title="Chạy mở phòng ngay bây giờ"
+                                                    >
+                                                        <Play size={11} /> Chạy ngay
+                                                    </button>
+                                                )}
                                                 <button
                                                     type="button"
-                                                    onClick={() => void handleRunNow(s)}
-                                                    className="ops-btn ops-btn--xs ops-btn--primary"
-                                                    title="Chạy mở phòng ngay bây giờ"
+                                                    onClick={() => void handleDelete(s)}
+                                                    className="ops-btn ops-btn--xs ops-btn--red-soft"
+                                                    title="Xóa lịch họp"
+                                                    aria-label={`Xóa lịch ${s.title}`}
                                                 >
-                                                    <Play size={11} /> Chạy ngay
+                                                    <Trash2 size={11} />
                                                 </button>
-                                            )}
-                                            <button
-                                                type="button"
-                                                onClick={() => startEdit(s)}
-                                                className="ops-btn ops-btn--xs"
-                                                title="Chỉnh sửa lịch họp"
-                                            >
-                                                <Edit3 size={11} />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => void handleDelete(s)}
-                                                className="ops-btn ops-btn--xs ops-btn--red-soft"
-                                                title="Xóa lịch họp"
-                                            >
-                                                <Trash2 size={11} />
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))
+                                            </div>
+                                        </td>
+                                    </tr>
+                                );
+                            })
                         )}
                     </tbody>
                 </table>
             </div>
         </div>
     );
-};
-
-const styles: Record<string, CSSProperties> = {
-    formGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 8 },
-    checkLabel: { display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' },
-    chipsWrap: { display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 96, overflowY: 'auto' },
-    errorBox: {
-        padding: '8px 10px',
-        borderRadius: 'var(--radius-md)',
-        backgroundColor: 'var(--badge-red-bg)',
-        border: '1px solid var(--badge-red-border)',
-        color: 'var(--badge-red-text)',
-        fontSize: 12,
-    },
-    tableWrap: { overflowX: 'auto', maxHeight: 340, overflowY: 'auto', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' },
-    table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
-    th: {
-        textAlign: 'left',
-        padding: '8px 10px',
-        backgroundColor: 'var(--surface-sub)',
-        color: 'var(--text-muted)',
-        borderBottom: '1px solid var(--border-subtle)',
-        position: 'sticky',
-        top: 0,
-    },
-    td: { padding: '8px 10px', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-primary)' },
 };

@@ -1,3 +1,3 @@
 export { ClusterSidebar } from './ClusterSidebar';
-export { TopbarStatusPills } from './TopbarStatusPills';
+export { AlertsIconTrigger, TopbarStatusPills } from './TopbarStatusPills';
 export { useClusterRooms } from './useClusterRooms';

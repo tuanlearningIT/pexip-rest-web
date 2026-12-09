@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useEffect, type CSSProperties, type FC } from 'react';
+import { lazy, memo, Suspense, useEffect, type FC } from 'react';
 import { Code2, X } from 'lucide-react';
 import type { PexipParticipant } from '@/types/layout';
 import type { ApiEndpointDef, HttpMethod, SseEventRecord } from '@/types/pexip';
@@ -53,11 +53,15 @@ const DevStudioModalComponent: FC<DevStudioModalProps> = ({
             aria-label={`Dev Studio — ${roomTitle}`}
             onClick={onClose}
         >
-            <div className="ops-panel" style={styles.modal} onClick={(e) => e.stopPropagation()}>
-                <div style={styles.header}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <Code2 size={14} color="var(--text-accent)" />
-                        <strong style={{ fontSize: 13.5, color: 'var(--text-primary)' }}>
+            <div
+                className="ops-panel w-full max-w-[1280px] flex flex-col overflow-hidden shadow-[var(--shadow-popover)]"
+                style={{ height: 'calc(86vh / var(--ui-zoom, 1))' }}
+                onClick={(e) => e.stopPropagation()}
+            >
+                <div className="h-[var(--modal-header-h)] px-3.5 flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--surface-sub)] shrink-0">
+                    <div className="flex items-center gap-2">
+                        <Code2 size={14} className="text-[var(--text-accent)]" />
+                        <strong className="text-[13.5px] text-[var(--text-primary)]">
                             Dev Studio (API &amp; SSE) — {roomTitle}
                         </strong>
                     </div>
@@ -70,7 +74,7 @@ const DevStudioModalComponent: FC<DevStudioModalProps> = ({
                         <X size={13} /> Esc
                     </button>
                 </div>
-                <div style={styles.body}>
+                <div className="flex-1 min-h-0 overflow-y-auto p-3.5">
                     <Suspense fallback={null}>
                         <LazyDevStudioPanel embedded {...panelProps} />
                     </Suspense>
@@ -81,31 +85,3 @@ const DevStudioModalComponent: FC<DevStudioModalProps> = ({
 };
 
 export const DevStudioModal = memo(DevStudioModalComponent);
-
-const styles: Record<string, CSSProperties> = {
-    modal: {
-        width: '100%',
-        maxWidth: 1280,
-        height: 'calc(86vh / var(--ui-zoom, 1))',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        boxShadow: 'var(--shadow-popover)',
-    },
-    header: {
-        height: 'var(--modal-header-h)',
-        padding: '0 14px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        borderBottom: '1px solid var(--border-subtle)',
-        backgroundColor: 'var(--surface-sub)',
-        flexShrink: 0,
-    },
-    body: {
-        flex: 1,
-        minHeight: 0,
-        overflowY: 'auto',
-        padding: 14,
-    },
-};

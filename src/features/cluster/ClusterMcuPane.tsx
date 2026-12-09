@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
+import { memo, useMemo, useRef, useState, type FC } from 'react';
 import {
     ChevronDown,
     ChevronRight,
@@ -72,25 +72,27 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
     }, [nodes, searchText]);
 
     return (
-        <section style={styles.pane} aria-label="MCUS">
+        <section
+            className="border-b border-[var(--border-default)] flex flex-col shrink-0 bg-[var(--surface-panel)]"
+            aria-label="MCUS"
+        >
             <div className="rmx-pane-header">
                 <button
                     type="button"
                     onClick={() => setCollapsed((v) => !v)}
-                    style={styles.headerToggle}
+                    className="inline-flex items-center gap-1.5 border-0 bg-transparent text-inherit text-[11px] font-bold p-0 cursor-pointer"
                     title={collapsed ? 'Mở rộng danh sách MCUS' : 'Thu gọn danh sách MCUS'}
                 >
                     {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
                     <Server size={11} />
                     <span>MCUS ({nodes.length || (displayMgmt ? 1 : 0)})</span>
                 </button>
-                <div style={styles.headerActions}>
+                <div className="inline-flex items-center gap-0.5">
                     {!backendOnline && (
                         <button
                             type="button"
                             onClick={onToggleCreds}
-                            className={`ops-icon-btn ${showCreds ? 'ops-icon-btn--active' : ''}`}
-                            style={styles.tinyIconBtn}
+                            className={`ops-icon-btn w-5 h-5 border-0 ${showCreds ? 'ops-icon-btn--active' : ''}`}
                             title="Cấu hình đăng nhập Management Node (Standalone)"
                         >
                             <SlidersHorizontal size={11} />
@@ -100,8 +102,7 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                         type="button"
                         disabled={busy}
                         onClick={onRefresh}
-                        className="ops-icon-btn"
-                        style={styles.tinyIconBtn}
+                        className="ops-icon-btn w-5 h-5 border-0"
                         title="Làm mới trạng thái Node & Phòng họp"
                     >
                         <RefreshCw size={11} className={busy ? 'ops-spin' : undefined} />
@@ -112,13 +113,12 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
             {!collapsed && (
                 <>
                     {nodes.length > 0 && (
-                        <div style={styles.searchBar}>
-                            <div className="ops-search-box" style={styles.findBox}>
-                                <Search size={11} color="var(--text-dim)" style={{ flexShrink: 0 }} />
+                        <div className="px-1.5 py-1 bg-[var(--surface-sub)] border-b border-[var(--border-subtle)]">
+                            <div className="ops-search-box h-[23px] px-1.5">
+                                <Search size={11} color="var(--text-dim)" className="shrink-0" />
                                 <input
                                     ref={searchInputRef}
-                                    className="ops-bare-input"
-                                    style={styles.searchInput}
+                                    className="ops-bare-input w-full bg-transparent text-[var(--text-primary)] text-[11px]"
                                     value={searchText}
                                     onChange={(e) => setSearchText(e.target.value)}
                                     placeholder="Tìm node, IP..."
@@ -140,83 +140,82 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                             </div>
                         </div>
                     )}
-                    <div style={styles.body}>
+                    <div className="max-h-[168px] overflow-y-auto overflow-x-hidden">
                         {nodes.length > 0 ? (
                             filteredNodes.length > 0 ? (
-                                <div style={styles.nodeList}>
-                                    <div style={styles.listHead}>
-                                        <span style={{ flex: 1, minWidth: 0 }}>Node</span>
-                                        <span style={{ textAlign: 'right' }}>Tải</span>
-                                        <span style={{ width: 24, textAlign: 'right' }}>Điểm</span>
-                                    </div>
+                                <div className="flex flex-col min-w-0">
                                     {filteredNodes.map((n) => {
                                         const onNodeCount =
                                             nodeParticipantCounts[n.name.trim().toLowerCase()] ??
                                             (n.ip ? nodeParticipantCounts[n.ip.trim().toLowerCase()] : undefined) ??
                                             0;
                                         const loadPct = Math.max(0, Math.min(100, Math.round(n.mediaLoad)));
-                                        const loadStyle = getLoadStyle(loadPct, backendOnline, Boolean(n.maintenance));
+                                        const loadStyle = getLoadStyle(
+                                            loadPct,
+                                            backendOnline,
+                                            Boolean(n.maintenance)
+                                        );
                                         return (
                                             <div
                                                 key={n.id}
-                                                style={styles.nodeRow}
+                                                className="flex items-center justify-between gap-1.5 min-w-0 px-2 py-1 border-b border-[var(--border-subtle)] hover:bg-[var(--surface-sub)]"
                                                 title={`${n.name} (${n.ip || '—'}) · ${n.role} · ${n.location} · ${onNodeCount} điểm cầu${n.maintenance ? ' · Đang bảo trì' : ''}`}
                                             >
-                                                <div style={styles.nodeCell}>
-                                                    <span className={loadStyle.dotClass} style={{ marginTop: 4 }} />
-                                                    <div style={styles.nodeTextStack}>
-                                                        <span style={styles.nodeName}>{n.name}</span>
+                                                <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                                                    <span className={`${loadStyle.dotClass} mt-1`} />
+                                                    <div className="flex flex-col min-w-0 leading-tight">
+                                                        <span className="text-[length:var(--text-xs)] font-semibold text-[var(--text-primary)] truncate">
+                                                            {n.name}
+                                                        </span>
                                                         {n.ip && (
-                                                            <span className="ops-mono ops-tabular" style={styles.nodeIp}>
+                                                            <span className="ops-mono ops-tabular text-[length:var(--text-2xs)] text-[var(--text-dim)] truncate">
                                                                 {n.ip}
                                                             </span>
                                                         )}
                                                     </div>
                                                 </div>
-                                                <div style={styles.loadCol}>
-                                                    <div className="ops-mcu-bar-track" style={styles.loadTrack}>
+                                                <div className="flex flex-col items-end gap-0.5 shrink-0">
+                                                    <div className="flex items-center gap-1">
+                                                    <div className="ops-mcu-bar-track w-8 h-1 bg-[var(--surface-elevated)] overflow-hidden shrink-0">
                                                         <div
+                                                            className="h-full transition-[width] duration-200"
                                                             style={{
-                                                                ...styles.loadFill,
                                                                 width: `${loadPct}%`,
                                                                 backgroundColor: loadStyle.barColor,
                                                             }}
                                                         />
                                                     </div>
                                                     <span
-                                                        className="ops-tabular"
-                                                        style={{
-                                                            ...styles.loadPctText,
-                                                            color: loadStyle.textColor,
-                                                        }}
+                                                        className="ops-tabular min-w-[28px] text-right text-[length:var(--text-xs)] font-semibold"
+                                                        style={{ color: loadStyle.textColor }}
                                                     >
                                                         {loadPct}%
                                                     </span>
-                                                </div>
-                                                <strong
-                                                    className="ops-tabular"
-                                                    style={{
-                                                        ...styles.countCol,
-                                                        color:
+                                                    </div>
+                                                    <span
+                                                        className={`ops-tabular text-[length:var(--text-2xs)] whitespace-nowrap ${
                                                             onNodeCount > 0
-                                                                ? 'var(--text-primary)'
-                                                                : 'var(--text-dim)',
-                                                    }}
-                                                    title={`${onNodeCount} điểm cầu đang kết nối trên ${n.name}`}
-                                                >
-                                                    {onNodeCount}
-                                                </strong>
+                                                                ? 'text-[var(--text-secondary)] font-semibold'
+                                                                : 'text-[var(--text-dim)]'
+                                                        }`}
+                                                        title={`${onNodeCount} điểm cầu đang kết nối trên ${n.name}`}
+                                                    >
+                                                        {onNodeCount} điểm
+                                                    </span>
+                                                </div>
                                             </div>
                                         );
                                     })}
                                 </div>
                             ) : (
-                                <div style={styles.emptySearch}>Không tìm thấy Node khớp.</div>
+                                <div className="px-2 py-2.5 text-center text-[11px] text-[var(--text-muted)]">
+                                    Không tìm thấy Node khớp.
+                                </div>
                             )
                         ) : (
-                            <div style={styles.mgmtFallback}>
-                                <span style={{ color: 'var(--text-muted)' }}>Mgmt Node:</span>
-                                <span className="ops-mono" style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
+                            <div className="flex items-center justify-between gap-1.5 px-2 py-1.5 text-[11px]">
+                                <span className="text-[var(--text-muted)]">Mgmt Node:</span>
+                                <span className="ops-mono text-[var(--text-primary)] font-semibold">
                                     {displayMgmt || 'Chưa cấu hình'}
                                 </span>
                             </div>
@@ -229,157 +228,3 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
 };
 
 export const ClusterMcuPane = memo(ClusterMcuPaneComponent);
-
-const styles: Record<string, CSSProperties> = {
-    pane: {
-        borderBottom: '1px solid var(--border-default)',
-        display: 'flex',
-        flexDirection: 'column',
-        flexShrink: 0,
-        backgroundColor: 'var(--surface-panel)',
-    },
-    headerToggle: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 5,
-        border: 'none',
-        background: 'transparent',
-        color: 'inherit',
-        fontSize: 11,
-        fontWeight: 700,
-        padding: 0,
-        cursor: 'pointer',
-    },
-    headerActions: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 2,
-    },
-    tinyIconBtn: {
-        width: 20,
-        height: 20,
-        border: 'none',
-    },
-    searchBar: {
-        padding: '4px 6px',
-        backgroundColor: 'var(--surface-sub)',
-        borderBottom: '1px solid var(--border-subtle)',
-    },
-    findBox: {
-        height: 23,
-        padding: '0 6px',
-        borderRadius: 'var(--radius-sm)',
-    },
-    searchInput: {
-        border: 'none',
-        outline: 'none',
-        background: 'transparent',
-        color: 'var(--text-primary)',
-        fontSize: 11,
-        width: '100%',
-    },
-    emptySearch: {
-        padding: '10px 8px',
-        textAlign: 'center',
-        fontSize: 11,
-        color: 'var(--text-muted)',
-    },
-    body: {
-        maxHeight: 168,
-        overflowY: 'auto',
-        overflowX: 'hidden',
-    },
-    nodeList: {
-        display: 'flex',
-        flexDirection: 'column',
-    },
-    listHead: {
-        position: 'sticky',
-        top: 0,
-        zIndex: 1,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 4,
-        padding: '3px 6px',
-        fontSize: 'var(--text-2xs)',
-        fontWeight: 600,
-        color: 'var(--text-muted)',
-        backgroundColor: 'var(--rmx-table-head-bg)',
-        borderBottom: '1px solid var(--border-subtle)',
-    },
-    nodeRow: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 4,
-        padding: '4px 6px',
-        borderBottom: '1px solid var(--border-subtle)',
-    },
-    nodeCell: {
-        display: 'flex',
-        alignItems: 'flex-start',
-        gap: 5,
-        minWidth: 0,
-        flex: 1,
-    },
-    nodeTextStack: {
-        display: 'flex',
-        flexDirection: 'column',
-        minWidth: 0,
-        lineHeight: 1.25,
-    },
-    nodeName: {
-        fontSize: 'var(--text-xs)',
-        fontWeight: 600,
-        color: 'var(--text-primary)',
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-    },
-    nodeIp: {
-        fontSize: 'var(--text-2xs)',
-        color: 'var(--text-dim)',
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-    },
-    loadCol: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'flex-end',
-        gap: 4,
-        flexShrink: 0,
-    },
-    loadTrack: {
-        width: 24,
-        height: 4,
-        backgroundColor: 'var(--surface-elevated)',
-        overflow: 'hidden',
-        flexShrink: 0,
-    },
-    loadFill: {
-        height: '100%',
-        transition: 'width 0.2s ease',
-    },
-    loadPctText: {
-        minWidth: 26,
-        textAlign: 'right',
-        fontSize: 'var(--text-xs)',
-        fontWeight: 600,
-    },
-    countCol: {
-        width: 24,
-        textAlign: 'right',
-        fontSize: 'var(--text-xs)',
-        fontWeight: 700,
-        flexShrink: 0,
-    },
-    mgmtFallback: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 6,
-        padding: '6px 8px',
-        fontSize: 11,
-    },
-};

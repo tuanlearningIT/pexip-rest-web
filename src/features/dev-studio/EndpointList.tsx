@@ -1,6 +1,6 @@
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type FC } from 'react';
 import { BookOpen, Search } from 'lucide-react';
-import type { ApiEndpointDef } from '../../types/pexip';
+import type { ApiEndpointDef } from '@/types/pexip';
 
 interface EndpointListProps {
     endpoints: ApiEndpointDef[];
@@ -50,67 +50,60 @@ const EndpointListComponent: FC<EndpointListProps> = ({ endpoints, selectedApi, 
     }, [selectedApi.path, selectedApi.method]);
 
     return (
-        <div className="ops-subpanel" style={styles.panel}>
-            <div style={styles.headerRow}>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                    <BookOpen size={13} color="var(--text-accent)" />
-                    <h3 style={styles.panelTitle}>Endpoints v42</h3>
+        <div className="ops-subpanel p-3 flex flex-col gap-[9px]">
+            <div className="flex justify-between items-center pb-2 border-b border-[var(--border-subtle)]">
+                <div className="inline-flex items-center gap-[7px]">
+                    <BookOpen size={13} className="text-[var(--text-accent)]" />
+                    <h3 className="text-[13px] font-bold m-0 text-[var(--text-primary)]">Endpoints v42</h3>
                 </div>
                 <span className="ops-badge ops-tabular">
                     {filteredEndpoints.length}/{endpoints.length}
                 </span>
             </div>
 
-            <div className="ops-search-box" style={{ height: 30, marginBottom: 8 }}>
-                <Search size={12} color="var(--text-dim)" style={{ flexShrink: 0 }} />
+            <div className="ops-search-box h-[30px] mb-2">
+                <Search size={12} className="text-[var(--text-dim)] shrink-0" />
                 <input
-                    className="ops-bare-input"
-                    style={styles.searchInput}
+                    className="ops-bare-input flex-1 min-w-0 bg-transparent border-0 text-[var(--text-primary)] text-[11.5px] outline-none"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Lọc endpoint, method, nhóm..."
                 />
             </div>
 
-            <div
-                ref={listContainerRef}
-                style={{ position: 'relative', maxHeight: 400, overflowY: 'auto', paddingRight: 2 }}
-            >
+            <div ref={listContainerRef} className="relative max-h-[400px] overflow-y-auto pr-0.5">
                 {filteredEndpoints.map((ep) => {
                     const isSelected = selectedApi.path === ep.path && selectedApi.method === ep.method;
                     return (
                         <div
                             key={`${ep.method}:${ep.path}`}
                             ref={isSelected ? selectedItemRef : null}
-                            className={`ops-endpoint-item${isSelected ? ' ops-endpoint-item--active' : ''}`}
+                            className={`ops-endpoint-item px-2.5 py-2 border mb-1.5 cursor-pointer ${
+                                isSelected
+                                    ? 'ops-endpoint-item--active border-[var(--badge-sky-border)]'
+                                    : 'border-[var(--border-subtle)]'
+                            }`}
                             onClick={() => onSelect(ep)}
-                            style={{
-                                ...styles.apiItem,
-                                borderColor: isSelected
-                                    ? 'var(--badge-sky-border)'
-                                    : 'var(--border-subtle)',
-                            }}
                         >
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                                <span
-                                    className={`ops-badge ${METHOD_BADGE_CLASS[ep.method]}`}
-                                    style={{ fontSize: 9.5, padding: '1px 6px' }}
-                                >
+                            <div className="flex justify-between items-center gap-1.5">
+                                <span className={`ops-badge ${METHOD_BADGE_CLASS[ep.method]} text-[9.5px] px-1.5 py-[1px]`}>
                                     {ep.method}
                                 </span>
-                                <span style={{ fontSize: 10, color: 'var(--text-dim)', fontWeight: 600 }}>
+                                <span className="text-[10px] text-[var(--text-dim)] font-semibold">
                                     {ep.group}
                                 </span>
                             </div>
-                            <div className="ops-mono" style={styles.pathText}>
+                            <div className="ops-mono text-[11.5px] text-[var(--text-primary)] mt-[5px] break-all">
                                 {ep.path}
                             </div>
-                            <div style={styles.descText}>{ep.description}</div>
+                            <div className="text-[11px] text-[var(--text-muted)] mt-[3px] leading-[1.35]">
+                                {ep.description}
+                            </div>
                         </div>
                     );
                 })}
                 {filteredEndpoints.length === 0 && (
-                    <div style={{ fontSize: 12, color: 'var(--text-dim)', textAlign: 'center', padding: 16 }}>
+                    <div className="text-[12px] text-[var(--text-dim)] text-center p-4">
                         Không tìm thấy endpoint phù hợp.
                     </div>
                 )}
@@ -120,33 +113,3 @@ const EndpointListComponent: FC<EndpointListProps> = ({ endpoints, selectedApi, 
 };
 
 export const EndpointList = memo(EndpointListComponent);
-
-const styles: Record<string, CSSProperties> = {
-    panel: { padding: 12, display: 'flex', flexDirection: 'column', gap: 9 },
-    headerRow: {
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        paddingBottom: 8,
-        borderBottom: '1px solid var(--border-subtle)',
-    },
-    panelTitle: { fontSize: 13, fontWeight: 700, margin: 0, color: 'var(--text-primary)' },
-    searchInput: {
-        flex: 1,
-        minWidth: 0,
-        backgroundColor: 'transparent',
-        border: 'none',
-        color: 'var(--text-primary)',
-        fontSize: 11.5,
-        outline: 'none',
-    },
-    apiItem: {
-        padding: '8px 10px',
-        borderRadius: 'var(--radius-md)',
-        border: '1px solid var(--border-subtle)',
-        marginBottom: 6,
-        cursor: 'pointer',
-    },
-    pathText: { fontSize: 11.5, color: 'var(--text-primary)', marginTop: 5, wordBreak: 'break-all' },
-    descText: { fontSize: 11, color: 'var(--text-muted)', marginTop: 3, lineHeight: 1.35 },
-};

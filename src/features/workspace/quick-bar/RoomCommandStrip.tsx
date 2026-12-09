@@ -1,7 +1,6 @@
-import { memo, useEffect, useRef, useState, type CSSProperties, type FC, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type FC, type ReactNode } from 'react';
 import {
     Check,
-    ChevronDown,
     CircleDot,
     LayoutTemplate,
     List,
@@ -134,12 +133,17 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
     const isRecActive = Boolean(recording);
 
     return (
-        <div style={styles.strip}>
+        <div
+            className="relative flex items-center justify-between gap-x-2 gap-y-1 px-2.5 py-1 min-h-[var(--cmdbar-h)] border-b border-[var(--border-subtle)] bg-[var(--surface-panel)] shrink-0 flex-wrap"
+            style={{ zIndex: Z_INDEX.bar }}
+        >
             {/* Trái: Tab phòng họp */}
-            <div style={styles.leftTabsZone}>{leftTabsSlot}</div>
+            <div className="relative flex items-center gap-1.5 min-w-0 flex-[1_1_200px]">
+                {leftTabsSlot}
+            </div>
 
             {/* Phải: Hành động cốt lõi & Bố cục */}
-            <div style={styles.actionsZone}>
+            <div className="flex items-center gap-1 ml-auto shrink-0 flex-wrap">
                 {!isConnected && isStandby && onStartRoom && (
                     <>
                         {!isRoomActiveOnCluster ? (
@@ -287,27 +291,26 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                     <div ref={modeMenuRef} style={{ position: 'relative' }}>
                         <button
                             type="button"
-                            className="ops-btn ops-btn--sm"
+                            className="ops-icon-btn"
                             aria-haspopup="menu"
                             aria-expanded={modeMenuOpen}
+                            aria-label="Chế độ hiển thị phòng họp"
                             onClick={() => setModeMenuOpen((v) => !v)}
-                            title="Chế độ hiển thị phòng họp"
-                        >
-                            {workspaceMode === 'list' ? (
-                                <List size={12} />
-                            ) : workspaceMode === 'stage' ? (
-                                <LayoutTemplate size={12} />
-                            ) : (
-                                <Rows2 size={12} />
-                            )}
-                            <span>
-                                {workspaceMode === 'list'
+                            title={`Chế độ hiển thị: ${
+                                workspaceMode === 'list'
                                     ? 'Danh sách'
                                     : workspaceMode === 'stage'
-                                        ? 'Sân khấu'
-                                        : 'Cân bằng'}
-                            </span>
-                            <ChevronDown size={11} style={{ opacity: 0.7 }} />
+                                      ? 'Sân khấu'
+                                      : 'Cân bằng'
+                            }`}
+                        >
+                            {workspaceMode === 'list' ? (
+                                <List size={14} />
+                            ) : workspaceMode === 'stage' ? (
+                                <LayoutTemplate size={14} />
+                            ) : (
+                                <Rows2 size={14} />
+                            )}
                         </button>
 
                         {modeMenuOpen && (
@@ -419,14 +422,13 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                     {isConnected && liveMonitorStatus !== 'idle' && (
                         <span
                             aria-hidden="true"
-                            className={
+                            className={`absolute top-[3px] right-[3px] ${
                                 liveMonitorStatus === 'error'
                                     ? 'ops-dot ops-dot--sm ops-dot--error'
                                     : liveMonitorStatus === 'connecting'
                                         ? 'ops-dot ops-dot--sm ops-dot--connecting'
                                         : 'ops-dot ops-dot--sm ops-dot--connected'
-                            }
-                            style={styles.livePipDot}
+                            }`}
                         />
                     )}
                 </button>
@@ -436,42 +438,3 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
 };
 
 export const RoomCommandStrip = memo(RoomCommandStripComponent);
-
-const styles: Record<string, CSSProperties> = {
-    strip: {
-        position: 'relative',
-        zIndex: Z_INDEX.bar,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        columnGap: 8,
-        rowGap: 4,
-        padding: '4px 10px',
-        minHeight: 'var(--cmdbar-h)',
-        borderBottom: '1px solid var(--border-subtle)',
-        backgroundColor: 'var(--surface-panel)',
-        flexShrink: 0,
-        flexWrap: 'wrap',
-    },
-    leftTabsZone: {
-        position: 'relative',
-        display: 'flex',
-        alignItems: 'center',
-        gap: 6,
-        minWidth: 0,
-        flex: '1 1 200px',
-    },
-    actionsZone: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 4,
-        marginLeft: 'auto',
-        flexShrink: 0,
-        flexWrap: 'wrap',
-    },
-    livePipDot: {
-        position: 'absolute',
-        top: 3,
-        right: 3,
-    },
-};

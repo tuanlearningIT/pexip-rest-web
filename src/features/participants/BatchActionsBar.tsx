@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type FC } from 'react';
 import { createPortal } from 'react-dom';
 import {
     ChevronDown,
@@ -179,15 +179,18 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
         };
 
         return (
-            <div style={styles.bar} role="toolbar" aria-label="Thao tác nhanh điểm cầu">
-                <div style={{ position: 'relative', display: 'inline-flex' }}>
+            <div
+                className="inline-flex items-center gap-[3px] flex-wrap"
+                role="toolbar"
+                aria-label="Thao tác nhanh điểm cầu"
+            >
+                <div className="relative inline-flex">
                     <button
                         ref={triggerBtnRef}
                         type="button"
                         disabled={filteredCount === 0}
                         onClick={handleToggleMenu}
-                        className={`ops-btn ops-btn--xs ${menuOpen ? 'ops-btn--sky-soft' : ''}`}
-                        style={styles.quickBtn}
+                        className={`ops-btn ops-btn--xs h-[var(--ctrl-xs)] px-[7px] gap-1 ${menuOpen ? 'ops-btn--sky-soft' : ''}`}
                         title="Tùy chọn chọn nhanh (Guest, Đang mở mic, Kém, Đảo chọn...)"
                         aria-label="Chọn nhanh điểm cầu"
                         aria-expanded={menuOpen}
@@ -202,132 +205,123 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                         createPortal(
                             <div
                                 ref={menuPopoverRef}
-                                className="ops-popover"
+                                className="ops-popover fixed min-w-[220px] p-1 flex flex-col gap-px overflow-y-auto"
                                 style={{
-                                    ...styles.quickMenu,
                                     left: menuPos.left,
                                     top: menuPos.top,
                                     bottom: menuPos.bottom,
                                     maxHeight: menuPos.maxHeight,
+                                    zIndex: Z_INDEX.popover,
                                 }}
                                 role="menu"
                             >
-                            <button
-                                type="button"
-                                role="menuitem"
-                                disabled={filteredCount === 0}
-                                onClick={() => pickQuickOption('all')}
-                                className="ops-menu-item"
-                                style={styles.menuItem}
-                            >
-                                <span>Chọn tất cả đang lọc</span>
-                                <span className="ops-tabular" style={styles.menuCount}>
-                                    {filteredCount}
-                                </span>
-                            </button>
-                            <button
-                                type="button"
-                                role="menuitem"
-                                disabled={guestCount === 0}
-                                onClick={() => pickQuickOption('guests')}
-                                className="ops-menu-item"
-                                style={styles.menuItem}
-                            >
-                                <span>Chỉ chọn Guest</span>
-                                <span className="ops-tabular" style={styles.menuCount}>
-                                    {guestCount}
-                                </span>
-                            </button>
-                            <button
-                                type="button"
-                                role="menuitem"
-                                disabled={hostCount === 0}
-                                onClick={() => pickQuickOption('hosts')}
-                                className="ops-menu-item"
-                                style={styles.menuItem}
-                            >
-                                <span>Chỉ chọn Host</span>
-                                <span className="ops-tabular" style={styles.menuCount}>
-                                    {hostCount}
-                                </span>
-                            </button>
-                            <button
-                                type="button"
-                                role="menuitem"
-                                disabled={unmutedCount === 0}
-                                onClick={() => pickQuickOption('unmuted')}
-                                className="ops-menu-item"
-                                style={styles.menuItem}
-                            >
-                                <span>Đang mở mic (chưa tắt tiếng)</span>
-                                <span className="ops-tabular" style={styles.menuCount}>
-                                    {unmutedCount}
-                                </span>
-                            </button>
-                            <button
-                                type="button"
-                                role="menuitem"
-                                disabled={poorCount === 0}
-                                onClick={() => pickQuickOption('poor')}
-                                className="ops-menu-item"
-                                style={styles.menuItem}
-                            >
-                                <span>Chất lượng kém</span>
-                                <span className="ops-tabular" style={styles.menuCount}>
-                                    {poorCount}
-                                </span>
-                            </button>
-                            <button
-                                type="button"
-                                role="menuitem"
-                                disabled={raisedHandCount === 0}
-                                onClick={() => pickQuickOption('raised_hand')}
-                                className="ops-menu-item"
-                                style={styles.menuItem}
-                            >
-                                <span>Đang giơ tay</span>
-                                <span className="ops-tabular" style={styles.menuCount}>
-                                    {raisedHandCount}
-                                </span>
-                            </button>
-                            <div style={styles.menuDivider} />
-                            <button
-                                type="button"
-                                role="menuitem"
-                                disabled={filteredCount === 0}
-                                onClick={() => pickQuickOption('invert')}
-                                className="ops-menu-item"
-                                style={styles.menuItem}
-                            >
-                                <span>Đảo ngược lựa chọn</span>
-                            </button>
-                            <button
-                                type="button"
-                                role="menuitem"
-                                disabled={!hasSelection}
-                                onClick={() => {
-                                    onClearSelection();
-                                    setMenuOpen(false);
-                                }}
-                                className="ops-menu-item"
-                                style={{ ...styles.menuItem, color: 'var(--badge-red-text)' }}
-                            >
-                                <span>Bỏ chọn tất cả</span>
-                            </button>
-                        </div>,
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    disabled={filteredCount === 0}
+                                    onClick={() => pickQuickOption('all')}
+                                    className="ops-menu-item flex items-center justify-between gap-2.5 w-full px-2 py-1.5 border-0 bg-transparent text-[var(--text-primary)] text-[length:var(--text-sm)] font-medium text-left cursor-pointer"
+                                >
+                                    <span>Chọn tất cả đang lọc</span>
+                                    <span className="ops-tabular text-[10.5px] font-bold text-[var(--text-muted)]">
+                                        {filteredCount}
+                                    </span>
+                                </button>
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    disabled={guestCount === 0}
+                                    onClick={() => pickQuickOption('guests')}
+                                    className="ops-menu-item flex items-center justify-between gap-2.5 w-full px-2 py-1.5 border-0 bg-transparent text-[var(--text-primary)] text-[length:var(--text-sm)] font-medium text-left cursor-pointer"
+                                >
+                                    <span>Chỉ chọn Guest</span>
+                                    <span className="ops-tabular text-[10.5px] font-bold text-[var(--text-muted)]">
+                                        {guestCount}
+                                    </span>
+                                </button>
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    disabled={hostCount === 0}
+                                    onClick={() => pickQuickOption('hosts')}
+                                    className="ops-menu-item flex items-center justify-between gap-2.5 w-full px-2 py-1.5 border-0 bg-transparent text-[var(--text-primary)] text-[length:var(--text-sm)] font-medium text-left cursor-pointer"
+                                >
+                                    <span>Chỉ chọn Host</span>
+                                    <span className="ops-tabular text-[10.5px] font-bold text-[var(--text-muted)]">
+                                        {hostCount}
+                                    </span>
+                                </button>
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    disabled={unmutedCount === 0}
+                                    onClick={() => pickQuickOption('unmuted')}
+                                    className="ops-menu-item flex items-center justify-between gap-2.5 w-full px-2 py-1.5 border-0 bg-transparent text-[var(--text-primary)] text-[length:var(--text-sm)] font-medium text-left cursor-pointer"
+                                >
+                                    <span>Đang mở mic (chưa tắt tiếng)</span>
+                                    <span className="ops-tabular text-[10.5px] font-bold text-[var(--text-muted)]">
+                                        {unmutedCount}
+                                    </span>
+                                </button>
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    disabled={poorCount === 0}
+                                    onClick={() => pickQuickOption('poor')}
+                                    className="ops-menu-item flex items-center justify-between gap-2.5 w-full px-2 py-1.5 border-0 bg-transparent text-[var(--text-primary)] text-[length:var(--text-sm)] font-medium text-left cursor-pointer"
+                                >
+                                    <span>Chất lượng kém</span>
+                                    <span className="ops-tabular text-[10.5px] font-bold text-[var(--text-muted)]">
+                                        {poorCount}
+                                    </span>
+                                </button>
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    disabled={raisedHandCount === 0}
+                                    onClick={() => pickQuickOption('raised_hand')}
+                                    className="ops-menu-item flex items-center justify-between gap-2.5 w-full px-2 py-1.5 border-0 bg-transparent text-[var(--text-primary)] text-[length:var(--text-sm)] font-medium text-left cursor-pointer"
+                                >
+                                    <span>Đang giơ tay</span>
+                                    <span className="ops-tabular text-[10.5px] font-bold text-[var(--text-muted)]">
+                                        {raisedHandCount}
+                                    </span>
+                                </button>
+                                <div className="h-px bg-[var(--border-subtle)] my-[3px] mx-1" />
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    disabled={filteredCount === 0}
+                                    onClick={() => pickQuickOption('invert')}
+                                    className="ops-menu-item flex items-center justify-between gap-2.5 w-full px-2 py-1.5 border-0 bg-transparent text-[var(--text-primary)] text-[length:var(--text-sm)] font-medium text-left cursor-pointer"
+                                >
+                                    <span>Đảo ngược lựa chọn</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    disabled={!hasSelection}
+                                    onClick={() => {
+                                        onClearSelection();
+                                        setMenuOpen(false);
+                                    }}
+                                    className="ops-menu-item flex items-center justify-between gap-2.5 w-full px-2 py-1.5 border-0 bg-transparent text-[var(--badge-red-text)] text-[length:var(--text-sm)] font-medium text-left cursor-pointer"
+                                >
+                                    <span>Bỏ chọn tất cả</span>
+                                </button>
+                            </div>,
                             document.body
                         )}
                 </div>
 
                 {hasSelection && (
-                    <div style={styles.contextualGroup}>
-                        <span style={styles.sep} />
+                    <div className="inline-flex items-center gap-[3px] flex-wrap">
+                        <span className="w-px h-3.5 bg-[var(--border-default)] mx-0.5" />
                         <button
                             type="button"
                             disabled={busy}
                             onClick={() => triggerAction('mute', 'Tắt tiếng nhóm')}
-                            className="ops-btn ops-btn--xs"
-                            style={styles.iconBtn}
+                            className="ops-btn ops-btn--xs w-6 h-6 p-0"
                             title="Tắt tiếng nhóm"
                             aria-label="Tắt tiếng nhóm"
                         >
@@ -337,8 +331,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                             type="button"
                             disabled={busy}
                             onClick={() => triggerAction('unmute', 'Mở tiếng nhóm')}
-                            className="ops-btn ops-btn--xs"
-                            style={styles.iconBtn}
+                            className="ops-btn ops-btn--xs w-6 h-6 p-0"
                             title="Mở tiếng nhóm"
                             aria-label="Mở tiếng nhóm"
                         >
@@ -348,8 +341,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                             type="button"
                             disabled={busy}
                             onClick={() => triggerAction('video_muted', 'Tắt hình nhóm')}
-                            className="ops-btn ops-btn--xs"
-                            style={styles.iconBtn}
+                            className="ops-btn ops-btn--xs w-6 h-6 p-0"
                             title="Tắt hình nhóm"
                             aria-label="Tắt hình nhóm"
                         >
@@ -359,22 +351,20 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                             type="button"
                             disabled={busy}
                             onClick={() => triggerAction('video_unmuted', 'Mở hình nhóm')}
-                            className="ops-btn ops-btn--xs"
-                            style={styles.iconBtn}
+                            className="ops-btn ops-btn--xs w-6 h-6 p-0"
                             title="Mở hình nhóm"
                             aria-label="Mở hình nhóm"
                         >
                             <Video size={12} />
                         </button>
 
-                        <span style={styles.sep} />
+                        <span className="w-px h-3.5 bg-[var(--border-default)] mx-0.5" />
 
                         <button
                             type="button"
                             disabled={busy}
                             onClick={() => triggerAction('allowrxpresentation', 'Cho phép nhóm nhận chia sẻ')}
-                            className="ops-btn ops-btn--xs"
-                            style={styles.iconBtn}
+                            className="ops-btn ops-btn--xs w-6 h-6 p-0"
                             title="Cho phép nhóm nhận nội dung chia sẻ"
                             aria-label="Cho phép nhóm nhận chia sẻ"
                         >
@@ -384,8 +374,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                             type="button"
                             disabled={busy}
                             onClick={() => triggerAction('denyrxpresentation', 'Chặn nhóm nhận chia sẻ')}
-                            className="ops-btn ops-btn--xs"
-                            style={styles.iconBtn}
+                            className="ops-btn ops-btn--xs w-6 h-6 p-0"
                             title="Chặn nhóm nhận nội dung chia sẻ"
                             aria-label="Chặn nhóm nhận chia sẻ"
                         >
@@ -394,13 +383,12 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
 
                         {onSetRoleParticipants && (
                             <>
-                                <span style={styles.sep} />
+                                <span className="w-px h-3.5 bg-[var(--border-default)] mx-0.5" />
                                 <button
                                     type="button"
                                     disabled={busy}
                                     onClick={() => triggerRoleChange('chair', 'Nâng nhóm đã chọn lên Host')}
-                                    className="ops-btn ops-btn--xs"
-                                    style={styles.iconBtn}
+                                    className="ops-btn ops-btn--xs w-6 h-6 p-0"
                                     title="Nâng nhóm đã chọn lên Host"
                                     aria-label="Nâng lên Host"
                                 >
@@ -410,8 +398,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                                     type="button"
                                     disabled={busy}
                                     onClick={() => triggerRoleChange('guest', 'Chuyển nhóm đã chọn thành Guest')}
-                                    className="ops-btn ops-btn--xs"
-                                    style={styles.iconBtn}
+                                    className="ops-btn ops-btn--xs w-6 h-6 p-0"
                                     title="Chuyển nhóm đã chọn thành Guest"
                                     aria-label="Chuyển thành Guest"
                                 >
@@ -420,14 +407,13 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                             </>
                         )}
 
-                        <span style={styles.sep} />
+                        <span className="w-px h-3.5 bg-[var(--border-default)] mx-0.5" />
 
                         <button
                             type="button"
                             disabled={busy}
                             onClick={() => triggerAction('disconnect', 'Ngắt kết nối nhóm')}
-                            className="ops-btn ops-btn--xs ops-btn--red-soft"
-                            style={styles.iconBtn}
+                            className="ops-btn ops-btn--xs ops-btn--red-soft w-6 h-6 p-0"
                             title="Ngắt kết nối nhóm đã chọn"
                             aria-label="Ngắt nhóm"
                         >
@@ -437,8 +423,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                         <button
                             type="button"
                             onClick={onClearSelection}
-                            className="ops-btn ops-btn--xs ops-btn--sky-soft"
-                            style={styles.clearBtn}
+                            className="ops-btn ops-btn--xs ops-btn--sky-soft h-6 px-1.5 gap-1 ml-0.5 text-[11px] font-bold"
                             title="Bỏ chọn tất cả điểm cầu đang chọn (Esc)"
                             aria-label="Bỏ chọn tất cả"
                         >
@@ -451,79 +436,3 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
         );
     }
 );
-
-const styles: Record<string, CSSProperties> = {
-    bar: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 3,
-        flexWrap: 'wrap',
-    },
-    contextualGroup: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 3,
-        flexWrap: 'wrap',
-    },
-    quickBtn: {
-        height: 'var(--ctrl-xs)',
-        padding: '0 7px',
-        gap: 4,
-    },
-    quickMenu: {
-        position: 'fixed',
-        minWidth: 220,
-        padding: 4,
-        borderRadius: 'var(--radius-md)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 1,
-        overflowY: 'auto',
-        zIndex: Z_INDEX.popover,
-    },
-    menuItem: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 10,
-        width: '100%',
-        padding: '6px 8px',
-        border: 'none',
-        borderRadius: 'var(--radius-xs)',
-        backgroundColor: 'transparent',
-        color: 'var(--text-primary)',
-        fontSize: 'var(--text-sm)',
-        fontWeight: 500,
-        textAlign: 'left',
-        cursor: 'pointer',
-    },
-    menuCount: {
-        fontSize: 10.5,
-        fontWeight: 700,
-        color: 'var(--text-muted)',
-    },
-    menuDivider: {
-        height: 1,
-        backgroundColor: 'var(--border-subtle)',
-        margin: '3px 4px',
-    },
-    iconBtn: {
-        width: 24,
-        height: 24,
-        padding: 0,
-    },
-    clearBtn: {
-        height: 24,
-        padding: '0 6px',
-        gap: 4,
-        marginLeft: 2,
-        fontSize: 11,
-        fontWeight: 700,
-    },
-    sep: {
-        width: 1,
-        height: 14,
-        backgroundColor: 'var(--border-default)',
-        margin: '0 2px',
-    },
-};

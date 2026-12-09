@@ -5,7 +5,6 @@ import {
     useMemo,
     useRef,
     useState,
-    type CSSProperties,
     type DragEvent,
     type FC,
     type ReactNode,
@@ -213,7 +212,7 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
 
     if (!snapshot) {
         return (
-            <div style={styles.emptyCard}>
+            <div className="px-3.5 py-5 text-center border border-dashed border-[var(--border-default)] bg-[var(--surface-sub)] text-[var(--text-muted)] text-[12.5px]">
                 Chưa có dữ liệu phòng. Hãy kết nối phòng để mở luồng SSE và dựng sơ đồ vị trí điểm cầu realtime.
             </div>
         );
@@ -346,7 +345,7 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
     ) : null;
 
     return (
-        <div style={expanded ? { ...styles.wrapper, flex: 1, minHeight: 0 } : styles.wrapper}>
+        <div className={`flex flex-col gap-[5px]${expanded ? ' flex-1 min-h-0' : ''}`}>
             <StageKpiBar
                 snapshot={snapshot}
                 isAdaptive={isAdaptive}
@@ -370,16 +369,15 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
             {!compact &&
                 (isLayoutSyncing ? (
                     <div
-                        style={{
-                            ...styles.svgLoadingBox,
-                            ...(expanded ? { flex: 1, minHeight: 0 } : { height: 205 }),
-                        }}
+                        className={`px-4 py-4 border border-[var(--border-subtle)] bg-[var(--surface-sub)] flex flex-col items-center justify-center text-center gap-1.5 min-h-0 overflow-hidden ${
+                            expanded ? 'flex-1' : 'h-[205px]'
+                        }`}
                     >
                         <Loader2 size={22} color="var(--text-accent)" className="ops-spin" />
-                        <div style={styles.svgLoadingTitle}>
+                        <div className="text-[13.5px] font-bold text-[var(--text-primary)]">
                             Đang đồng bộ vị trí chính xác từ Pexip MCU...
                         </div>
-                        <div style={styles.svgLoadingSub}>
+                        <div className="text-[11.5px] text-[var(--text-muted)] max-w-[460px]">
                             Tự động lấy thứ tự slot thật từ MCU rồi ngắt WebRTC ngay (không chiếm slot).
                         </div>
                     </div>
@@ -434,39 +432,3 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
 };
 
 export const SlotStageView = memo(SlotStageViewComponent);
-
-const styles: Record<string, CSSProperties> = {
-    wrapper: { display: 'flex', flexDirection: 'column', gap: 5 },
-    emptyCard: {
-        padding: '22px 14px',
-        textAlign: 'center',
-        borderRadius: 'var(--radius-md)',
-        border: '1px dashed var(--border-default)',
-        backgroundColor: 'var(--surface-sub)',
-        color: 'var(--text-muted)',
-        fontSize: 12.5,
-    },
-    svgLoadingBox: {
-        padding: '16px 18px',
-        border: '1px solid var(--border-subtle)',
-        backgroundColor: 'var(--surface-sub)',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        textAlign: 'center',
-        gap: 6,
-        minHeight: 0,
-        overflow: 'hidden',
-    },
-    svgLoadingTitle: {
-        fontSize: 13.5,
-        fontWeight: 700,
-        color: 'var(--text-primary)',
-    },
-    svgLoadingSub: {
-        fontSize: 11.5,
-        color: 'var(--text-muted)',
-        maxWidth: 460,
-    },
-};

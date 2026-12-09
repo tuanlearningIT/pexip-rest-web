@@ -1,6 +1,6 @@
-import { memo, useCallback, useState, type CSSProperties, type FC } from 'react';
+import { memo, useCallback, useState, type FC } from 'react';
 import { PhoneOutgoing, Save } from 'lucide-react';
-import type { SavedDialContact } from '../../types/pexip';
+import type { SavedDialContact } from '@/types/pexip';
 
 interface DialOutTabProps {
     busy: boolean;
@@ -35,11 +35,10 @@ export const DialOutTab: FC<DialOutTabProps> = memo(
         }, [dialDest, dialDisplayName, dialProtocol, dialRole, onUpdateContacts]);
 
         return (
-            <div className="ops-subpanel" style={styles.sectionBox}>
-                <div style={styles.inlineRow}>
+            <div className="ops-subpanel p-3">
+                <div className="flex items-center gap-2 flex-wrap">
                     <select
-                        className="ops-select ops-select--sm"
-                        style={{ width: 96 }}
+                        className="ops-select ops-select--sm w-24"
                         value={dialProtocol}
                         onChange={(e) =>
                             setDialProtocol(e.target.value as 'sip' | 'h323' | 'rtmp' | 'mssip')
@@ -51,22 +50,19 @@ export const DialOutTab: FC<DialOutTabProps> = memo(
                         <option value="mssip">MSSIP</option>
                     </select>
                     <input
-                        className="ops-input ops-input--sm"
-                        style={{ flex: '1 1 220px' }}
+                        className="ops-input ops-input--sm flex-[1_1_220px]"
                         value={dialDest}
                         onChange={(e) => setDialDest(e.target.value)}
                         placeholder="Địa chỉ đầu cuối (VD: 1001@sip.domain.com hoặc IP)"
                     />
                     <input
-                        className="ops-input ops-input--sm"
-                        style={{ width: 155 }}
+                        className="ops-input ops-input--sm w-[155px]"
                         value={dialDisplayName}
                         onChange={(e) => setDialDisplayName(e.target.value)}
                         placeholder="Tên hiển thị (tùy chọn)"
                     />
                     <select
-                        className="ops-select ops-select--sm"
-                        style={{ width: 92 }}
+                        className="ops-select ops-select--sm w-[92px]"
                         value={dialRole}
                         onChange={(e) => setDialRole(e.target.value as 'GUEST' | 'HOST')}
                     >
@@ -100,9 +96,12 @@ export const DialOutTab: FC<DialOutTabProps> = memo(
                 </div>
 
                 {contacts.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, marginTop: 10 }}>
+                    <div className="flex flex-wrap gap-[7px] mt-2.5">
                         {contacts.map((c) => (
-                            <div key={c.id} style={styles.contactChip}>
+                            <div
+                                key={c.id}
+                                className="inline-flex items-center gap-[5px] py-[3px] pr-1.5 pl-[9px] bg-[var(--surface-card)] border border-[var(--border-default)]"
+                            >
                                 <button
                                     type="button"
                                     onClick={() => {
@@ -111,7 +110,7 @@ export const DialOutTab: FC<DialOutTabProps> = memo(
                                         setDialRole(c.role);
                                         setDialDisplayName(c.name);
                                     }}
-                                    style={styles.contactPickBtn}
+                                    className="bg-transparent border-0 text-[var(--text-primary)] text-[11.5px] font-semibold cursor-pointer p-0"
                                     title={`${c.protocol.toUpperCase()} · ${c.destination} (${c.role})`}
                                 >
                                     {c.name} ({c.protocol.toUpperCase()})
@@ -137,7 +136,7 @@ export const DialOutTab: FC<DialOutTabProps> = memo(
                                     onClick={() =>
                                         onUpdateContacts((prev) => prev.filter((item) => item.id !== c.id))
                                     }
-                                    style={styles.miniDelBtn}
+                                    className="bg-transparent border-0 text-[var(--text-muted)] cursor-pointer text-[14px] leading-none px-[3px]"
                                     title="Xóa khỏi danh bạ nhanh"
                                 >
                                     ×
@@ -150,35 +149,3 @@ export const DialOutTab: FC<DialOutTabProps> = memo(
         );
     }
 );
-
-const styles: Record<string, CSSProperties> = {
-    sectionBox: { padding: 12 },
-    inlineRow: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-    contactChip: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 5,
-        padding: '3px 6px 3px 9px',
-        borderRadius: 'var(--radius-md)',
-        backgroundColor: 'var(--surface-card)',
-        border: '1px solid var(--border-default)',
-    },
-    contactPickBtn: {
-        background: 'transparent',
-        border: 'none',
-        color: 'var(--text-primary)',
-        fontSize: 11.5,
-        fontWeight: 600,
-        cursor: 'pointer',
-        padding: 0,
-    },
-    miniDelBtn: {
-        background: 'transparent',
-        border: 'none',
-        color: 'var(--text-muted)',
-        cursor: 'pointer',
-        fontSize: 14,
-        lineHeight: 1,
-        padding: '0 3px',
-    },
-};

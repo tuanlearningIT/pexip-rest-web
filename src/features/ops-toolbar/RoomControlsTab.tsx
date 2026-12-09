@@ -1,6 +1,6 @@
-import { memo, type CSSProperties, type FC } from 'react';
+import { memo, type FC } from 'react';
 import { Lock, MicOff, Monitor, Unlock } from 'lucide-react';
-import type { ActivePresenterInfo, ConferenceStatusState } from '../../types/pexip';
+import type { ActivePresenterInfo, ConferenceStatusState } from '@/types/pexip';
 
 interface RoomControlsTabProps {
     busy: boolean;
@@ -22,8 +22,8 @@ export const RoomControlsTab: FC<RoomControlsTabProps> = memo(
         onToggleGuestsCanPresent,
         onStopPresentation,
     }) => (
-        <div className="ops-subpanel" style={styles.sectionBox}>
-            <div style={styles.inlineRow}>
+        <div className="ops-subpanel p-3">
+            <div className="flex items-center gap-2 flex-wrap">
                 <button
                     type="button"
                     disabled={busy}
@@ -61,8 +61,8 @@ export const RoomControlsTab: FC<RoomControlsTabProps> = memo(
                 </button>
 
                 {presenter ? (
-                    <div style={styles.presenterBox}>
-                        <span style={{ fontSize: 11.5, color: 'var(--badge-sky-text)' }}>
+                    <div className="inline-flex items-center gap-2 px-[9px] py-1 bg-[var(--badge-sky-bg)] border border-[var(--badge-sky-border)]">
+                        <span className="text-[11.5px] text-[var(--badge-sky-text)]">
                             Đang chia sẻ: <b>{presenter.name}</b>
                         </span>
                         <button
@@ -75,7 +75,7 @@ export const RoomControlsTab: FC<RoomControlsTabProps> = memo(
                         </button>
                     </div>
                 ) : (
-                    <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                    <span className="text-[11.5px] text-[var(--text-muted)]">
                         Hiện chưa có điểm cầu nào chia sẻ nội dung.
                     </span>
                 )}
@@ -83,17 +83,3 @@ export const RoomControlsTab: FC<RoomControlsTabProps> = memo(
         </div>
     )
 );
-
-const styles: Record<string, CSSProperties> = {
-    sectionBox: { padding: 12 },
-    inlineRow: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-    presenterBox: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 8,
-        padding: '4px 9px',
-        borderRadius: 'var(--radius-md)',
-        backgroundColor: 'var(--badge-sky-bg)',
-        border: '1px solid var(--badge-sky-border)',
-    },
-};

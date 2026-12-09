@@ -1,10 +1,10 @@
-import { memo, useState, type CSSProperties, type FC } from 'react';
+import { memo, useState, type FC } from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp, LogOut, RefreshCw, Settings2, X } from 'lucide-react';
 import type {
     NodeHealthResult,
     ParticipantSyncState,
     SessionDisconnectNotice,
-} from '../../../types/pexip';
+} from '@/types/pexip';
 import { ConnectionForm } from './ConnectionForm';
 import { NodeHealthStrip } from './NodeHealthStrip';
 import { SessionStatusBar } from './SessionStatusBar';
@@ -75,7 +75,11 @@ const ConnectionBarComponent: FC<ConnectionBarProps> = ({
     const showFullForm = !isConnected || showFormWhenConnected;
 
     return (
-        <section className="ops-panel" style={{ padding: isConnected && !showFormWhenConnected ? '8px 12px' : '12px 14px', marginBottom: 10 }}>
+        <section
+            className={`ops-panel mb-2.5 ${
+                isConnected && !showFormWhenConnected ? 'px-3 py-2' : 'px-3.5 py-3'
+            }`}
+        >
             {showFullForm && (
                 <ConnectionForm
                     nodeAddress={nodeAddress}
@@ -99,9 +103,9 @@ const ConnectionBarComponent: FC<ConnectionBarProps> = ({
             )}
 
             {disconnectNotice && !token && (
-                <div style={styles.disconnectBanner}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                        <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+                <div className="mt-2.5 px-[11px] py-2 bg-[var(--badge-amber-bg)] border border-[var(--badge-amber-border)] text-[var(--badge-amber-text)] text-[12px] flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                        <AlertTriangle size={14} className="shrink-0" />
                         <span>
                             <b>
                                 {reconnectingAttempt > 0
@@ -115,7 +119,7 @@ const ConnectionBarComponent: FC<ConnectionBarProps> = ({
                         <button
                             type="button"
                             onClick={onDismissDisconnectNotice}
-                            style={styles.dismissBtn}
+                            className="bg-transparent border-0 text-inherit cursor-pointer p-0.5 inline-flex shrink-0"
                             title="Đóng thông báo"
                         >
                             <X size={13} />
@@ -134,8 +138,14 @@ const ConnectionBarComponent: FC<ConnectionBarProps> = ({
             )}
 
             {isConnected && (
-                <div style={showFullForm ? undefined : styles.compactRow}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
+                <div
+                    className={
+                        showFullForm
+                            ? undefined
+                            : 'flex items-center justify-between gap-2.5 flex-wrap'
+                    }
+                >
+                    <div className="flex-1 min-w-0">
                         <SessionStatusBar
                             nodeLabel={connectedNode || nodeAddress}
                             role={role}
@@ -147,7 +157,7 @@ const ConnectionBarComponent: FC<ConnectionBarProps> = ({
                         />
                     </div>
                     {!showFormWhenConnected && (
-                        <div style={styles.compactActions}>
+                        <div className="flex items-center gap-1.5 shrink-0">
                             {onResyncSSE && (
                                 <button
                                     type="button"
@@ -177,7 +187,7 @@ const ConnectionBarComponent: FC<ConnectionBarProps> = ({
                         </div>
                     )}
                     {showFormWhenConnected && (
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 6 }}>
+                        <div className="flex justify-end mt-1.5">
                             <button
                                 type="button"
                                 onClick={() => setShowFormWhenConnected(false)}
@@ -194,41 +204,3 @@ const ConnectionBarComponent: FC<ConnectionBarProps> = ({
 };
 
 export const ConnectionBar = memo(ConnectionBarComponent);
-
-const styles: Record<string, CSSProperties> = {
-    compactRow: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 10,
-        flexWrap: 'wrap',
-    },
-    compactActions: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 6,
-        flexShrink: 0,
-    },
-    disconnectBanner: {
-        marginTop: 10,
-        padding: '8px 11px',
-        borderRadius: 'var(--radius-md)',
-        backgroundColor: 'var(--badge-amber-bg)',
-        border: '1px solid var(--badge-amber-border)',
-        color: 'var(--badge-amber-text)',
-        fontSize: 12,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 10,
-    },
-    dismissBtn: {
-        background: 'transparent',
-        border: 'none',
-        color: 'inherit',
-        cursor: 'pointer',
-        padding: 2,
-        display: 'inline-flex',
-        flexShrink: 0,
-    },
-};

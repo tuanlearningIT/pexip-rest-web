@@ -1,4 +1,4 @@
-import { memo, type CSSProperties, type FC, type ReactNode } from 'react';
+import { memo, type FC, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Clock, GripVertical, Radio, Trash2, Tv, X } from 'lucide-react';
 import { Z_INDEX } from '@/styles/zIndex';
@@ -44,21 +44,21 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
     onClearSpotlights,
     onDismissNotice,
 }) => (
-    <div style={styles.wrap}>
-        <div style={styles.compactBar}>
-            <div style={{ ...styles.leftMeta, flex: 1, minWidth: 0 }}>
+    <div className="flex flex-col gap-[7px]">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
                 {layoutPickerSlot ?? (
-                    <span className="ops-badge ops-tabular" style={{ fontSize: 10.5 }}>
+                    <span className="ops-badge ops-tabular text-[10.5px]">
                         {snapshot.layout}
                     </span>
                 )}
                 {!isAdaptive && (
-                    <span style={styles.metaText} className="ops-tabular">
+                    <span className="ops-tabular text-xs text-[var(--text-secondary)]">
                         <b>{snapshot.active_slots.length}</b>/{snapshot.total_slots} ô
                     </span>
                 )}
                 {isAdaptive && (
-                    <span style={styles.metaText} className="ops-tabular">
+                    <span className="ops-tabular text-xs text-[var(--text-secondary)]">
                         AI Adaptive · <b>{snapshot.active_slots.length}</b> điểm cầu
                     </span>
                 )}
@@ -67,7 +67,7 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
                 ) : (
                     !isAdaptive &&
                     canControl && (
-                        <span style={styles.dragHint}>
+                        <span className="inline-flex items-center gap-[3px] text-[11px] text-[var(--text-dim)]">
                             <GripVertical size={11} color="var(--text-dim)" />
                             Kéo thả điểm cầu vào ô để ghim · Kéo ô ↔ ô để hoán đổi
                         </span>
@@ -78,7 +78,7 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
                 )}
             </div>
 
-            <div style={styles.rightActions}>
+            <div className="flex items-center gap-1.5 flex-wrap">
                 {onSyncMcuLayout && (
                     <button
                         type="button"
@@ -110,16 +110,16 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
         </div>
 
         {!compact && isAdaptive && (
-            <div style={styles.adaptiveModeBox}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: '1 1 300px' }}>
-                    <strong style={{ fontSize: 12, color: 'var(--text-primary)' }}>
+            <div className="flex items-center justify-between flex-wrap gap-2 px-3 py-2 bg-[var(--surface-sub)] border border-[var(--border-default)]">
+                <div className="flex flex-col gap-0.5 flex-[1_1_300px]">
+                    <strong className="text-xs text-[var(--text-primary)]">
                         Chế độ AI Adaptive Composition ({snapshot.layout})
                     </strong>
-                    <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                    <span className="text-[11.5px] text-[var(--text-secondary)]">
                         Pexip tự chia khung hình riêng cho từng điểm cầu. Chọn layout cố định nếu cần kéo thả Pin &amp; Spotlight đồng nhất.
                     </span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                <div className="flex items-center gap-1.5 flex-wrap">
                     {!liveMonitorActive && onStartLiveMonitor && (
                         <button
                             type="button"
@@ -146,8 +146,8 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
         )}
 
         {!isAdaptive && snapshot.queued_spotlight_uuids.length > 0 && (
-            <div style={styles.queueBanner}>
-                <Clock size={12} color="var(--badge-orange-text)" style={{ flexShrink: 0 }} />
+            <div className="flex items-center gap-2 px-2.5 py-1.5 bg-[var(--badge-orange-bg)] border border-[var(--badge-orange-border)] text-[var(--badge-orange-text)] text-[11.5px]">
+                <Clock size={12} color="var(--badge-orange-text)" className="shrink-0" />
                 <span>
                     <b>Hàng đợi Spotlight ({snapshot.queued_spotlight_uuids.length}):</b> Cả{' '}
                     <b>{snapshot.main_slot_count}</b> ô chính đã đầy — điểm cầu chờ sẽ tự lên ô chính khi tắt bớt 1 Spotlight.
@@ -161,26 +161,24 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
                 <div
                     role="status"
                     aria-live="polite"
+                    className={`fixed right-4 bottom-4 flex items-center justify-between gap-2.5 px-3 py-2 bg-[var(--surface-panel)] border border-[var(--border-default)] border-l-[3px] shadow-[var(--shadow-popover)] text-[length:var(--text-sm)] leading-snug ${
+                        dragNotice.tone === 'info'
+                            ? 'border-l-[var(--accent-primary)] text-[var(--text-primary)]'
+                            : 'border-l-[var(--status-danger)] text-[var(--badge-red-text)]'
+                    }`}
                     style={{
-                        ...styles.toastFloating,
-                        borderLeftColor:
-                            dragNotice.tone === 'info'
-                                ? 'var(--accent-primary)'
-                                : 'var(--status-danger)',
-                        color:
-                            dragNotice.tone === 'info'
-                                ? 'var(--text-primary)'
-                                : 'var(--badge-red-text)',
+                        zIndex: Z_INDEX.dialog,
+                        maxWidth: 'min(420px, calc(100vw / var(--ui-zoom, 1) - 32px))',
                     }}
                 >
-                    <span style={{ flex: 1, minWidth: 0 }}>{dragNotice.text}</span>
+                    <span className="flex-1 min-w-0">{dragNotice.text}</span>
                     {onDismissNotice && (
                         <button
                             type="button"
                             onClick={onDismissNotice}
                             aria-label="Đóng thông báo"
                             title="Đóng thông báo"
-                            style={styles.noticeCloseBtn}
+                            className="border-0 bg-transparent text-inherit opacity-75 p-0.5 inline-flex items-center justify-center cursor-pointer shrink-0"
                         >
                             <X size={13} />
                         </button>
@@ -192,94 +190,3 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
 );
 
 export const StageKpiBar = memo(StageKpiBarComponent);
-
-const styles: Record<string, CSSProperties> = {
-    wrap: {
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 7,
-    },
-    compactBar: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 8,
-        flexWrap: 'wrap',
-    },
-    leftMeta: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        flexWrap: 'wrap',
-    },
-    metaText: {
-        fontSize: 12,
-        color: 'var(--text-secondary)',
-    },
-    dragHint: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 3,
-        fontSize: 11,
-        color: 'var(--text-dim)',
-    },
-    rightActions: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 5,
-        flexWrap: 'wrap',
-    },
-    adaptiveModeBox: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: 8,
-        padding: '8px 11px',
-        borderRadius: 0,
-        backgroundColor: 'var(--surface-sub)',
-        border: '1px solid var(--border-default)',
-    },
-    toastFloating: {
-        position: 'fixed',
-        right: 16,
-        bottom: 16,
-        zIndex: Z_INDEX.dialog,
-        maxWidth: 'min(420px, calc(100vw / var(--ui-zoom, 1) - 32px))',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 10,
-        padding: '9px 12px',
-        backgroundColor: 'var(--surface-panel)',
-        border: '1px solid var(--border-default)',
-        borderLeftWidth: 3,
-        boxShadow: 'var(--shadow-popover)',
-        fontSize: 'var(--text-sm)',
-        lineHeight: 1.4,
-    },
-    noticeCloseBtn: {
-        border: 'none',
-        background: 'transparent',
-        color: 'inherit',
-        opacity: 0.78,
-        padding: 2,
-        borderRadius: 0,
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        cursor: 'pointer',
-        flexShrink: 0,
-    },
-    queueBanner: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 7,
-        padding: '6px 10px',
-        borderRadius: 0,
-        backgroundColor: 'var(--badge-orange-bg)',
-        border: '1px solid var(--badge-orange-border)',
-        color: 'var(--badge-orange-text)',
-        fontSize: 11.5,
-    },
-};

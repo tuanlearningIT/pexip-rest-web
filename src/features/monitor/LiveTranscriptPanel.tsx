@@ -1,7 +1,7 @@
 // Khung "Transcript trực tiếp" trong cột Giám sát: hiện từng câu nói ngay khi recorder nhận dạng xong
 // (chỉ chạy khi phòng đang ghi hình REC).
 
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type FC } from 'react';
 import {
     ArrowDown,
     Captions,
@@ -231,38 +231,36 @@ const LiveTranscriptPanelComponent: FC<Props> = ({ conferenceAlias, participants
     }
 
     return (
-        <div style={styles.wrap}>
-            <div className="rmx-pane-header" style={styles.header}>
+        <div className="flex flex-col bg-[var(--surface-panel)] min-w-0">
+            <div className="rmx-pane-header h-7 pl-2 pr-1.5 gap-1">
                 <button
                     type="button"
                     onClick={toggle}
-                    style={styles.toggleBtn}
+                    className="inline-flex items-center gap-1 border-0 bg-transparent text-[var(--text-primary)] text-[11.5px] font-bold p-0 cursor-pointer min-w-0 overflow-hidden"
                     title={collapsed ? 'Mở khung Transcript trực tiếp' : 'Thu gọn khung Transcript'}
                 >
                     {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-                    <Captions size={12} color="var(--text-accent)" />
-                    <span style={styles.titleText}>Transcript trực tiếp</span>
+                    <Captions size={12} className="text-[var(--text-accent)]" />
+                    <span className="truncate">Transcript trực tiếp</span>
                     {lines.length > 0 && (
-                        <span className="ops-tabular" style={styles.countText}>
+                        <span className="ops-tabular text-[10px] font-semibold text-[var(--text-muted)] shrink-0">
                             ({lines.length})
                         </span>
                     )}
                 </button>
 
-                <div style={styles.headerRight}>
-                    <span className={statusBadge.cls} style={styles.statusBadge} title={st.message}>
-                        {isRecording && st.state === 'on' && <span style={styles.liveDot} />}
+                <div className="inline-flex items-center gap-[3px] shrink-0">
+                    <span className={`${statusBadge.cls} text-[9.5px] px-[5px] py-[1px] gap-1`} title={st.message}>
+                        {isRecording && st.state === 'on' && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--status-success)] shrink-0" />
+                        )}
                         {statusBadge.text}
                     </span>
                     {!collapsed && lines.length > 0 && (
                         <>
                             <button
                                 type="button"
-                                className="ops-icon-btn"
-                                style={{
-                                    ...styles.hdrIconBtn,
-                                    color: copied ? 'var(--badge-emerald-text)' : undefined,
-                                }}
+                                className={`ops-icon-btn w-5 h-5 border-0 ${copied ? 'text-[var(--badge-emerald-text)]' : ''}`}
                                 onClick={handleCopy}
                                 title={copied ? 'Đã sao chép toàn bộ' : 'Sao chép toàn bộ transcript'}
                             >
@@ -270,8 +268,7 @@ const LiveTranscriptPanelComponent: FC<Props> = ({ conferenceAlias, participants
                             </button>
                             <button
                                 type="button"
-                                className="ops-icon-btn"
-                                style={styles.hdrIconBtn}
+                                className="ops-icon-btn w-5 h-5 border-0"
                                 onClick={download}
                                 title="Tải file .txt"
                             >
@@ -286,15 +283,14 @@ const LiveTranscriptPanelComponent: FC<Props> = ({ conferenceAlias, participants
                 <>
                     {/* Thanh điều khiển nhanh: Bật/tắt phụ đề 1-click + Cài đặt + Lọc nhanh */}
                     {(conf || lines.length > 0) && (
-                        <div style={styles.controlBar}>
+                        <div className="flex items-center gap-1 px-1.5 py-1 border-b border-[var(--border-subtle)] bg-[var(--surface-sub)] min-w-0">
                             {conf && (
-                                <div style={styles.captionGroup}>
+                                <div className="inline-flex items-center gap-0.5 shrink-0">
                                     <button
                                         type="button"
                                         disabled={!canControl || captionBusy}
                                         onClick={() => void handleQuickToggleCaption()}
-                                        className={`ops-btn ops-btn--xs ${room.captions.enabled ? 'ops-btn--red-soft' : ''}`}
-                                        style={styles.captionToggleBtn}
+                                        className={`ops-btn ops-btn--xs h-[22px] px-1.5 text-[10.5px] ${room.captions.enabled ? 'ops-btn--red-soft' : ''}`}
                                         title={
                                             room.captions.enabled
                                                 ? 'Tắt phụ đề đang hiện trên layout cuộc họp'
@@ -307,8 +303,7 @@ const LiveTranscriptPanelComponent: FC<Props> = ({ conferenceAlias, participants
                                     </button>
                                     <button
                                         type="button"
-                                        className={`ops-icon-btn${showCaptionOpts ? ' ops-icon-btn--active' : ''}`}
-                                        style={styles.settingsBtn}
+                                        className={`ops-icon-btn w-[22px] h-[22px]${showCaptionOpts ? ' ops-icon-btn--active' : ''}`}
                                         onClick={() => setShowCaptionOpts((v) => !v)}
                                         title="Cài đặt phụ đề trên layout"
                                         aria-expanded={showCaptionOpts}
@@ -319,11 +314,10 @@ const LiveTranscriptPanelComponent: FC<Props> = ({ conferenceAlias, participants
                             )}
 
                             {lines.length > 0 && (
-                                <div className="ops-search-box" style={styles.searchBox}>
-                                    <Search size={10.5} color="var(--text-dim)" style={{ flexShrink: 0 }} />
+                                <div className="ops-search-box flex-1 min-w-0 h-[22px] px-[5px] gap-1">
+                                    <Search size={10.5} className="text-[var(--text-dim)] shrink-0" />
                                     <input
-                                        className="ops-bare-input"
-                                        style={styles.searchInput}
+                                        className="ops-bare-input text-[11px]"
                                         value={search}
                                         onChange={(e) => setSearch(e.target.value)}
                                         placeholder="Lọc nội dung..."
@@ -354,12 +348,21 @@ const LiveTranscriptPanelComponent: FC<Props> = ({ conferenceAlias, participants
                     )}
 
                     {empty ? (
-                        <div style={styles.empty}>{empty}</div>
+                        <div className="p-2.5 text-[11px] leading-[1.45] text-[var(--text-muted)] text-center">
+                            {empty}
+                        </div>
                     ) : (
-                        <div style={styles.listWrap}>
-                            <div ref={listRef} style={styles.list} onScroll={onScroll} aria-live="polite">
+                        <div className="relative min-w-0">
+                            <div
+                                ref={listRef}
+                                className="min-h-[68px] max-h-[196px] overflow-y-auto py-[3px] text-[11.5px] leading-[1.42] text-[var(--text-primary)]"
+                                onScroll={onScroll}
+                                aria-live="polite"
+                            >
                                 {filteredLines.length === 0 ? (
-                                    <div style={styles.empty}>Không tìm thấy câu khớp "{search.trim()}".</div>
+                                    <div className="p-2.5 text-[11px] leading-[1.45] text-[var(--text-muted)] text-center">
+                                        Không tìm thấy câu khớp "{search.trim()}".
+                                    </div>
                                 ) : (
                                     filteredLines.map((l, i) => (
                                         <Line
@@ -370,14 +373,17 @@ const LiveTranscriptPanelComponent: FC<Props> = ({ conferenceAlias, participants
                                         />
                                     ))
                                 )}
-                                {st.state === 'lagging' && <div style={styles.note}>{st.message}</div>}
+                                {st.state === 'lagging' && (
+                                    <div className="px-2 py-1 text-[10.5px] text-[var(--badge-amber-text)]">
+                                        {st.message}
+                                    </div>
+                                )}
                             </div>
 
                             {!follow && !search.trim() && (
                                 <button
                                     type="button"
-                                    className="ops-btn ops-btn--xs ops-btn--primary"
-                                    style={styles.jumpBtn}
+                                    className="ops-btn ops-btn--xs ops-btn--primary absolute right-2.5 bottom-1.5 h-[21px] px-[7px] text-[10px] shadow-[var(--shadow-popover)]"
                                     onClick={() => setFollow(true)}
                                     title="Cuộn xuống câu mới nhất"
                                 >
@@ -402,16 +408,23 @@ const Line = memo(function LiveTranscriptLine({
     onPickSpeaker: (name: string) => void;
 }) {
     return (
-        <div style={{ ...styles.line, ...(fresh ? styles.lineFresh : undefined) }}>
-            <span className="ops-mono ops-tabular" style={styles.time}>
+        <div
+            className={`flex items-baseline gap-1.5 px-2 py-[3px] border-l-2 transition-[background-color,border-color] duration-400 ease-in-out ${
+                fresh
+                    ? 'bg-[var(--badge-sky-bg)] border-l-[var(--accent-primary)]'
+                    : 'border-l-transparent'
+            }`}
+        >
+            <span className="ops-mono ops-tabular shrink-0 text-[9.5px] text-[var(--text-dim)]">
                 {hhmmss(line.localAt)}
             </span>
-            <span style={styles.textBody}>
+            <span className="min-w-0 break-words">
                 {line.speaker && (
                     <button
                         type="button"
                         onClick={() => onPickSpeaker(line.speaker!)}
-                        style={{ ...styles.speakerBtn, color: colorOf(line.speaker) }}
+                        className="inline border-0 bg-transparent p-0 mr-[5px] text-[length:inherit] font-bold cursor-pointer"
+                        style={{ color: colorOf(line.speaker) }}
                         title={`Lọc các câu nói của ${line.speaker}`}
                     >
                         {line.speaker}:
@@ -424,164 +437,3 @@ const Line = memo(function LiveTranscriptLine({
 });
 
 export const LiveTranscriptPanel = memo(LiveTranscriptPanelComponent);
-
-const styles: Record<string, CSSProperties> = {
-    wrap: {
-        display: 'flex',
-        flexDirection: 'column',
-        backgroundColor: 'var(--surface-panel)',
-        minWidth: 0,
-    },
-    header: {
-        height: 28,
-        padding: '0 6px 0 8px',
-        gap: 4,
-    },
-    toggleBtn: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 4,
-        border: 'none',
-        background: 'transparent',
-        color: 'var(--text-primary)',
-        fontSize: 11.5,
-        fontWeight: 700,
-        padding: 0,
-        cursor: 'pointer',
-        minWidth: 0,
-        overflow: 'hidden',
-    },
-    titleText: {
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        whiteSpace: 'nowrap',
-    },
-    countText: {
-        fontSize: 10,
-        fontWeight: 600,
-        color: 'var(--text-muted)',
-        flexShrink: 0,
-    },
-    headerRight: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 3,
-        flexShrink: 0,
-    },
-    statusBadge: {
-        fontSize: 9.5,
-        padding: '1px 5px',
-        gap: 4,
-    },
-    liveDot: {
-        width: 6,
-        height: 6,
-        borderRadius: '50%',
-        backgroundColor: 'var(--status-success)',
-        flexShrink: 0,
-    },
-    hdrIconBtn: {
-        width: 20,
-        height: 20,
-        border: 'none',
-    },
-    controlBar: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 4,
-        padding: '4px 6px',
-        borderBottom: '1px solid var(--border-subtle)',
-        backgroundColor: 'var(--surface-sub)',
-        minWidth: 0,
-    },
-    captionGroup: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 2,
-        flexShrink: 0,
-    },
-    captionToggleBtn: {
-        height: 22,
-        padding: '0 6px',
-        fontSize: 10.5,
-    },
-    settingsBtn: {
-        width: 22,
-        height: 22,
-    },
-    searchBox: {
-        flex: '1 1 0',
-        minWidth: 0,
-        height: 22,
-        padding: '0 5px',
-        gap: 4,
-    },
-    searchInput: {
-        fontSize: 11,
-    },
-    listWrap: {
-        position: 'relative',
-        minWidth: 0,
-    },
-    list: {
-        minHeight: 68,
-        maxHeight: 196,
-        overflowY: 'auto',
-        padding: '3px 0',
-        fontSize: 11.5,
-        lineHeight: 1.42,
-        color: 'var(--text-primary)',
-    },
-    line: {
-        display: 'flex',
-        alignItems: 'baseline',
-        gap: 6,
-        padding: '3px 8px',
-        borderLeft: '2px solid transparent',
-        transition: 'background-color 0.4s ease, border-color 0.4s ease',
-    },
-    lineFresh: {
-        backgroundColor: 'var(--badge-sky-bg)',
-        borderLeftColor: 'var(--accent-primary)',
-    },
-    time: {
-        flexShrink: 0,
-        fontSize: 9.5,
-        color: 'var(--text-dim)',
-    },
-    textBody: {
-        minWidth: 0,
-        wordBreak: 'break-word',
-    },
-    speakerBtn: {
-        display: 'inline',
-        border: 'none',
-        background: 'transparent',
-        padding: 0,
-        marginRight: 5,
-        fontSize: 'inherit',
-        fontWeight: 700,
-        cursor: 'pointer',
-    },
-    jumpBtn: {
-        position: 'absolute',
-        right: 10,
-        bottom: 6,
-        height: 21,
-        padding: '0 7px',
-        fontSize: 10,
-        boxShadow: 'var(--shadow-popover)',
-    },
-    empty: {
-        padding: '10px 10px',
-        fontSize: 11,
-        lineHeight: 1.45,
-        color: 'var(--text-muted)',
-        textAlign: 'center',
-    },
-    note: {
-        padding: '4px 8px',
-        fontSize: 10.5,
-        color: 'var(--badge-amber-text)',
-    },
-};

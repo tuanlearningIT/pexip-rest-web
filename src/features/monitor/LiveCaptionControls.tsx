@@ -1,6 +1,6 @@
 // Bảng cấu hình đưa transcript trực tiếp lên layout cuộc họp (banner Pexip).
 
-import { useState, type CSSProperties, type FC } from 'react';
+import { useState, type FC } from 'react';
 import type { LiveCaptionOptions, LiveCaptionState } from '@contracts/cluster';
 import { setCaptionState } from '@/context/liveTranscriptStore';
 import { opsApi } from '@/services';
@@ -54,8 +54,8 @@ export const LiveCaptionControls: FC<Props> = ({ conferenceId, state, canControl
     const disabled = !canControl || busy;
 
     return (
-        <div style={styles.box}>
-            <div style={styles.topRow}>
+        <div className="flex flex-col gap-1.5 px-2 py-[7px] text-[11px] text-[var(--text-secondary)] border-b border-[var(--border-subtle)] bg-[var(--surface-sub)]">
+            <div className="flex items-center justify-between gap-1.5 flex-wrap">
                 <button
                     type="button"
                     disabled={disabled}
@@ -70,7 +70,7 @@ export const LiveCaptionControls: FC<Props> = ({ conferenceId, state, canControl
                     {state.enabled ? 'Tắt phụ đề' : 'Bật phụ đề lên layout'}
                 </button>
                 {state.enabled && state.by && (
-                    <span style={styles.meta}>
+                    <span className="text-[10.5px] text-[var(--text-muted)]">
                         {state.by}
                         {state.since
                             ? ` · ${new Date(state.since).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
@@ -79,17 +79,22 @@ export const LiveCaptionControls: FC<Props> = ({ conferenceId, state, canControl
                 )}
             </div>
 
-            {!canControl && <div style={styles.meta}>Chỉ operator / admin mới bật được phụ đề.</div>}
+            {!canControl && (
+                <div className="text-[10.5px] text-[var(--text-muted)]">
+                    Chỉ operator / admin mới bật được phụ đề.
+                </div>
+            )}
             {canControl && !isRecording && !state.enabled && (
-                <div style={styles.meta}>Cần bật ghi hình (REC) để nhận lời nói làm phụ đề.</div>
+                <div className="text-[10.5px] text-[var(--text-muted)]">
+                    Cần bật ghi hình (REC) để nhận lời nói làm phụ đề.
+                </div>
             )}
 
-            <div style={styles.grid2}>
-                <label style={styles.field}>
-                    <span style={styles.label}>Giữ chữ</span>
+            <div className="grid grid-cols-2 gap-1.5">
+                <label className="flex flex-col gap-0.5 min-w-0">
+                    <span className="text-[10px] font-semibold text-[var(--text-muted)]">Giữ chữ</span>
                     <select
-                        className="ops-select ops-select--sm"
-                        style={styles.ctrl}
+                        className="ops-select ops-select--sm w-full h-6 text-[11px] px-1.5"
                         value={opts.holdSeconds}
                         disabled={disabled}
                         onChange={(e) => change({ holdSeconds: Number(e.target.value) })}
@@ -102,11 +107,10 @@ export const LiveCaptionControls: FC<Props> = ({ conferenceId, state, canControl
                     </select>
                 </label>
 
-                <label style={styles.field}>
-                    <span style={styles.label}>Độ dài tối đa</span>
+                <label className="flex flex-col gap-0.5 min-w-0">
+                    <span className="text-[10px] font-semibold text-[var(--text-muted)]">Độ dài tối đa</span>
                     <select
-                        className="ops-select ops-select--sm"
-                        style={styles.ctrl}
+                        className="ops-select ops-select--sm w-full h-6 text-[11px] px-1.5"
                         value={opts.maxChars}
                         disabled={disabled}
                         onChange={(e) => change({ maxChars: Number(e.target.value) })}
@@ -123,11 +127,10 @@ export const LiveCaptionControls: FC<Props> = ({ conferenceId, state, canControl
                 </label>
             </div>
 
-            <label style={styles.field}>
-                <span style={styles.label}>Tiền tố hiển thị</span>
+            <label className="flex flex-col gap-0.5 min-w-0">
+                <span className="text-[10px] font-semibold text-[var(--text-muted)]">Tiền tố hiển thị</span>
                 <input
-                    className="ops-input ops-input--sm"
-                    style={styles.ctrl}
+                    className="ops-input ops-input--sm w-full h-6 text-[11px] px-1.5"
                     value={opts.prefix}
                     maxLength={40}
                     disabled={disabled}
@@ -139,7 +142,7 @@ export const LiveCaptionControls: FC<Props> = ({ conferenceId, state, canControl
                 />
             </label>
 
-            <label style={styles.checkRow}>
+            <label className="inline-flex items-center gap-[5px] text-[10.5px] text-[var(--text-secondary)] cursor-pointer">
                 <input
                     type="checkbox"
                     checked={opts.showSpeaker !== false}
@@ -149,7 +152,7 @@ export const LiveCaptionControls: FC<Props> = ({ conferenceId, state, canControl
                 <span>Hiện tên người nói phía trước (VD: tun: ...)</span>
             </label>
 
-            <label style={styles.checkRow}>
+            <label className="inline-flex items-center gap-[5px] text-[10.5px] text-[var(--text-secondary)] cursor-pointer">
                 <input
                     type="checkbox"
                     checked={opts.restoreBanner}
@@ -159,98 +162,25 @@ export const LiveCaptionControls: FC<Props> = ({ conferenceId, state, canControl
                 <span>Trả lại banner cũ khi tắt phụ đề</span>
             </label>
 
-            {(err || state.error) && <div style={styles.err}>{err ?? state.error}</div>}
+            {(err || state.error) && (
+                <div className="text-[10.5px] text-[var(--badge-red-text)] bg-[var(--badge-red-bg)] border border-[var(--badge-red-border)] px-1.5 py-[3px]">
+                    {err ?? state.error}
+                </div>
+            )}
 
             {state.enabled && state.showing && (
-                <div style={styles.preview} title="Nội dung đang hiển thị trên layout Pexip">
-                    <span style={styles.previewLabel}>Đang hiện trên layout</span>
-                    <span style={styles.previewText}>{state.showing}</span>
+                <div
+                    className="flex flex-col gap-[1px] px-[7px] py-1 bg-[var(--surface-panel)] border border-[var(--border-subtle)] border-l-2 border-l-[var(--accent-primary)]"
+                    title="Nội dung đang hiển thị trên layout Pexip"
+                >
+                    <span className="text-[9.5px] font-bold uppercase tracking-[0.03em] text-[var(--text-muted)]">
+                        Đang hiện trên layout
+                    </span>
+                    <span className="text-[11.5px] text-[var(--text-primary)] leading-[1.35]">
+                        {state.showing}
+                    </span>
                 </div>
             )}
         </div>
     );
-};
-
-const styles: Record<string, CSSProperties> = {
-    box: {
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
-        padding: '7px 8px',
-        fontSize: 11,
-        color: 'var(--text-secondary)',
-        borderBottom: '1px solid var(--border-subtle)',
-        backgroundColor: 'var(--surface-sub)',
-    },
-    topRow: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 6,
-        flexWrap: 'wrap',
-    },
-    grid2: {
-        display: 'grid',
-        gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
-        gap: 6,
-    },
-    field: {
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 2,
-        minWidth: 0,
-    },
-    label: {
-        fontSize: 10,
-        fontWeight: 600,
-        color: 'var(--text-muted)',
-    },
-    ctrl: {
-        width: '100%',
-        height: 24,
-        fontSize: 11,
-        padding: '0 6px',
-    },
-    checkRow: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 5,
-        fontSize: 10.5,
-        color: 'var(--text-secondary)',
-        cursor: 'pointer',
-    },
-    meta: {
-        fontSize: 10.5,
-        color: 'var(--text-muted)',
-    },
-    err: {
-        fontSize: 10.5,
-        color: 'var(--badge-red-text)',
-        backgroundColor: 'var(--badge-red-bg)',
-        border: '1px solid var(--badge-red-border)',
-        borderRadius: 'var(--radius-sm)',
-        padding: '3px 6px',
-    },
-    preview: {
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 1,
-        padding: '4px 7px',
-        borderRadius: 'var(--radius-sm)',
-        backgroundColor: 'var(--surface-panel)',
-        border: '1px solid var(--border-subtle)',
-        borderLeft: '2px solid var(--accent-primary)',
-    },
-    previewLabel: {
-        fontSize: 9.5,
-        fontWeight: 700,
-        textTransform: 'uppercase',
-        letterSpacing: '0.03em',
-        color: 'var(--text-muted)',
-    },
-    previewText: {
-        fontSize: 11.5,
-        color: 'var(--text-primary)',
-        lineHeight: 1.35,
-    },
 };

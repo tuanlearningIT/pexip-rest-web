@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type CSSProperties, type FC, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, type FC, type ReactNode } from 'react';
 import {
     BookUser,
     CalendarClock,
@@ -121,12 +121,14 @@ const NAV_MODULES: ReadonlyArray<NavModuleDef> = [
 interface AdminModalShellProps {
     moduleKey: AdminModuleKey;
     onSelectModule?: (key: AdminModuleKey) => void;
+    onOpenCalendar?: () => void;
     onClose: () => void;
 }
 
 export const AdminModalShell: FC<AdminModalShellProps> = ({
     moduleKey,
     onSelectModule,
+    onOpenCalendar,
     onClose,
 }) => {
     const { hasPerm } = useOpsAuth();
@@ -152,15 +154,18 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
     const activeKey = currentDef?.key ?? moduleKey;
 
     return (
-        <div className="ops-modal-overlay" style={styles.overlay} onClick={onClose}>
+        <div
+            className="ops-modal-overlay"
+            style={{ zIndex: Z_INDEX.modal }}
+            onClick={onClose}
+        >
             <div
-                className="ops-panel ops-admin-window"
+                className="ops-panel ops-admin-window shadow-[var(--shadow-popover)]"
                 data-testid="admin-modal"
-                style={styles.window}
                 onClick={(e) => e.stopPropagation()}
             >
                 <aside className="ops-admin-sidebar">
-                    <div className="rmx-pane-header" style={styles.sidebarHead}>
+                    <div className="rmx-pane-header h-11 px-3.5 justify-start gap-2 text-xs font-bold">
                         <Settings size={14} color="var(--text-accent)" />
                         <span>Trung tâm Quản trị</span>
                     </div>
@@ -172,16 +177,17 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
                                     key={m.key}
                                     type="button"
                                     onClick={() => onSelectModule?.(m.key)}
-                                    className="ops-menu-item"
-                                    style={{
-                                        ...styles.navItem,
-                                        backgroundColor: isSelected ? 'var(--surface-tab-active)' : undefined,
-                                        borderColor: isSelected ? 'var(--badge-sky-border)' : 'transparent',
-                                        color: isSelected ? 'var(--text-primary)' : 'var(--text-muted)',
-                                        fontWeight: isSelected ? 700 : 500,
-                                    }}
+                                    className={`ops-menu-item flex items-center gap-2 px-2.5 py-2 border text-xs cursor-pointer text-left w-full ${
+                                        isSelected
+                                            ? 'bg-[var(--surface-tab-active)] border-[var(--badge-sky-border)] text-[var(--text-primary)] font-bold'
+                                            : 'bg-transparent border-transparent text-[var(--text-muted)] font-medium'
+                                    }`}
                                 >
-                                    <span style={{ color: isSelected ? 'var(--text-accent)' : 'var(--text-dim)', display: 'inline-flex' }}>
+                                    <span
+                                        className={`inline-flex ${
+                                            isSelected ? 'text-[var(--text-accent)]' : 'text-[var(--text-dim)]'
+                                        }`}
+                                    >
                                         {m.icon}
                                     </span>
                                     <span>{m.label}</span>
@@ -191,27 +197,43 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
                     </div>
                 </aside>
 
-                <div style={styles.mainPane}>
-                    <div style={styles.header}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <span style={{ color: 'var(--text-accent)', display: 'inline-flex' }}>
+                <div className="flex flex-col min-w-0 min-h-0 overflow-hidden bg-[var(--surface-panel)]">
+                    <div className="h-[var(--modal-header-h)] px-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2.5 shrink-0 bg-[var(--surface-sub)]">
+                        <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-[var(--text-accent)] inline-flex shrink-0">
                                 {currentDef?.icon}
                             </span>
-                            <strong style={{ fontSize: 14, color: 'var(--text-primary)' }}>
+                            <strong className="text-sm text-[var(--text-primary)] truncate">
                                 {currentDef?.title}
                             </strong>
                         </div>
-                        <button type="button" onClick={onClose} className="ops-btn ops-btn--sm" title="Đóng (Esc)">
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="ops-btn ops-btn--sm"
+                            title="Đóng (Esc)"
+                        >
                             <X size={13} /> Đóng
                         </button>
                     </div>
-                    <div style={styles.body}>
+                    <div className="flex-1 min-h-0 overflow-y-auto p-4">
                         <Suspense fallback={null}>
                             {activeKey === 'recordings' && <LazyRecordingsView />}
                             {activeKey === 'audit' && <LazyAuditView />}
                             {activeKey === 'users' && <LazyUsersView />}
                             {activeKey === 'vmr' && <LazyVmrManagerView />}
-                            {activeKey === 'schedule' && <LazySchedulerView />}
+                            {activeKey === 'schedule' && (
+                                <LazySchedulerView
+                                    onOpenCalendar={
+                                        onOpenCalendar
+                                            ? () => {
+                                                  onClose();
+                                                  onOpenCalendar();
+                                              }
+                                            : undefined
+                                    }
+                                />
+                            )}
                             {activeKey === 'addressbook' && <LazyAddressBookAdminView />}
                             {activeKey === 'templates' && <LazyTemplatesAdminView />}
                             {activeKey === 'cdr' && <LazyCdrHistoryView />}
@@ -222,55 +244,4 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
             </div>
         </div>
     );
-};
-
-const styles: Record<string, CSSProperties> = {
-    overlay: {
-        zIndex: Z_INDEX.modal,
-    },
-    window: {
-        boxShadow: 'var(--shadow-popover)',
-        borderRadius: 'var(--radius-xl)',
-    },
-    sidebarHead: {
-        height: 44,
-        padding: '0 14px',
-        justifyContent: 'flex-start',
-        gap: 7,
-        fontSize: 12,
-        fontWeight: 700,
-    },
-    navItem: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        padding: '8px 10px',
-        borderRadius: 'var(--radius-md)',
-        border: '1px solid transparent',
-        fontSize: 12,
-        cursor: 'pointer',
-        textAlign: 'left',
-        width: '100%',
-    },
-    mainPane: {
-        display: 'flex',
-        flexDirection: 'column',
-        minWidth: 0,
-        minHeight: 0,
-    },
-    header: {
-        height: 44,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '0 16px',
-        borderBottom: '1px solid var(--border-subtle)',
-        backgroundColor: 'var(--surface-sub)',
-        flexShrink: 0,
-    },
-    body: {
-        padding: 16,
-        overflowY: 'auto',
-        flex: 1,
-    },
 };

@@ -1,4 +1,4 @@
-import { memo, type CSSProperties, type FC } from 'react';
+import { memo, type FC } from 'react';
 import { Activity, LogIn, LogOut, RefreshCw, Wifi, WifiOff } from 'lucide-react';
 
 interface ConnectionFormProps {
@@ -21,6 +21,9 @@ interface ConnectionFormProps {
     onReleaseToken: () => void;
 }
 
+const FIELD_GROUP_CLASS = 'flex flex-col gap-1';
+const FIELD_LABEL_CLASS = 'text-[11px] font-semibold text-[var(--text-muted)]';
+
 export const ConnectionForm: FC<ConnectionFormProps> = memo(
     ({
         nodeAddress,
@@ -41,45 +44,41 @@ export const ConnectionForm: FC<ConnectionFormProps> = memo(
         onResyncSSE,
         onReleaseToken,
     }) => (
-        <div style={styles.row}>
-            <div style={styles.fieldGroup}>
-                <label style={styles.fieldLabel}>Node IP</label>
+        <div className="flex items-end gap-2.5 flex-wrap">
+            <div className={FIELD_GROUP_CLASS}>
+                <label className={FIELD_LABEL_CLASS}>Node IP</label>
                 <input
-                    className="ops-input"
-                    style={{ width: 135 }}
+                    className="ops-input w-[135px]"
                     value={nodeAddress}
                     onChange={(e) => setNodeAddress(e.target.value)}
                     placeholder="VD: 10.9.30.12"
                     disabled={Boolean(token)}
                 />
             </div>
-            <div style={styles.fieldGroup}>
-                <label style={styles.fieldLabel}>Room Alias</label>
+            <div className={FIELD_GROUP_CLASS}>
+                <label className={FIELD_LABEL_CLASS}>Room Alias</label>
                 <input
-                    className="ops-input"
-                    style={{ width: 120 }}
+                    className="ops-input w-[120px]"
                     value={conferenceAlias}
                     onChange={(e) => setConferenceAlias(e.target.value)}
                     placeholder="VMR Alias"
                     disabled={Boolean(token)}
                 />
             </div>
-            <div style={styles.fieldGroup}>
-                <label style={styles.fieldLabel}>Tên vận hành</label>
+            <div className={FIELD_GROUP_CLASS}>
+                <label className={FIELD_LABEL_CLASS}>Tên vận hành</label>
                 <input
-                    className="ops-input"
-                    style={{ width: 165 }}
+                    className="ops-input w-[165px]"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="VD: Meeting_Operator"
                     disabled={Boolean(token)}
                 />
             </div>
-            <div style={styles.fieldGroup}>
-                <label style={styles.fieldLabel}>Host PIN</label>
+            <div className={FIELD_GROUP_CLASS}>
+                <label className={FIELD_LABEL_CLASS}>Host PIN</label>
                 <input
-                    className="ops-input"
-                    style={{ width: 92 }}
+                    className="ops-input w-[92px]"
                     type="password"
                     value={pin}
                     onChange={(e) => setPin(e.target.value)}
@@ -88,7 +87,7 @@ export const ConnectionForm: FC<ConnectionFormProps> = memo(
                 />
             </div>
 
-            <div style={styles.actionRow}>
+            <div className="flex items-center gap-[7px] flex-wrap">
                 {!token ? (
                     <button
                         type="button"
@@ -145,10 +144,3 @@ export const ConnectionForm: FC<ConnectionFormProps> = memo(
         </div>
     )
 );
-
-const styles: Record<string, CSSProperties> = {
-    row: { display: 'flex', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' },
-    fieldGroup: { display: 'flex', flexDirection: 'column', gap: 4 },
-    fieldLabel: { fontSize: 11, fontWeight: 600, color: 'var(--text-muted)' },
-    actionRow: { display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' },
-};

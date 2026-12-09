@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type FC } from 'react';
+import { useEffect, useState, type FC } from 'react';
 import { Save, Settings, X } from 'lucide-react';
 import { useOpsAuth } from '@/context/OpsBackendContext';
 import { opsApi } from '@/services';
@@ -50,11 +50,15 @@ export const SettingsModal: FC<SettingsModalProps> = ({ onClose }) => {
             aria-label="Cài đặt Vận hành"
             onClick={onClose}
         >
-            <div className="ops-panel" style={styles.modal} onClick={(e) => e.stopPropagation()}>
-                <div style={styles.header}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <Settings size={15} color="var(--text-accent)" />
-                        <strong style={{ fontSize: 14, color: 'var(--text-primary)' }}>
+            <div
+                className="ops-panel w-full max-w-[440px] overflow-y-auto p-4 flex flex-col gap-3"
+                style={{ maxHeight: 'calc(92vh / var(--ui-zoom, 1))' }}
+                onClick={(e) => e.stopPropagation()}
+            >
+                <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                        <Settings size={15} className="text-[var(--text-accent)]" />
+                        <strong className="text-[14px] text-[var(--text-primary)]">
                             Cài đặt Vận hành
                         </strong>
                     </div>
@@ -63,8 +67,8 @@ export const SettingsModal: FC<SettingsModalProps> = ({ onClose }) => {
                     </button>
                 </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                <div className="flex flex-col gap-1.5">
+                    <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
                         Thời gian giữ dòng điểm cầu đã ngắt kết nối để Gọi lại (phút)
                     </label>
                     <input
@@ -75,14 +79,14 @@ export const SettingsModal: FC<SettingsModalProps> = ({ onClose }) => {
                         value={retentionMinutes}
                         onChange={(e) => setRetentionMinutes(e.target.value)}
                     />
-                    <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                    <span className="text-[11.5px] text-[var(--text-muted)]">
                         Nhập <b>0</b> để giữ đến khi cuộc họp kết thúc; mặc định 30 phút (tối đa 1440 phút).
                     </span>
                 </div>
 
                 {error && <div className="ops-error-box">{error}</div>}
 
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <div className="flex justify-end gap-2">
                     <button type="button" onClick={onClose} className="ops-btn ops-btn--sm">
                         Hủy
                     </button>
@@ -98,18 +102,4 @@ export const SettingsModal: FC<SettingsModalProps> = ({ onClose }) => {
             </div>
         </div>
     );
-};
-
-const styles: Record<string, CSSProperties> = {
-    modal: {
-        width: '100%',
-        maxWidth: 440,
-        maxHeight: 'calc(92vh / var(--ui-zoom, 1))',
-        overflowY: 'auto',
-        padding: 'var(--space-4)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 'var(--space-3)',
-    },
-    header: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' },
 };

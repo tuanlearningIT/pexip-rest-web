@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type CSSProperties, type FC } from 'react';
+import { lazy, Suspense, useState, type FC } from 'react';
 import { FileClock, Film, History, KeyRound, LogOut, Moon, Radio, Sun } from 'lucide-react';
 import { ROLE_LABELS } from '@contracts/recording';
 import { useOpsAuth } from '@/context/OpsBackendContext';
@@ -33,30 +33,33 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
     const toggleTheme = () => onSelectTheme(theme === 'dark' ? 'light' : 'dark');
 
     return (
-        <div style={styles.portalShell}>
+        <div className="h-full overflow-y-auto flex flex-col bg-[var(--bg-canvas)]">
             <header className="ops-portal-topbar">
-                <div style={styles.brandLeft}>
+                <div className="flex items-center gap-2">
                     {branding.logoUrl ? (
-                        <img src={branding.logoUrl} alt={branding.appName} style={styles.logo} />
+                        <img
+                            src={branding.logoUrl}
+                            alt={branding.appName}
+                            className="w-7 h-7 object-contain"
+                        />
                     ) : (
-                        <div style={styles.emblem}>
+                        <div className="w-7 h-7 bg-[var(--badge-sky-bg)] border border-[var(--badge-sky-border)] flex items-center justify-center">
                             <Radio size={15} color="var(--text-accent)" />
                         </div>
                     )}
-                    <strong style={{ fontSize: 13.5, color: 'var(--text-primary)' }}>
+                    <strong className="text-[13.5px] text-[var(--text-primary)]">
                         {branding.appName}
                     </strong>
                     <span className="ops-badge ops-badge--sky">Cổng Tra cứu</span>
                 </div>
 
-                <nav style={styles.navTabs} role="tablist">
+                <nav className="flex items-center h-full gap-1 overflow-x-auto max-w-full" role="tablist">
                     <button
                         type="button"
                         role="tab"
                         aria-selected={tab === 'recordings'}
                         onClick={() => setTab('recordings')}
-                        className={`ops-workbench-tab${tab === 'recordings' ? ' ops-workbench-tab--active' : ''}`}
-                        style={{ height: '100%' }}
+                        className={`ops-workbench-tab h-full${tab === 'recordings' ? ' ops-workbench-tab--active' : ''}`}
                     >
                         <Film size={13} /> Bản ghi hình
                     </button>
@@ -67,8 +70,7 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
                                 role="tab"
                                 aria-selected={tab === 'audit'}
                                 onClick={() => setTab('audit')}
-                                className={`ops-workbench-tab${tab === 'audit' ? ' ops-workbench-tab--active' : ''}`}
-                                style={{ height: '100%' }}
+                                className={`ops-workbench-tab h-full${tab === 'audit' ? ' ops-workbench-tab--active' : ''}`}
                             >
                                 <FileClock size={13} /> Nhật ký kiểm toán
                             </button>
@@ -77,8 +79,7 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
                                 role="tab"
                                 aria-selected={tab === 'cdr'}
                                 onClick={() => setTab('cdr')}
-                                className={`ops-workbench-tab${tab === 'cdr' ? ' ops-workbench-tab--active' : ''}`}
-                                style={{ height: '100%' }}
+                                className={`ops-workbench-tab h-full${tab === 'cdr' ? ' ops-workbench-tab--active' : ''}`}
                             >
                                 <History size={13} /> Lịch sử CDR
                             </button>
@@ -86,7 +87,7 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
                     )}
                 </nav>
 
-                <div style={styles.rightActions}>
+                <div className="flex items-center gap-2">
                     <button
                         type="button"
                         onClick={toggleTheme}
@@ -101,15 +102,17 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
                     </button>
 
                     {user && (
-                        <div style={styles.userBox} title={ROLE_LABELS[user.role]}>
-                            <strong style={{ fontSize: 12, color: 'var(--text-primary)' }}>
+                        <div
+                            className="inline-flex items-center gap-1.5 py-0.5 pr-1.5 pl-2.5 bg-[var(--surface-sub)] border border-[var(--border-subtle)]"
+                            title={ROLE_LABELS[user.role]}
+                        >
+                            <strong className="text-xs text-[var(--text-primary)]">
                                 {user.displayName}
                             </strong>
                             <button
                                 type="button"
                                 onClick={() => setShowChangePw(true)}
-                                className="ops-icon-btn"
-                                style={{ width: 24, height: 24 }}
+                                className="ops-icon-btn w-6 h-6"
                                 title="Đổi mật khẩu"
                             >
                                 <KeyRound size={12} />
@@ -117,8 +120,7 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
                             <button
                                 type="button"
                                 onClick={() => void logout()}
-                                className="ops-icon-btn"
-                                style={{ width: 24, height: 24, color: 'var(--badge-red-text)' }}
+                                className="ops-icon-btn w-6 h-6 text-[var(--badge-red-text)]"
                                 title="Đăng xuất"
                             >
                                 <LogOut size={12} />
@@ -128,8 +130,8 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
                 </div>
             </header>
 
-            <main style={styles.mainWrap}>
-                <div className="ops-panel" style={styles.contentCard}>
+            <main className="flex-1 p-4 flex justify-center">
+                <div className="ops-panel w-full max-w-[1320px] p-4 min-h-0">
                     <Suspense fallback={null}>
                         {tab === 'recordings' && <LazyRecordingsView />}
                         {tab === 'audit' && canAudit && <LazyAuditView />}
@@ -145,47 +147,4 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
             )}
         </div>
     );
-};
-
-const styles: Record<string, CSSProperties> = {
-    portalShell: {
-        height: '100%',
-        overflowY: 'auto',
-        display: 'flex',
-        flexDirection: 'column',
-        backgroundColor: 'var(--bg-canvas)',
-    },
-    brandLeft: { display: 'flex', alignItems: 'center', gap: 'var(--space-2)' },
-    navTabs: { display: 'flex', alignItems: 'center', height: '100%', gap: 'var(--space-1)', overflowX: 'auto', maxWidth: '100%' },
-    rightActions: { display: 'flex', alignItems: 'center', gap: 'var(--space-2)' },
-    emblem: {
-        width: 28,
-        height: 28,
-        borderRadius: 'var(--radius-sm)',
-        backgroundColor: 'var(--badge-sky-bg)',
-        border: '1px solid var(--badge-sky-border)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    logo: { width: 28, height: 28, borderRadius: 'var(--radius-sm)', objectFit: 'contain' },
-    userBox: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 6,
-        padding: '2px 6px 2px 10px',
-        borderRadius: 'var(--radius-full)',
-        backgroundColor: 'var(--surface-sub)',
-        border: '1px solid var(--border-subtle)',
-    },
-    mainWrap: {
-        flex: 1,
-        width: '100%',
-        maxWidth: 1440,
-        margin: '0 auto',
-        padding: '16px 20px 28px',
-    },
-    contentCard: {
-        padding: 16,
-    },
 };

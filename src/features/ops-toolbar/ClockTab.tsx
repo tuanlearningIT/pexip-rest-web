@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react';
 import { AlertTriangle, Clock, RefreshCw } from 'lucide-react';
 import type { ClockDraftState, ClockMode } from './clockTypes';
 
@@ -444,9 +444,9 @@ export const ClockTab: FC<ClockTabProps> = memo(
         const activeSecs = parseInt(draft.seconds, 10) || 0;
 
         return (
-            <div className="ops-subpanel" style={styles.sectionBox}>
+            <div className="ops-subpanel p-3 flex flex-col gap-2">
                 {/* Hàng 1: Chế độ & cấu hình thời gian / múi giờ */}
-                <div style={styles.row}>
+                <div className="flex items-center gap-2 flex-wrap">
                     <select
                         className="ops-select ops-select--sm"
                         value={draft.mode}
@@ -459,13 +459,12 @@ export const ClockTab: FC<ClockTabProps> = memo(
 
                     {draft.mode === 'remaining' && (
                         <>
-                            <div style={styles.inlineGroup}>
+                            <div className="inline-flex items-center gap-1.5">
                                 <input
                                     type="number"
                                     min={0}
                                     max={999}
-                                    className="ops-input ops-input--sm"
-                                    style={{ width: 64 }}
+                                    className="ops-input ops-input--sm w-16"
                                     value={draft.minutes}
                                     onChange={(e) =>
                                         onDraftChange((prev) => ({ ...prev, minutes: e.target.value }))
@@ -473,13 +472,12 @@ export const ClockTab: FC<ClockTabProps> = memo(
                                     placeholder="Phút"
                                     title="Số phút đếm ngược"
                                 />
-                                <span style={styles.unitText}>phút</span>
+                                <span className="text-[12px] text-[var(--text-muted)]">phút</span>
                                 <input
                                     type="number"
                                     min={0}
                                     max={59}
-                                    className="ops-input ops-input--sm"
-                                    style={{ width: 58 }}
+                                    className="ops-input ops-input--sm w-[58px]"
                                     value={draft.seconds}
                                     onChange={(e) =>
                                         onDraftChange((prev) => ({ ...prev, seconds: e.target.value }))
@@ -487,10 +485,10 @@ export const ClockTab: FC<ClockTabProps> = memo(
                                     placeholder="Giây"
                                     title="Số giây đếm ngược"
                                 />
-                                <span style={styles.unitText}>giây</span>
+                                <span className="text-[12px] text-[var(--text-muted)]">giây</span>
                             </div>
 
-                            <div style={styles.presetGroup} aria-label="Chọn nhanh thời gian đếm ngược">
+                            <div className="inline-flex items-center gap-1 flex-wrap" aria-label="Chọn nhanh thời gian đếm ngược">
                                 {COUNTDOWN_PRESETS_MIN.map((m) => {
                                     const isActive = activeMins === m && activeSecs === 0;
                                     return (
@@ -505,8 +503,7 @@ export const ClockTab: FC<ClockTabProps> = memo(
                                                     seconds: '0',
                                                 }))
                                             }
-                                            className={`ops-btn ops-btn--xs${isActive ? ' ops-btn--emerald-soft' : ''}`}
-                                            style={{ fontWeight: isActive ? 700 : 500 }}
+                                            className={`ops-btn ops-btn--xs ${isActive ? 'ops-btn--emerald-soft font-bold' : 'font-medium'}`}
                                         >
                                             {m}p
                                         </button>
@@ -533,7 +530,7 @@ export const ClockTab: FC<ClockTabProps> = memo(
                                 ))}
                             </select>
 
-                            <label style={styles.checkboxLabel}>
+                            <label className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)] cursor-pointer select-none">
                                 <input
                                     type="checkbox"
                                     checked={draft.showDate}
@@ -551,10 +548,9 @@ export const ClockTab: FC<ClockTabProps> = memo(
                 </div>
 
                 {/* Hàng 2: Prefix / Suffix & Nút thao tác */}
-                <div style={styles.row}>
+                <div className="flex items-center gap-2 flex-wrap">
                     <input
-                        className="ops-input ops-input--sm"
-                        style={{ flex: '1 1 180px', minWidth: 140 }}
+                        className="ops-input ops-input--sm flex-[1_1_180px] min-w-[140px]"
                         value={draft.prefix}
                         onChange={(e) =>
                             onDraftChange((prev) => ({
@@ -566,8 +562,7 @@ export const ClockTab: FC<ClockTabProps> = memo(
                         title="Pexip MCU giới hạn ~20 ký tự trên khung đồng hồ, vượt quá sẽ tự cắt '...'"
                     />
                     <input
-                        className="ops-input ops-input--sm"
-                        style={{ flex: '0 1 130px', minWidth: 100 }}
+                        className="ops-input ops-input--sm flex-[0_1_130px] min-w-[100px]"
                         value={draft.suffix}
                         onChange={(e) =>
                             onDraftChange((prev) => ({
@@ -578,7 +573,7 @@ export const ClockTab: FC<ClockTabProps> = memo(
                         placeholder="Hậu tố (Suffix)"
                     />
 
-                    <div style={styles.actionGroup}>
+                    <div className="inline-flex items-center gap-1.5 shrink-0">
                         <button
                             type="button"
                             disabled={busy}
@@ -611,8 +606,8 @@ export const ClockTab: FC<ClockTabProps> = memo(
                 </div>
 
                 {/* Hàng 3: Gợi ý prefix ngắn theo từng chế độ */}
-                <div style={styles.quickPrefixRow}>
-                    <span style={styles.unitText}>Mẫu tiền tố an toàn:</span>
+                <div className="flex items-center gap-[5px] flex-wrap">
+                    <span className="text-[12px] text-[var(--text-muted)]">Mẫu tiền tố an toàn:</span>
                     {quickPrefixes.map((item) => {
                         const selected = draft.prefix === item.val;
                         return (
@@ -623,8 +618,7 @@ export const ClockTab: FC<ClockTabProps> = memo(
                                 onClick={() =>
                                     onDraftChange((prev) => ({ ...prev, prefix: item.val }))
                                 }
-                                className={`ops-btn ops-btn--xs${selected ? ' ops-btn--emerald-soft' : ''}`}
-                                style={{ fontWeight: selected ? 700 : 500 }}
+                                className={`ops-btn ops-btn--xs ${selected ? 'ops-btn--emerald-soft font-bold' : 'font-medium'}`}
                             >
                                 {item.label}
                             </button>
@@ -633,10 +627,9 @@ export const ClockTab: FC<ClockTabProps> = memo(
                 </div>
 
                 {/* Hàng 4: Trạng thái hiện tại, bộ đếm ký tự & Xem trước chính xác theo HH:MM:SS */}
-                <div style={styles.metaRow}>
+                <div className="flex items-center gap-2 flex-wrap pt-0.5">
                     <span
-                        className={`ops-badge ${activeMode ? 'ops-badge--emerald' : ''}`}
-                        style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        className={`ops-badge text-[11px] inline-flex items-center gap-1 ${activeMode ? 'ops-badge--emerald' : ''}`}
                     >
                         <Clock size={11} />
                         {activeMode
@@ -648,20 +641,22 @@ export const ClockTab: FC<ClockTabProps> = memo(
                             : 'Đang tắt'}
                     </span>
 
-                    <span style={styles.previewText}>
-                        Xem trước: <code style={styles.previewCode}>{previewText}</code>
+                    <span className="text-[11.5px] text-[var(--text-muted)]">
+                        Xem trước:{' '}
+                        <code className="px-1.5 py-[1px] bg-[var(--surface-input)] border border-[var(--border-default)] text-[var(--text-primary)] font-[var(--font-mono,monospace)]">
+                            {previewText}
+                        </code>
                     </span>
 
                     <span
-                        className={`ops-badge ops-tabular ${isOverSafeLength ? 'ops-badge--amber' : ''}`}
-                        style={{ fontSize: 10.5 }}
+                        className={`ops-badge ops-tabular text-[10.5px] ${isOverSafeLength ? 'ops-badge--amber' : ''}`}
                         title="Ngưỡng an toàn trên Pexip MCU với font mặc định là ~20 ký tự"
                     >
                         {previewLength}/{PEXIP_CLOCK_SAFE_MAX_CHARS} ký tự
                     </span>
 
                     {isOverSafeLength && (
-                        <span style={styles.warnInline}>
+                        <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[var(--badge-amber-text)]">
                             <AlertTriangle size={12} />
                             <span>Quá dài — MCU sẽ cắt đuôi &quot;...&quot;</span>
                         </span>
@@ -670,21 +665,13 @@ export const ClockTab: FC<ClockTabProps> = memo(
 
                 {notice && (
                     <div
-                        style={{
-                            ...styles.noticeBar,
-                            borderColor:
-                                notice.tone === 'error'
-                                    ? 'var(--badge-red-border)'
-                                    : notice.tone === 'success'
-                                      ? 'var(--badge-emerald-border)'
-                                      : 'var(--border-default)',
-                            color:
-                                notice.tone === 'error'
-                                    ? 'var(--badge-red-text)'
-                                    : notice.tone === 'success'
-                                      ? 'var(--text-success)'
-                                      : 'var(--text-secondary)',
-                        }}
+                        className={`text-[12px] px-2.5 py-1.5 border bg-[var(--surface-input)] ${
+                            notice.tone === 'error'
+                                ? 'border-[var(--badge-red-border)] text-[var(--badge-red-text)]'
+                                : notice.tone === 'success'
+                                  ? 'border-[var(--badge-emerald-border)] text-[var(--text-success)]'
+                                  : 'border-[var(--border-default)] text-[var(--text-secondary)]'
+                        }`}
                     >
                         {notice.text}
                     </div>
@@ -693,57 +680,3 @@ export const ClockTab: FC<ClockTabProps> = memo(
         );
     }
 );
-
-const styles: Record<string, CSSProperties> = {
-    sectionBox: { padding: 12, display: 'flex', flexDirection: 'column', gap: 8 },
-    row: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-    inlineGroup: { display: 'inline-flex', alignItems: 'center', gap: 6 },
-    presetGroup: { display: 'inline-flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
-    actionGroup: { display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 },
-    unitText: { fontSize: 12, color: 'var(--text-muted)' },
-    checkboxLabel: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 6,
-        fontSize: 12,
-        color: 'var(--text-secondary)',
-        cursor: 'pointer',
-        userSelect: 'none',
-    },
-    quickPrefixRow: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 5,
-        flexWrap: 'wrap',
-    },
-    metaRow: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        flexWrap: 'wrap',
-        paddingTop: 2,
-    },
-    previewText: { fontSize: 11.5, color: 'var(--text-muted)' },
-    previewCode: {
-        padding: '1px 6px',
-        backgroundColor: 'var(--surface-input)',
-        border: '1px solid var(--border-default)',
-        borderRadius: 'var(--radius-sm, 0px)',
-        color: 'var(--text-primary)',
-        fontFamily: 'var(--font-mono, monospace)',
-    },
-    warnInline: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 4,
-        fontSize: 11.5,
-        fontWeight: 600,
-        color: 'var(--badge-amber-text)',
-    },
-    noticeBar: {
-        fontSize: 12,
-        padding: '6px 10px',
-        border: '1px solid var(--border-default)',
-        backgroundColor: 'var(--surface-input)',
-    },
-};

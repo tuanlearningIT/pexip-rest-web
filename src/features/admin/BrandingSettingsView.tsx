@@ -1,9 +1,12 @@
-import { useEffect, useState, type ChangeEvent, type CSSProperties, type FC } from 'react';
+import { useEffect, useState, type ChangeEvent, type FC } from 'react';
 import { Palette, Save, Upload } from 'lucide-react';
 import type { PexipIvrTheme } from '@contracts/cluster';
 import { useOpsAuth } from '@/context/OpsBackendContext';
 import { opsApi } from '@/services';
 import { getErrorMessage } from '@/utils/formatters';
+
+const FIELD_CLASS = 'flex flex-col gap-[5px]';
+const LABEL_CLASS = 'text-[11.5px] font-semibold text-[var(--text-secondary)]';
 
 export const BrandingSettingsView: FC = () => {
     const { branding, setBrandingLocal } = useOpsAuth();
@@ -74,37 +77,37 @@ export const BrandingSettingsView: FC = () => {
     };
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="ops-subpanel" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 11 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Palette size={15} color="var(--text-accent)" />
-                    <strong style={{ fontSize: 13, color: 'var(--text-primary)' }}>
+        <div className="flex flex-col gap-3">
+            <div className="ops-subpanel p-3.5 flex flex-col gap-[11px]">
+                <div className="flex items-center gap-2">
+                    <Palette size={15} className="text-[var(--text-accent)]" />
+                    <strong className="text-[13px] text-[var(--text-primary)]">
                         Nhận diện Thương hiệu Khách hàng (Console, Login &amp; Portal)
                     </strong>
                 </div>
 
-                <div style={styles.grid}>
-                    <div style={styles.field}>
-                        <label style={styles.label}>Tên phần mềm / Hệ thống</label>
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3">
+                    <div className={FIELD_CLASS}>
+                        <label className={LABEL_CLASS}>Tên phần mềm / Hệ thống</label>
                         <input className="ops-input ops-input--sm" value={appName} onChange={(e) => setAppName(e.target.value)} />
                     </div>
-                    <div style={styles.field}>
-                        <label style={styles.label}>Tên Đơn vị / Khách hàng</label>
+                    <div className={FIELD_CLASS}>
+                        <label className={LABEL_CLASS}>Tên Đơn vị / Khách hàng</label>
                         <input className="ops-input ops-input--sm" value={orgName} onChange={(e) => setOrgName(e.target.value)} />
                     </div>
-                    <div style={styles.field}>
-                        <label style={styles.label}>Dòng mô tả phụ</label>
+                    <div className={FIELD_CLASS}>
+                        <label className={LABEL_CLASS}>Dòng mô tả phụ</label>
                         <input className="ops-input ops-input--sm" value={subtitle} onChange={(e) => setSubtitle(e.target.value)} />
                     </div>
-                    <div style={styles.field}>
-                        <label style={styles.label}>Màu nhấn chủ đạo (Accent Color)</label>
-                        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                            <input type="color" value={accentColor} onChange={(e) => setAccentColor(e.target.value)} style={{ width: 38, height: 30, border: 'none', background: 'none' }} />
-                            <input className="ops-input ops-input--sm ops-mono" style={{ width: 110 }} value={accentColor} onChange={(e) => setAccentColor(e.target.value)} />
+                    <div className={FIELD_CLASS}>
+                        <label className={LABEL_CLASS}>Màu nhấn chủ đạo (Accent Color)</label>
+                        <div className="flex gap-2 items-center">
+                            <input type="color" value={accentColor} onChange={(e) => setAccentColor(e.target.value)} className="w-[38px] h-[30px] border-0 bg-transparent" />
+                            <input className="ops-input ops-input--sm ops-mono w-[110px]" value={accentColor} onChange={(e) => setAccentColor(e.target.value)} />
                         </div>
                     </div>
-                    <div style={styles.field}>
-                        <label style={styles.label}>Pexip IVR Theme mặc định</label>
+                    <div className={FIELD_CLASS}>
+                        <label className={LABEL_CLASS}>Pexip IVR Theme mặc định</label>
                         <select className="ops-select ops-select--sm" value={defaultIvrThemeId} onChange={(e) => setDefaultIvrThemeId(e.target.value)}>
                             <option value="">Mặc định của Pexip</option>
                             {themes.map((t) => (
@@ -112,13 +115,19 @@ export const BrandingSettingsView: FC = () => {
                             ))}
                         </select>
                     </div>
-                    <div style={styles.field}>
-                        <label style={styles.label}>Logo đơn vị (PNG / SVG / WEBP ≤ 512KB)</label>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            {previewUrl && <img src={previewUrl} alt="Logo" style={styles.previewImg} />}
-                            <label className="ops-btn ops-btn--sm" style={{ cursor: 'pointer' }}>
+                    <div className={FIELD_CLASS}>
+                        <label className={LABEL_CLASS}>Logo đơn vị (PNG / SVG / WEBP ≤ 512KB)</label>
+                        <div className="flex items-center gap-2.5">
+                            {previewUrl && (
+                                <img
+                                    src={previewUrl}
+                                    alt="Logo"
+                                    className="w-10 h-10 object-contain border border-[var(--border-subtle)] p-[3px]"
+                                />
+                            )}
+                            <label className="ops-btn ops-btn--sm cursor-pointer">
                                 <Upload size={12} /> Chọn file Logo
-                                <input type="file" accept="image/png,image/svg+xml,image/webp,image/jpeg" onChange={handleFile} style={{ display: 'none' }} />
+                                <input type="file" accept="image/png,image/svg+xml,image/webp,image/jpeg" onChange={handleFile} className="hidden" />
                             </label>
                         </div>
                     </div>
@@ -126,14 +135,11 @@ export const BrandingSettingsView: FC = () => {
 
                 {notice && (
                     <div
-                        style={{
-                            padding: '8px 10px',
-                            borderRadius: 'var(--radius-md)',
-                            fontSize: 12,
-                            backgroundColor: notice.tone === 'error' ? 'var(--badge-red-bg)' : 'var(--badge-emerald-bg)',
-                            border: `1px solid ${notice.tone === 'error' ? 'var(--badge-red-border)' : 'var(--badge-emerald-border)'}`,
-                            color: notice.tone === 'error' ? 'var(--badge-red-text)' : 'var(--badge-emerald-text)',
-                        }}
+                        className={`px-2.5 py-2 text-[12px] border ${
+                            notice.tone === 'error'
+                                ? 'bg-[var(--badge-red-bg)] border-[var(--badge-red-border)] text-[var(--badge-red-text)]'
+                                : 'bg-[var(--badge-emerald-bg)] border-[var(--badge-emerald-border)] text-[var(--badge-emerald-text)]'
+                        }`}
                     >
                         {notice.text}
                     </div>
@@ -147,11 +153,4 @@ export const BrandingSettingsView: FC = () => {
             </div>
         </div>
     );
-};
-
-const styles: Record<string, CSSProperties> = {
-    grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 },
-    field: { display: 'flex', flexDirection: 'column', gap: 5 },
-    label: { fontSize: 11.5, fontWeight: 600, color: 'var(--text-secondary)' },
-    previewImg: { width: 40, height: 40, borderRadius: 'var(--radius-md)', objectFit: 'contain', border: '1px solid var(--border-subtle)', padding: 3 },
 };

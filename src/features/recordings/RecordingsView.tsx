@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react';
 import {
     Edit3,
     FileText,
@@ -25,6 +25,11 @@ import { DualVideoPlayer } from './DualVideoPlayer';
 import { Highlight } from './Highlight';
 import { TranscriptPanel } from './TranscriptPanel';
 import { formatBytes, formatDuration } from './recordingFormatters';
+
+const TH_CLASS =
+    'text-left p-[var(--table-cell-pad)] bg-[var(--surface-sub)] text-[var(--text-muted)] border-b border-[var(--border-subtle)] whitespace-nowrap';
+const TD_CLASS =
+    'p-[var(--table-cell-pad)] border-b border-[var(--border-subtle)] text-[var(--text-primary)]';
 
 const RECORDING_STATE_LABELS: Record<RecordingInfo['state'], string> = {
     waiting: 'Đang chờ',
@@ -291,14 +296,13 @@ export const RecordingsView: FC = () => {
     const activeSegment = selected?.segments[segIndex] ?? selected?.segments[0] ?? null;
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={styles.toolbar}>
-                <div className="ops-search-box" style={{ flex: '1 1 240px', maxWidth: 380, height: 'var(--ctrl-md)' }}>
-                    <Search size={13} color="var(--text-dim)" style={{ flexShrink: 0 }} />
+        <div className="flex flex-col gap-3">
+            <div className="flex justify-start items-center gap-2.5 flex-wrap">
+                <div className="ops-search-box flex-[1_1_240px] max-w-[380px] h-[var(--ctrl-md)]">
+                    <Search size={13} className="text-[var(--text-dim)] shrink-0" />
                     <input
                         ref={searchInputRef}
-                        className="ops-bare-input"
-                        style={styles.searchInput}
+                        className="ops-bare-input border-0 bg-transparent text-[var(--text-primary)] text-[length:var(--text-sm)] outline-none w-full"
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         placeholder={
@@ -341,11 +345,11 @@ export const RecordingsView: FC = () => {
                     ))}
                 </div>
                 {terms.length > 0 && (
-                    <span style={{ fontSize: 'var(--text-sm)', color: 'var(--text-muted)' }}>
+                    <span className="text-[length:var(--text-sm)] text-[var(--text-muted)]">
                         {searching ? 'Đang tìm…' : `${filtered.length} bản ghi`}
                     </span>
                 )}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
+                <div className="flex items-center gap-2 ml-auto">
                     {engineInfo && (
                         <span
                             className={`ops-badge ${engineInfo.engine ? 'ops-badge--indigo' : ''}`}
@@ -373,14 +377,18 @@ export const RecordingsView: FC = () => {
                 </div>
             </div>
 
-            {error && <div style={styles.errorBox}>{error}</div>}
+            {error && (
+                <div className="px-3 py-2 bg-[var(--badge-red-bg)] border border-[var(--badge-red-border)] text-[var(--badge-red-text)] text-[length:var(--text-sm)]">
+                    {error}
+                </div>
+            )}
 
             {selected && (
-                <div className="ops-subpanel" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
-                        <div style={{ flex: 1, minWidth: 220 }}>
+                <div className="ops-subpanel p-3.5 flex flex-col gap-3">
+                    <div className="flex justify-between items-start gap-2.5 flex-wrap">
+                        <div className="flex-1 min-w-[220px]">
                             {editing ? (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                <div className="flex flex-col gap-2">
                                     <input
                                         className="ops-input ops-input--sm"
                                         value={editTitle}
@@ -394,7 +402,7 @@ export const RecordingsView: FC = () => {
                                         onChange={(e) => setEditDesc(e.target.value)}
                                         placeholder="Ghi chú nội dung cuộc họp..."
                                     />
-                                    <div style={{ display: 'flex', gap: 6 }}>
+                                    <div className="flex gap-1.5">
                                         <button
                                             type="button"
                                             disabled={saving}
@@ -414,9 +422,9 @@ export const RecordingsView: FC = () => {
                                 </div>
                             ) : (
                                 <>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                        <Film size={15} color="var(--text-accent)" />
-                                        <strong style={{ fontSize: 14, color: 'var(--text-primary)' }}>
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <Film size={15} className="text-[var(--text-accent)]" />
+                                        <strong className="text-[14px] text-[var(--text-primary)]">
                                             {selected.title}
                                         </strong>
                                         <span className="ops-badge ops-badge--sky">{selected.conferenceName}</span>
@@ -425,14 +433,14 @@ export const RecordingsView: FC = () => {
                                         )}
                                     </div>
                                     {selected.description && (
-                                        <p style={{ margin: '5px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
+                                        <p className="mt-[5px] mb-0 text-[12px] text-[var(--text-secondary)]">
                                             {selected.description}
                                         </p>
                                     )}
                                 </>
                             )}
                         </div>
-                        <div style={{ display: 'flex', gap: 6 }}>
+                        <div className="flex gap-1.5">
                             {canEdit && !editing && (
                                 <button
                                     type="button"
@@ -453,7 +461,7 @@ export const RecordingsView: FC = () => {
                     </div>
 
                     {selected.segments.length > 1 && (
-                        <div className="ops-segmented" style={{ alignSelf: 'flex-start' }}>
+                        <div className="ops-segmented self-start">
                             {selected.segments.map((seg, idx) => (
                                 <button
                                     key={seg.index}
@@ -477,7 +485,9 @@ export const RecordingsView: FC = () => {
                             onTime={setPlayTime}
                         />
                     ) : (
-                        <div style={styles.emptyBox}>Bản ghi chưa có đoạn video hoàn chỉnh.</div>
+                        <div className="p-4 text-center text-[length:var(--text-sm)] text-[var(--text-muted)] border border-dashed border-[var(--border-default)]">
+                            Bản ghi chưa có đoạn video hoàn chỉnh.
+                        </div>
                     )}
 
                     {selected.state === 'done' && (
@@ -498,26 +508,26 @@ export const RecordingsView: FC = () => {
                 </div>
             )}
 
-            <div style={styles.tableWrap}>
-                <table style={styles.table}>
+            <div className="overflow-x-auto border border-[var(--border-subtle)]">
+                <table className="w-full border-collapse text-[length:var(--text-sm)]">
                     <thead>
                         <tr>
-                            <th style={styles.th}>Tiêu đề bản ghi</th>
-                            <th style={styles.th}>Phòng họp</th>
-                            <th style={styles.th}>Người ghi</th>
-                            <th style={styles.th}>Thời điểm</th>
-                            <th style={styles.th}>Thời lượng</th>
-                            <th style={styles.th}>Dung lượng</th>
-                            <th style={styles.th}>Luồng</th>
-                            <th style={styles.th}>Trạng thái</th>
-                            <th style={styles.th}>Transcript</th>
-                            <th style={styles.th}>Thao tác</th>
+                            <th className={TH_CLASS}>Tiêu đề bản ghi</th>
+                            <th className={TH_CLASS}>Phòng họp</th>
+                            <th className={TH_CLASS}>Người ghi</th>
+                            <th className={TH_CLASS}>Thời điểm</th>
+                            <th className={TH_CLASS}>Thời lượng</th>
+                            <th className={TH_CLASS}>Dung lượng</th>
+                            <th className={TH_CLASS}>Luồng</th>
+                            <th className={TH_CLASS}>Trạng thái</th>
+                            <th className={TH_CLASS}>Transcript</th>
+                            <th className={TH_CLASS}>Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
                         {filtered.length === 0 ? (
                             <tr>
-                                <td colSpan={10} style={{ ...styles.td, textAlign: 'center', color: 'var(--text-muted)', padding: 20 }}>
+                                <td colSpan={10} className={`${TD_CLASS} text-center text-[var(--text-muted)] p-5`}>
                                     {loading
                                         ? 'Đang tải thư viện bản ghi...'
                                         : searching
@@ -532,44 +542,40 @@ export const RecordingsView: FC = () => {
                                 const hit = hits?.get(rec.id);
                                 return (
                                 <Fragment key={rec.id}>
-                                <tr
-                                    style={{
-                                        backgroundColor: selectedId === rec.id ? 'var(--badge-sky-bg)' : undefined,
-                                    }}
-                                >
-                                    <td style={styles.td}>
+                                <tr className={selectedId === rec.id ? 'bg-[var(--badge-sky-bg)]' : undefined}>
+                                    <td className={TD_CLASS}>
                                         <button
                                             type="button"
                                             onClick={() => openRecording(rec)}
-                                            style={styles.titleBtn}
+                                            className="bg-transparent border-0 text-[var(--text-accent)] font-semibold cursor-pointer p-0 text-left"
                                         >
                                             {searchMode !== 'content' ? <Highlight text={rec.title} terms={terms} /> : rec.title}
                                         </button>
                                         {rec.description && searchMode !== 'content' && terms.length > 0 && (
-                                            <div style={styles.descLine}>
+                                            <div className="text-[length:var(--text-xs,11px)] text-[var(--text-secondary)] mt-0.5">
                                                 <Highlight text={rec.description} terms={terms} />
                                             </div>
                                         )}
                                     </td>
-                                    <td style={styles.td}>{rec.conferenceName}</td>
-                                    <td style={styles.td}>{rec.startedBy || '—'}</td>
-                                    <td style={styles.td} className="ops-tabular">
+                                    <td className={TD_CLASS}>{rec.conferenceName}</td>
+                                    <td className={TD_CLASS}>{rec.startedBy || '—'}</td>
+                                    <td className={`${TD_CLASS} ops-tabular`}>
                                         {new Date(rec.createdAt).toLocaleString('vi-VN', { hour12: false })}
                                     </td>
-                                    <td style={styles.td} className="ops-tabular">
+                                    <td className={`${TD_CLASS} ops-tabular`}>
                                         {formatDuration(rec.durationSec)}
                                     </td>
-                                    <td style={styles.td} className="ops-tabular">
+                                    <td className={`${TD_CLASS} ops-tabular`}>
                                         {formatBytes(rec.totalSize)}
                                     </td>
-                                    <td style={styles.td}>
+                                    <td className={TD_CLASS}>
                                         {rec.hasSlides ? (
                                             <span className="ops-badge ops-badge--emerald">Hình + Slide</span>
                                         ) : (
                                             <span className="ops-badge">Hình chính</span>
                                         )}
                                     </td>
-                                    <td style={styles.td}>
+                                    <td className={TD_CLASS}>
                                         <span
                                             className={`ops-badge ${
                                                 rec.state === 'done'
@@ -583,11 +589,11 @@ export const RecordingsView: FC = () => {
                                             {RECORDING_STATE_LABELS[rec.state] ?? rec.state}
                                         </span>
                                     </td>
-                                    <td style={styles.td}>
+                                    <td className={TD_CLASS}>
                                         <TranscriptBadge rec={rec} />
                                     </td>
-                                    <td style={styles.td}>
-                                        <div style={{ display: 'flex', gap: 5 }}>
+                                    <td className={TD_CLASS}>
+                                        <div className="flex gap-[5px]">
                                             <button
                                                 type="button"
                                                 onClick={() => openRecording(rec)}
@@ -625,22 +631,22 @@ export const RecordingsView: FC = () => {
                                 </tr>
                                 {hit && (hit.matches.length > 0 || hit.summaryMatch) && (
                                     <tr>
-                                        <td colSpan={10} style={styles.snippetCell}>
+                                        <td colSpan={10} className="pt-1 pr-2.5 pb-2 pl-[22px] border-b border-[var(--border-subtle)] bg-[var(--surface-sub)]">
                                             {hit.matches.map((m) => (
                                                 <button
                                                     key={`${m.segment}-${m.start}`}
                                                     type="button"
-                                                    style={styles.snippet}
+                                                    className="flex gap-2.5 w-full text-left px-1.5 py-[3px] border-0 bg-transparent text-[var(--text-primary)] text-[length:var(--text-sm)] cursor-pointer"
                                                     onClick={() => openRecording(rec, { segment: m.segment, time: m.start })}
                                                     title="Mở bản ghi và phát từ câu này"
                                                 >
-                                                    <span style={styles.snippetTime}>
+                                                    <span className="text-[var(--text-accent)] tabular-nums shrink-0 min-w-[52px]">
                                                         {rec.segments.length > 1 ? `Đoạn ${m.segment} · ` : ''}
                                                         {formatDuration(Math.floor(m.start))}
                                                     </span>
                                                     <span>
                                                         {m.speaker && (
-                                                            <strong style={{ color: 'var(--text-accent)', marginRight: 4 }}>
+                                                            <strong className="text-[var(--text-accent)] mr-1">
                                                                 <Highlight text={m.speaker} terms={terms} />:
                                                             </strong>
                                                         )}
@@ -648,7 +654,7 @@ export const RecordingsView: FC = () => {
                                                     </span>
                                                 </button>
                                             ))}
-                                            <div style={styles.snippetFoot}>
+                                            <div className="flex gap-2 items-center pt-0.5 px-1.5 text-[length:var(--text-xs,11px)] text-[var(--text-muted)]">
                                                 {hit.totalMatches > hit.matches.length && (
                                                     <span>+{hit.totalMatches - hit.matches.length} câu khớp khác</span>
                                                 )}
@@ -675,7 +681,7 @@ export const RecordingsView: FC = () => {
 const TranscriptBadge: FC<{ rec: RecordingInfo }> = ({ rec }) => {
     const t = rec.transcript;
     const s = rec.summary;
-    if (!t || t.state === 'disabled') return <span style={{ color: 'var(--text-muted)' }}>—</span>;
+    if (!t || t.state === 'disabled') return <span className="text-[var(--text-muted)]">—</span>;
     if (t.state === 'pending') return <span className="ops-badge ops-badge--amber">Chờ xử lý</span>;
     if (t.state === 'running') {
         const label =
@@ -694,7 +700,7 @@ const TranscriptBadge: FC<{ rec: RecordingInfo }> = ({ rec }) => {
         );
     }
     return (
-        <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>
+        <span className="inline-flex gap-1 flex-wrap">
             <span className="ops-badge ops-badge--emerald" title={`${t.cues ?? 0} câu · ${t.engine ?? ''}`}>
                 <FileText size={10} /> SRT
             </span>
@@ -713,89 +719,4 @@ const TranscriptBadge: FC<{ rec: RecordingInfo }> = ({ rec }) => {
             )}
         </span>
     );
-};
-
-const styles: Record<string, CSSProperties> = {
-    descLine: { fontSize: 'var(--text-xs, 11px)', color: 'var(--text-secondary)', marginTop: 2 },
-    snippetCell: {
-        padding: '4px 10px 8px 22px',
-        borderBottom: '1px solid var(--border-subtle)',
-        backgroundColor: 'var(--surface-sub)',
-    },
-    snippet: {
-        display: 'flex',
-        gap: 10,
-        width: '100%',
-        textAlign: 'left',
-        padding: '3px 6px',
-        border: 'none',
-        borderRadius: 4,
-        background: 'transparent',
-        color: 'var(--text-primary)',
-        fontSize: 'var(--text-sm)',
-        cursor: 'pointer',
-    },
-    snippetTime: {
-        color: 'var(--text-accent)',
-        fontVariantNumeric: 'tabular-nums',
-        flexShrink: 0,
-        minWidth: 52,
-    },
-    snippetFoot: {
-        display: 'flex',
-        gap: 8,
-        alignItems: 'center',
-        padding: '2px 6px 0',
-        fontSize: 'var(--text-xs, 11px)',
-        color: 'var(--text-muted)',
-    },
-    toolbar: { display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
-    searchInput: {
-        border: 'none',
-        background: 'transparent',
-        color: 'var(--text-primary)',
-        fontSize: 'var(--text-sm)',
-        outline: 'none',
-        width: '100%',
-    },
-    errorBox: {
-        padding: 'var(--space-2) var(--space-3)',
-        borderRadius: 'var(--radius-md)',
-        backgroundColor: 'var(--badge-red-bg)',
-        border: '1px solid var(--badge-red-border)',
-        color: 'var(--badge-red-text)',
-        fontSize: 'var(--text-sm)',
-    },
-    emptyBox: {
-        padding: 'var(--space-4)',
-        borderRadius: 'var(--radius-lg)',
-        textAlign: 'center',
-        fontSize: 'var(--text-sm)',
-        color: 'var(--text-muted)',
-        border: '1px dashed var(--border-default)',
-    },
-    tableWrap: { overflowX: 'auto', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-subtle)' },
-    table: { width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' },
-    th: {
-        textAlign: 'left',
-        padding: 'var(--table-cell-pad)',
-        backgroundColor: 'var(--surface-sub)',
-        color: 'var(--text-muted)',
-        borderBottom: '1px solid var(--border-subtle)',
-        whiteSpace: 'nowrap',
-    },
-    td: {
-        padding: 'var(--table-cell-pad)',
-        borderBottom: '1px solid var(--border-subtle)',
-        color: 'var(--text-primary)',
-    },
-    titleBtn: {
-        background: 'transparent',
-        border: 'none',
-        color: 'var(--text-accent)',
-        fontWeight: 600,
-        cursor: 'pointer',
-        padding: 0,
-        textAlign: 'left',
-    },
 };

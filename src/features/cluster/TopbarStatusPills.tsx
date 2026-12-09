@@ -1,23 +1,21 @@
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type FC } from 'react';
 import { Bell, Trash2, X } from 'lucide-react';
 import { LOAD_THRESHOLDS } from '@/constants/layout';
 import { useOpsAlerts, useOpsAuth, useOpsInfra } from '@/context/OpsBackendContext';
 import { Z_INDEX } from '@/styles/zIndex';
 import { formatTimeVi } from '@/utils/formatters';
 
-interface TopbarStatusPillsProps {
+interface AlertsIconTriggerProps {
     onJumpToConference?: (conferenceId: string) => void;
     onAlertsOpenChange?: (open: boolean) => void;
 }
 
-const TopbarStatusPillsComponent: FC<TopbarStatusPillsProps> = ({
+const AlertsIconTriggerComponent: FC<AlertsIconTriggerProps> = ({
     onJumpToConference,
     onAlertsOpenChange,
 }) => {
     const { backendOnline } = useOpsAuth();
-    const { platforms, license } = useOpsInfra();
-    const { wsConnected, alerts, unreadAlerts, markAlertsRead, clearAlerts } = useOpsAlerts();
-
+    const { alerts, unreadAlerts, markAlertsRead, clearAlerts } = useOpsAlerts();
     const [showAlerts, setShowAlerts] = useState(false);
     const wrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -44,6 +42,122 @@ const TopbarStatusPillsComponent: FC<TopbarStatusPillsProps> = ({
     }, [showAlerts]);
 
     const hasErrorAlert = useMemo(() => alerts.some((a) => a.level === 'error'), [alerts]);
+
+    if (!backendOnline) return null;
+
+    const alertActive = unreadAlerts > 0 || hasErrorAlert;
+
+    return (
+        <div ref={wrapRef} className="relative">
+            <button
+                type="button"
+                onClick={() => {
+                    setShowAlerts((prev) => {
+                        const next = !prev;
+                        if (next) markAlertsRead();
+                        return next;
+                    });
+                }}
+                className={`relative w-8 h-8 border inline-flex items-center justify-center cursor-pointer shrink-0 ${
+                    alertActive
+                        ? 'bg-[var(--badge-red-bg)] border-[var(--badge-red-border)] text-[var(--badge-red-text)]'
+                        : 'bg-[var(--rmx-brandbar-btn-bg)] border-[var(--rmx-brandbar-btn-border)] text-[var(--rmx-brandbar-fg)]'
+                }`}
+                title={`Cảnh báo hệ thống (${alerts.length})`}
+                aria-label="Cảnh báo hệ thống"
+                aria-expanded={showAlerts}
+            >
+                <Bell size={19} />
+                {unreadAlerts > 0 && (
+                    <span className="ops-tabular absolute -top-[3px] -right-[3px] min-w-[14px] h-[14px] px-[3px] bg-[var(--status-danger)] text-[var(--status-fg)] text-[9px] font-extrabold leading-[14px] text-center">
+                        {unreadAlerts > 9 ? '9+' : unreadAlerts}
+                    </span>
+                )}
+            </button>
+
+            {showAlerts && (
+                <div
+                    className="ops-popover absolute right-0 top-[calc(100%+6px)] w-[400px] p-3 flex flex-col gap-2"
+                    style={{
+                        maxWidth: 'calc(100vw / var(--ui-zoom, 1) - 16px)',
+                        maxHeight: 'calc(68dvh / var(--ui-zoom, 1))',
+                        zIndex: Z_INDEX.popover + 6,
+                    }}
+                >
+                    <div className="flex items-center justify-between gap-2">
+                        <strong className="text-xs text-[var(--text-primary)]">
+                            Nhật ký Cảnh báo Hệ thống ({alerts.length})
+                        </strong>
+                        <div className="flex gap-1">
+                            {alerts.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={clearAlerts}
+                                    className="ops-btn ops-btn--xs"
+                                >
+                                    <Trash2 size={11} /> Xóa hết
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => setShowAlerts(false)}
+                                className="ops-btn ops-btn--xs"
+                                aria-label="Đóng cảnh báo"
+                            >
+                                <X size={12} />
+                            </button>
+                        </div>
+                    </div>
+                    <div className="flex flex-col gap-1 max-h-[260px] overflow-y-auto">
+                        {alerts.length === 0 ? (
+                            <div className="p-3.5 text-center text-xs text-[var(--text-muted)]">
+                                Chưa có cảnh báo nào.
+                            </div>
+                        ) : (
+                            alerts.map((a) => (
+                                <div
+                                    key={a.id}
+                                    onClick={() => {
+                                        if (a.conferenceId && onJumpToConference) {
+                                            onJumpToConference(a.conferenceId);
+                                            setShowAlerts(false);
+                                        }
+                                    }}
+                                    className={`flex items-center gap-2 px-2 py-1.5 bg-[var(--surface-sub)] border-l-2 ${
+                                        a.conferenceId ? 'cursor-pointer' : 'cursor-default'
+                                    }`}
+                                    style={{
+                                        borderLeftColor:
+                                            a.level === 'error'
+                                                ? 'var(--status-danger)'
+                                                : a.level === 'warning'
+                                                    ? 'var(--status-warning)'
+                                                    : 'var(--status-info)',
+                                    }}
+                                >
+                                    <span className="ops-mono ops-tabular text-[10.5px] text-[var(--text-dim)] shrink-0">
+                                        {formatTimeVi(new Date(a.time))}
+                                    </span>
+                                    <span className="text-[11.5px] text-[var(--text-primary)]">
+                                        {a.text}
+                                    </span>
+                                </div>
+                            ))
+                        )}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+};
+
+export const AlertsIconTrigger = memo(AlertsIconTriggerComponent);
+
+const TopbarStatusPillsComponent: FC = () => {
+    const { backendOnline } = useOpsAuth();
+    const { platforms, license } = useOpsInfra();
+    const { wsConnected } = useOpsAlerts();
+
     const hasHighLoad = useMemo(
         () =>
             platforms.some((p) =>
@@ -58,8 +172,8 @@ const TopbarStatusPillsComponent: FC<TopbarStatusPillsProps> = ({
 
     if (!backendOnline) {
         return (
-            <div style={styles.centerRow}>
-                <span style={styles.neutralPill}>
+            <div className="flex items-center justify-start gap-1.5 min-w-0 shrink overflow-hidden">
+                <span className="inline-flex items-center gap-1.5 h-6 px-2 text-[length:var(--text-xs)] font-medium whitespace-nowrap border border-[var(--border-subtle)] bg-[var(--surface-sub)] text-[var(--text-secondary)]">
                     <span className="ops-dot ops-dot--sm ops-dot--disconnected" />
                     <span>Chế độ Standalone</span>
                 </span>
@@ -67,131 +181,38 @@ const TopbarStatusPillsComponent: FC<TopbarStatusPillsProps> = ({
         );
     }
 
-    const alertActive = unreadAlerts > 0 || hasErrorAlert;
+    const licDanger = licPct > LOAD_THRESHOLDS.licenseDangerPct;
+    const sysAlert = !wsConnected || hasHighLoad;
 
     return (
-        <div ref={wrapRef} style={styles.centerRow}>
-            {/* Pill 1: Cảnh báo Hệ thống */}
-            <div style={{ position: 'relative' }}>
-                <button
-                    type="button"
-                    onClick={() => {
-                        setShowAlerts((prev) => {
-                            const next = !prev;
-                            if (next) markAlertsRead();
-                            return next;
-                        });
-                    }}
-                    style={{
-                        ...styles.pill,
-                        ...(alertActive ? styles.dangerPill : styles.neutralPill),
-                        cursor: 'pointer',
-                    }}
-                    title="Xem nhật ký cảnh báo hệ thống"
-                    aria-expanded={showAlerts}
-                >
-                    <Bell size={11} />
-                    <span className="ops-hide-tablet">Cảnh báo</span>
-                    {unreadAlerts > 0 && (
-                        <span className="ops-tabular" style={styles.countTag}>
-                            {unreadAlerts}
-                        </span>
-                    )}
-                </button>
-
-                {showAlerts && (
-                    <div className="ops-popover" style={styles.alertsPopover}>
-                        <div style={styles.alertsHeader}>
-                            <strong style={{ fontSize: 12, color: 'var(--text-primary)' }}>
-                                Nhật ký Cảnh báo Hệ thống ({alerts.length})
-                            </strong>
-                            <div style={{ display: 'flex', gap: 4 }}>
-                                {alerts.length > 0 && (
-                                    <button
-                                        type="button"
-                                        onClick={clearAlerts}
-                                        className="ops-btn ops-btn--xs"
-                                    >
-                                        <Trash2 size={11} /> Xóa hết
-                                    </button>
-                                )}
-                                <button
-                                    type="button"
-                                    onClick={() => setShowAlerts(false)}
-                                    className="ops-btn ops-btn--xs"
-                                    aria-label="Đóng cảnh báo"
-                                >
-                                    <X size={12} />
-                                </button>
-                            </div>
-                        </div>
-                        <div style={styles.alertsList}>
-                            {alerts.length === 0 ? (
-                                <div style={styles.emptyAlerts}>Chưa có cảnh báo nào.</div>
-                            ) : (
-                                alerts.map((a) => (
-                                    <div
-                                        key={a.id}
-                                        onClick={() => {
-                                            if (a.conferenceId && onJumpToConference) {
-                                                onJumpToConference(a.conferenceId);
-                                                setShowAlerts(false);
-                                            }
-                                        }}
-                                        style={{
-                                            ...styles.alertItem,
-                                            cursor: a.conferenceId ? 'pointer' : 'default',
-                                            borderLeftColor:
-                                                a.level === 'error'
-                                                    ? 'var(--status-danger)'
-                                                    : a.level === 'warning'
-                                                        ? 'var(--status-warning)'
-                                                        : 'var(--status-info)',
-                                        }}
-                                    >
-                                        <span
-                                            className="ops-mono ops-tabular"
-                                            style={{ fontSize: 10.5, color: 'var(--text-dim)', flexShrink: 0 }}
-                                        >
-                                            {formatTimeVi(new Date(a.time))}
-                                        </span>
-                                        <span style={{ fontSize: 11.5, color: 'var(--text-primary)' }}>
-                                            {a.text}
-                                        </span>
-                                    </div>
-                                ))
-                            )}
-                        </div>
-                    </div>
-                )}
-            </div>
-
-            {/* Pill 2: Cổng License */}
+        <div className="flex items-center justify-start gap-1.5 min-w-0 shrink overflow-hidden">
             {license.portsTotal > 0 && (
                 <span
-                    className="ops-hide-tablet ops-tabular"
-                    style={{
-                        ...styles.pill,
-                        ...(licPct > LOAD_THRESHOLDS.licenseDangerPct
-                            ? styles.dangerPill
-                            : styles.neutralPill),
-                    }}
+                    className={`ops-hide-tablet ops-tabular inline-flex items-center gap-1.5 h-6 px-2 text-[length:var(--text-xs)] font-medium whitespace-nowrap border ${
+                        licDanger
+                            ? 'bg-[var(--badge-red-bg)] border-[var(--badge-red-border)] text-[var(--badge-red-text)]'
+                            : 'bg-[var(--surface-sub)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                    }`}
                     title={`Giấy phép sử dụng: ${license.portsUsed}/${license.portsTotal} cổng (${licPct}%)`}
                 >
-                    <span style={{ color: 'var(--text-muted)' }}>Cổng:</span>
-                    <strong style={{ color: 'var(--text-primary)' }}>
+                    <span className="text-[var(--text-muted)]">Cổng:</span>
+                    <strong className="text-[var(--text-primary)]">
                         {license.portsUsed}/{license.portsTotal}
                     </strong>
                 </span>
             )}
 
-            {/* Pill 3: Trạng thái Hệ thống (gộp trạng thái WS) */}
             <span
-                style={{
-                    ...styles.pill,
-                    ...(!wsConnected || hasHighLoad ? styles.dangerPill : styles.neutralPill),
-                }}
-                title={wsConnected ? 'WebSocket đang đồng bộ thời gian thực' : 'Mất kết nối WebSocket tới máy chủ điều hành'}
+                className={`inline-flex items-center gap-1.5 h-6 px-2 text-[length:var(--text-xs)] font-medium whitespace-nowrap border ${
+                    sysAlert
+                        ? 'bg-[var(--badge-red-bg)] border-[var(--badge-red-border)] text-[var(--badge-red-text)]'
+                        : 'bg-[var(--surface-sub)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                }`}
+                title={
+                    wsConnected
+                        ? 'WebSocket đang đồng bộ thời gian thực'
+                        : 'Mất kết nối WebSocket tới máy chủ điều hành'
+                }
             >
                 <span
                     className={`ops-dot ops-dot--sm ${
@@ -202,17 +223,15 @@ const TopbarStatusPillsComponent: FC<TopbarStatusPillsProps> = ({
                                 : 'ops-dot--connected'
                     }`}
                 />
-                <span className="ops-hide-mobile" style={{ color: 'var(--text-muted)' }}>
-                    Hệ thống:
-                </span>
+                <span className="ops-hide-mobile text-[var(--text-muted)]">Hệ thống:</span>
                 <strong
-                    style={{
-                        color: !wsConnected
-                            ? 'var(--badge-red-text)'
+                    className={
+                        !wsConnected
+                            ? 'text-[var(--badge-red-text)]'
                             : hasHighLoad
-                                ? 'var(--badge-amber-text)'
-                                : 'var(--text-success)',
-                    }}
+                                ? 'text-[var(--badge-amber-text)]'
+                                : 'text-[var(--text-success)]'
+                    }
                 >
                     {!wsConnected ? 'Mất kết nối' : hasHighLoad ? 'Tải cao' : 'Ổn định'}
                 </strong>
@@ -222,87 +241,3 @@ const TopbarStatusPillsComponent: FC<TopbarStatusPillsProps> = ({
 };
 
 export const TopbarStatusPills = memo(TopbarStatusPillsComponent);
-
-const styles: Record<string, CSSProperties> = {
-    centerRow: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 6,
-        minWidth: 0,
-        flexShrink: 1,
-    },
-    pill: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 5,
-        height: 24,
-        padding: '0 8px',
-        fontSize: 'var(--text-xs)',
-        fontWeight: 500,
-        whiteSpace: 'nowrap',
-        border: '1px solid var(--border-subtle)',
-        backgroundColor: 'var(--surface-sub)',
-        color: 'var(--text-secondary)',
-        cursor: 'default',
-    },
-    neutralPill: {
-        backgroundColor: 'var(--surface-sub)',
-        borderColor: 'var(--border-subtle)',
-        color: 'var(--text-secondary)',
-    },
-    dangerPill: {
-        backgroundColor: 'var(--badge-red-bg)',
-        borderColor: 'var(--badge-red-border)',
-        color: 'var(--badge-red-text)',
-    },
-    countTag: {
-        backgroundColor: 'var(--status-danger)',
-        color: 'var(--status-fg)',
-        fontSize: 10,
-        fontWeight: 700,
-        padding: '0 4px',
-        lineHeight: '14px',
-    },
-    alertsPopover: {
-        position: 'absolute',
-        left: '50%',
-        transform: 'translateX(-50%)',
-        top: 'calc(100% + 6px)',
-        width: 400,
-        maxWidth: 'calc(100vw / var(--ui-zoom, 1) - 16px)',
-        maxHeight: 'calc(68dvh / var(--ui-zoom, 1))',
-        padding: 'var(--space-3)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 'var(--space-2)',
-        zIndex: Z_INDEX.popover + 6,
-    },
-    alertsHeader: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 8,
-    },
-    alertsList: {
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 4,
-        maxHeight: 260,
-        overflowY: 'auto',
-    },
-    emptyAlerts: {
-        padding: 14,
-        textAlign: 'center',
-        fontSize: 12,
-        color: 'var(--text-muted)',
-    },
-    alertItem: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 'var(--space-2)',
-        padding: '6px 8px',
-        backgroundColor: 'var(--surface-sub)',
-        borderLeft: '2px solid var(--status-info)',
-    },
-};

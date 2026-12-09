@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
+import { useCallback, useEffect, useRef, useState, type FC } from 'react';
 import { Download, RefreshCw, Search, X } from 'lucide-react';
 import type { AuditEntry } from '@contracts/recording';
 import { opsApi } from '@/services';
 import { getErrorMessage } from '@/utils/formatters';
+
+const TH_CLASS =
+    'text-left px-2.5 py-2 bg-[var(--surface-sub)] text-[var(--text-muted)] border-b border-[var(--border-subtle)] sticky top-0 whitespace-nowrap';
+const TD_CLASS = 'px-2.5 py-[7px] border-b border-[var(--border-subtle)] text-[var(--text-primary)]';
 
 function csvCell(val: unknown): string {
     const s = String(val ?? '');
@@ -85,14 +89,13 @@ export const AuditView: FC = () => {
     };
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={styles.toolbar}>
-                <div className="ops-search-box" style={{ flex: '1 1 200px', height: 30 }}>
-                    <Search size={12} color="var(--text-dim)" style={{ flexShrink: 0 }} />
+        <div className="flex flex-col gap-2.5">
+            <div className="flex items-center gap-2 flex-wrap">
+                <div className="ops-search-box flex-[1_1_200px] h-[30px]">
+                    <Search size={12} className="text-[var(--text-dim)] shrink-0" />
                     <input
                         ref={searchInputRef}
-                        className="ops-bare-input"
-                        style={styles.searchInput}
+                        className="ops-bare-input border-0 bg-transparent text-[var(--text-primary)] text-[12px] outline-none w-full"
                         value={q}
                         onChange={(e) => setQ(e.target.value)}
                         placeholder="Lọc hành động, phòng họp, chi tiết..."
@@ -113,8 +116,7 @@ export const AuditView: FC = () => {
                     )}
                 </div>
                 <input
-                    className="ops-input ops-input--sm"
-                    style={{ width: 130 }}
+                    className="ops-input ops-input--sm w-[130px]"
                     value={userFilter}
                     onChange={(e) => setUserFilter(e.target.value)}
                     placeholder="Username..."
@@ -151,44 +153,48 @@ export const AuditView: FC = () => {
                 </button>
             </div>
 
-            {error && <div style={styles.errorBox}>{error}</div>}
+            {error && (
+                <div className="px-2.5 py-2 bg-[var(--badge-red-bg)] border border-[var(--badge-red-border)] text-[var(--badge-red-text)] text-[12px]">
+                    {error}
+                </div>
+            )}
 
-            <div style={styles.tableWrap}>
-                <table style={styles.table}>
+            <div className="overflow-x-auto max-h-[460px] overflow-y-auto border border-[var(--border-subtle)]">
+                <table className="w-full border-collapse text-[12px]">
                     <thead>
                         <tr>
-                            <th style={styles.th}>Thời gian</th>
-                            <th style={styles.th}>Tài khoản</th>
-                            <th style={styles.th}>Hành động</th>
-                            <th style={styles.th}>Đối tượng</th>
-                            <th style={styles.th}>Chi tiết</th>
-                            <th style={styles.th}>IP</th>
+                            <th className={TH_CLASS}>Thời gian</th>
+                            <th className={TH_CLASS}>Tài khoản</th>
+                            <th className={TH_CLASS}>Hành động</th>
+                            <th className={TH_CLASS}>Đối tượng</th>
+                            <th className={TH_CLASS}>Chi tiết</th>
+                            <th className={TH_CLASS}>IP</th>
                         </tr>
                     </thead>
                     <tbody>
                         {entries.length === 0 ? (
                             <tr>
-                                <td colSpan={6} style={{ ...styles.td, textAlign: 'center', color: 'var(--text-muted)', padding: 18 }}>
+                                <td colSpan={6} className={`${TD_CLASS} text-center text-[var(--text-muted)] p-[18px]`}>
                                     {loading ? 'Đang đọc nhật ký...' : 'Không có dòng nhật ký nào khớp bộ lọc.'}
                                 </td>
                             </tr>
                         ) : (
                             entries.map((e, i) => (
                                 <tr key={`${e.time}-${i}`}>
-                                    <td style={styles.td} className="ops-tabular">
+                                    <td className={`${TD_CLASS} ops-tabular`}>
                                         {new Date(e.time).toLocaleString('vi-VN', { hour12: false })}
                                     </td>
-                                    <td style={styles.td}>
+                                    <td className={TD_CLASS}>
                                         <span className="ops-badge">{e.user}</span>
                                     </td>
-                                    <td style={styles.td} className="ops-mono">
+                                    <td className={`${TD_CLASS} ops-mono`}>
                                         {e.action}
                                     </td>
-                                    <td style={styles.td}>{e.target || '—'}</td>
-                                    <td style={{ ...styles.td, maxWidth: 320, wordBreak: 'break-word', color: 'var(--text-secondary)' }}>
+                                    <td className={TD_CLASS}>{e.target || '—'}</td>
+                                    <td className={`${TD_CLASS} max-w-[320px] break-words text-[var(--text-secondary)]`}>
                                         {e.detail || '—'}
                                     </td>
-                                    <td style={styles.td} className="ops-mono">
+                                    <td className={`${TD_CLASS} ops-mono`}>
                                         {e.ip || '—'}
                                     </td>
                                 </tr>
@@ -199,34 +205,4 @@ export const AuditView: FC = () => {
             </div>
         </div>
     );
-};
-
-const styles: Record<string, CSSProperties> = {
-    toolbar: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-    searchInput: { border: 'none', background: 'transparent', color: 'var(--text-primary)', fontSize: 12, outline: 'none', width: '100%' },
-    errorBox: {
-        padding: '8px 10px',
-        borderRadius: 'var(--radius-md)',
-        backgroundColor: 'var(--badge-red-bg)',
-        border: '1px solid var(--badge-red-border)',
-        color: 'var(--badge-red-text)',
-        fontSize: 12,
-    },
-    tableWrap: { overflowX: 'auto', maxHeight: 460, overflowY: 'auto', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' },
-    table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
-    th: {
-        textAlign: 'left',
-        padding: '8px 10px',
-        backgroundColor: 'var(--surface-sub)',
-        color: 'var(--text-muted)',
-        borderBottom: '1px solid var(--border-subtle)',
-        position: 'sticky',
-        top: 0,
-        whiteSpace: 'nowrap',
-    },
-    td: {
-        padding: '7px 10px',
-        borderBottom: '1px solid var(--border-subtle)',
-        color: 'var(--text-primary)',
-    },
 };

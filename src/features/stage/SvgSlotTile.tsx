@@ -1,4 +1,4 @@
-import { memo, type CSSProperties, type DragEvent } from 'react';
+import { memo, type DragEvent } from 'react';
 import { AudioLines, Clock, MicOff, Pin, Star, X } from 'lucide-react';
 import type { ActiveSlotItem, SvgSlotRect } from '@/types/layout';
 
@@ -60,6 +60,9 @@ function areSvgSlotTilePropsEqual(prev: SvgSlotTileProps, next: SvgSlotTileProps
         areOccupantsEqual(prev.occupant, next.occupant)
     );
 }
+
+const UNPIN_BTN_BASE_CLASS =
+    'p-0 border border-[var(--border-default)] bg-[var(--surface-panel)] text-[var(--text-muted)] inline-flex items-center justify-center cursor-pointer';
 
 export const SvgSlotTile = memo<SvgSlotTileProps>(
     ({
@@ -133,40 +136,35 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                 onDragOver={(e) => onDragOverSlot(e, rect.slot)}
                 onDragLeave={(e) => onDragLeaveSlot(e, rect.slot)}
                 onDrop={(e) => onDropOnSlot(e, rect.slot)}
+                className={`absolute box-border transition-opacity duration-120 ease-in-out ${
+                    isMicro ? 'p-[1.5px]' : 'p-[3px]'
+                } ${occupant && canDrag ? 'cursor-grab' : 'cursor-default'} ${
+                    isDragging ? 'opacity-45' : 'opacity-100'
+                }`}
                 style={{
-                    position: 'absolute',
                     left: `${leftPct}%`,
                     top: `${topPct}%`,
                     width: `${widthPct}%`,
                     height: `${heightPct}%`,
                     zIndex: slotZ,
-                    padding: isMicro ? 1.5 : 3,
-                    cursor: occupant && canDrag ? 'grab' : 'default',
-                    opacity: isDragging ? 0.45 : 1,
-                    transition: 'opacity 0.12s ease',
-                    boxSizing: 'border-box',
                 }}
             >
                 <div
-                    className={isSpeaking ? 'slot-speaking' : undefined}
+                    className={`w-full h-full box-border flex justify-between overflow-hidden select-none transition-[background,border-color] duration-120 ease-in-out ${
+                        isSpeaking ? 'slot-speaking ' : ''
+                    }${
+                        isMicro
+                            ? 'flex-row items-center gap-1 px-[5px] py-0.5'
+                            : isCompact
+                                ? 'flex-col gap-[1px] px-[5px] py-0.5'
+                                : 'flex-col gap-0.5 px-1.5 py-1'
+                    }`}
                     title={
                         occupant
                             ? `${slotRoleLabel}: ${occupant.name} (${statusSubtitle})${canDrag ? ' — kéo để chuyển ô' : ''}`
                             : `${slotRoleLabel}: Trống${canDrag ? ' — thả điểm cầu vào đây để ghim' : ''}`
                     }
                     style={{
-                        width: '100%',
-                        height: '100%',
-                        boxSizing: 'border-box',
-                        borderRadius: 0,
-                        padding: isMicro ? '2px 5px' : isCompact ? '2px 5px' : '4px 6px',
-                        display: 'flex',
-                        flexDirection: isMicro ? 'row' : 'column',
-                        alignItems: isMicro ? 'center' : undefined,
-                        justifyContent: 'space-between',
-                        gap: isMicro ? 4 : isCompact ? 1 : 2,
-                        overflow: 'hidden',
-                        userSelect: 'none',
                         background: isHovered
                             ? 'var(--surface-hover-drop)'
                             : isSpeaking
@@ -175,63 +173,38 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                     ? 'var(--surface-panel)'
                                     : 'var(--surface-stage-tile-empty)',
                         border: tileBorder,
-                        transition: 'background 0.12s ease, border-color 0.12s ease',
                     }}
                 >
                     {isMicro ? (
                         <>
                             <span
-                                className="ops-mono ops-tabular"
-                                style={{
-                                    fontSize: 10,
-                                    fontWeight: 600,
-                                    lineHeight: '14px',
-                                    color: isMainSlot ? 'var(--text-accent)' : occupant ? 'var(--text-secondary)' : 'var(--text-dim)',
-                                    flexShrink: 0,
-                                }}
+                                className={`ops-mono ops-tabular text-[10px] font-semibold leading-[14px] shrink-0 ${
+                                    isMainSlot
+                                        ? 'text-[var(--text-accent)]'
+                                        : occupant
+                                            ? 'text-[var(--text-secondary)]'
+                                            : 'text-[var(--text-dim)]'
+                                }`}
                             >
                                 #{rect.slot + 1}
                             </span>
                             {occupant ? (
-                                <span
-                                    style={{
-                                        fontSize: 10.5,
-                                        fontWeight: 700,
-                                        color: 'var(--text-primary)',
-                                        overflow: 'hidden',
-                                        textOverflow: 'ellipsis',
-                                        whiteSpace: 'nowrap',
-                                        lineHeight: 1.2,
-                                        flex: 1,
-                                        minWidth: 0,
-                                    }}
-                                >
+                                <span className="text-[10.5px] font-bold text-[var(--text-primary)] truncate leading-[1.2] flex-1 min-w-0">
                                     {occupant.name}
                                 </span>
                             ) : widthPct >= 14 ? (
-                                <span
-                                    style={{
-                                        fontSize: 10,
-                                        color: 'var(--text-dim)',
-                                        overflow: 'hidden',
-                                        textOverflow: 'ellipsis',
-                                        whiteSpace: 'nowrap',
-                                        lineHeight: 1.2,
-                                        flex: 1,
-                                        minWidth: 0,
-                                    }}
-                                >
+                                <span className="text-[10px] text-[var(--text-dim)] truncate leading-[1.2] flex-1 min-w-0">
                                     Trống
                                 </span>
                             ) : null}
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
-                                {isSpeaking && <AudioLines size={9} color="var(--badge-emerald-text)" />}
-                                {occupant?.is_muted && <MicOff size={9} color="var(--status-danger)" />}
-                                {isPinned && <Pin size={8.5} color="var(--accent-primary)" />}
+                            <span className="inline-flex items-center gap-0.5 shrink-0">
+                                {isSpeaking && <AudioLines size={9} className="text-[var(--badge-emerald-text)]" />}
+                                {occupant?.is_muted && <MicOff size={9} className="text-[var(--status-danger)]" />}
+                                {isPinned && <Pin size={8.5} className="text-[var(--accent-primary)]" />}
                                 {canUnpin && (
                                     <button
                                         type="button"
-                                        style={{ ...styles.unpinBtn, width: 13, height: 13 }}
+                                        className={`${UNPIN_BTN_BASE_CLASS} w-[13px] h-[13px]`}
                                         title={`Bỏ ghim ô #${rect.slot + 1}`}
                                         aria-label={`Bỏ ghim ô #${rect.slot + 1}`}
                                         onMouseDown={(e) => e.stopPropagation()}
@@ -247,60 +220,50 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                         </>
                     ) : (
                         <>
-                            <div style={styles.slotTop}>
+                            <div className="flex items-center justify-between gap-1 shrink-0">
                                 <span
-                                    className="ops-mono ops-tabular"
-                                    style={{
-                                        fontSize: 10.5,
-                                        fontWeight: 600,
-                                        letterSpacing: '0.01em',
-                                        color: isMainSlot ? 'var(--text-accent)' : 'var(--text-dim)',
-                                    }}
+                                    className={`ops-mono ops-tabular text-[10.5px] font-semibold tracking-[0.01em] ${
+                                        isMainSlot ? 'text-[var(--text-accent)]' : 'text-[var(--text-dim)]'
+                                    }`}
                                 >
                                     {slotRoleLabel}
                                 </span>
 
                                 {occupant && (
-                                    <span style={{ display: 'inline-flex', gap: 3, alignItems: 'center', flexShrink: 0 }}>
+                                    <span className="inline-flex gap-[3px] items-center shrink-0">
                                         {isSpeaking && (
-                                            <span title="Đang nói" style={{ display: 'inline-flex', color: 'var(--badge-emerald-text)' }}>
+                                            <span title="Đang nói" className="inline-flex text-[var(--badge-emerald-text)]">
                                                 <AudioLines size={isCompact ? 10 : 12} />
                                             </span>
                                         )}
                                         {hasSpotlightFlag && (
-                                            <span title="Spotlight" style={{ display: 'inline-flex', color: 'var(--badge-amber-text)' }}>
+                                            <span title="Spotlight" className="inline-flex text-[var(--badge-amber-text)]">
                                                 <Star size={isCompact ? 10 : 11} />
                                             </span>
                                         )}
                                         {isQueuedSpotlight && (
                                             <span
                                                 title="Chờ Spotlight"
-                                                style={{
-                                                    display: 'inline-flex',
-                                                    alignItems: 'center',
-                                                    gap: 2,
-                                                    fontSize: 9.5,
-                                                    color: 'var(--badge-orange-text)',
-                                                }}
+                                                className="inline-flex items-center gap-0.5 text-[9.5px] text-[var(--badge-orange-text)]"
                                             >
                                                 <Clock size={10} />
                                                 {occupant.spotlight_queue_position ? `Q${occupant.spotlight_queue_position}` : 'Q'}
                                             </span>
                                         )}
                                         {occupant.is_muted && (
-                                            <span title="Đang tắt mic" style={{ display: 'inline-flex', color: 'var(--status-danger)' }}>
+                                            <span title="Đang tắt mic" className="inline-flex text-[var(--status-danger)]">
                                                 <MicOff size={isCompact ? 10 : 11} />
                                             </span>
                                         )}
                                         {isPinned && (
-                                            <span title="Đang ghim cố định" style={{ display: 'inline-flex', color: 'var(--accent-primary)' }}>
+                                            <span title="Đang ghim cố định" className="inline-flex text-[var(--accent-primary)]">
                                                 <Pin size={10} />
                                             </span>
                                         )}
                                         {canUnpin && (
                                             <button
                                                 type="button"
-                                                style={styles.unpinBtn}
+                                                className={`${UNPIN_BTN_BASE_CLASS} w-4 h-4`}
                                                 title={`Bỏ ghim ô #${rect.slot + 1}`}
                                                 aria-label={`Bỏ ghim ô #${rect.slot + 1}`}
                                                 onMouseDown={(e) => e.stopPropagation()}
@@ -316,54 +279,44 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                 )}
                             </div>
 
-                            <div style={styles.slotBottom}>
+                            <div className="min-w-0 flex flex-col gap-[1px]">
                                 {isHovered ? (
                                     <div
-                                        style={{
-                                            fontSize: isCompact ? 10.5 : 12,
-                                            fontWeight: 700,
-                                            color: 'var(--text-accent-strong)',
-                                            overflow: 'hidden',
-                                            textOverflow: 'ellipsis',
-                                            whiteSpace: 'nowrap',
-                                        }}
+                                        className={`font-bold text-[var(--text-accent-strong)] truncate ${
+                                            isCompact ? 'text-[10.5px]' : 'text-[12px]'
+                                        }`}
                                     >
                                         Thả vào #{rect.slot + 1}
                                     </div>
                                 ) : occupant ? (
                                     <>
                                         <div
-                                            style={{
-                                                fontSize: isCompact ? 10.5 : 12,
-                                                fontWeight: 700,
-                                                color: 'var(--text-primary)',
-                                                overflow: 'hidden',
-                                                textOverflow: 'ellipsis',
-                                                whiteSpace: 'nowrap',
-                                                lineHeight: 1.15,
-                                            }}
+                                            className={`font-bold text-[var(--text-primary)] truncate leading-[1.15] ${
+                                                isCompact ? 'text-[10.5px]' : 'text-[12px]'
+                                            }`}
                                         >
                                             {occupant.name}
                                         </div>
                                         {!isCompact && (
                                             <div
-                                                style={{
-                                                    fontSize: 10,
-                                                    color: isSpeaking
-                                                        ? 'var(--badge-emerald-text)'
+                                                className={`text-[10px] leading-[1.15] ${
+                                                    isSpeaking
+                                                        ? 'text-[var(--badge-emerald-text)] font-semibold'
                                                         : isPinned
-                                                            ? 'var(--text-accent)'
-                                                            : 'var(--text-muted)',
-                                                    fontWeight: isSpeaking ? 600 : 400,
-                                                    lineHeight: 1.15,
-                                                }}
+                                                            ? 'text-[var(--text-accent)] font-normal'
+                                                            : 'text-[var(--text-muted)] font-normal'
+                                                }`}
                                             >
                                                 {statusSubtitle}
                                             </div>
                                         )}
                                     </>
                                 ) : (
-                                    <div style={{ fontSize: isCompact ? 10 : 11, color: 'var(--text-dim)', lineHeight: 1.15 }}>
+                                    <div
+                                        className={`text-[var(--text-dim)] leading-[1.15] ${
+                                            isCompact ? 'text-[10px]' : 'text-[11px]'
+                                        }`}
+                                    >
                                         Trống
                                     </div>
                                 )}
@@ -376,31 +329,3 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
     },
     areSvgSlotTilePropsEqual
 );
-
-const styles: Record<string, CSSProperties> = {
-    slotTop: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 4,
-        flexShrink: 0,
-    },
-    slotBottom: {
-        minWidth: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 1,
-    },
-    unpinBtn: {
-        width: 16,
-        height: 16,
-        padding: 0,
-        border: '1px solid var(--border-default)',
-        backgroundColor: 'var(--surface-panel)',
-        color: 'var(--text-muted)',
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        cursor: 'pointer',
-    },
-};

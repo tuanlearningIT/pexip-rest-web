@@ -34,33 +34,14 @@ export const TransferBar: FC<TransferBarProps> = memo(
         };
 
         return (
-            <div
-                style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    flexWrap: 'wrap',
-                    minWidth: 0,
-                }}
-            >
-                <span
-                    style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        fontSize: 11,
-                        color: 'var(--text-muted)',
-                        fontWeight: 600,
-                        whiteSpace: 'nowrap',
-                    }}
-                >
+            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] font-semibold whitespace-nowrap">
                     <ArrowRightLeft size={12} color="var(--text-accent)" />
                     Điều chuyển nhóm sang phòng khác:
                 </span>
                 {otherRooms.length > 0 && (
                     <select
-                        className="ops-select ops-select--sm"
-                        style={{ minWidth: 115, maxWidth: 185 }}
+                        className="ops-select ops-select--sm min-w-[115px] max-w-[185px]"
                         value={
                             otherRooms.some((r) => r.primaryAlias === transferTarget)
                                 ? transferTarget
@@ -77,15 +58,13 @@ export const TransferBar: FC<TransferBarProps> = memo(
                     </select>
                 )}
                 <input
-                    className="ops-input ops-input--sm"
-                    style={{ flex: '1 1 130px', minWidth: 110, maxWidth: 185 }}
+                    className="ops-input ops-input--sm flex-[1_1_130px] min-w-[110px] max-w-[185px]"
                     value={transferTarget}
                     onChange={(e) => setTransferTarget(e.target.value)}
                     placeholder="Hoặc nhập alias phòng đích"
                 />
                 <select
-                    className="ops-select ops-select--sm"
-                    style={{ minWidth: 105 }}
+                    className="ops-select ops-select--sm min-w-[105px]"
                     value={transferRole}
                     onChange={(e) => setTransferRole(e.target.value as 'guest' | 'chair')}
                 >

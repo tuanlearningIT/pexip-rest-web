@@ -1,4 +1,4 @@
-import { memo, useState, type CSSProperties, type FC } from 'react';
+import { memo, useState, type FC } from 'react';
 import { BookUser, Captions, Monitor, X } from 'lucide-react';
 import type { DialTarget } from '@contracts/cluster';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
@@ -68,15 +68,15 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
 
     return (
         <aside className="cockpit-right" aria-label="Giám sát trực tiếp và Danh bạ">
-            {/* Segmented Tabs gộp Giám sát & Transcript ở nửa trên để nhường nửa dưới cho Danh bạ */}
             {backendOnline ? (
-                <div style={styles.desktopSegmentedBar}>
-                    <div className="ops-segmented" style={{ flex: 1 }}>
+                <div className="flex items-center gap-1 p-1.5 pb-1 bg-[var(--surface-sub)] border-b border-[var(--border-subtle)] shrink-0">
+                    <div className="ops-segmented flex-1">
                         <button
                             type="button"
                             onClick={() => setTopTab('monitor')}
-                            className={`ops-segmented__btn${topTab === 'monitor' ? ' ops-segmented__btn--active' : ''}`}
-                            style={styles.segBtn}
+                            className={`ops-segmented__btn flex-1 text-[length:var(--text-xs)] px-1.5 py-[3px] gap-1 inline-flex items-center justify-center${
+                                topTab === 'monitor' ? ' ops-segmented__btn--active' : ''
+                            }`}
                         >
                             <Monitor size={11} />
                             <span>Giám sát</span>
@@ -87,8 +87,9 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                         <button
                             type="button"
                             onClick={() => setTopTab('transcript')}
-                            className={`ops-segmented__btn${topTab === 'transcript' ? ' ops-segmented__btn--active' : ''}`}
-                            style={styles.segBtn}
+                            className={`ops-segmented__btn flex-1 text-[length:var(--text-xs)] px-1.5 py-[3px] gap-1 inline-flex items-center justify-center${
+                                topTab === 'transcript' ? ' ops-segmented__btn--active' : ''
+                            }`}
                         >
                             <Captions size={11} />
                             <span>Transcript</span>
@@ -98,8 +99,7 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                         <button
                             type="button"
                             onClick={onCloseRail}
-                            className="ops-icon-btn"
-                            style={styles.closeBtn}
+                            className="ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] border-0"
                             title="Đóng bảng Giám sát & Danh bạ"
                             aria-label="Đóng bảng Giám sát và Danh bạ"
                         >
@@ -109,7 +109,7 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                 </div>
             ) : (
                 <div className="rmx-pane-header">
-                    <div style={styles.paneTitle}>
+                    <div className="flex items-center gap-1.5 min-w-0">
                         <Monitor size={12} />
                         <span>Giám sát trực tiếp</span>
                     </div>
@@ -117,8 +117,7 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                         <button
                             type="button"
                             onClick={onCloseRail}
-                            className="ops-icon-btn"
-                            style={styles.closeBtn}
+                            className="ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] border-0"
                             title="Đóng bảng Giám sát"
                             aria-label="Đóng bảng Giám sát"
                         >
@@ -128,8 +127,12 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                 </div>
             )}
 
-            {/* Giữ LiveMonitorPanel luôn mounted (chỉ ẩn bằng display:none) để không ngắt WebRTC khi chuyển tab */}
-            <div style={{ ...styles.monitorSection, display: showMonitor ? 'block' : 'none' }}>
+            {/* Giữ LiveMonitorPanel luôn mounted để không ngắt WebRTC khi chuyển tab */}
+            <div
+                className={`border-b border-[var(--border-subtle)] shrink-0 bg-[var(--surface-panel)] ${
+                    showMonitor ? 'block' : 'hidden'
+                }`}
+            >
                 <LiveMonitorPanel
                     embedded
                     connected={isConnected}
@@ -146,7 +149,11 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
             </div>
 
             {backendOnline && (
-                <div style={{ ...styles.monitorSection, display: showTranscript ? 'block' : 'none' }}>
+                <div
+                    className={`border-b border-[var(--border-subtle)] shrink-0 bg-[var(--surface-panel)] ${
+                        showTranscript ? 'block' : 'hidden'
+                    }`}
+                >
                     <LiveTranscriptPanel
                         conferenceAlias={conferenceAlias}
                         participants={participants}
@@ -157,14 +164,14 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
             )}
 
             {backendOnline && (
-                <div style={styles.addressSection}>
+                <div className="flex-1 basis-0 min-h-[180px] flex flex-col overflow-hidden bg-[var(--surface-panel)]">
                     <div className="rmx-pane-header">
-                        <div style={styles.paneTitle}>
+                        <div className="flex items-center gap-1.5 min-w-0">
                             <BookUser size={12} />
-                            <span style={styles.paneTitleText}>Danh bạ &amp; Mẫu họp</span>
+                            <span className="truncate">Danh bạ &amp; Mẫu họp</span>
                         </div>
                     </div>
-                    <div style={styles.addressBody}>
+                    <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
                         <AddressBookDrawer
                             embedded
                             canControl={canControl}
@@ -190,61 +197,3 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
 };
 
 export const RightStudioRail = memo(RightStudioRailComponent);
-
-const styles: Record<string, CSSProperties> = {
-    monitorSection: {
-        padding: 0,
-        borderBottom: '1px solid var(--border-subtle)',
-        flexShrink: 0,
-        backgroundColor: 'var(--surface-panel)',
-    },
-    desktopSegmentedBar: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 4,
-        padding: '6px 6px 5px',
-        backgroundColor: 'var(--surface-sub)',
-        borderBottom: '1px solid var(--border-subtle)',
-        flexShrink: 0,
-    },
-    segBtn: {
-        flex: 1,
-        fontSize: 'var(--text-xs)',
-        padding: '3px 6px',
-        gap: 4,
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    addressSection: {
-        flex: '1 1 0',
-        minHeight: 180,
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        backgroundColor: 'var(--surface-panel)',
-    },
-    addressBody: {
-        flex: 1,
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-    },
-    paneTitle: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 6,
-        minWidth: 0,
-    },
-    paneTitleText: {
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-    },
-    closeBtn: {
-        width: 'var(--ctrl-xs)',
-        height: 'var(--ctrl-xs)',
-        border: 'none',
-    },
-};

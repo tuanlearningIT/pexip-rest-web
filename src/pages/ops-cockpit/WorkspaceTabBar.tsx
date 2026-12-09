@@ -1,4 +1,4 @@
-import { memo, type CSSProperties, type FC } from 'react';
+import { memo, type FC } from 'react';
 import { AlertTriangle, Hand, Plus, X } from 'lucide-react';
 import type { RoomTabItem, RoomTabSummary } from '@/types/pexip';
 
@@ -28,7 +28,11 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
     onCloseRoomTab,
 }) => (
     <div
-        style={embedded ? styles.embeddedBar : styles.bar}
+        className={
+            embedded
+                ? 'flex items-center gap-1 min-w-0 flex-wrap'
+                : 'h-[var(--worktabs-h)] pt-0.5 px-2 bg-[var(--surface-sub)] border-b border-[var(--border-default)] flex items-end gap-[3px] overflow-x-auto overflow-y-hidden shrink-0'
+        }
         role="tablist"
         aria-label="Các phòng họp đang mở"
     >
@@ -52,43 +56,43 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
                             ? 'ops-dot ops-dot--error'
                             : 'ops-dot ops-dot--disconnected';
 
-            const resolvedBorderColor = isActive
-                ? 'var(--border-default)'
+            const borderColorClass = isActive
+                ? 'border-[var(--border-default)]'
                 : raisedHandsCount > 0
-                    ? 'var(--badge-amber-border)'
-                    : 'var(--border-subtle)';
+                    ? 'border-[var(--badge-amber-border)]'
+                    : 'border-[var(--border-subtle)]';
 
             return (
                 <div
                     key={tab.id}
                     role="tab"
                     aria-selected={isActive}
-                    className={`ops-tab-item${isActive ? ' ops-tab-item--active' : ''}`}
+                    className={`ops-tab-item inline-flex items-center gap-1.5 pl-2 pr-1.5 border cursor-pointer shrink-0 select-none ${
+                        embedded
+                            ? 'h-[var(--ctrl-sm)] max-w-[240px]'
+                            : 'h-[25px] border-t-2 -mb-px max-w-[215px]'
+                    } ${borderColorClass} ${
+                        !embedded && isActive
+                            ? 'border-t-[var(--accent-primary)] border-b-[var(--surface-panel)]'
+                            : ''
+                    } ${
+                        isActive ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'
+                    } ${isClosing ? 'opacity-50' : 'opacity-100'}${
+                        isActive ? ' ops-tab-item--active' : ''
+                    }`}
+                    style={
+                        embedded && isActive
+                            ? { boxShadow: 'inset 0 2px 0 var(--accent-primary)' }
+                            : undefined
+                    }
                     onClick={() => onSelectRoomTab(tab.id)}
-                    style={{
-                        ...(embedded ? styles.embeddedTabItem : styles.tabItem),
-                        borderColor: resolvedBorderColor,
-                        boxShadow:
-                            embedded && isActive
-                                ? 'inset 0 2px 0 var(--accent-primary)'
-                                : undefined,
-                        ...(!embedded && isActive
-                            ? {
-                                borderTopColor: 'var(--accent-primary)',
-                                borderBottomColor: 'var(--surface-panel)',
-                            }
-                            : undefined),
-                        color: isActive ? 'var(--text-primary)' : 'var(--text-muted)',
-                        opacity: isClosing ? 0.5 : 1,
-                    }}
                     title={`${displayTitle}${displayAlias !== displayTitle ? ` (${displayAlias})` : ''}${raisedHandsCount > 0 ? ` — ${raisedHandsCount} điểm cầu đang giơ tay phát biểu` : ''}`}
                 >
                     <span aria-hidden="true" className={tabDotClass} />
-                    <span style={styles.tabTitle}>{displayTitle}</span>
+                    <span className="text-[11.5px] font-semibold truncate">{displayTitle}</span>
                     {raisedHandsCount > 0 && (
                         <span
-                            className="ops-badge ops-badge--amber ops-tabular"
-                            style={styles.tabRaisedBadge}
+                            className="ops-badge ops-badge--amber ops-tabular px-1.5 py-px text-[10px] leading-tight gap-[3px] shrink-0"
                             title={`Có ${raisedHandsCount} điểm cầu đang giơ tay xin phát biểu`}
                         >
                             <Hand size={10} /> {raisedHandsCount}
@@ -102,7 +106,7 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
                             e.stopPropagation();
                             onCloseRoomTab(tab.id);
                         }}
-                        style={styles.tabCloseBtn}
+                        className="border-0 bg-transparent text-[var(--text-dim)] p-0.5 inline-flex items-center justify-center cursor-pointer"
                     >
                         <X size={11} />
                     </button>
@@ -113,17 +117,15 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
         <button
             type="button"
             onClick={onAddRoomTab}
-            className="ops-icon-btn"
+            className="ops-icon-btn w-[var(--ctrl-sm)] h-[var(--ctrl-sm)] ml-0.5"
             title="Mở thêm tab phòng mới"
-            style={{ width: 'var(--ctrl-sm)', height: 'var(--ctrl-sm)', marginLeft: 2 }}
         >
             <Plus size={13} />
         </button>
 
         {liveSseCount >= MAX_RECOMMENDED_SSE_TABS && (
             <span
-                className="ops-badge ops-badge--amber"
-                style={{ marginLeft: 4 }}
+                className="ops-badge ops-badge--amber ml-1"
                 title={`Đang mở ${liveSseCount} luồng SSE song song — trình duyệt giới hạn ~6 kết nối HTTP/1.1 cùng lúc`}
             >
                 <AlertTriangle size={10} /> {liveSseCount} SSE
@@ -133,80 +135,3 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
 );
 
 export const WorkspaceTabBar = memo(WorkspaceTabBarComponent);
-
-const styles: Record<string, CSSProperties> = {
-    bar: {
-        height: 'var(--worktabs-h)',
-        padding: '2px 8px 0',
-        backgroundColor: 'var(--surface-sub)',
-        borderBottom: '1px solid var(--border-default)',
-        display: 'flex',
-        alignItems: 'flex-end',
-        gap: 3,
-        overflowX: 'auto',
-        overflowY: 'hidden',
-        flexShrink: 0,
-    },
-    embeddedBar: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 4,
-        minWidth: 0,
-        flexWrap: 'wrap',
-    },
-    tabItem: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 5,
-        height: 25,
-        padding: '0 6px 0 8px',
-        borderRadius: 0,
-        borderWidth: 1,
-        borderStyle: 'solid',
-        borderTopWidth: 2,
-        marginBottom: -1,
-        cursor: 'pointer',
-        maxWidth: 215,
-        flexShrink: 0,
-        userSelect: 'none',
-    },
-    embeddedTabItem: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 5,
-        height: 'var(--ctrl-sm)',
-        padding: '0 6px 0 8px',
-        borderRadius: 0,
-        borderWidth: 1,
-        borderStyle: 'solid',
-        cursor: 'pointer',
-        maxWidth: 240,
-        flexShrink: 0,
-        userSelect: 'none',
-    },
-    tabTitle: {
-        fontSize: 11.5,
-        fontWeight: 600,
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-    },
-    tabRaisedBadge: {
-        padding: '1px 5px',
-        fontSize: 10,
-        lineHeight: 1.2,
-        gap: 3,
-        flexShrink: 0,
-    },
-    tabCloseBtn: {
-        border: 'none',
-        background: 'transparent',
-        color: 'var(--text-dim)',
-        padding: 2,
-        borderRadius: 0,
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        cursor: 'pointer',
-    },
-};

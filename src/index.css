@@ -1,3 +1,11 @@
+/* Thứ tự layer: utilities của Tailwind luôn thắng các class primitives/base dùng chung,
+   để các tinh chỉnh như h-[22px], px-1.5, w-full... trên .ops-btn / .ops-input có hiệu lực. */
+@layer theme, base, components, utilities;
+
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
 @import './styles/tokens.css';
-@import './styles/base.css';
-@import './styles/primitives.css';
+@import './styles/base.css' layer(base);
+@import './styles/primitives.css' layer(components);
+@import './features/calendar/calendar.css';

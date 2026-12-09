@@ -1,4 +1,4 @@
-# Pexip Meeting Operations Console (Infinity v42)
+# Pexip Ops Console (Infinity v42)
 
 Hệ thống **Vận hành Phòng họp Hội nghị Truyền hình Tập trung** dành cho hạ tầng **Pexip Infinity v42**, hoạt động trực tiếp trên trình duyệt **Chrome / Firefox**.  
 Dự án hợp nhất trọn bộ giao diện điều phối trực quan thời gian thực (`src/`), máy chủ ứng dụng bảo mật & lập lịch (`server/`), và máy chủ ghi hình tách 2 luồng độc lập (`recorder/`).

@@ -1,6 +1,7 @@
-import { memo, type CSSProperties, type FC } from 'react';
+import { memo, type FC } from 'react';
 import { RefreshCw, Server } from 'lucide-react';
 import type { ConferencingNode } from '@contracts/cluster';
+import { LOAD_THRESHOLDS } from '@/constants/layout';
 
 interface CollapsedClusterRailProps {
     backendOnline: boolean;
@@ -22,7 +23,7 @@ const CollapsedClusterRailComponent: FC<CollapsedClusterRailProps> = ({
     onRefresh,
 }) => (
     <aside className="cockpit-left cockpit-left--collapsed" aria-label="Danh sách phòng thu gọn">
-        <div style={styles.collapsedCol}>
+        <div className="flex flex-col items-center px-1.5 py-2.5 gap-2 h-full">
             <button
                 type="button"
                 onClick={onExpand}
@@ -32,8 +33,7 @@ const CollapsedClusterRailComponent: FC<CollapsedClusterRailProps> = ({
                 <Server size={15} color="var(--text-accent)" />
             </button>
             <span
-                className="ops-badge ops-badge--emerald ops-tabular"
-                style={{ padding: '2px 5px', fontSize: 10 }}
+                className="ops-badge ops-badge--emerald ops-tabular px-[5px] py-0.5 text-[10px]"
                 title={`${activeCount} phòng đang họp · ${totalParticipants} điểm cầu`}
             >
                 {activeCount}
@@ -48,21 +48,21 @@ const CollapsedClusterRailComponent: FC<CollapsedClusterRailProps> = ({
                 <RefreshCw size={13} className={busy ? 'ops-spin' : undefined} />
             </button>
 
-            <div style={{ flex: 1 }} />
+            <div className="flex-1" />
 
             {nodes.map((n) => {
                 const dotClass = !backendOnline
                     ? 'ops-dot ops-dot--lg ops-dot--disconnected'
-                    : n.mediaLoad > 80
+                    : n.mediaLoad > LOAD_THRESHOLDS.criticalPct
                         ? 'ops-dot ops-dot--lg ops-dot--error'
-                        : n.maintenance || n.mediaLoad > 55
+                        : n.maintenance || n.mediaLoad > LOAD_THRESHOLDS.warningPct
                             ? 'ops-dot ops-dot--lg ops-dot--warning'
                             : 'ops-dot ops-dot--lg ops-dot--connected';
                 return (
                     <div
                         key={n.id}
                         title={`${n.name} (${n.location}) — Tải media: ${n.mediaLoad}%${n.maintenance ? ' · Đang bảo trì' : ''}`}
-                        style={styles.collapsedNodeDotWrap}
+                        className="w-6 h-6 bg-[var(--surface-sub)] border border-[var(--border-subtle)] flex items-center justify-center"
                     >
                         <span className={dotClass} />
                     </div>
@@ -73,24 +73,3 @@ const CollapsedClusterRailComponent: FC<CollapsedClusterRailProps> = ({
 );
 
 export const CollapsedClusterRail = memo(CollapsedClusterRailComponent);
-
-const styles: Record<string, CSSProperties> = {
-    collapsedCol: {
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        padding: '10px 6px',
-        gap: 8,
-        height: '100%',
-    },
-    collapsedNodeDotWrap: {
-        width: 24,
-        height: 24,
-        borderRadius: 'var(--radius-sm)',
-        backgroundColor: 'var(--surface-sub)',
-        border: '1px solid var(--border-subtle)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-};

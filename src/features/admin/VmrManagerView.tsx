@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties, type FC } from 'react';
+import { useCallback, useEffect, useState, type FC } from 'react';
 import { Edit3, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
 import type { PexipIvrTheme, VmrConfigItem } from '@contracts/cluster';
 import { useOpsAuth } from '@/context/OpsBackendContext';
@@ -16,6 +16,10 @@ const HOST_VIEW_OPTIONS = [
     ['sixteen_mains_zero_pips', '4x4 (16 ô bằng nhau)'],
     ['ac', 'Adaptive Composition (ac)'],
 ] as const;
+
+const TH_CLASS =
+    'text-left px-2.5 py-2 bg-[var(--surface-sub)] text-[var(--text-muted)] border-b border-[var(--border-subtle)] sticky top-0';
+const TD_CLASS = 'px-2.5 py-2 border-b border-[var(--border-subtle)] text-[var(--text-primary)]';
 
 const HOST_VIEW_LABEL_MAP = new Map<string, string>(HOST_VIEW_OPTIONS);
 
@@ -149,13 +153,13 @@ export const VmrManagerView: FC = () => {
     };
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="ops-subpanel" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 9 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>
+        <div className="flex flex-col gap-3">
+            <div className="ops-subpanel p-3 flex flex-col gap-[9px]">
+                <div className="flex justify-between items-center">
+                    <strong className="text-[12.5px] text-[var(--text-primary)]">
                         {editingId !== null ? `Đang sửa VMR #${editingId}` : 'Tạo phòng họp VMR mới trên Pexip'}
                     </strong>
-                    <div style={{ display: 'flex', gap: 6 }}>
+                    <div className="flex gap-1.5">
                         {editingId !== null && (
                             <button type="button" onClick={resetForm} className="ops-btn ops-btn--xs">
                                 <X size={11} /> Hủy sửa
@@ -166,7 +170,7 @@ export const VmrManagerView: FC = () => {
                         </button>
                     </div>
                 </div>
-                <div style={styles.formGrid}>
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-2 items-center">
                     <input className="ops-input ops-input--sm" value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên VMR (VD: VMR_PhongHop1)" />
                     <input className="ops-input ops-input--sm" value={aliasesText} onChange={(e) => setAliasesText(e.target.value)} placeholder="Aliases (phân tách dấu phẩy, VD: 20500200)" />
                     <input className="ops-input ops-input--sm" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Host PIN" />
@@ -185,7 +189,7 @@ export const VmrManagerView: FC = () => {
                         ))}
                     </select>
                     <input className="ops-input ops-input--sm" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Mô tả phòng họp..." />
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
+                    <label className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
                         <input type="checkbox" checked={allowGuests} onChange={(e) => setAllowGuests(e.target.checked)} />
                         Cho phép Guest
                     </label>
@@ -203,48 +207,52 @@ export const VmrManagerView: FC = () => {
                 </div>
             </div>
 
-            {error && <div style={styles.errorBox}>{error}</div>}
+            {error && (
+                <div className="px-2.5 py-2 bg-[var(--badge-red-bg)] border border-[var(--badge-red-border)] text-[var(--badge-red-text)] text-[12px]">
+                    {error}
+                </div>
+            )}
 
-            <div style={styles.tableWrap}>
-                <table style={styles.table}>
+            <div className="overflow-x-auto max-h-[380px] overflow-y-auto border border-[var(--border-subtle)]">
+                <table className="w-full border-collapse text-[12px]">
                     <thead>
                         <tr>
-                            <th style={styles.th}>Tên VMR</th>
-                            <th style={styles.th}>Aliases</th>
-                            <th style={styles.th}>Host PIN</th>
-                            <th style={styles.th}>Guest</th>
-                            <th style={styles.th}>Layout mặc định</th>
-                            <th style={styles.th}>Thao tác</th>
+                            <th className={TH_CLASS}>Tên VMR</th>
+                            <th className={TH_CLASS}>Aliases</th>
+                            <th className={TH_CLASS}>Host PIN</th>
+                            <th className={TH_CLASS}>Guest</th>
+                            <th className={TH_CLASS}>Layout mặc định</th>
+                            <th className={TH_CLASS}>Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
                         {vmrs.length === 0 ? (
                             <tr>
-                                <td colSpan={6} style={{ ...styles.td, textAlign: 'center', color: 'var(--text-muted)' }}>
+                                <td colSpan={6} className={`${TD_CLASS} text-center text-[var(--text-muted)]`}>
                                     {loading ? 'Đang đọc danh sách VMR...' : 'Chưa có phòng họp VMR nào.'}
                                 </td>
                             </tr>
                         ) : (
                             vmrs.map((v) => (
                                 <tr key={v.id}>
-                                    <td style={styles.td}>
+                                    <td className={TD_CLASS}>
                                         <strong>{v.name}</strong>
                                         {v.description && (
-                                            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{v.description}</div>
+                                            <div className="text-[11px] text-[var(--text-muted)]">{v.description}</div>
                                         )}
                                     </td>
-                                    <td style={styles.td} className="ops-mono">{v.aliases.join(', ') || '—'}</td>
-                                    <td style={styles.td} className="ops-mono">{v.pin ? '••••' : 'Không'}</td>
-                                    <td style={styles.td}>
+                                    <td className={`${TD_CLASS} ops-mono`}>{v.aliases.join(', ') || '—'}</td>
+                                    <td className={`${TD_CLASS} ops-mono`}>{v.pin ? '••••' : 'Không'}</td>
+                                    <td className={TD_CLASS}>
                                         {v.allow_guests ? (
                                             <span className="ops-badge ops-badge--emerald">Cho phép</span>
                                         ) : (
                                             <span className="ops-badge">Chỉ Host</span>
                                         )}
                                     </td>
-                                    <td style={styles.td}>{HOST_VIEW_LABEL_MAP.get(v.host_view) ?? v.host_view}</td>
-                                    <td style={styles.td}>
-                                        <div style={{ display: 'flex', gap: 5 }}>
+                                    <td className={TD_CLASS}>{HOST_VIEW_LABEL_MAP.get(v.host_view) ?? v.host_view}</td>
+                                    <td className={TD_CLASS}>
+                                        <div className="flex gap-[5px]">
                                             <button type="button" onClick={() => startEdit(v)} className="ops-btn ops-btn--xs">
                                                 <Edit3 size={11} /> Sửa
                                             </button>
@@ -261,33 +269,4 @@ export const VmrManagerView: FC = () => {
             </div>
         </div>
     );
-};
-
-const styles: Record<string, CSSProperties> = {
-    formGrid: {
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
-        gap: 8,
-        alignItems: 'center',
-    },
-    errorBox: {
-        padding: '8px 10px',
-        borderRadius: 'var(--radius-md)',
-        backgroundColor: 'var(--badge-red-bg)',
-        border: '1px solid var(--badge-red-border)',
-        color: 'var(--badge-red-text)',
-        fontSize: 12,
-    },
-    tableWrap: { overflowX: 'auto', maxHeight: 380, overflowY: 'auto', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' },
-    table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
-    th: {
-        textAlign: 'left',
-        padding: '8px 10px',
-        backgroundColor: 'var(--surface-sub)',
-        color: 'var(--text-muted)',
-        borderBottom: '1px solid var(--border-subtle)',
-        position: 'sticky',
-        top: 0,
-    },
-    td: { padding: '8px 10px', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-primary)' },
 };

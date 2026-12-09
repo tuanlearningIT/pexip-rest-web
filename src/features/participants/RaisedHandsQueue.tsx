@@ -1,6 +1,6 @@
-import { memo, useMemo, useState, type CSSProperties, type FC } from 'react';
+import { memo, useMemo, useState, type FC } from 'react';
 import { Hand, Mic, X } from 'lucide-react';
-import type { PexipParticipant } from '../../types/layout';
+import type { PexipParticipant } from '@/types/layout';
 
 const MAX_VISIBLE_HANDS_STEP = 30;
 
@@ -37,13 +37,15 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
     const remainingHands = Math.max(0, raisedHands.length - visibleHands.length);
 
     return (
-        <section style={styles.banner}>
+        <section
+            className="bg-[var(--raised-banner-bg)] border border-[var(--raised-banner-border)] px-3.5 py-2.5 mb-3 flex flex-col gap-2 shadow-[var(--raised-banner-shadow)]"
+        >
             <div className="ops-panel-header">
                 <div className="ops-header-left">
                     <div className="ops-icon-box ops-icon-box--amber">
                         <Hand size={14} color="var(--badge-amber-text)" />
                     </div>
-                    <strong style={{ fontSize: 12.5, color: 'var(--raised-banner-title)' }}>
+                    <strong className="text-[12.5px] text-[var(--raised-banner-title)]">
                         Yêu cầu phát biểu ({raisedHands.length} điểm cầu đang giơ tay)
                     </strong>
                 </div>
@@ -59,15 +61,18 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
                 )}
             </div>
 
-            <div style={styles.queueRow}>
+            <div className="flex flex-wrap gap-1.5 max-h-[108px] overflow-y-auto">
                 {visibleHands.map((p, idx) => (
-                    <div key={p.uuid} style={styles.handChip}>
+                    <div
+                        key={p.uuid}
+                        className="inline-flex items-center gap-1.5 bg-[var(--surface-card)] border border-[var(--badge-amber-border)] px-2.5 py-1"
+                    >
                         <span className="ops-badge ops-badge--amber ops-tabular">#{idx + 1}</span>
-                        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
+                        <span className="text-xs font-bold text-[var(--text-primary)]">
                             {p.overlay_text || p.display_name}
                         </span>
                         {canControl && (
-                            <div style={{ display: 'inline-flex', gap: 5, marginLeft: 4 }}>
+                            <div className="inline-flex gap-1 ml-1">
                                 <button
                                     type="button"
                                     disabled={busy}
@@ -81,8 +86,7 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
                                     type="button"
                                     disabled={busy}
                                     onClick={() => onLowerHand(p.uuid)}
-                                    className="ops-btn ops-btn--xs"
-                                    style={{ width: 24, padding: 0 }}
+                                    className="ops-btn ops-btn--xs w-6 p-0"
                                     title="Hạ tay (clearbuzz)"
                                 >
                                     <X size={12} />
@@ -106,27 +110,3 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
 };
 
 export const RaisedHandsQueue = memo(RaisedHandsQueueComponent);
-
-const styles: Record<string, CSSProperties> = {
-    banner: {
-        background: 'var(--raised-banner-bg)',
-        border: '1px solid var(--raised-banner-border)',
-        borderRadius: 'var(--radius-lg)',
-        padding: '10px 14px',
-        marginBottom: 12,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 9,
-        boxShadow: 'var(--raised-banner-shadow)',
-    },
-    queueRow: { display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 108, overflowY: 'auto' },
-    handChip: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 7,
-        backgroundColor: 'var(--surface-card)',
-        border: '1px solid var(--badge-amber-border)',
-        borderRadius: 'var(--radius-md)',
-        padding: '5px 9px',
-    },
-};

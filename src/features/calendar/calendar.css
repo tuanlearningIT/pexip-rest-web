@@ -1,0 +1,35 @@
+/* Scoped Light/Dark Enterprise Tokens & Crisp 0px Square Geometry for Pexip Calendar */
+:root .pexip-calendar-root,
+:root[data-theme='dark'] .pexip-calendar-root,
+:root[data-theme='light'] .pexip-calendar-root {
+  --cal-surface: var(--surface-panel);
+  --cal-cell: var(--bg-canvas);
+  --cal-cell-muted: var(--surface-sub);
+  --cal-modal: var(--surface-elevated);
+  --cal-border: var(--border-default);
+  --cal-modal-border: var(--border-strong);
+  --cal-hover: var(--surface-tab-hover);
+  --cal-text: var(--text-primary);
+  --cal-text-secondary: var(--text-secondary);
+  --cal-text-muted: var(--text-muted);
+  --cal-text-dim: var(--text-dim);
+  --cal-accent-bg: var(--accent-primary);
+  --cal-accent-hover: var(--accent-primary-end);
+  --cal-accent-fg: var(--status-fg);
+  --cal-selection-bg: var(--badge-sky-bg);
+  --cal-selection-border: var(--accent-primary);
+  --cal-hour-line: var(--border-subtle);
+}
+
+:root[data-theme='dark'] .pexip-calendar-root {
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] .pexip-calendar-root {
+  color-scheme: light;
+}
+
+.pexip-calendar-root,
+.pexip-calendar-root *:not(.cal-round) {
+  border-radius: 0px !important;
+}

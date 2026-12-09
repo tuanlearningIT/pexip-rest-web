@@ -2,6 +2,7 @@ import type { IncomingMessage } from 'node:http';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, type Plugin } from 'vite';
 
 interface TcpProbeResult {
@@ -265,7 +266,7 @@ const BACKEND_TARGET = process.env.VITE_BACKEND_URL || 'http://127.0.0.1:4000';
 
 // https://vite.dev/config/
 export default defineConfig({
-    plugins: [react(), pexipDevProxyPlugin()],
+    plugins: [tailwindcss(), react(), pexipDevProxyPlugin()],
     resolve: {
         alias: {
             '@': fileURLToPath(new URL('./src', import.meta.url)),

@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type FC } from 'react';
 import { Captions, Columns2, Download, Monitor, Video } from 'lucide-react';
 import type { RecordingSegment, TranscriptCue } from '@contracts/recording';
 import { opsApi } from '@/services';
@@ -133,9 +133,9 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment, cu
                 : 'ops-dual-video-grid ops-dual-video-grid--equal';
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="flex flex-col gap-2.5">
             {segment.slides && (
-                <div style={styles.playerControls}>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="ops-segmented">
                         <button
                             type="button"
@@ -159,7 +159,7 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment, cu
                             <Video size={12} /> Chỉ hình chính
                         </button>
                     </div>
-                    <label style={styles.syncLabel}>
+                    <label className="inline-flex items-center gap-1.5 text-[length:var(--text-sm)] text-[var(--text-secondary)] cursor-pointer">
                         <input
                             type="checkbox"
                             checked={syncEnabled}
@@ -173,13 +173,13 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment, cu
 
             <div className={gridClass}>
                 {segment.main ? (
-                    <div style={styles.videoCard}>
-                        <div style={styles.videoCardHead}>
-                            <span>
-                                <Video size={12} color="var(--text-accent)" /> Hình chính + Tiếng (
+                    <div className="overflow-hidden border border-[var(--border-default)] bg-[var(--surface-media)]">
+                        <div className="flex items-center justify-between flex-wrap gap-1.5 px-2.5 py-1.5 bg-[var(--surface-sub)] border-b border-[var(--border-subtle)] text-[length:var(--text-sm)] text-[var(--text-secondary)]">
+                            <span className="inline-flex items-center gap-1">
+                                <Video size={12} className="text-[var(--text-accent)]" /> Hình chính + Tiếng (
                                 {formatBytes(segment.main.size)})
                             </span>
-                            <span style={{ display: 'inline-flex', gap: 5 }}>
+                            <span className="inline-flex gap-[5px]">
                                 {vttUrl && (
                                     <button
                                         type="button"
@@ -193,8 +193,7 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment, cu
                                 {segment.transcript && (
                                     <a
                                         href={opsApi.recordingFileUrl(recId, segment.transcript.name, true)}
-                                        className="ops-btn ops-btn--xs"
-                                        style={{ textDecoration: 'none' }}
+                                        className="ops-btn ops-btn--xs no-underline"
                                         title={segment.transcript.name}
                                     >
                                         <Download size={11} /> Tải SRT
@@ -202,8 +201,7 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment, cu
                                 )}
                                 <a
                                     href={opsApi.recordingFileUrl(recId, segment.main.name, true)}
-                                    className="ops-btn ops-btn--xs"
-                                    style={{ textDecoration: 'none' }}
+                                    className="ops-btn ops-btn--xs no-underline"
                                 >
                                     <Download size={11} /> Tải MP4
                                 </a>
@@ -220,20 +218,21 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment, cu
                         </video>
                     </div>
                 ) : (
-                    <div style={styles.emptyBox}>Đoạn này không có file hình chính.</div>
+                    <div className="p-4 text-center text-[length:var(--text-sm)] text-[var(--text-muted)] border border-dashed border-[var(--border-default)]">
+                        Đoạn này không có file hình chính.
+                    </div>
                 )}
 
                 {segment.slides && layoutMode !== 'main-only' && (
-                    <div style={styles.videoCard}>
-                        <div style={styles.videoCardHead}>
-                            <span>
-                                <Monitor size={12} color="var(--text-success)" /> Trình chiếu riêng (
+                    <div className="overflow-hidden border border-[var(--border-default)] bg-[var(--surface-media)]">
+                        <div className="flex items-center justify-between flex-wrap gap-1.5 px-2.5 py-1.5 bg-[var(--surface-sub)] border-b border-[var(--border-subtle)] text-[length:var(--text-sm)] text-[var(--text-secondary)]">
+                            <span className="inline-flex items-center gap-1">
+                                <Monitor size={12} className="text-[var(--text-success)]" /> Trình chiếu riêng (
                                 {formatBytes(segment.slides.size)})
                             </span>
                             <a
                                 href={opsApi.recordingFileUrl(recId, segment.slides.name, true)}
-                                className="ops-btn ops-btn--xs"
-                                style={{ textDecoration: 'none' }}
+                                className="ops-btn ops-btn--xs no-underline"
                             >
                                 <Download size={11} /> Tải Slide MP4
                             </a>
@@ -254,47 +253,3 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment, cu
 };
 
 export const DualVideoPlayer = memo(DualVideoPlayerComponent);
-
-const styles: Record<string, CSSProperties> = {
-    playerControls: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 'var(--space-2)',
-        flexWrap: 'wrap',
-    },
-    syncLabel: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 6,
-        fontSize: 'var(--text-sm)',
-        color: 'var(--text-secondary)',
-        cursor: 'pointer',
-    },
-    videoCard: {
-        borderRadius: 'var(--radius-lg)',
-        overflow: 'hidden',
-        border: '1px solid var(--border-default)',
-        backgroundColor: 'var(--surface-media)',
-    },
-    videoCardHead: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: 6,
-        padding: '6px 10px',
-        backgroundColor: 'var(--surface-sub)',
-        borderBottom: '1px solid var(--border-subtle)',
-        fontSize: 'var(--text-sm)',
-        color: 'var(--text-secondary)',
-    },
-    emptyBox: {
-        padding: 'var(--space-4)',
-        borderRadius: 'var(--radius-lg)',
-        textAlign: 'center',
-        fontSize: 'var(--text-sm)',
-        color: 'var(--text-muted)',
-        border: '1px dashed var(--border-default)',
-    },
-};

@@ -4,7 +4,6 @@ import {
     useMemo,
     useRef,
     useState,
-    type CSSProperties,
     type DragEvent,
     type FC,
 } from 'react';
@@ -62,6 +61,13 @@ interface AddressBookDrawerProps {
 }
 
 const EMPTY_ALIASES: readonly string[] = [];
+const ROW_ACTION_BASE_CLASS =
+    'inline-flex items-center gap-1 h-[22px] px-1.5 text-[11px] font-semibold border-0 bg-transparent cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed';
+const IN_ROOM_BTN_CLASS = `${ROW_ACTION_BASE_CLASS} text-[var(--badge-emerald-text)] disabled:opacity-100 disabled:cursor-default`;
+const DIAL_BTN_CLASS = `${ROW_ACTION_BASE_CLASS} text-[var(--text-accent)] hover:bg-[var(--badge-sky-bg)]`;
+const REDIAL_BTN_CLASS = `${ROW_ACTION_BASE_CLASS} text-[var(--badge-amber-text)] hover:bg-[var(--badge-amber-bg)]`;
+const DIALING_BTN_CLASS = `${ROW_ACTION_BASE_CLASS} text-[var(--badge-sky-text)] disabled:opacity-100 disabled:cursor-wait`;
+const CANCEL_DIAL_BTN_CLASS = `${ROW_ACTION_BASE_CLASS} text-[var(--badge-red-text)] hover:bg-[var(--badge-red-bg)]`;
 
 const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
     embedded = false,
@@ -228,33 +234,41 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
     );
 
     const topControls = (
-        <div style={embedded ? styles.embeddedTopControls : undefined}>
+        <div
+            className={
+                embedded
+                    ? 'pt-1.5 px-2 pb-[5px] border-b border-[var(--border-subtle)] shrink-0 bg-[var(--surface-panel)]'
+                    : undefined
+            }
+        >
             <div className="ops-panel-header">
-                <div className="ops-header-left" style={embedded ? { width: '100%' } : undefined}>
+                <div className={`ops-header-left ${embedded ? 'w-full' : ''}`}>
                     {!embedded && (
                         <>
                             <div className="ops-icon-box">
-                                <BookUser size={14} color="var(--text-accent)" />
+                                <BookUser size={14} className="text-[var(--text-accent)]" />
                             </div>
-                            <strong style={{ fontSize: 13, color: 'var(--text-primary)' }}>
+                            <strong className="text-[13px] text-[var(--text-primary)]">
                                 Danh bạ Pexip &amp; Mẫu cuộc họp
                             </strong>
                         </>
                     )}
-                    <div className="ops-segmented" style={embedded ? { width: '100%' } : undefined}>
+                    <div className={`ops-segmented ${embedded ? 'w-full' : ''}`}>
                         <button
                             type="button"
                             onClick={() => setTab('contacts')}
-                            className={`ops-segmented__btn${tab === 'contacts' ? ' ops-segmented__btn--active' : ''}`}
-                            style={embedded ? { flex: 1, fontSize: 11, padding: '3px 6px' } : undefined}
+                            className={`ops-segmented__btn${tab === 'contacts' ? ' ops-segmented__btn--active' : ''}${
+                                embedded ? ' flex-1 text-[11px] px-1.5 py-[3px]' : ''
+                            }`}
                         >
                             Danh bạ ({addressEntries.length})
                         </button>
                         <button
                             type="button"
                             onClick={() => setTab('templates')}
-                            className={`ops-segmented__btn${tab === 'templates' ? ' ops-segmented__btn--active' : ''}`}
-                            style={embedded ? { flex: 1, fontSize: 11, padding: '3px 6px' } : undefined}
+                            className={`ops-segmented__btn${tab === 'templates' ? ' ops-segmented__btn--active' : ''}${
+                                embedded ? ' flex-1 text-[11px] px-1.5 py-[3px]' : ''
+                            }`}
                         >
                             Mẫu họp ({templates.length})
                         </button>
@@ -269,12 +283,11 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
 
             {tab === 'contacts' && (
                 <>
-                    <div className="ops-search-box" style={{ height: 26, marginTop: 6 }}>
-                        <Search size={11} color="var(--text-dim)" />
+                    <div className="ops-search-box h-[26px] mt-1.5">
+                        <Search size={11} className="text-[var(--text-dim)]" />
                         <input
                             ref={searchInputRef}
-                            className="ops-bare-input"
-                            style={styles.searchInput}
+                            className="ops-bare-input border-0 bg-transparent text-[var(--text-primary)] text-[11.5px] outline-none w-full"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             placeholder="Tìm tên, alias, IP..."
@@ -294,11 +307,11 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                             </button>
                         )}
                     </div>
-                    <div style={styles.hierarchyBar}>
-                        <span style={{ fontWeight: 700, color: 'var(--text-secondary)' }}>
+                    <div className="flex items-center justify-between gap-2 text-[10.5px] mt-[5px] px-0.5 min-w-0">
+                        <span className="font-bold text-[var(--text-secondary)] truncate min-w-0">
                             Cây thư mục
                             {activeConferenceAlias && (
-                                <span style={{ fontWeight: 500, color: 'var(--text-dim)', marginLeft: 4 }}>
+                                <span className="font-medium text-[var(--text-dim)] ml-1">
                                     · Kéo thả để gọi
                                 </span>
                             )}
@@ -306,36 +319,23 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                         <button
                             type="button"
                             onClick={toggleAllGroups}
-                            className="ops-btn ops-btn--xs ops-btn--ghost"
-                            style={{ height: 19, padding: '0 5px', fontSize: 10.5 }}
+                            className="ops-btn ops-btn--xs ops-btn--ghost h-[19px] px-[5px] text-[10.5px] shrink-0"
                         >
                             {allCollapsed ? 'Mở tất cả' : 'Thu gọn'}
                         </button>
                     </div>
                     {entryActionError && (
-                        <div style={{ fontSize: 11, color: 'var(--status-danger)', marginTop: 4 }}>
+                        <div className="text-[11px] text-[var(--status-danger)] mt-1">
                             {entryActionError}
                         </div>
                     )}
                     {editingEntry && (
-                        <div
-                            style={{
-                                marginTop: 6,
-                                padding: 6,
-                                borderRadius: 6,
-                                border: '1px solid var(--border-subtle)',
-                                backgroundColor: 'var(--surface-sub)',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: 4,
-                            }}
-                        >
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, fontWeight: 600 }}>
+                        <div className="mt-1.5 p-1.5 border border-[var(--border-subtle)] bg-[var(--surface-sub)] flex flex-col gap-1 min-w-0">
+                            <div className="flex justify-between items-center text-[11px] font-semibold">
                                 <span>Sửa danh bạ</span>
                                 <button
                                     type="button"
-                                    className="ops-icon-btn"
-                                    style={{ width: 18, height: 18, border: 'none' }}
+                                    className="ops-icon-btn w-[18px] h-[18px] border-0"
                                     onClick={() => setEditingEntry(null)}
                                     title="Đóng"
                                 >
@@ -343,25 +343,22 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                 </button>
                             </div>
                             <input
-                                className="ops-input"
-                                style={{ height: 24, fontSize: 11.5, padding: '0 6px' }}
+                                className="ops-input w-full min-w-0 h-6 text-[11.5px] px-1.5"
                                 value={editName}
                                 onChange={(e) => setEditName(e.target.value)}
                                 placeholder="Tên hiển thị"
                                 disabled={editBusy}
                             />
-                            <div style={{ display: 'flex', gap: 4 }}>
+                            <div className="flex gap-1 min-w-0">
                                 <input
-                                    className="ops-input ops-mono"
-                                    style={{ flex: 1, height: 24, fontSize: 11.5, padding: '0 6px' }}
+                                    className="ops-input ops-mono flex-1 w-0 min-w-0 h-6 text-[11.5px] px-1.5"
                                     value={editAlias}
                                     onChange={(e) => setEditAlias(e.target.value)}
                                     placeholder="Alias / IP"
                                     disabled={editBusy}
                                 />
                                 <select
-                                    className="ops-input"
-                                    style={{ width: 74, height: 24, fontSize: 11, padding: '0 4px' }}
+                                    className="ops-input w-[68px] shrink-0 h-6 text-[11px] px-1"
                                     value={editProtocol}
                                     onChange={(e) => setEditProtocol(e.target.value as AddressEntry['protocol'])}
                                     disabled={editBusy}
@@ -374,7 +371,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                     <option value="auto">AUTO</option>
                                 </select>
                             </div>
-                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}>
+                            <div className="flex justify-end gap-1">
                                 <button
                                     type="button"
                                     className="ops-btn ops-btn--xs ops-btn--ghost"
@@ -400,13 +397,13 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
     );
 
     const scrollBody = (
-        <div style={embedded ? styles.embeddedScroll : { marginTop: 8 }}>
+        <div className={embedded ? 'flex-1 min-h-0 overflow-y-auto p-0' : 'mt-2'}>
             {tab === 'contacts' ? (
                 <div
-                    style={
+                    className={
                         embedded
-                            ? { display: 'flex', flexDirection: 'column', gap: 0 }
-                            : styles.groupsGrid
+                            ? 'flex flex-col gap-0'
+                            : 'grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-2.5'
                     }
                 >
                     {groupedEntries.map(({ group, entries }) => {
@@ -448,8 +445,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                             toggleGroup(group.id);
                                         }
                                     }}
-                                    className="rmx-tree-header"
-                                    style={{ cursor: canDragGroup ? 'grab' : 'pointer' }}
+                                    className={`rmx-tree-header ${canDragGroup ? 'cursor-grab' : 'cursor-pointer'}`}
                                     title={
                                         canDragGroup
                                             ? `Nhấp để mở/thu gọn · Kéo thả nhóm "${group.name}" vào phòng để mời ${dialableTargets.length} điểm cầu`
@@ -459,22 +455,21 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                     {canDragGroup && (
                                         <GripVertical
                                             size={11}
-                                            color="var(--text-dim)"
-                                            style={{ flexShrink: 0 }}
+                                            className="text-[var(--text-dim)] shrink-0"
                                         />
                                     )}
                                     {isCollapsed ? (
-                                        <ChevronRight size={11} color="var(--text-dim)" />
+                                        <ChevronRight size={11} className="text-[var(--text-dim)]" />
                                     ) : (
-                                        <ChevronDown size={11} color="var(--text-dim)" />
+                                        <ChevronDown size={11} className="text-[var(--text-dim)]" />
                                     )}
                                     {isCollapsed ? (
-                                        <Folder size={12} color="var(--text-muted)" />
+                                        <Folder size={12} className="text-[var(--text-muted)]" />
                                     ) : (
-                                        <FolderOpen size={12} color="var(--text-muted)" />
+                                        <FolderOpen size={12} className="text-[var(--text-muted)]" />
                                     )}
-                                    <span style={styles.groupName}>{group.name}</span>
-                                    <span className="ops-tabular" style={styles.groupCount}>
+                                    <span className="truncate">{group.name}</span>
+                                    <span className="ops-tabular ml-auto text-[10.5px] font-semibold text-[var(--text-dim)]">
                                         {entries.length}
                                     </span>
                                 </div>
@@ -482,7 +477,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                 {!isCollapsed && (
                                     <div className="rmx-tree-branch">
                                         {entries.length === 0 ? (
-                                            <div style={{ fontSize: 11, color: 'var(--text-muted)', padding: '4px 4px' }}>
+                                            <div className="text-[11px] text-[var(--text-muted)] p-1">
                                                 Không có mục nào.
                                             </div>
                                         ) : (
@@ -513,7 +508,9 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                 return (
                                                     <div
                                                         key={entry.id}
-                                                        className="rmx-entry-row ops-contact-row"
+                                                        className={`rmx-entry-row ops-contact-row ${
+                                                            isConnectedInRoom ? 'bg-[var(--surface-sub)]' : ''
+                                                        } ${canDrag ? 'cursor-grab' : 'cursor-default'}`}
                                                         draggable={canDrag}
                                                         onDragStart={
                                                             canDrag
@@ -521,39 +518,28 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                                 : undefined
                                                         }
                                                         onDragEnd={() => setActiveDialDrag(null)}
-                                                        style={{
-                                                            ...(isConnectedInRoom
-                                                                ? styles.entryRowConnected
-                                                                : undefined),
-                                                            cursor: canDrag ? 'grab' : 'default',
-                                                        }}
                                                         title={
                                                             canDrag
                                                                 ? `Kéo thả "${entry.name}" vào vùng phòng họp hoặc bấm Gọi`
                                                                 : entry.name
                                                         }
                                                     >
-                                                        <div style={styles.entryMain}>
+                                                        <div className="flex items-center gap-[5px] min-w-0 flex-1">
                                                             {canDrag && (
                                                                 <GripVertical
                                                                     size={11}
-                                                                    color="var(--text-dim)"
-                                                                    style={{ flexShrink: 0 }}
+                                                                    className="text-[var(--text-dim)] shrink-0"
                                                                 />
                                                             )}
-                                                            <div style={{ minWidth: 0 }}>
-                                                                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                                            <div className="min-w-0">
+                                                                <div className="flex items-center gap-1">
                                                                     {entry.groupId === PEXIP_DEVICES_GROUP_ID && (
                                                                         <span
-                                                                            style={{
-                                                                                width: 6,
-                                                                                height: 6,
-                                                                                borderRadius: '50%',
-                                                                                backgroundColor: isOnline
-                                                                                    ? 'var(--status-success)'
-                                                                                    : 'var(--text-dim)',
-                                                                                flexShrink: 0,
-                                                                            }}
+                                                                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                                                                isOnline
+                                                                                    ? 'bg-[var(--status-success)]'
+                                                                                    : 'bg-[var(--text-dim)]'
+                                                                            }`}
                                                                             title={
                                                                                 isOnline
                                                                                     ? 'Đang đăng ký với Pexip'
@@ -561,27 +547,26 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                                             }
                                                                         />
                                                                     )}
-                                                                    <strong style={styles.entryName} title={entry.name}>
+                                                                    <strong
+                                                                        className="text-[11.5px] font-semibold text-[var(--text-primary)] truncate"
+                                                                        title={entry.name}
+                                                                    >
                                                                         {entry.name}
                                                                     </strong>
-                                                                    <span className="ops-mono" style={styles.protoTag}>
+                                                                    <span className="ops-mono text-[9.5px] font-semibold px-1 py-[1px] text-[var(--text-muted)] bg-[var(--surface-sub)] shrink-0 tracking-[0.02em]">
                                                                         {entry.protocol.toUpperCase()}
                                                                     </span>
                                                                 </div>
                                                                 <div
-                                                                    className="ops-mono ops-tabular"
-                                                                    style={styles.entryAlias}
+                                                                    className="ops-mono ops-tabular text-[10.5px] text-[var(--text-muted)] truncate mt-[1px]"
                                                                     title={entry.alias}
                                                                 >
                                                                     {entry.alias}
                                                                 </div>
                                                             </div>
                                                         </div>
-                                                        <div style={{ display: 'flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
-                                                            <span
-                                                                className="ops-contact-hover-actions"
-                                                                style={{ alignItems: 'center', gap: 2 }}
-                                                            >
+                                                        <div className="flex items-center gap-[3px] shrink-0">
+                                                            <span className="ops-contact-hover-actions items-center gap-0.5">
                                                                 <button
                                                                     type="button"
                                                                     disabled={editBusy}
@@ -589,8 +574,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                                         e.stopPropagation();
                                                                         handleStartEdit(entry);
                                                                     }}
-                                                                    className="ops-icon-btn"
-                                                                    style={{ width: 20, height: 20, border: 'none' }}
+                                                                    className="ops-icon-btn w-5 h-5 border-0"
                                                                     title={`Sửa "${entry.name}"`}
                                                                 >
                                                                     <Pencil size={10} />
@@ -602,8 +586,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                                         e.stopPropagation();
                                                                         void handleDeleteEntry(entry);
                                                                     }}
-                                                                    className="ops-icon-btn"
-                                                                    style={{ width: 20, height: 20, border: 'none', color: 'var(--status-danger)' }}
+                                                                    className="ops-icon-btn w-5 h-5 border-0 text-[var(--status-danger)]"
                                                                     title={`Xóa "${entry.name}"`}
                                                                 >
                                                                     <Trash2 size={10} />
@@ -613,19 +596,17 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                             <button
                                                                 type="button"
                                                                 disabled
-                                                                className="ops-btn ops-btn--xs"
-                                                                style={styles.inRoomBtn}
+                                                                className={IN_ROOM_BTN_CLASS}
                                                                 title="Điểm cầu đã có mặt trong phòng — chỉ gọi lại được khi rời phòng hoặc mất kết nối"
                                                             >
                                                                 <Check size={10} /> Đã vào
                                                             </button>
                                                         ) : isDialingInRoom ? (
-                                                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
+                                                            <span className="inline-flex items-center gap-[3px] shrink-0">
                                                                 <button
                                                                     type="button"
                                                                     disabled
-                                                                    className="ops-btn ops-btn--xs ops-btn--sky-soft"
-                                                                    style={{ cursor: 'wait', flexShrink: 0, opacity: 0.9 }}
+                                                                    className={DIALING_BTN_CLASS}
                                                                     title="Đang gửi lệnh gọi tới điểm cầu này..."
                                                                 >
                                                                     <Loader2 size={10} className="ops-spin" /> Đang gọi
@@ -633,7 +614,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                                 {onCancelDialing && (
                                                                     <button
                                                                         type="button"
-                                                                        className="ops-btn ops-btn--xs ops-btn--red-soft"
+                                                                        className={CANCEL_DIAL_BTN_CLASS}
                                                                         title="Hủy cuộc gọi đang thực hiện"
                                                                         onClick={(e) => {
                                                                             e.stopPropagation();
@@ -649,8 +630,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                                 type="button"
                                                                 disabled={busy || !canDialInRoom}
                                                                 onClick={() => onDialTarget(dialPayload)}
-                                                                className="ops-btn ops-btn--xs ops-btn--amber-soft"
-                                                                style={{ flexShrink: 0 }}
+                                                                className={REDIAL_BTN_CLASS}
                                                                 title={
                                                                     canDialInRoom
                                                                         ? `Gọi lại vào phòng ${activeConferenceAlias}`
@@ -664,8 +644,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                                 type="button"
                                                                 disabled={busy || !canDialInRoom}
                                                                 onClick={() => onDialTarget(dialPayload)}
-                                                                className="ops-btn ops-btn--xs"
-                                                                style={styles.dialBtn}
+                                                                className={DIAL_BTN_CLASS}
                                                                 title={
                                                                     canDialInRoom
                                                                         ? `Gọi mời vào phòng ${activeConferenceAlias}`
@@ -687,9 +666,9 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                     })}
                 </div>
             ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div className="flex flex-col gap-1.5">
                     {templates.length === 0 ? (
-                        <div style={{ padding: 14, textAlign: 'center', fontSize: 11.5, color: 'var(--text-muted)' }}>
+                        <div className="p-3.5 text-center text-[11.5px] text-[var(--text-muted)]">
                             Chưa có mẫu cuộc họp dùng chung nào. Mở <b>Quản trị → Mẫu cuộc họp</b> để tạo mới.
                         </div>
                     ) : (
@@ -709,18 +688,21 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                             const allJoined = isSameRoom && tplEntries.length > 0 && activeInTpl >= tplEntries.length;
 
                             return (
-                                <div key={tpl.id} className="ops-subpanel" style={styles.tplRow}>
-                                    <div style={{ minWidth: 0 }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                                            <FileText size={12} color="var(--text-accent)" />
-                                            <strong style={{ fontSize: 11.5, color: 'var(--text-primary)' }}>
+                                <div
+                                    key={tpl.id}
+                                    className="ops-subpanel flex items-center justify-between gap-2 px-[9px] py-[7px] flex-wrap"
+                                >
+                                    <div className="min-w-0">
+                                        <div className="flex items-center gap-[5px] flex-wrap">
+                                            <FileText size={12} className="text-[var(--text-accent)]" />
+                                            <strong className="text-[11.5px] text-[var(--text-primary)]">
                                                 {tpl.name}
                                             </strong>
                                             <span className="ops-badge ops-badge--sky">{tpl.vmrAlias}</span>
                                             <span className="ops-badge">{tpl.layout}</span>
                                             {tpl.record && <span className="ops-badge ops-badge--red">Tự ghi REC</span>}
                                         </div>
-                                        <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                                        <div className="text-[10.5px] text-[var(--text-muted)] mt-0.5">
                                             {tplEntries.length} điểm cầu
                                             {isSameRoom && tplEntries.length > 0 && (
                                                 <span> · Đã vào {activeInTpl}/{tplEntries.length}</span>
@@ -731,8 +713,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                         <button
                                             type="button"
                                             disabled
-                                            className="ops-btn ops-btn--xs"
-                                            style={styles.inRoomBtn}
+                                            className={IN_ROOM_BTN_CLASS}
                                             title="Tất cả điểm cầu trong mẫu đã có mặt trong phòng"
                                         >
                                             <Check size={10} /> Đã đủ
@@ -758,7 +739,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
 
     if (embedded) {
         return (
-            <div style={styles.embeddedRoot}>
+            <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
                 {topControls}
                 {scrollBody}
             </div>
@@ -766,7 +747,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
     }
 
     return (
-        <section className="ops-panel" style={styles.panel}>
+        <section className="ops-panel px-3.5 py-2.5 mb-3">
             {topControls}
             {scrollBody}
         </section>
@@ -774,116 +755,3 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
 };
 
 export const AddressBookDrawer = memo(AddressBookDrawerComponent);
-
-const styles: Record<string, CSSProperties> = {
-    panel: { padding: '10px 14px', marginBottom: 12 },
-    embeddedRoot: {
-        display: 'flex',
-        flexDirection: 'column',
-        flex: 1,
-        minHeight: 0,
-        overflow: 'hidden',
-    },
-    embeddedTopControls: {
-        padding: '6px 8px 5px',
-        borderBottom: '1px solid var(--border-subtle)',
-        flexShrink: 0,
-        backgroundColor: 'var(--surface-panel)',
-    },
-    embeddedScroll: {
-        flex: 1,
-        minHeight: 0,
-        overflowY: 'auto',
-        padding: 0,
-    },
-    searchInput: {
-        border: 'none',
-        background: 'transparent',
-        color: 'var(--text-primary)',
-        fontSize: 11.5,
-        outline: 'none',
-        width: '100%',
-    },
-    hierarchyBar: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        fontSize: 10.5,
-        marginTop: 5,
-        padding: '0 2px',
-    },
-    groupsGrid: {
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-        gap: 10,
-    },
-    groupName: {
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-    },
-    groupCount: {
-        marginLeft: 'auto',
-        fontSize: 10.5,
-        fontWeight: 600,
-        color: 'var(--text-dim)',
-    },
-    entryRowConnected: {
-        backgroundColor: 'var(--surface-sub)',
-    },
-    entryMain: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 5,
-        minWidth: 0,
-        flex: 1,
-    },
-    entryName: {
-        fontSize: 11.5,
-        fontWeight: 600,
-        color: 'var(--text-primary)',
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-    },
-    protoTag: {
-        fontSize: 9.5,
-        fontWeight: 600,
-        padding: '1px 4px',
-        color: 'var(--text-muted)',
-        backgroundColor: 'var(--surface-sub)',
-        flexShrink: 0,
-        letterSpacing: '0.02em',
-    },
-    entryAlias: {
-        fontSize: 10.5,
-        color: 'var(--text-muted)',
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        marginTop: 1,
-    },
-    dialBtn: {
-        flexShrink: 0,
-        height: 22,
-        padding: '0 8px',
-        fontSize: 11,
-        fontWeight: 500,
-    },
-    inRoomBtn: {
-        flexShrink: 0,
-        color: 'var(--badge-emerald-text)',
-        backgroundColor: 'var(--badge-emerald-bg)',
-        borderColor: 'var(--badge-emerald-border)',
-        opacity: 0.88,
-        cursor: 'not-allowed',
-    },
-    tplRow: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 8,
-        padding: '7px 9px',
-        flexWrap: 'wrap',
-    },
-};

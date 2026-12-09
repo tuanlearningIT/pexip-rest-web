@@ -8,7 +8,6 @@ import {
     useRef,
     useState,
     useSyncExternalStore,
-    type CSSProperties,
     type DragEvent,
     type FC,
     type PointerEvent as ReactPointerEvent,
@@ -239,6 +238,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         const [workspaceMode, setWorkspaceMode] = useState<'list' | 'balanced' | 'stage'>('balanced');
         const [stageHeight, setStageHeight] = useState<number | null>(null);
         const stageHeightRef = useRef<number | null>(null);
+        const heroStageRef = useRef<HTMLElement | null>(null);
         const stageResizeCleanupRef = useRef<(() => void) | null>(null);
         const [desktopRightOpen, setDesktopRightOpen] = useState<boolean>(
             Boolean(initialConferenceAlias.trim())
@@ -1727,8 +1727,15 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                 e.preventDefault();
                 stageResizeCleanupRef.current?.();
                 const startY = e.clientY;
-                const startH = stageHeightRef.current ?? STAGE_RESIZE_BOUNDS.defaultHeight;
                 const zoom = getCurrentUiZoom();
+                const measuredH = heroStageRef.current
+                    ? Math.round(heroStageRef.current.getBoundingClientRect().height / zoom)
+                    : null;
+                const startH =
+                    measuredH && measuredH > 0
+                        ? measuredH
+                        : (stageHeightRef.current ?? STAGE_RESIZE_BOUNDS.defaultHeight);
+                stageHeightRef.current = startH;
                 document.body.style.cursor = 'row-resize';
                 document.body.style.userSelect = 'none';
 
@@ -1789,16 +1796,15 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                 />
 
                 {(isConnected || isStandby) && showConnEditor && (
-                    <div style={styles.inlineConnEditor}>
-                        <div style={styles.inlineConnEditorHead}>
-                            <span style={styles.inlineConnEditorTitle}>
+                    <div className="flex flex-col gap-1.5 pt-1.5 px-3 pb-1 bg-[var(--surface-sub)] border-b border-[var(--border-subtle)]">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-[length:var(--text-xs)] font-bold text-[var(--text-secondary)]">
                                 Chỉnh sửa thông số kết nối phòng
                             </span>
                             <button
                                 type="button"
                                 onClick={() => setShowConnEditor(false)}
-                                className="ops-icon-btn"
-                                style={styles.closeEditorBtn}
+                                className="ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)]"
                                 title="Đóng form sửa kết nối"
                                 aria-label="Đóng form sửa kết nối"
                             >
@@ -1836,27 +1842,26 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                     className={`cockpit-room-grid${!effectiveRightOpen || isCompactViewport ? ' cockpit-room-grid--solo' : ''}`}
                 >
                     {!isConnected && !isStandby ? (
-                        <div style={styles.disconnectedCanvas}>
-                            <div style={styles.connectCardWrap}>
-                                <div style={styles.connectHeroHead}>
-                                    <strong style={{ fontSize: 15, color: 'var(--text-primary)' }}>
+                        <div className="flex-1 flex items-center justify-center p-5 overflow-y-auto">
+                            <div className="w-full max-w-[880px] flex flex-col gap-2.5">
+                                <div className="flex flex-col gap-[3px] pl-0.5">
+                                    <strong className="text-[15px] text-[var(--text-primary)]">
                                         Kết nối Phòng họp Pexip
                                     </strong>
-                                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                                    <span className="text-[12px] text-[var(--text-muted)]">
                                         Chọn nhanh phòng đang họp ở cột bên trái hoặc nhập thông tin kết nối bên dưới.
                                     </span>
                                 </div>
                                 {connectError && (
-                                    <div style={styles.standbyNoticeBanner}>
-                                        <AlertCircle size={14} style={{ flexShrink: 0 }} />
-                                        <span style={{ flex: 1, minWidth: 0 }}>
+                                    <div className="flex items-center gap-2 px-2.5 py-[7px] bg-[var(--badge-amber-bg)] border border-[var(--badge-amber-border)] text-[var(--badge-amber-text)] text-[11.5px] font-medium shrink-0">
+                                        <AlertCircle size={14} className="shrink-0" />
+                                        <span className="flex-1 min-w-0">
                                             Không thể kết nối: {connectError}
                                         </span>
                                         <button
                                             type="button"
                                             onClick={() => setConnectError(null)}
-                                            className="ops-icon-btn"
-                                            style={{ width: 20, height: 20, border: 'none' }}
+                                            className="ops-icon-btn w-5 h-5 border-0"
                                             title="Đóng thông báo"
                                         >
                                             <X size={12} />
@@ -1896,26 +1901,20 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                         </div>
                     ) : (
                         <div
-                            className="cockpit-center"
+                            className={`cockpit-center relative ${
+                                effectiveDragDialOver
+                                    ? 'outline-2 outline-dashed outline-[var(--accent-primary)] -outline-offset-4 bg-[var(--surface-hover-drop)]'
+                                    : ''
+                            }`}
                             data-testid="room-drop-zone"
                             onDragEnter={handleCenterDragEnter}
                             onDragOver={handleCenterDragOver}
                             onDragLeave={handleCenterDragLeave}
                             onDrop={handleCenterDrop}
-                            style={{
-                                position: 'relative',
-                                ...(effectiveDragDialOver
-                                    ? {
-                                          outline: '2px dashed var(--accent-primary)',
-                                          outlineOffset: -4,
-                                          backgroundColor: 'var(--surface-hover-drop)',
-                                      }
-                                    : undefined),
-                            }}
                         >
                             {effectiveDragDialOver && (
-                                <div style={styles.dropDialBanner}>
-                                    <PhoneOutgoing size={14} color="var(--text-accent)" />
+                                <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-[800] pointer-events-none flex items-center justify-center gap-2 px-4 py-2 bg-[var(--surface-panel)] border-[1.5px] border-dashed border-[var(--accent-primary)] text-[var(--text-accent)] text-[12.5px] font-semibold shadow-[var(--shadow-popover)] whitespace-nowrap">
+                                    <PhoneOutgoing size={14} className="text-[var(--text-accent)]" />
                                     <span>
                                         Thả điểm cầu vào đây để gọi mời ngay vào phòng{' '}
                                         <strong>{roomLabel || conferenceAlias}</strong>
@@ -1924,9 +1923,9 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                             )}
 
                             {isStandby && (disconnectNotice || connectError) && (
-                                <div style={styles.standbyNoticeBanner}>
-                                    <AlertCircle size={14} style={{ flexShrink: 0 }} />
-                                    <span style={{ flex: 1, minWidth: 0 }}>
+                                <div className="flex items-center gap-2 px-2.5 py-[7px] bg-[var(--badge-amber-bg)] border border-[var(--badge-amber-border)] text-[var(--badge-amber-text)] text-[11.5px] font-medium shrink-0">
+                                    <AlertCircle size={14} className="shrink-0" />
+                                    <span className="flex-1 min-w-0">
                                         {connectError
                                             ? `Không thể kết nối: ${connectError}`
                                             : `Phiên đã tự động ngắt (${disconnectNotice?.at}): ${disconnectNotice?.reason}`}
@@ -1937,8 +1936,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                             setConnectError(null);
                                             clearDisconnectNotice();
                                         }}
-                                        className="ops-icon-btn"
-                                        style={{ width: 20, height: 20, border: 'none' }}
+                                        className="ops-icon-btn w-5 h-5 border-0"
                                         title="Đóng thông báo"
                                     >
                                         <X size={12} />
@@ -1958,24 +1956,18 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                             )}
 
                             <section
-                                className="ops-panel"
-                                style={
+                                ref={heroStageRef}
+                                className={`ops-panel pt-1.5 px-2 pb-2 min-w-0 shrink-0 overflow-hidden ${
                                     workspaceMode === 'stage'
-                                        ? {
-                                              ...styles.heroStagePanel,
-                                              flex: 1,
-                                              minHeight: 0,
-                                              display: 'flex',
-                                              flexDirection: 'column',
-                                          }
+                                        ? 'flex-1 min-h-0 flex flex-col'
                                         : workspaceMode === 'balanced' && stageHeight !== null
-                                            ? {
-                                                  ...styles.heroStagePanel,
-                                                  height: stageHeight,
-                                                  display: 'flex',
-                                                  flexDirection: 'column',
-                                              }
-                                            : styles.heroStagePanel
+                                            ? 'flex flex-col'
+                                            : ''
+                                }`}
+                                style={
+                                    workspaceMode === 'balanced' && stageHeight !== null
+                                        ? { height: stageHeight }
+                                        : undefined
                                 }
                             >
                                 <SlotStageView
@@ -2028,15 +2020,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                             }}
                                         />
                                     )}
-                                    <section
-                                        className="ops-panel"
-                                        style={{
-                                            ...styles.workbenchPanel,
-                                            flex: 1,
-                                            minHeight: 180,
-                                            overflowY: 'auto',
-                                        }}
-                                    >
+                                    <section className="ops-panel min-w-0 flex flex-col shrink-0 flex-1 min-h-[180px] overflow-y-auto">
                                         <div className="ops-workbench-tabs" role="tablist">
                                             <button
                                                 type="button"
@@ -2075,7 +2059,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                             )}
                                         </div>
 
-                                        <div style={styles.workbenchBody}>
+                                        <div className="px-2 py-1.5">
                                     {workbenchTab === 'participants' && (
                                         <ParticipantGroupPanel
                                             embedded
@@ -2108,11 +2092,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                     )}
 
                                     {opsTabMounted && canControlSlots && (
-                                        <div
-                                            style={{
-                                                display: workbenchTab === 'ops' ? 'block' : 'none',
-                                            }}
-                                        >
+                                        <div className={workbenchTab === 'ops' ? 'block' : 'hidden'}>
                                             <Suspense fallback={null}>
                                                 <LazyMeetingOpsToolbar
                                                     embedded
@@ -2239,99 +2219,3 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
 };
 
 export const RoomWorkspace = memo(RoomWorkspaceInner);
-
-const styles: Record<string, CSSProperties> = {
-    disconnectedCanvas: {
-        flex: 1,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 20,
-        overflowY: 'auto',
-    },
-    connectCardWrap: {
-        width: '100%',
-        maxWidth: 880,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 10,
-    },
-    connectHeroHead: {
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 3,
-        paddingLeft: 2,
-    },
-    inlineConnEditor: {
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
-        padding: '6px 12px 4px',
-        backgroundColor: 'var(--surface-sub)',
-        borderBottom: '1px solid var(--border-subtle)',
-    },
-    inlineConnEditorHead: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 8,
-    },
-    inlineConnEditorTitle: {
-        fontSize: 'var(--text-xs)',
-        fontWeight: 700,
-        color: 'var(--text-secondary)',
-    },
-    closeEditorBtn: {
-        width: 'var(--ctrl-xs)',
-        height: 'var(--ctrl-xs)',
-    },
-    heroStagePanel: {
-        padding: '6px 8px 8px',
-        minWidth: 0,
-        flexShrink: 0,
-        overflow: 'hidden',
-    },
-    workbenchPanel: {
-        minWidth: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        flexShrink: 0,
-    },
-    workbenchBody: {
-        padding: '6px 8px',
-    },
-    dropDialBanner: {
-        position: 'absolute',
-        top: 10,
-        left: '50%',
-        transform: 'translateX(-50%)',
-        zIndex: 800,
-        pointerEvents: 'none',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        padding: '8px 16px',
-        borderRadius: 'var(--radius-md)',
-        backgroundColor: 'var(--surface-panel)',
-        border: '1.5px dashed var(--accent-primary)',
-        color: 'var(--text-accent)',
-        fontSize: 12.5,
-        fontWeight: 600,
-        boxShadow: 'var(--shadow-popover)',
-        whiteSpace: 'nowrap',
-    },
-    standbyNoticeBanner: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        padding: '7px 10px',
-        borderRadius: 'var(--radius-sm)',
-        backgroundColor: 'var(--badge-amber-bg)',
-        border: '1px solid var(--badge-amber-border)',
-        color: 'var(--badge-amber-text)',
-        fontSize: 11.5,
-        fontWeight: 500,
-        flexShrink: 0,
-    },
-};

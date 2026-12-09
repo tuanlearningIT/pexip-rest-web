@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type FC } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore, type FC } from 'react';
 import { Edit3, FileText, Play, Plus, Save, Trash2, X } from 'lucide-react';
 import type { ConferenceTemplate } from '@contracts/cluster';
 import { SmartLayoutPicker } from '@/components/SmartLayoutPicker';
@@ -138,10 +138,10 @@ export const TemplatesAdminView: FC = () => {
     };
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="ops-subpanel" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 9 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>
+        <div className="flex flex-col gap-3">
+            <div className="ops-subpanel p-3 flex flex-col gap-[9px]">
+                <div className="flex justify-between items-center">
+                    <strong className="text-[12.5px] text-[var(--text-primary)]">
                         {editingId ? 'Đang chỉnh sửa Mẫu cuộc họp' : 'Tạo Mẫu cuộc họp dùng chung (Server)'}
                     </strong>
                     {editingId && (
@@ -150,9 +150,9 @@ export const TemplatesAdminView: FC = () => {
                         </button>
                     )}
                 </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <input className="ops-input ops-input--sm" style={{ flex: '1 1 180px' }} value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên mẫu (VD: Họp Ban Giám đốc)" />
-                    <input className="ops-input ops-input--sm" style={{ width: 150 }} value={vmrAlias} onChange={(e) => setVmrAlias(e.target.value)} placeholder="VMR Alias" />
+                <div className="flex gap-2 flex-wrap">
+                    <input className="ops-input ops-input--sm flex-[1_1_180px]" value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên mẫu (VD: Họp Ban Giám đốc)" />
+                    <input className="ops-input ops-input--sm w-[150px]" value={vmrAlias} onChange={(e) => setVmrAlias(e.target.value)} placeholder="VMR Alias" />
                     <SmartLayoutPicker
                         busy={busy}
                         currentLayout={layout}
@@ -160,15 +160,15 @@ export const TemplatesAdminView: FC = () => {
                         onSelectLayout={setLayout}
                         align="left"
                     />
-                    <input className="ops-input ops-input--sm" style={{ flex: '1 1 180px' }} value={bannerText} onChange={(e) => setBannerText(e.target.value)} placeholder="Banner mặc định (tùy chọn)" />
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--text-secondary)' }}>
+                    <input className="ops-input ops-input--sm flex-[1_1_180px]" value={bannerText} onChange={(e) => setBannerText(e.target.value)} placeholder="Banner mặc định (tùy chọn)" />
+                    <label className="inline-flex items-center gap-[5px] text-[12px] text-[var(--text-secondary)]">
                         <input type="checkbox" checked={record} onChange={(e) => setRecord(e.target.checked)} />
                         Tự ghi hình REC
                     </label>
                 </div>
 
                 {addressEntries.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 100, overflowY: 'auto' }}>
+                    <div className="flex flex-wrap gap-1.5 max-h-[100px] overflow-y-auto">
                         {addressEntries.map((e) => {
                             const picked = selectedIds.has(e.id);
                             return (
@@ -193,18 +193,22 @@ export const TemplatesAdminView: FC = () => {
                 </div>
             </div>
 
-            {error && <div style={styles.errorBox}>{error}</div>}
+            {error && (
+                <div className="px-2.5 py-2 bg-[var(--badge-red-bg)] border border-[var(--badge-red-border)] text-[var(--badge-red-text)] text-[12px]">
+                    {error}
+                </div>
+            )}
 
             <div className="rmx-table-wrap">
                 <div className="rmx-pane-header">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <div className="flex items-center gap-1.5">
                         <FileText size={11} />
                         <span>Danh sách Mẫu cuộc họp ({templates.length})</span>
                     </div>
                 </div>
 
                 {templates.length === 0 ? (
-                    <div style={{ padding: 18, textAlign: 'center', fontSize: 12, color: 'var(--text-muted)' }}>
+                    <div className="p-[18px] text-center text-[12px] text-[var(--text-muted)]">
                         Chưa có mẫu cuộc họp dùng chung nào.
                     </div>
                 ) : (
@@ -212,12 +216,12 @@ export const TemplatesAdminView: FC = () => {
                         <thead>
                             <tr>
                                 <th>Tên mẫu</th>
-                                <th style={{ width: 130 }}>VMR Alias</th>
-                                <th style={{ width: 90 }}>Layout</th>
-                                <th style={{ width: 96 }}>Ghi hình</th>
-                                <th style={{ width: 90 }}>Điểm cầu</th>
+                                <th className="w-[130px]">VMR Alias</th>
+                                <th className="w-[90px]">Layout</th>
+                                <th className="w-24">Ghi hình</th>
+                                <th className="w-[90px]">Điểm cầu</th>
                                 <th>Banner mặc định</th>
-                                <th style={{ width: 165, textAlign: 'right' }}>Thao tác</th>
+                                <th className="w-[165px] text-right">Thao tác</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -227,7 +231,7 @@ export const TemplatesAdminView: FC = () => {
                                     className={editingId === t.id ? 'rmx-row--selected' : undefined}
                                 >
                                     <td>
-                                        <strong style={{ color: 'var(--text-primary)' }}>{t.name}</strong>
+                                        <strong className="text-[var(--text-primary)]">{t.name}</strong>
                                     </td>
                                     <td>
                                         <span className="ops-badge ops-badge--sky ops-mono">{t.vmrAlias}</span>
@@ -239,7 +243,7 @@ export const TemplatesAdminView: FC = () => {
                                         {t.record ? (
                                             <span className="ops-badge ops-badge--red">Tự ghi REC</span>
                                         ) : (
-                                            <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>Thủ công</span>
+                                            <span className="text-[var(--text-dim)] text-[11px]">Thủ công</span>
                                         )}
                                     </td>
                                     <td className="ops-tabular">
@@ -248,11 +252,11 @@ export const TemplatesAdminView: FC = () => {
                                             : t.participantIds.length}{' '}
                                         điểm
                                     </td>
-                                    <td style={{ color: 'var(--text-muted)', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    <td className="text-[var(--text-muted)] max-w-[220px] truncate">
                                         {t.bannerText || '—'}
                                     </td>
                                     <td>
-                                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}>
+                                        <div className="flex justify-end gap-1">
                                             <button
                                                 type="button"
                                                 disabled={busy}
@@ -289,15 +293,4 @@ export const TemplatesAdminView: FC = () => {
             </div>
         </div>
     );
-};
-
-const styles: Record<string, CSSProperties> = {
-    errorBox: {
-        padding: '8px 10px',
-        borderRadius: 'var(--radius-md)',
-        backgroundColor: 'var(--badge-red-bg)',
-        border: '1px solid var(--badge-red-border)',
-        color: 'var(--badge-red-text)',
-        fontSize: 12,
-    },
 };

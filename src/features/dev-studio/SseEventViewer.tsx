@@ -1,6 +1,6 @@
-import { memo, useMemo, useState, type CSSProperties, type FC } from 'react';
+import { memo, useMemo, useState, type FC } from 'react';
 import { Radio, Trash2 } from 'lucide-react';
-import type { SseEventRecord } from '../../types/pexip';
+import type { SseEventRecord } from '@/types/pexip';
 import { SseEventRow } from './SseEventRow';
 
 interface SseEventViewerProps {
@@ -42,18 +42,20 @@ const SseEventViewerComponent: FC<SseEventViewerProps> = ({ events, onClear }) =
     }, [activeFilter, events]);
 
     return (
-        <div className="ops-subpanel" style={styles.panel}>
-            <div style={styles.headerRow}>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                    <Radio size={13} color="var(--text-accent)" />
-                    <h3 style={styles.panelTitle}>Server-Sent Events (/events)</h3>
+        <div className="ops-subpanel p-3 flex flex-col gap-[9px] min-w-0">
+            <div className="flex justify-between items-center gap-2 flex-wrap pb-2 border-b border-[var(--border-subtle)]">
+                <div className="inline-flex items-center gap-[7px]">
+                    <Radio size={13} className="text-[var(--text-accent)]" />
+                    <h3 className="text-[13px] font-bold m-0 text-[var(--text-primary)]">
+                        Server-Sent Events (/events)
+                    </h3>
                 </div>
                 <button type="button" className="ops-btn ops-btn--xs ops-btn--red-soft" onClick={onClear}>
                     <Trash2 size={11} /> Xóa log
                 </button>
             </div>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+            <div className="flex flex-wrap gap-[5px]">
                 {FILTER_OPTIONS.map((opt) => {
                     const isSelected = activeFilter === opt.id;
                     return (
@@ -69,9 +71,9 @@ const SseEventViewerComponent: FC<SseEventViewerProps> = ({ events, onClear }) =
                 })}
             </div>
 
-            <div style={{ maxHeight: 320, overflowY: 'auto', paddingRight: 2 }}>
+            <div className="max-h-[320px] overflow-y-auto pr-0.5">
                 {filteredEvents.length === 0 ? (
-                    <div style={{ color: 'var(--text-dim)', fontSize: 12, textAlign: 'center', padding: 18 }}>
+                    <div className="text-[var(--text-dim)] text-[12px] text-center p-[18px]">
                         {events.length === 0
                             ? 'Chưa có sự kiện SSE nào. Hãy kết nối để nhận luồng sự kiện realtime.'
                             : 'Không có sự kiện nào khớp bộ lọc đang chọn.'}
@@ -85,17 +87,3 @@ const SseEventViewerComponent: FC<SseEventViewerProps> = ({ events, onClear }) =
 };
 
 export const SseEventViewer = memo(SseEventViewerComponent);
-
-const styles: Record<string, CSSProperties> = {
-    panel: { padding: 12, display: 'flex', flexDirection: 'column', gap: 9, minWidth: 0 },
-    headerRow: {
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        gap: 8,
-        flexWrap: 'wrap',
-        paddingBottom: 8,
-        borderBottom: '1px solid var(--border-subtle)',
-    },
-    panelTitle: { fontSize: 13, fontWeight: 700, margin: 0, color: 'var(--text-primary)' },
-};

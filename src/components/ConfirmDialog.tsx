@@ -38,12 +38,11 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = ({
             onClick={onCancel}
         >
             <div
-                className="ops-panel"
-                style={{ width: 400, maxWidth: '94vw', overflow: 'hidden' }}
+                className="ops-panel w-[400px] max-w-[94vw] overflow-hidden"
                 onClick={(e) => e.stopPropagation()}
             >
-                <div className="rmx-pane-header" style={{ height: 34, padding: '0 12px' }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <div className="rmx-pane-header h-[34px] px-3">
+                    <span className="inline-flex items-center gap-1.5">
                         <AlertTriangle
                             size={13}
                             color={danger ? 'var(--status-danger)' : 'var(--status-warning)'}
@@ -59,11 +58,11 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = ({
                         <X size={13} />
                     </button>
                 </div>
-                <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    <div style={{ fontSize: 12.5, color: 'var(--text-primary)', lineHeight: 1.5 }}>
+                <div className="p-3.5 flex flex-col gap-3">
+                    <div className="text-[12.5px] text-[var(--text-primary)] leading-normal">
                         {message}
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                    <div className="flex justify-end gap-2">
                         <button type="button" className="ops-btn ops-btn--sm" onClick={onCancel}>
                             Hủy
                         </button>

@@ -1,7 +1,7 @@
-import { memo, useMemo, useState, type CSSProperties, type DragEvent, type FC } from 'react';
+import { memo, useMemo, useState, type DragEvent, type FC } from 'react';
 import { ChevronDown, ChevronRight, GripVertical, Search, X } from 'lucide-react';
-import type { OverflowParticipantItem } from '../../types/layout';
-import { formatRoleLabel } from '../../utils/formatters';
+import type { OverflowParticipantItem } from '@/types/layout';
+import { formatRoleLabel } from '@/utils/formatters';
 
 const AUTO_COLLAPSE_THRESHOLD = 24;
 const CHIP_PAGE_SIZE = 40;
@@ -62,12 +62,12 @@ const OverflowParticipantsBarComponent: FC<OverflowParticipantsBarProps> = ({
     const remainingCount = Math.max(0, filteredItems.length - displayedItems.length);
 
     return (
-        <div style={styles.overflowBox}>
-            <div style={styles.headerRow}>
+        <div className="px-2.5 py-1.5 bg-[var(--surface-sub)] border border-[var(--border-subtle)] flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
                 <button
                     type="button"
                     onClick={() => setManualExpanded(!isExpanded)}
-                    style={styles.toggleBtn}
+                    className="inline-flex items-center gap-[5px] border-0 bg-transparent p-0 text-[var(--text-secondary)] text-[11.5px] font-semibold cursor-pointer"
                     aria-expanded={isExpanded}
                 >
                     {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
@@ -80,18 +80,17 @@ const OverflowParticipantsBarComponent: FC<OverflowParticipantsBarProps> = ({
                         </span>
                     )}
                     {!isExpanded && (
-                        <span style={styles.collapsedHint}>
+                        <span className="text-[11px] font-normal text-[var(--text-dim)]">
                             — bấm mở hoặc tìm ở bảng Điểm cầu bên dưới
                         </span>
                     )}
                 </button>
 
                 {isExpanded && items.length > 12 && (
-                    <div className="ops-search-box" style={styles.searchWrap}>
-                        <Search size={11} color="var(--text-dim)" style={{ flexShrink: 0 }} />
+                    <div className="ops-search-box inline-flex items-center gap-1 px-1.5 h-[22px] w-[185px] bg-[var(--surface-input)] border border-[var(--border-default)]">
+                        <Search size={11} className="text-[var(--text-dim)] shrink-0" />
                         <input
-                            className="ops-bare-input"
-                            style={styles.searchInput}
+                            className="ops-bare-input border-0 bg-transparent text-[var(--text-primary)] text-[11px] outline-none w-full"
                             value={search}
                             onChange={(e) => {
                                 setSearch(e.target.value);
@@ -117,9 +116,11 @@ const OverflowParticipantsBarComponent: FC<OverflowParticipantsBarProps> = ({
             </div>
 
             {isExpanded && (
-                <div style={styles.chipViewport}>
+                <div className="flex flex-wrap items-center gap-[5px] max-h-[112px] overflow-y-auto pr-0.5">
                     {displayedItems.length === 0 ? (
-                        <span style={styles.emptyText}>Không tìm thấy điểm cầu khớp "{search}".</span>
+                        <span className="text-[11px] text-[var(--text-muted)] py-0.5">
+                            Không tìm thấy điểm cầu khớp "{search}".
+                        </span>
                     ) : (
                         <>
                             {displayedItems.map((p) => (
@@ -128,14 +129,12 @@ const OverflowParticipantsBarComponent: FC<OverflowParticipantsBarProps> = ({
                                     draggable={canDrag}
                                     onDragStart={(e) => onDragStart(e, p.uuid)}
                                     onDragEnd={onDragEnd}
-                                    style={{
-                                        ...styles.overflowChip,
-                                        cursor: canDrag ? 'grab' : 'default',
-                                        opacity: draggedUuid === p.uuid ? 0.45 : 1,
-                                    }}
+                                    className={`inline-flex items-center gap-[5px] px-[7px] py-[3px] bg-[var(--surface-card)] border border-[var(--border-default)] text-[var(--text-primary)] text-[11px] max-w-[220px] ${
+                                        canDrag ? 'cursor-grab' : 'cursor-default'
+                                    } ${draggedUuid === p.uuid ? 'opacity-45' : 'opacity-100'}`}
                                 >
-                                    <GripVertical size={11} color="var(--text-dim)" />
-                                    <span style={styles.chipName} title={p.name}>
+                                    <GripVertical size={11} className="text-[var(--text-dim)]" />
+                                    <span className="font-semibold truncate max-w-[120px]" title={p.name}>
                                         {p.name}
                                     </span>
                                     {p.spotlight_queue_position !== undefined ? (
@@ -181,90 +180,3 @@ const OverflowParticipantsBarComponent: FC<OverflowParticipantsBarProps> = ({
 };
 
 export const OverflowParticipantsBar = memo(OverflowParticipantsBarComponent);
-
-const styles: Record<string, CSSProperties> = {
-    overflowBox: {
-        padding: '6px 10px',
-        borderRadius: 'var(--radius-md)',
-        backgroundColor: 'var(--surface-sub)',
-        border: '1px solid var(--border-subtle)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
-    },
-    headerRow: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 8,
-        flexWrap: 'wrap',
-    },
-    toggleBtn: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 5,
-        border: 'none',
-        background: 'transparent',
-        padding: 0,
-        color: 'var(--text-secondary)',
-        fontSize: 11.5,
-        fontWeight: 600,
-        cursor: 'pointer',
-    },
-    collapsedHint: {
-        fontSize: 11,
-        fontWeight: 400,
-        color: 'var(--text-dim)',
-    },
-    searchWrap: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 4,
-        padding: '0 6px',
-        height: 22,
-        width: 185,
-        backgroundColor: 'var(--surface-input)',
-        border: '1px solid var(--border-default)',
-    },
-    searchInput: {
-        border: 'none',
-        background: 'transparent',
-        color: 'var(--text-primary)',
-        fontSize: 11,
-        outline: 'none',
-        width: '100%',
-    },
-    chipViewport: {
-        display: 'flex',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        gap: 5,
-        maxHeight: 112,
-        overflowY: 'auto',
-        paddingRight: 2,
-    },
-    overflowChip: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 5,
-        padding: '3px 7px',
-        borderRadius: 'var(--radius-sm)',
-        backgroundColor: 'var(--surface-card)',
-        border: '1px solid var(--border-default)',
-        color: 'var(--text-primary)',
-        fontSize: 11,
-        maxWidth: 220,
-    },
-    chipName: {
-        fontWeight: 600,
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        maxWidth: 120,
-    },
-    emptyText: {
-        fontSize: 11,
-        color: 'var(--text-muted)',
-        padding: '2px 0',
-    },
-};

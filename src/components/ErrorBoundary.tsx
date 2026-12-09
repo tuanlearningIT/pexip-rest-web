@@ -1,4 +1,4 @@
-import { Component, type CSSProperties, type ErrorInfo, type ReactNode } from 'react';
+import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 interface ErrorBoundaryProps {
     children: ReactNode;
@@ -38,13 +38,18 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         }
 
         return (
-            <div style={styles.wrap} role="alert">
-                <div className="ops-panel" style={styles.card}>
-                    <h2 style={styles.title}>
+            <div
+                className="min-h-full w-full flex items-center justify-center p-6 bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+                role="alert"
+            >
+                <div className="ops-panel max-w-[460px] w-full p-5 flex flex-col gap-2.5">
+                    <h2 className="m-0 text-[15px] font-bold text-[var(--badge-red-text)]">
                         {this.props.fallbackTitle ?? 'Giao diện gặp sự cố hiển thị'}
                     </h2>
-                    <p style={styles.desc}>{this.state.errorMessage}</p>
-                    <div style={styles.actions}>
+                    <p className="m-0 text-[12.5px] text-[var(--text-secondary)] break-words">
+                        {this.state.errorMessage}
+                    </p>
+                    <div className="flex gap-2 mt-1.5">
                         <button type="button" className="ops-btn ops-btn--primary" onClick={this.handleReload}>
                             Tải lại trang
                         </button>
@@ -57,41 +62,3 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         );
     }
 }
-
-const styles: Record<string, CSSProperties> = {
-    wrap: {
-        minHeight: '100%',
-        width: '100%',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 24,
-        backgroundColor: 'var(--bg-canvas)',
-        color: 'var(--text-primary)',
-    },
-    card: {
-        maxWidth: 460,
-        width: '100%',
-        padding: 20,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 10,
-    },
-    title: {
-        margin: 0,
-        fontSize: 15,
-        fontWeight: 700,
-        color: 'var(--badge-red-text)',
-    },
-    desc: {
-        margin: 0,
-        fontSize: 12.5,
-        color: 'var(--text-secondary)',
-        wordBreak: 'break-word',
-    },
-    actions: {
-        display: 'flex',
-        gap: 8,
-        marginTop: 6,
-    },
-};

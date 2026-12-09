@@ -1,6 +1,6 @@
-import { memo, type CSSProperties, type FC } from 'react';
+import { memo, type FC } from 'react';
 import { Radio, ShieldCheck } from 'lucide-react';
-import type { ParticipantSyncState } from '../../../types/pexip';
+import type { ParticipantSyncState } from '@/types/pexip';
 
 interface SessionStatusBarProps {
     nodeLabel: string;
@@ -14,10 +14,10 @@ interface SessionStatusBarProps {
 
 export const SessionStatusBar: FC<SessionStatusBarProps> = memo(
     ({ nodeLabel, role, selfUuid, token, sseConnected, sseRetryCount = 0, syncState }) => (
-        <div style={styles.sessionBar}>
-            <div style={styles.group}>
+        <div className="mt-[11px] pt-2.5 border-t border-[var(--border-subtle)] flex justify-between items-center flex-wrap gap-2">
+            <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="ops-badge">
-                    Node: <b style={{ color: 'var(--text-accent)' }}>{nodeLabel}</b>
+                    Node: <b className="text-[var(--text-accent)]">{nodeLabel}</b>
                 </span>
                 <span className="ops-badge ops-badge--amber">
                     <ShieldCheck size={11} /> {role || 'SESSION'}
@@ -30,7 +30,7 @@ export const SessionStatusBar: FC<SessionStatusBarProps> = memo(
                 </span>
             </div>
 
-            <div style={styles.group}>
+            <div className="flex items-center gap-1.5 flex-wrap">
                 <span
                     className={`ops-badge ${
                         sseConnected ? 'ops-badge--emerald' : 'ops-badge--amber'
@@ -66,17 +66,3 @@ export const SessionStatusBar: FC<SessionStatusBarProps> = memo(
         </div>
     )
 );
-
-const styles: Record<string, CSSProperties> = {
-    sessionBar: {
-        marginTop: 11,
-        paddingTop: 10,
-        borderTop: '1px solid var(--border-subtle)',
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        flexWrap: 'wrap',
-        gap: 8,
-    },
-    group: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-};

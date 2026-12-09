@@ -1,4 +1,5 @@
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronDown, LayoutGrid, Sparkles } from 'lucide-react';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { LayoutGeometry } from '@/types/layout';
@@ -24,16 +25,16 @@ const MiniLayoutGlyph: FC<{ layout: string; geometry?: LayoutGeometry; active: b
     ({ layout, geometry, active }) => {
         if (layout === 'ac') {
             return (
-                <div style={styles.glyphFallback}>
-                    <Sparkles size={14} color={active ? 'var(--text-accent)' : 'var(--text-muted)'} />
+                <div className="w-[44px] h-[25px] flex items-center justify-center bg-[var(--surface-stage)] border border-[var(--border-default)] shrink-0">
+                    <Sparkles size={14} className={active ? 'text-[var(--text-accent)]' : 'text-[var(--text-muted)]'} />
                 </div>
             );
         }
 
         if (!geometry || !geometry.canvasWidth || !geometry.canvasHeight || geometry.rects.length === 0) {
             return (
-                <div style={styles.glyphFallback}>
-                    <LayoutGrid size={14} color={active ? 'var(--text-accent)' : 'var(--text-muted)'} />
+                <div className="w-[44px] h-[25px] flex items-center justify-center bg-[var(--surface-stage)] border border-[var(--border-default)] shrink-0">
+                    <LayoutGrid size={14} className={active ? 'text-[var(--text-accent)]' : 'text-[var(--text-muted)]'} />
                 </div>
             );
         }
@@ -50,7 +51,7 @@ const MiniLayoutGlyph: FC<{ layout: string; geometry?: LayoutGeometry; active: b
                 viewBox={`${x0} ${y0} ${w} ${h}`}
                 width="44"
                 height="25"
-                style={styles.glyphSvg}
+                className="block bg-[var(--surface-stage)] border border-[var(--border-default)] shrink-0"
                 aria-hidden="true"
             >
                 {geometry.rects.map((r, idx) => {
@@ -90,7 +91,12 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
     fullWidth = false,
 }) => {
     const [open, setOpen] = useState(false);
+    const [popoverPos, setPopoverPos] = useState<{ left: number; top?: number; bottom?: number }>({
+        left: 0,
+        top: 0,
+    });
     const wrapRef = useRef<HTMLDivElement | null>(null);
+    const popoverRef = useRef<HTMLDivElement | null>(null);
 
     const currentAliases = useMemo(() => {
         if (!currentLayout) return new Set<string>();
@@ -108,34 +114,55 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
         return list;
     }, [currentAliases, currentLayout, quickLayouts]);
 
+    const updatePosition = useCallback(() => {
+        const el = wrapRef.current;
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        const popW = 342;
+        const popMaxH = 340;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        let left = align === 'left' ? rect.left : rect.right - popW;
+        left = Math.max(12, Math.min(vw - popW - 12, left));
+        const spaceBelow = vh - rect.bottom - 10;
+        const spaceAbove = rect.top - 10;
+        if (spaceBelow < popMaxH && spaceAbove > spaceBelow) {
+            setPopoverPos({ left, bottom: vh - rect.top + 5 });
+        } else {
+            setPopoverPos({ left, top: rect.bottom + 5 });
+        }
+    }, [align]);
+
     useEffect(() => {
         if (!open) return;
+        updatePosition();
         const onDocClick = (e: MouseEvent) => {
-            if (wrapRef.current && e.target instanceof Node && !wrapRef.current.contains(e.target)) {
-                setOpen(false);
-            }
+            const target = e.target;
+            if (!(target instanceof Node)) return;
+            if (wrapRef.current?.contains(target) || popoverRef.current?.contains(target)) return;
+            setOpen(false);
         };
         const onKey = (e: KeyboardEvent) => {
             if (e.key === 'Escape') setOpen(false);
         };
         document.addEventListener('mousedown', onDocClick);
         window.addEventListener('keydown', onKey);
+        window.addEventListener('resize', updatePosition);
+        window.addEventListener('scroll', updatePosition, true);
         return () => {
             document.removeEventListener('mousedown', onDocClick);
             window.removeEventListener('keydown', onKey);
+            window.removeEventListener('resize', updatePosition);
+            window.removeEventListener('scroll', updatePosition, true);
         };
-    }, [open]);
+    }, [open, updatePosition]);
 
     const activeLabel = currentLayout || allLayouts[0] || 'Bố cục';
 
     return (
         <div
             ref={wrapRef}
-            style={{
-                position: 'relative',
-                display: fullWidth ? 'flex' : 'inline-flex',
-                width: fullWidth ? '100%' : undefined,
-            }}
+            className={`relative ${fullWidth ? 'flex w-full' : 'inline-flex'}`}
         >
             <button
                 type="button"
@@ -144,185 +171,85 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
                 aria-haspopup="menu"
                 aria-expanded={open}
                 title="Đổi bố cục phòng họp"
-                onClick={() => setOpen((v) => !v)}
-                className={`ops-btn ops-btn--${size}`}
-                style={{
-                    ...styles.triggerBtn,
-                    ...(fullWidth ? styles.triggerBtnFull : undefined),
-                    borderColor: open ? 'var(--accent-primary)' : undefined,
+                onClick={() => {
+                    if (!open) updatePosition();
+                    setOpen((v) => !v);
                 }}
+                className={`ops-btn ops-btn--${size} gap-1.5 px-2 font-semibold ${
+                    fullWidth ? 'w-full justify-between' : ''
+                } ${open ? 'border-[var(--accent-primary)]' : ''}`}
             >
-                <span style={styles.triggerLeft}>
-                    <LayoutGrid size={size === 'xs' ? 11 : 12} color="var(--text-secondary)" style={{ flexShrink: 0 }} />
-                    <span className="ops-tabular" style={styles.triggerLabel}>{activeLabel}</span>
+                <span className="inline-flex items-center gap-[5px] min-w-0">
+                    <LayoutGrid size={size === 'xs' ? 11 : 12} className="text-[var(--text-secondary)] shrink-0" />
+                    <span className="ops-tabular truncate">{activeLabel}</span>
                 </span>
-                <ChevronDown size={11} color="var(--text-dim)" style={{ flexShrink: 0 }} />
+                <ChevronDown size={11} className="text-[var(--text-dim)] shrink-0" />
             </button>
 
-            {open && (
-                <div
-                    className="ops-popover"
-                    role="menu"
-                    aria-label="Danh sách bố cục phòng họp"
-                    style={{
-                        ...styles.popover,
-                        ...(align === 'left' ? { left: 0, right: 'auto' } : undefined),
-                    }}
-                >
-                    <div style={styles.popoverHead}>
-                        <span>Bố cục phòng họp</span>
-                        <span style={styles.popoverCount}>{allLayouts.length} mẫu</span>
-                    </div>
-                    <div style={styles.grid}>
-                        {allLayouts.map((layout) => {
-                            const isSelected = currentAliases.has(layout.trim().toLowerCase());
-                            return (
-                                <button
-                                    key={layout}
-                                    type="button"
-                                    disabled={busy}
-                                    role="menuitemradio"
-                                    aria-checked={isSelected}
-                                    onClick={() => {
-                                        setOpen(false);
-                                        if (!isSelected) onSelectLayout(layout);
-                                    }}
-                                    style={{
-                                        ...styles.tileBtn,
-                                        ...(isSelected ? styles.tileBtnActive : undefined),
-                                    }}
-                                    title={formatLayoutDisplayName(layout)}
-                                >
-                                    <MiniLayoutGlyph
-                                        layout={layout}
-                                        geometry={resolveLayoutGeometry(layout, layoutGeometries, 0) ?? undefined}
-                                        active={isSelected}
-                                    />
-                                    <span style={styles.tileLabel}>
-                                        <span style={styles.tileLabelText}>{layout}</span>
-                                        {isSelected && <Check size={10} color="var(--text-accent)" style={{ flexShrink: 0 }} />}
-                                    </span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
-            )}
+            {open &&
+                createPortal(
+                    <div
+                        ref={popoverRef}
+                        className="ops-popover fixed w-[342px] p-2 flex flex-col gap-1.5 rounded-none"
+                        role="menu"
+                        aria-label="Danh sách bố cục phòng họp"
+                        style={{
+                            left: popoverPos.left,
+                            top: popoverPos.top,
+                            bottom: popoverPos.bottom,
+                            zIndex: Z_INDEX.dialog + 20,
+                            maxWidth: 'calc(100vw - 24px)',
+                            maxHeight: '75vh',
+                            borderRadius: 0,
+                        }}
+                    >
+                        <div className="flex items-center justify-between pb-[5px] border-b border-[var(--border-subtle)] text-[11.5px] font-bold text-[var(--text-primary)]">
+                            <span>Bố cục phòng họp</span>
+                            <span className="text-[10.5px] font-medium text-[var(--text-muted)]">
+                                {allLayouts.length} mẫu
+                            </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-[5px] max-h-[280px] overflow-y-auto">
+                            {allLayouts.map((layout) => {
+                                const isSelected = currentAliases.has(layout.trim().toLowerCase());
+                                return (
+                                    <button
+                                        key={layout}
+                                        type="button"
+                                        disabled={busy}
+                                        role="menuitemradio"
+                                        aria-checked={isSelected}
+                                        onClick={() => {
+                                            setOpen(false);
+                                            if (!isSelected) onSelectLayout(layout);
+                                        }}
+                                        className={`flex flex-col items-center justify-center gap-1 px-1 py-1.5 border cursor-pointer min-w-0 ${
+                                            isSelected
+                                                ? 'border-[var(--accent-primary)] bg-[var(--surface-tab-active)] text-[var(--text-primary)]'
+                                                : 'border-[var(--border-subtle)] bg-[var(--surface-sub)] text-[var(--text-secondary)]'
+                                        }`}
+                                        title={formatLayoutDisplayName(layout)}
+                                    >
+                                        <MiniLayoutGlyph
+                                            layout={layout}
+                                            geometry={resolveLayoutGeometry(layout, layoutGeometries, 0) ?? undefined}
+                                            active={isSelected}
+                                        />
+                                        <span className="flex items-center justify-center gap-[3px] w-full min-w-0 px-[3px]">
+                                            <span className="block min-w-0 truncate text-left text-[10.5px] font-semibold">
+                                                {layout}
+                                            </span>
+                                            {isSelected && <Check size={10} className="text-[var(--text-accent)] shrink-0" />}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>,
+                    document.body
+                )}
         </div>
     );
 };
 
 export const SmartLayoutPicker = memo(SmartLayoutPickerComponent);
-
-const styles: Record<string, CSSProperties> = {
-    triggerBtn: {
-        gap: 6,
-        padding: '0 8px',
-        fontWeight: 600,
-    },
-    triggerBtnFull: {
-        width: '100%',
-        justifyContent: 'space-between',
-    },
-    triggerLeft: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 5,
-        minWidth: 0,
-    },
-    triggerLabel: {
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        whiteSpace: 'nowrap',
-    },
-    popover: {
-        position: 'absolute',
-        right: 0,
-        left: 'auto',
-        top: 'calc(100% + 5px)',
-        width: 342,
-        maxWidth: 'calc(100vw / var(--ui-zoom, 1) - 24px)',
-        maxHeight: 'calc(75vh / var(--ui-zoom, 1))',
-        padding: 8,
-        zIndex: Z_INDEX.popover,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
-    },
-    popoverHead: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingBottom: 5,
-        borderBottom: '1px solid var(--border-subtle)',
-        fontSize: 11.5,
-        fontWeight: 700,
-        color: 'var(--text-primary)',
-    },
-    popoverCount: {
-        fontSize: 10.5,
-        fontWeight: 500,
-        color: 'var(--text-muted)',
-    },
-    grid: {
-        display: 'grid',
-        gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-        gap: 5,
-        maxHeight: 280,
-        overflowY: 'auto',
-    },
-    tileBtn: {
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 4,
-        padding: '6px 4px',
-        borderRadius: 'var(--radius-sm)',
-        border: '1px solid var(--border-subtle)',
-        backgroundColor: 'var(--surface-sub)',
-        color: 'var(--text-secondary)',
-        cursor: 'pointer',
-        minWidth: 0,
-    },
-    tileBtnActive: {
-        borderColor: 'var(--accent-primary)',
-        backgroundColor: 'var(--surface-tab-active)',
-        color: 'var(--text-primary)',
-    },
-    glyphSvg: {
-        display: 'block',
-        backgroundColor: 'var(--surface-stage)',
-        border: '1px solid var(--border-default)',
-        flexShrink: 0,
-    },
-    glyphFallback: {
-        width: 44,
-        height: 25,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: 'var(--surface-stage)',
-        border: '1px solid var(--border-default)',
-        flexShrink: 0,
-    },
-    tileLabel: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 3,
-        width: '100%',
-        minWidth: 0,
-        padding: '0 3px',
-    },
-    tileLabelText: {
-        display: 'block',
-        minWidth: 0,
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        whiteSpace: 'nowrap',
-        textAlign: 'left',
-        fontSize: 10.5,
-        fontWeight: 600,
-    },
-};

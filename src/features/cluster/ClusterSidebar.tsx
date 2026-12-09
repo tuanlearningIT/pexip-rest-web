@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
+import { memo, useCallback, useMemo, useRef, useState, type FC } from 'react';
 import { Lock, Plus, Radio, Search, Users, X } from 'lucide-react';
 import { useNodeParticipantCounts, useOpsAuth, useOpsInfra } from '@/context/OpsBackendContext';
 import type { ClusterRoomOverview, RoomTabSummary } from '@/types/pexip';
@@ -113,7 +113,7 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
 
             {/* Standalone credentials form */}
             {!backendOnline && showCreds && (
-                <div style={styles.credsBox}>
+                <div className="px-2.5 py-2 border-b border-[var(--border-subtle)] flex flex-col gap-1.5">
                     <input
                         className="ops-input ops-input--sm"
                         value={mgmtNode}
@@ -145,18 +145,17 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
             )}
 
             {/* TẦNG 2 (FLEX: 1): Danh sách Conferences */}
-            <section style={styles.conferencesPane} aria-label="Conferences">
+            <section className="flex-1 min-h-0 flex flex-col overflow-hidden" aria-label="Conferences">
                 <div className="rmx-pane-header">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+                    <div className="flex items-center gap-[5px] min-w-0">
                         <Radio size={11} />
-                        <span style={styles.paneTitle}>Conferences ({activeCount})</span>
+                        <span className="truncate">Conferences ({activeCount})</span>
                     </div>
                     {onAddTab && (
                         <button
                             type="button"
                             onClick={onAddTab}
-                            className="ops-icon-btn"
-                            style={{ width: 20, height: 20, border: 'none' }}
+                            className="ops-icon-btn w-5 h-5 border-0"
                             title="Mở tab phòng họp thủ công mới"
                         >
                             <Plus size={12} />
@@ -165,13 +164,12 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                 </div>
 
                 {/* Tìm kiếm & Lọc Đang họp / Tất cả */}
-                <div className="rmx-pane-toolbar" style={styles.confToolbar}>
-                    <div className="ops-search-box" style={styles.findBox}>
-                        <Search size={11} color="var(--text-dim)" style={{ flexShrink: 0 }} />
+                <div className="rmx-pane-toolbar flex-col items-stretch gap-[5px] px-[7px] py-1.5">
+                    <div className="ops-search-box h-[25px] px-[7px]">
+                        <Search size={11} className="text-[var(--text-dim)] shrink-0" />
                         <input
                             ref={searchInputRef}
-                            className="ops-bare-input"
-                            style={styles.searchInput}
+                            className="ops-bare-input border-0 outline-none bg-transparent text-[var(--text-primary)] text-[11.5px] w-full"
                             value={searchText}
                             onChange={(e) => setSearchText(e.target.value)}
                             placeholder="Tìm phòng, alias..."
@@ -191,12 +189,11 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                             </button>
                         )}
                     </div>
-                    <div className="ops-segmented" style={{ width: '100%' }}>
+                    <div className="ops-segmented w-full">
                         <button
                             type="button"
                             onClick={() => setFilterMode('active')}
-                            className={`ops-segmented__btn${filterMode === 'active' ? ' ops-segmented__btn--active' : ''}`}
-                            style={styles.segBtn}
+                            className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1 py-0.5 truncate${filterMode === 'active' ? ' ops-segmented__btn--active' : ''}`}
                             title={`Đang họp (${activeCount})`}
                         >
                             Đang họp ({activeCount})
@@ -204,8 +201,7 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                         <button
                             type="button"
                             onClick={() => setFilterMode('all')}
-                            className={`ops-segmented__btn${filterMode === 'all' ? ' ops-segmented__btn--active' : ''}`}
-                            style={styles.segBtn}
+                            className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1 py-0.5 truncate${filterMode === 'all' ? ' ops-segmented__btn--active' : ''}`}
                             title={`Tất cả (${rooms.length})`}
                         >
                             Tất cả ({rooms.length})
@@ -214,11 +210,13 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                 </div>
 
                 {/* Danh sách phòng họp */}
-                <div style={styles.roomList}>
+                <div className="flex-1 min-h-0 overflow-y-auto px-1.5 py-1 flex flex-col gap-0.5">
                     {!hasLoaded && busy ? (
-                        <div style={styles.emptyState}>Đang tải danh sách VMR...</div>
+                        <div className="px-2.5 py-3.5 text-center text-[11.5px] text-[var(--text-muted)]">
+                            Đang tải danh sách VMR...
+                        </div>
                     ) : visibleRooms.length === 0 ? (
-                        <div style={styles.emptyState}>
+                        <div className="px-2.5 py-3.5 text-center text-[11.5px] text-[var(--text-muted)]">
                             {statusMsg?.tone === 'error'
                                 ? statusMsg.text
                                 : searchText.trim()
@@ -240,12 +238,11 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                                     key={room.key}
                                     type="button"
                                     onClick={() => onOpenRoom(room)}
-                                    className={`ops-rail-room${isSelected ? ' ops-rail-room--open' : ''}`}
-                                    style={styles.roomBtn}
+                                    className={`ops-rail-room px-[7px] py-[5px]${isSelected ? ' ops-rail-room--open' : ''}`}
                                     title={`Mở phòng ${room.name} (${room.primaryAlias})`}
                                 >
-                                    <div style={{ minWidth: 0, flex: 1 }}>
-                                        <div style={styles.roomNameRow}>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex items-center gap-[5px] min-w-0">
                                             <span
                                                 className={
                                                     room.recordingStatus === 'error'
@@ -258,26 +255,27 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                                                                 : 'ops-dot ops-dot--disconnected'
                                                 }
                                             />
-                                            <span style={styles.roomName}>{room.name}</span>
+                                            <span className="text-[11.5px] font-semibold truncate">
+                                                {room.name}
+                                            </span>
                                             {room.isLocked && (
                                                 <Lock
                                                     size={10}
-                                                    color="var(--status-warning)"
-                                                    style={{ flexShrink: 0 }}
+                                                    className="text-[var(--status-warning)] shrink-0"
                                                 />
                                             )}
                                             {room.isRecording && (
                                                 <span
-                                                    style={styles.recDot}
+                                                    className="w-1.5 h-1.5 rounded-full bg-[var(--status-danger)] shadow-[0_0_0_2px_var(--status-danger-ring)] shrink-0"
                                                     title="Đang ghi hình Dual-Stream"
                                                 />
                                             )}
                                         </div>
-                                        <div className="ops-mono" style={styles.roomAlias}>
+                                        <div className="ops-mono text-[10px] text-[var(--text-dim)] mt-[1px] pl-3 truncate">
                                             {room.primaryAlias}
                                         </div>
                                     </div>
-                                    <div style={styles.roomCountPill} className="ops-tabular">
+                                    <div className="ops-tabular inline-flex items-center gap-[3px] px-[5px] py-[1px] text-[10px] font-bold bg-[var(--surface-sub)] border border-[var(--border-subtle)] text-[var(--text-secondary)] shrink-0">
                                         <Users size={10} />
                                         <span>{room.participantCount}</span>
                                     </div>
@@ -292,115 +290,3 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
 };
 
 export const ClusterSidebar = memo(ClusterSidebarComponent);
-
-const styles: Record<string, CSSProperties> = {
-    credsBox: {
-        padding: '8px 10px',
-        borderBottom: '1px solid var(--border-subtle)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
-    },
-    conferencesPane: {
-        flex: 1,
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-    },
-    paneTitle: {
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-    },
-    confToolbar: {
-        flexDirection: 'column',
-        alignItems: 'stretch',
-        gap: 5,
-        padding: '6px 7px',
-    },
-    findBox: {
-        height: 25,
-        padding: '0 7px',
-        borderRadius: 'var(--radius-sm)',
-    },
-    segBtn: {
-        flex: 1,
-        minWidth: 0,
-        fontSize: 10.5,
-        padding: '2px 4px',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        whiteSpace: 'nowrap',
-    },
-    searchInput: {
-        border: 'none',
-        outline: 'none',
-        background: 'transparent',
-        color: 'var(--text-primary)',
-        fontSize: 11.5,
-        width: '100%',
-    },
-    roomList: {
-        flex: 1,
-        minHeight: 0,
-        overflowY: 'auto',
-        padding: '4px 6px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 2,
-    },
-    roomBtn: {
-        padding: '5px 7px',
-        borderRadius: 'var(--radius-sm)',
-    },
-    emptyState: {
-        padding: '14px 10px',
-        textAlign: 'center',
-        fontSize: 11.5,
-        color: 'var(--text-muted)',
-    },
-    roomNameRow: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 5,
-        minWidth: 0,
-    },
-    roomName: {
-        fontSize: 11.5,
-        fontWeight: 600,
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-    },
-    roomAlias: {
-        fontSize: 10,
-        color: 'var(--text-dim)',
-        marginTop: 1,
-        paddingLeft: 12,
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-    },
-    roomCountPill: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 3,
-        padding: '1px 5px',
-        borderRadius: 'var(--radius-sm)',
-        fontSize: 10,
-        fontWeight: 700,
-        backgroundColor: 'var(--surface-sub)',
-        border: '1px solid var(--border-subtle)',
-        color: 'var(--text-secondary)',
-        flexShrink: 0,
-    },
-    recDot: {
-        width: 6,
-        height: 6,
-        borderRadius: '50%',
-        backgroundColor: 'var(--status-danger)',
-        boxShadow: '0 0 0 2px var(--status-danger-ring)',
-        flexShrink: 0,
-    },
-};

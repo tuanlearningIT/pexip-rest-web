@@ -21,7 +21,7 @@ import type { OpsRepository, StoreData } from '../../domain/ports.ts';
 export type { OpsRepository, StoreData };
 
 const DEFAULT_BRANDING: BrandingConfig = {
-  appName: 'Pexip Meeting Operations Console',
+  appName: 'Pexip Ops Console',
   orgName: 'Trung tâm Điều hành Hội nghị Truyền hình',
   subtitle: 'Điều hành phòng họp đa luồng · Layout Pinning · Live Monitor · Dual-Stream Recording',
   accentColor: '#38BDF8',

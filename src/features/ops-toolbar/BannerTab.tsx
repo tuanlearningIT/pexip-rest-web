@@ -1,4 +1,4 @@
-import { memo, type CSSProperties, type FC } from 'react';
+import { memo, type FC } from 'react';
 
 const BANNER_QUICK_TEMPLATES = [
     'Cuộc họp sắp bắt đầu, vui lòng tắt micro khi chưa phát biểu.',
@@ -15,11 +15,11 @@ interface BannerTabProps {
 
 export const BannerTab: FC<BannerTabProps> = memo(
     ({ busy, bannerText, onBannerTextChange, onSetBanner }) => (
-        <div className="ops-subpanel" style={styles.sectionBox}>
-            <div style={styles.inlineRow}>
+        <div className="ops-subpanel p-3">
+            <div className="flex items-center gap-2 flex-wrap">
                 <textarea
                     rows={2}
-                    style={styles.textarea}
+                    className="flex-[1_1_320px] px-2.5 py-[7px] border border-[var(--border-default)] bg-[var(--surface-input)] text-[var(--text-primary)] text-[12.5px] resize-y outline-none"
                     value={bannerText}
                     onChange={(e) => onBannerTextChange(e.target.value)}
                     placeholder="Nhập nội dung tin hiển thị trên Layout cuộc họp (hỗ trợ nhiều dòng bằng Enter)..."
@@ -44,14 +44,13 @@ export const BannerTab: FC<BannerTabProps> = memo(
                     Xóa Banner
                 </button>
             </div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+            <div className="flex gap-1.5 flex-wrap mt-2">
                 {BANNER_QUICK_TEMPLATES.map((tpl, i) => (
                     <button
                         key={i}
                         type="button"
                         onClick={() => onBannerTextChange(tpl)}
-                        className="ops-btn ops-btn--xs"
-                        style={{ fontWeight: 500, color: 'var(--text-muted)' }}
+                        className="ops-btn ops-btn--xs font-medium text-[var(--text-muted)]"
                     >
                         + {tpl}
                     </button>
@@ -60,19 +59,3 @@ export const BannerTab: FC<BannerTabProps> = memo(
         </div>
     )
 );
-
-const styles: Record<string, CSSProperties> = {
-    sectionBox: { padding: 12 },
-    inlineRow: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-    textarea: {
-        flex: '1 1 320px',
-        padding: '7px 10px',
-        borderRadius: 'var(--radius-md)',
-        border: '1px solid var(--border-default)',
-        backgroundColor: 'var(--surface-input)',
-        color: 'var(--text-primary)',
-        fontSize: 12.5,
-        resize: 'vertical',
-        outline: 'none',
-    },
-};

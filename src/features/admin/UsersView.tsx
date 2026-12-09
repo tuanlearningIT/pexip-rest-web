@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties, type FC } from 'react';
+import { useCallback, useEffect, useState, type FC } from 'react';
 import { Lock, LockOpen, Plus, RefreshCw, Shield, Trash2 } from 'lucide-react';
 import {
     ROLE_LABELS,
@@ -9,6 +9,10 @@ import {
 } from '@contracts/recording';
 import { opsApi } from '@/services';
 import { getErrorMessage } from '@/utils/formatters';
+
+const TH_CLASS =
+    'text-left px-2.5 py-2 bg-[var(--surface-sub)] text-[var(--text-muted)] border-b border-[var(--border-subtle)] whitespace-nowrap';
+const TD_CLASS = 'px-2.5 py-2 border-b border-[var(--border-subtle)] text-[var(--text-primary)]';
 
 type UserRow = UserInfo & { online: boolean };
 
@@ -136,11 +140,11 @@ export const UsersView: FC = () => {
     };
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="ops-subpanel" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                    <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>Thêm tài khoản mới</strong>
-                    <div style={{ display: 'flex', gap: 6 }}>
+        <div className="flex flex-col gap-3">
+            <div className="ops-subpanel p-3 flex flex-col gap-2">
+                <div className="flex justify-between items-center flex-wrap gap-2">
+                    <strong className="text-[12.5px] text-[var(--text-primary)]">Thêm tài khoản mới</strong>
+                    <div className="flex gap-1.5">
                         <button
                             type="button"
                             onClick={() => setShowMatrix((v) => !v)}
@@ -153,17 +157,15 @@ export const UsersView: FC = () => {
                         </button>
                     </div>
                 </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <div className="flex gap-2 flex-wrap">
                     <input
-                        className="ops-input ops-input--sm"
-                        style={{ width: 150 }}
+                        className="ops-input ops-input--sm w-[150px]"
                         value={username}
                         onChange={(e) => setUsername(e.target.value)}
                         placeholder="Username (a-z0-9)"
                     />
                     <input
-                        className="ops-input ops-input--sm"
-                        style={{ width: 180 }}
+                        className="ops-input ops-input--sm w-[180px]"
                         value={displayName}
                         onChange={(e) => setDisplayName(e.target.value)}
                         placeholder="Tên hiển thị"
@@ -180,8 +182,7 @@ export const UsersView: FC = () => {
                         ))}
                     </select>
                     <input
-                        className="ops-input ops-input--sm"
-                        style={{ width: 165 }}
+                        className="ops-input ops-input--sm w-[165px]"
                         type="password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
@@ -199,13 +200,13 @@ export const UsersView: FC = () => {
             </div>
 
             {showMatrix && (
-                <div style={styles.tableWrap}>
-                    <table style={styles.table}>
+                <div className="overflow-x-auto border border-[var(--border-subtle)]">
+                    <table className="w-full border-collapse text-[12px]">
                         <thead>
                             <tr>
-                                <th style={styles.th}>Quyền hạn</th>
+                                <th className={TH_CLASS}>Quyền hạn</th>
                                 {ALL_ROLES.map((r) => (
-                                    <th key={r} style={styles.th}>
+                                    <th key={r} className={TH_CLASS}>
                                         {ROLE_LABELS[r]}
                                     </th>
                                 ))}
@@ -214,9 +215,9 @@ export const UsersView: FC = () => {
                         <tbody>
                             {ALL_PERMS.map((p) => (
                                 <tr key={p.id}>
-                                    <td style={styles.td}>{p.label}</td>
+                                    <td className={TD_CLASS}>{p.label}</td>
                                     {ALL_ROLES.map((r) => (
-                                        <td key={r} style={styles.td}>
+                                        <td key={r} className={TD_CLASS}>
                                             {ROLE_PERMISSIONS[r].includes(p.id) ? '✓' : '—'}
                                         </td>
                                     ))}
@@ -227,35 +228,39 @@ export const UsersView: FC = () => {
                 </div>
             )}
 
-            {error && <div style={styles.errorBox}>{error}</div>}
+            {error && (
+                <div className="px-2.5 py-2 bg-[var(--badge-red-bg)] border border-[var(--badge-red-border)] text-[var(--badge-red-text)] text-[12px]">
+                    {error}
+                </div>
+            )}
 
-            <div style={styles.tableWrap}>
-                <table style={styles.table}>
+            <div className="overflow-x-auto border border-[var(--border-subtle)]">
+                <table className="w-full border-collapse text-[12px]">
                     <thead>
                         <tr>
-                            <th style={styles.th}>Tài khoản</th>
-                            <th style={styles.th}>Tên hiển thị</th>
-                            <th style={styles.th}>Vai trò</th>
-                            <th style={styles.th}>Trạng thái</th>
-                            <th style={styles.th}>Đăng nhập gần nhất</th>
-                            <th style={styles.th}>Thao tác</th>
+                            <th className={TH_CLASS}>Tài khoản</th>
+                            <th className={TH_CLASS}>Tên hiển thị</th>
+                            <th className={TH_CLASS}>Vai trò</th>
+                            <th className={TH_CLASS}>Trạng thái</th>
+                            <th className={TH_CLASS}>Đăng nhập gần nhất</th>
+                            <th className={TH_CLASS}>Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
                         {users.length === 0 ? (
                             <tr>
-                                <td colSpan={6} style={{ ...styles.td, textAlign: 'center', color: 'var(--text-muted)' }}>
+                                <td colSpan={6} className={`${TD_CLASS} text-center text-[var(--text-muted)]`}>
                                     {loading ? 'Đang tải...' : 'Không có dữ liệu.'}
                                 </td>
                             </tr>
                         ) : (
                             users.map((u) => (
                                 <tr key={u.id}>
-                                    <td style={styles.td}>
+                                    <td className={TD_CLASS}>
                                         <strong className="ops-mono">{u.username}</strong>
                                     </td>
-                                    <td style={styles.td}>{u.displayName}</td>
-                                    <td style={styles.td}>
+                                    <td className={TD_CLASS}>{u.displayName}</td>
+                                    <td className={TD_CLASS}>
                                         <select
                                             className="ops-select ops-select--sm"
                                             value={u.role}
@@ -268,7 +273,7 @@ export const UsersView: FC = () => {
                                             ))}
                                         </select>
                                     </td>
-                                    <td style={styles.td}>
+                                    <td className={TD_CLASS}>
                                         {u.disabled ? (
                                             <span className="ops-badge ops-badge--red">Đã khóa</span>
                                         ) : u.online ? (
@@ -277,13 +282,13 @@ export const UsersView: FC = () => {
                                             <span className="ops-badge">Hoạt động</span>
                                         )}
                                     </td>
-                                    <td style={styles.td} className="ops-tabular">
+                                    <td className={`${TD_CLASS} ops-tabular`}>
                                         {u.lastLoginAt
                                             ? new Date(u.lastLoginAt).toLocaleString('vi-VN', { hour12: false })
                                             : '—'}
                                     </td>
-                                    <td style={styles.td}>
-                                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                                    <td className={TD_CLASS}>
+                                        <div className="flex gap-[5px] flex-wrap">
                                             <button
                                                 type="button"
                                                 onClick={() => void handleResetPassword(u)}
@@ -317,30 +322,4 @@ export const UsersView: FC = () => {
             </div>
         </div>
     );
-};
-
-const styles: Record<string, CSSProperties> = {
-    errorBox: {
-        padding: '8px 10px',
-        borderRadius: 'var(--radius-md)',
-        backgroundColor: 'var(--badge-red-bg)',
-        border: '1px solid var(--badge-red-border)',
-        color: 'var(--badge-red-text)',
-        fontSize: 12,
-    },
-    tableWrap: { overflowX: 'auto', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' },
-    table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
-    th: {
-        textAlign: 'left',
-        padding: '8px 10px',
-        backgroundColor: 'var(--surface-sub)',
-        color: 'var(--text-muted)',
-        borderBottom: '1px solid var(--border-subtle)',
-        whiteSpace: 'nowrap',
-    },
-    td: {
-        padding: '8px 10px',
-        borderBottom: '1px solid var(--border-subtle)',
-        color: 'var(--text-primary)',
-    },
 };

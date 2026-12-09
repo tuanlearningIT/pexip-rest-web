@@ -1,7 +1,7 @@
 // Khung "Tóm tắt" + "Transcript" bên dưới trình phát: danh sách câu nói có mốc giờ (bấm để tua),
 // tô sáng câu đang phát, lọc trong transcript, tải SRT / TXT / MD và yêu cầu tạo lại.
 
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type FC, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type FC, type ReactNode } from 'react';
 import { Download, FileText, ListChecks, RefreshCw, Search, Sparkles, X } from 'lucide-react';
 import type { RecordingInfo, RecordingTranscript, TranscriptCue } from '@contracts/recording';
 import { foldText, queryTerms } from '@contracts/textSearch';
@@ -95,7 +95,7 @@ export const TranscriptPanel: FC<Props> = ({
     }, [activeKey, follow, tab, terms.length]);
 
     const statusLine = (
-        <div style={styles.status}>
+        <div className="flex gap-1.5 items-center flex-wrap">
             <span className={`ops-badge ${badge(t?.state)}`} title={t?.error}>
                 <FileText size={11} /> Transcript:{' '}
                 {t?.state === 'running' ? formatRunningText(t) : t ? STATE_TEXT[t.state] : 'Chưa có'}
@@ -104,7 +104,11 @@ export const TranscriptPanel: FC<Props> = ({
             <span className={`ops-badge ${badge(s?.state)}`} title={s?.error}>
                 <Sparkles size={11} /> Tóm tắt: {s ? STATE_TEXT[s.state] : 'Chưa có'}
             </span>
-            {t?.engine && <span style={styles.dim}>{t.engine}{s?.engine ? ` · ${s.engine}` : ''} · xử lý trên máy recorder</span>}
+            {t?.engine && (
+                <span className="text-[length:var(--text-xs,11px)] text-[var(--text-muted)]">
+                    {t.engine}{s?.engine ? ` · ${s.engine}` : ''} · xử lý trên máy recorder
+                </span>
+            )}
         </div>
     );
 
@@ -112,8 +116,8 @@ export const TranscriptPanel: FC<Props> = ({
         .filter(Boolean) as string[];
 
     return (
-        <div className="ops-subpanel" style={styles.panel}>
-            <div style={styles.head}>
+        <div className="ops-subpanel p-3 flex flex-col gap-2.5">
+            <div className="flex justify-between items-center gap-2 flex-wrap">
                 <div className="ops-segmented">
                     <button
                         type="button"
@@ -130,17 +134,16 @@ export const TranscriptPanel: FC<Props> = ({
                         <FileText size={12} /> Transcript
                     </button>
                 </div>
-                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                <div className="flex gap-[5px] flex-wrap">
                     {transcript && (
-                        <a className="ops-btn ops-btn--xs" style={{ textDecoration: 'none' }} href={opsApi.recordingFileUrl(rec.id, 'transcript.txt', true)}>
+                        <a className="ops-btn ops-btn--xs no-underline" href={opsApi.recordingFileUrl(rec.id, 'transcript.txt', true)}>
                             <Download size={11} /> TXT
                         </a>
                     )}
                     {transcript?.segments.filter((x) => x.srt).map((x) => (
                         <a
                             key={x.index}
-                            className="ops-btn ops-btn--xs"
-                            style={{ textDecoration: 'none' }}
+                            className="ops-btn ops-btn--xs no-underline"
                             href={opsApi.recordingFileUrl(rec.id, x.srt!, true)}
                             title={x.srt!}
                         >
@@ -148,7 +151,7 @@ export const TranscriptPanel: FC<Props> = ({
                         </a>
                     ))}
                     {transcript?.summary && (
-                        <a className="ops-btn ops-btn--xs" style={{ textDecoration: 'none' }} href={opsApi.recordingFileUrl(rec.id, 'summary.md', true)}>
+                        <a className="ops-btn ops-btn--xs no-underline" href={opsApi.recordingFileUrl(rec.id, 'summary.md', true)}>
                             <Download size={11} /> Tóm tắt .md
                         </a>
                     )}
@@ -166,16 +169,21 @@ export const TranscriptPanel: FC<Props> = ({
             </div>
             {statusLine}
             {errors.map((e) => (
-                <div key={e} style={styles.warn}>{e}</div>
+                <div
+                    key={e}
+                    className="px-2.5 py-1.5 bg-[var(--badge-amber-bg)] border border-[var(--badge-amber-border)] text-[var(--badge-amber-text)] text-[length:var(--text-sm)]"
+                >
+                    {e}
+                </div>
             ))}
 
             {tab === 'summary' ? (
                 transcript?.summary ? (
-                    <div style={styles.summary}>
+                    <div className="text-[length:var(--text-sm)] leading-[1.55] text-[var(--text-primary)] max-h-[420px] overflow-y-auto py-1 pr-1 pl-0.5">
                         <Markdown text={transcript.summary} onTime={(sec) => onSeek(currentSegment(transcript, segmentIndex), sec)} />
                     </div>
                 ) : (
-                    <div style={styles.empty}>
+                    <div className="p-4 text-center text-[length:var(--text-sm)] text-[var(--text-muted)] border border-dashed border-[var(--border-default)]">
                         {s?.state === 'running' || s?.state === 'pending'
                             ? 'Đang tóm tắt nội dung cuộc họp…'
                             : t?.state === 'running' || t?.state === 'pending'
@@ -185,12 +193,11 @@ export const TranscriptPanel: FC<Props> = ({
                 )
             ) : (
                 <>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <div className="ops-search-box" style={{ flex: '1 1 220px', maxWidth: 360, height: 'var(--ctrl-sm, 28px)' }}>
-                            <Search size={12} color="var(--text-dim)" style={{ flexShrink: 0 }} />
+                    <div className="flex gap-2 items-center flex-wrap">
+                        <div className="ops-search-box flex-[1_1_220px] max-w-[360px] h-[var(--ctrl-sm,28px)]">
+                            <Search size={12} className="text-[var(--text-dim)] shrink-0" />
                             <input
-                                className="ops-bare-input"
-                                style={styles.input}
+                                className="ops-bare-input border-0 bg-transparent text-[var(--text-primary)] text-[length:var(--text-sm)] outline-none w-full"
                                 value={filter}
                                 onChange={(e) => setFilter(e.target.value)}
                                 placeholder="Lọc trong transcript (gõ có dấu hoặc không dấu)…"
@@ -201,13 +208,17 @@ export const TranscriptPanel: FC<Props> = ({
                                 </button>
                             )}
                         </div>
-                        {terms.length > 0 && <span style={styles.dim}>{rows.length} câu khớp</span>}
-                        <label style={styles.follow}>
+                        {terms.length > 0 && (
+                            <span className="text-[length:var(--text-xs,11px)] text-[var(--text-muted)]">
+                                {rows.length} câu khớp
+                            </span>
+                        )}
+                        <label className="inline-flex gap-[5px] items-center text-[length:var(--text-sm)] text-[var(--text-secondary)] cursor-pointer">
                             <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Tự cuộn theo câu đang phát
                         </label>
                     </div>
                     {!transcript ? (
-                        <div style={styles.empty}>
+                        <div className="p-4 text-center text-[length:var(--text-sm)] text-[var(--text-muted)] border border-dashed border-[var(--border-default)]">
                             {t?.state === 'running'
                                 ? formatRunningText(t)
                                 : t?.state === 'pending'
@@ -215,27 +226,39 @@ export const TranscriptPanel: FC<Props> = ({
                                     : 'Bản ghi này chưa có transcript.'}
                         </div>
                     ) : rows.length === 0 ? (
-                        <div style={styles.empty}>{terms.length ? 'Không có câu nào khớp.' : 'Không nhận dạng được lời nói nào.'}</div>
+                        <div className="p-4 text-center text-[length:var(--text-sm)] text-[var(--text-muted)] border border-dashed border-[var(--border-default)]">
+                            {terms.length ? 'Không có câu nào khớp.' : 'Không nhận dạng được lời nói nào.'}
+                        </div>
                     ) : (
-                        <div ref={listRef} style={styles.list}>
+                        <div ref={listRef} className="max-h-[340px] overflow-y-auto border border-[var(--border-subtle)] relative">
                             {rows.map((r, n) => {
                                 const k = `${r.seg}-${r.i}`;
                                 const active = k === activeKey;
                                 const newSeg = multi && (n === 0 || rows[n - 1].seg !== r.seg);
                                 return (
                                     <Fragment key={k}>
-                                        {newSeg && <div style={styles.segHead}>Đoạn {r.seg}</div>}
+                                        {newSeg && (
+                                            <div className="sticky top-0 px-2.5 py-1 text-[length:var(--text-xs,11px)] font-semibold text-[var(--text-muted)] bg-[var(--surface-sub)] border-b border-[var(--border-subtle)]">
+                                                Đoạn {r.seg}
+                                            </div>
+                                        )}
                                         <button
                                             type="button"
                                             data-k={k}
                                             onClick={() => onSeek(r.seg, r.c.start)}
-                                            style={{ ...styles.cue, ...(active ? styles.cueActive : null) }}
+                                            className={`flex gap-2.5 w-full text-left px-2.5 py-[5px] border-0 border-b border-[var(--border-subtle)] text-[var(--text-primary)] text-[length:var(--text-sm)] leading-[1.45] cursor-pointer ${
+                                                active
+                                                    ? 'bg-[var(--badge-sky-bg)] shadow-[inset_3px_0_0_var(--text-accent)]'
+                                                    : 'bg-transparent'
+                                            }`}
                                             title="Phát từ câu này"
                                         >
-                                            <span style={styles.time}>{formatDuration(Math.floor(r.c.start))}</span>
-                                            <span style={{ flex: 1 }}>
+                                            <span className="tabular-nums text-[var(--text-accent)] shrink-0 text-[length:var(--text-xs,11px)] pt-0.5">
+                                                {formatDuration(Math.floor(r.c.start))}
+                                            </span>
+                                            <span className="flex-1">
                                                 {r.c.speaker && (
-                                                    <span style={styles.speaker}>
+                                                    <span className="font-semibold text-[var(--text-accent)]">
                                                         <Highlight text={r.c.speaker} terms={terms} />:{' '}
                                                     </span>
                                                 )}
@@ -280,7 +303,13 @@ const Markdown: FC<{ text: string; onTime: (sec: number) => void }> = ({ text, o
             else {
                 const sec = m[2] !== undefined ? Number(m[2]) * 3600 + Number(m[3]) * 60 + Number(m[4]) : Number(m[5]) * 60 + Number(m[6]);
                 out.push(
-                    <button key={m.index} type="button" style={styles.timeLink} onClick={() => onTime(sec)} title="Phát từ mốc này">
+                    <button
+                        key={m.index}
+                        type="button"
+                        className="border-0 bg-[var(--badge-sky-bg)] text-[var(--text-accent)] px-1 cursor-pointer text-[length:inherit] tabular-nums"
+                        onClick={() => onTime(sec)}
+                        title="Phát từ mốc này"
+                    >
                         {m[0].slice(1, -1)}
                     </button>
                 );
@@ -294,7 +323,7 @@ const Markdown: FC<{ text: string; onTime: (sec: number) => void }> = ({ text, o
     const blocks: ReactNode[] = [];
     let list: ReactNode[] = [];
     const flush = () => {
-        if (list.length) blocks.push(<ul key={`ul${blocks.length}`} style={styles.ul}>{list}</ul>);
+        if (list.length) blocks.push(<ul key={`ul${blocks.length}`} className="mt-0.5 mb-1 pl-5">{list}</ul>);
         list = [];
     };
     text.split(/\r?\n/).forEach((raw, i) => {
@@ -304,11 +333,22 @@ const Markdown: FC<{ text: string; onTime: (sec: number) => void }> = ({ text, o
         const li = line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
         if (h) {
             flush();
-            blocks.push(<div key={i} style={h[1].length <= 2 ? styles.h2 : styles.h3}>{inline(h[2])}</div>);
+            blocks.push(
+                <div
+                    key={i}
+                    className={
+                        h[1].length <= 2
+                            ? 'font-bold text-[13px] mt-2.5 mb-1 text-[var(--text-primary)]'
+                            : 'font-semibold mt-2 mb-[3px] text-[var(--text-secondary)]'
+                    }
+                >
+                    {inline(h[2])}
+                </div>
+            );
         } else if (task) {
             list.push(
-                <li key={i} style={styles.task}>
-                    <span style={styles.box}>{task[1].trim() ? '☑' : '☐'}</span>
+                <li key={i} className="list-none -ml-4 flex gap-1.5">
+                    <span className="text-[var(--text-accent)]">{task[1].trim() ? '☑' : '☐'}</span>
                     <span>{inline(task[2])}</span>
                 </li>
             );
@@ -318,92 +358,9 @@ const Markdown: FC<{ text: string; onTime: (sec: number) => void }> = ({ text, o
             flush();
         } else {
             flush();
-            blocks.push(<p key={i} style={styles.p}>{inline(line)}</p>);
+            blocks.push(<p key={i} className="my-[3px]">{inline(line)}</p>);
         }
     });
     flush();
     return <>{blocks}</>;
-};
-
-const styles: Record<string, CSSProperties> = {
-    panel: { padding: 12, display: 'flex', flexDirection: 'column', gap: 10 },
-    head: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-    status: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' },
-    dim: { fontSize: 'var(--text-xs, 11px)', color: 'var(--text-muted)' },
-    warn: {
-        padding: '6px 10px',
-        borderRadius: 'var(--radius-md)',
-        backgroundColor: 'var(--badge-amber-bg)',
-        border: '1px solid var(--badge-amber-border)',
-        color: 'var(--badge-amber-text)',
-        fontSize: 'var(--text-sm)',
-    },
-    empty: {
-        padding: 'var(--space-4)',
-        borderRadius: 'var(--radius-lg)',
-        textAlign: 'center',
-        fontSize: 'var(--text-sm)',
-        color: 'var(--text-muted)',
-        border: '1px dashed var(--border-default)',
-    },
-    input: { border: 'none', background: 'transparent', color: 'var(--text-primary)', fontSize: 'var(--text-sm)', outline: 'none', width: '100%' },
-    follow: { display: 'inline-flex', gap: 5, alignItems: 'center', fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', cursor: 'pointer' },
-    list: {
-        maxHeight: 340,
-        overflowY: 'auto',
-        border: '1px solid var(--border-subtle)',
-        borderRadius: 'var(--radius-md)',
-        position: 'relative',
-    },
-    segHead: {
-        position: 'sticky',
-        top: 0,
-        padding: '4px 10px',
-        fontSize: 'var(--text-xs, 11px)',
-        fontWeight: 600,
-        color: 'var(--text-muted)',
-        backgroundColor: 'var(--surface-sub)',
-        borderBottom: '1px solid var(--border-subtle)',
-    },
-    cue: {
-        display: 'flex',
-        gap: 10,
-        width: '100%',
-        textAlign: 'left',
-        padding: '5px 10px',
-        border: 'none',
-        borderBottom: '1px solid var(--border-subtle)',
-        background: 'transparent',
-        color: 'var(--text-primary)',
-        fontSize: 'var(--text-sm)',
-        lineHeight: 1.45,
-        cursor: 'pointer',
-    },
-    cueActive: { backgroundColor: 'var(--badge-sky-bg)', boxShadow: 'inset 3px 0 0 var(--text-accent)' },
-    time: { fontVariantNumeric: 'tabular-nums', color: 'var(--text-accent)', flexShrink: 0, fontSize: 'var(--text-xs, 11px)', paddingTop: 2 },
-    speaker: { fontWeight: 600, color: 'var(--text-accent)' },
-    summary: {
-        fontSize: 'var(--text-sm)',
-        lineHeight: 1.55,
-        color: 'var(--text-primary)',
-        maxHeight: 420,
-        overflowY: 'auto',
-        padding: '4px 4px 4px 2px',
-    },
-    h2: { fontWeight: 700, fontSize: 13, margin: '10px 0 4px', color: 'var(--text-primary)' },
-    h3: { fontWeight: 600, margin: '8px 0 3px', color: 'var(--text-secondary)' },
-    p: { margin: '3px 0' },
-    ul: { margin: '2px 0 4px', paddingLeft: 20 },
-    task: { listStyle: 'none', marginLeft: -16, display: 'flex', gap: 6 },
-    box: { color: 'var(--text-accent)' },
-    timeLink: {
-        border: 'none',
-        background: 'var(--badge-sky-bg)',
-        color: 'var(--text-accent)',
-        borderRadius: 4,
-        padding: '0 4px',
-        cursor: 'pointer',
-        fontSize: 'inherit',
-        fontVariantNumeric: 'tabular-nums',
-    },
 };

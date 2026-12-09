@@ -1,4 +1,4 @@
-import { memo, useRef, type CSSProperties, type FC } from 'react';
+import { memo, useRef, type FC } from 'react';
 import {
     AudioLines,
     Check,
@@ -55,11 +55,13 @@ const QUALITY_DOT_COLORS: Readonly<Record<QosQualityLevel, string>> = {
     terrible: 'var(--status-danger)',
 };
 
+const ICON_ACTION_CLASS = 'ops-btn ops-btn--xs w-[23px] h-[23px] p-0';
+
 const DurationCell: FC<{ startTime?: number; paused: boolean }> = memo(({ startTime, paused }) => {
     const nowSec = useSharedSecondClock(!startTime || paused);
     const durationSec = startTime ? Math.max(0, Math.round(nowSec - startTime)) : 0;
     return (
-        <span className="ops-mono ops-tabular" style={styles.durationText}>
+        <span className="ops-mono ops-tabular text-[11px] text-[var(--text-secondary)] whitespace-nowrap">
             {durationSec > 0 ? formatDuration(durationSec) : '—'}
         </span>
     );
@@ -164,9 +166,9 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                     : undefined;
 
         return (
-            <tr className={rowClass} style={styles.row}>
+            <tr className={`h-[31px] ${rowClass ?? ''}`}>
                 {canControl && (
-                    <td style={styles.checkCell}>
+                    <td className="w-[30px] text-center">
                         <input
                             type="checkbox"
                             checked={isChecked}
@@ -178,7 +180,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                 lastShiftRef.current = false;
                                 onToggleSelect(p.uuid, shiftKey);
                             }}
-                            style={styles.checkbox}
+                            className="w-[13px] h-[13px] accent-[var(--accent-primary)] cursor-pointer align-middle"
                             aria-label={`Chọn ${displayName}`}
                         />
                     </td>
@@ -197,39 +199,40 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                             e.dataTransfer.effectAllowed = 'move';
                         }}
                         onDragEnd={() => setActiveSlotDrag(null)}
-                        style={{
-                            ...styles.nameCell,
-                            cursor: canDragToSlot ? 'grab' : undefined,
-                            userSelect: canDragToSlot ? 'none' : undefined,
-                        }}
+                        className={`flex items-center gap-[5px] min-w-0 ${
+                            canDragToSlot ? 'cursor-grab select-none' : ''
+                        }`}
                         title={canDragToSlot ? `${displayName} — kéo thả vào ô trên Sân khấu để ghim` : displayName}
                     >
                         {canDragToSlot && (
-                            <GripVertical size={11} color="var(--text-dim)" style={{ flexShrink: 0 }} />
+                            <GripVertical size={11} className="text-[var(--text-dim)] shrink-0" />
                         )}
-                        <strong style={styles.nameText} title={displayName}>
+                        <strong
+                            className="text-[12px] font-bold text-[var(--text-primary)] truncate max-w-[185px]"
+                            title={displayName}
+                        >
                             {displayName}
                         </strong>
                         {isSpeaking && (
-                            <span title="Đang nói" style={{ display: 'inline-flex', color: 'var(--badge-emerald-text)' }}>
+                            <span title="Đang nói" className="inline-flex text-[var(--badge-emerald-text)]">
                                 <AudioLines size={11} />
                             </span>
                         )}
                         {isQueuedSpotlight && (
                             <span
                                 title={`Chờ Spotlight${slotItem?.spotlight_queue_position ? ` #${slotItem.spotlight_queue_position}` : ''}`}
-                                style={{ display: 'inline-flex', color: 'var(--badge-orange-text)' }}
+                                className="inline-flex text-[var(--badge-orange-text)]"
                             >
                                 <Clock size={11} />
                             </span>
                         )}
                         {isPresenting && (
-                            <span title="Đang chia sẻ màn hình" style={{ display: 'inline-flex', color: 'var(--text-accent)' }}>
+                            <span title="Đang chia sẻ màn hình" className="inline-flex text-[var(--text-accent)]">
                                 <Monitor size={11} />
                             </span>
                         )}
                         {isHandRaised && (
-                            <span title="Đang giơ tay xin phát biểu" style={{ display: 'inline-flex', color: 'var(--badge-amber-text)' }}>
+                            <span title="Đang giơ tay xin phát biểu" className="inline-flex text-[var(--badge-amber-text)]">
                                 <Hand size={11} />
                             </span>
                         )}
@@ -244,24 +247,28 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                 {/* Trạng thái đường truyền: gọn, tối giản (chấm màu + chữ) */}
                 <td>
                     {isWaiting ? (
-                        <span style={{ ...styles.statusText, color: 'var(--badge-amber-text)' }}>
-                            <span style={{ ...styles.miniDot, backgroundColor: 'var(--status-warning)' }} />
+                        <span className="inline-flex items-center gap-[5px] text-[11px] font-semibold whitespace-nowrap text-[var(--badge-amber-text)]">
+                            <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-[var(--status-warning)]" />
                             Phòng chờ
                         </span>
                     ) : qualityStyle ? (
                         <span
-                            style={{ ...styles.statusText, color: qualityStyle.color }}
+                            className="inline-flex items-center gap-[5px] text-[11px] font-semibold whitespace-nowrap"
+                            style={{ color: qualityStyle.color }}
                             title={qualityTooltip}
                         >
-                            <span style={{ ...styles.miniDot, backgroundColor: qualityDotColor }} />
+                            <span
+                                className="w-1.5 h-1.5 rounded-full shrink-0"
+                                style={{ backgroundColor: qualityDotColor }}
+                            />
                             {qualityStyle.label}
                         </span>
                     ) : (
                         <span
-                            style={{ ...styles.statusText, color: 'var(--text-secondary)' }}
+                            className="inline-flex items-center gap-[5px] text-[11px] font-semibold whitespace-nowrap text-[var(--text-secondary)]"
                             title={qualityTooltip}
                         >
-                            <span style={{ ...styles.miniDot, backgroundColor: 'var(--status-success)' }} />
+                            <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-[var(--status-success)]" />
                             Kết nối
                         </span>
                     )}
@@ -270,11 +277,11 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                 {/* Vai trò */}
                 <td className="ops-col-hide-sm">
                     <span
-                        style={{
-                            fontSize: 11,
-                            fontWeight: isHost ? 700 : 500,
-                            color: isHost ? 'var(--text-primary)' : 'var(--text-muted)',
-                        }}
+                        className={`text-[11px] ${
+                            isHost
+                                ? 'font-bold text-[var(--text-primary)]'
+                                : 'font-medium text-[var(--text-muted)]'
+                        }`}
                     >
                         {formatRoleLabel(p.role)}
                     </span>
@@ -282,42 +289,42 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
 
                 {/* Địa chỉ IP / Alias */}
                 <td className="ops-col-hide-md">
-                    <span className="ops-mono" style={styles.uriText} title={p.uri || p.uuid}>
+                    <span
+                        className="ops-mono text-[10.5px] text-[var(--text-muted)] inline-block truncate max-w-[185px]"
+                        title={p.uri || p.uuid}
+                    >
                         {p.uri || p.uuid}
                     </span>
                 </td>
 
                 {/* Giao thức */}
                 <td className="ops-col-hide-md">
-                    <span className="ops-mono" style={styles.protoText}>
+                    <span className="ops-mono text-[10.5px] text-[var(--text-muted)] whitespace-nowrap">
                         {(p.protocol || '—').toUpperCase()}
                     </span>
                 </td>
 
                 {/* Node */}
                 <td className="ops-col-hide-md">
-                    <span style={styles.nodeText} title={nodeName || undefined}>
+                    <span
+                        className="text-[11px] font-medium text-[var(--text-secondary)] whitespace-nowrap"
+                        title={nodeName || undefined}
+                    >
                         {nodeName || '—'}
                     </span>
                 </td>
 
                 {/* Ô sân khấu & Ghim nhanh */}
-                <td style={{ textAlign: 'center' }}>
+                <td className="text-center">
                     {!isAdaptive && totalSlots > 0 && canControl && onOpenPinMenu ? (
                         <button
                             type="button"
                             disabled={busy}
                             className={
                                 slotItem
-                                    ? 'ops-badge ops-badge--sky ops-tabular'
-                                    : 'ops-btn ops-btn--xs ops-btn--ghost'
+                                    ? 'ops-badge ops-badge--sky ops-tabular cursor-pointer px-[5px] py-[1px] h-5 text-[10px]'
+                                    : 'ops-btn ops-btn--xs ops-btn--ghost cursor-pointer px-1 py-0 h-5 text-[10px]'
                             }
-                            style={{
-                                cursor: 'pointer',
-                                padding: slotItem ? '1px 5px' : '0 4px',
-                                height: 20,
-                                fontSize: 10,
-                            }}
                             title="Ghim nhanh vào ô trên sân khấu"
                             onClick={(e) => {
                                 e.stopPropagation();
@@ -331,14 +338,14 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                             #{slotItem.slot + 1}
                         </span>
                     ) : (
-                        <span style={{ color: 'var(--text-dim)' }}>—</span>
+                        <span className="text-[var(--text-dim)]">—</span>
                     )}
                 </td>
 
                 {/* Thao tác: nút vuông phẳng trung tính, chỉ đổi màu icon khi kích hoạt */}
                 {canControl && (
                     <td>
-                        <div style={styles.rowActions}>
+                        <div className="flex items-center justify-end gap-[3px]">
                             {isWaiting && (
                                 <button
                                     type="button"
@@ -354,12 +361,11 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                     type="button"
                                     disabled={busy}
                                     onClick={() => onToggleSpotlight(p.uuid, !isSpotlighted)}
-                                    className="ops-btn ops-btn--xs"
-                                    style={{
-                                        ...styles.iconAction,
-                                        color: isSpotlighted ? 'var(--badge-amber-text)' : undefined,
-                                        borderColor: isSpotlighted ? 'var(--badge-amber-border)' : undefined,
-                                    }}
+                                    className={`${ICON_ACTION_CLASS} ${
+                                        isSpotlighted
+                                            ? 'text-[var(--badge-amber-text)] border-[var(--badge-amber-border)]'
+                                            : ''
+                                    }`}
                                     title={isSpotlighted ? 'Bỏ Spotlight' : 'Bật Spotlight'}
                                 >
                                     <Star size={11} />
@@ -369,12 +375,11 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                 type="button"
                                 disabled={busy}
                                 onClick={() => onSingleAction([p.uuid], isMuted ? 'unmute' : 'mute')}
-                                className="ops-btn ops-btn--xs"
-                                style={{
-                                    ...styles.iconAction,
-                                    color: isMuted ? 'var(--badge-red-text)' : undefined,
-                                    borderColor: isMuted ? 'var(--badge-red-border)' : undefined,
-                                }}
+                                className={`${ICON_ACTION_CLASS} ${
+                                    isMuted
+                                        ? 'text-[var(--badge-red-text)] border-[var(--badge-red-border)]'
+                                        : ''
+                                }`}
                                 title={isMuted ? 'Đang tắt tiếng — bấm để mở tiếng' : 'Tắt tiếng'}
                             >
                                 {isMuted ? <MicOff size={11} /> : <Mic size={11} />}
@@ -388,12 +393,11 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                         isVideoMuted ? 'video_unmuted' : 'video_muted'
                                     )
                                 }
-                                className="ops-btn ops-btn--xs"
-                                style={{
-                                    ...styles.iconAction,
-                                    color: isVideoMuted ? 'var(--badge-amber-text)' : undefined,
-                                    borderColor: isVideoMuted ? 'var(--badge-amber-border)' : undefined,
-                                }}
+                                className={`${ICON_ACTION_CLASS} ${
+                                    isVideoMuted
+                                        ? 'text-[var(--badge-amber-text)] border-[var(--badge-amber-border)]'
+                                        : ''
+                                }`}
                                 title={isVideoMuted ? 'Đang tắt hình — bấm để mở hình' : 'Tắt hình'}
                             >
                                 {isVideoMuted ? <VideoOff size={11} /> : <Video size={11} />}
@@ -403,11 +407,9 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                     type="button"
                                     disabled={busy}
                                     onClick={() => onToggleRole(p.uuid, isHost ? 'guest' : 'chair')}
-                                    className="ops-btn ops-btn--xs"
-                                    style={{
-                                        ...styles.iconAction,
-                                        color: isHost ? 'var(--text-accent)' : 'var(--text-muted)',
-                                    }}
+                                    className={`${ICON_ACTION_CLASS} ${
+                                        isHost ? 'text-[var(--text-accent)]' : 'text-[var(--text-muted)]'
+                                    }`}
                                     title={isHost ? 'Chuyển thành Guest' : 'Nâng lên Host'}
                                 >
                                     <ShieldCheck size={11} />
@@ -417,12 +419,11 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                 <button
                                     type="button"
                                     onClick={() => onCopyUuid(p.uuid)}
-                                    className="ops-btn ops-btn--xs"
-                                    style={styles.iconAction}
+                                    className={ICON_ACTION_CLASS}
                                     title={isCopied ? 'Đã sao chép UUID' : `Sao chép UUID: ${p.uuid}`}
                                 >
                                     {isCopied ? (
-                                        <Check size={11} color="var(--badge-emerald-text)" />
+                                        <Check size={11} className="text-[var(--badge-emerald-text)]" />
                                     ) : (
                                         <Copy size={11} />
                                     )}
@@ -432,8 +433,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                 type="button"
                                 disabled={busy}
                                 onClick={() => onSingleAction([p.uuid], 'disconnect')}
-                                className="ops-btn ops-btn--xs ops-btn--red-soft"
-                                style={styles.iconAction}
+                                className={`${ICON_ACTION_CLASS} ops-btn--red-soft`}
                                 title="Ngắt kết nối điểm cầu"
                             >
                                 <PhoneOff size={11} />
@@ -446,85 +446,3 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
     },
     areRowPropsEqual
 );
-
-const styles: Record<string, CSSProperties> = {
-    row: {
-        height: 31,
-    },
-    checkCell: {
-        width: 30,
-        textAlign: 'center',
-    },
-    checkbox: {
-        width: 13,
-        height: 13,
-        accentColor: 'var(--accent-primary)',
-        cursor: 'pointer',
-        verticalAlign: 'middle',
-    },
-    nameCell: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 5,
-        minWidth: 0,
-    },
-    nameText: {
-        fontSize: 12,
-        fontWeight: 700,
-        color: 'var(--text-primary)',
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        maxWidth: 185,
-    },
-    durationText: {
-        fontSize: 11,
-        color: 'var(--text-secondary)',
-        whiteSpace: 'nowrap',
-    },
-    statusText: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 5,
-        fontSize: 11,
-        fontWeight: 600,
-        whiteSpace: 'nowrap',
-    },
-    miniDot: {
-        width: 6,
-        height: 6,
-        borderRadius: '50%',
-        flexShrink: 0,
-    },
-    protoText: {
-        fontSize: 10.5,
-        color: 'var(--text-muted)',
-        whiteSpace: 'nowrap',
-    },
-    uriText: {
-        fontSize: 10.5,
-        color: 'var(--text-muted)',
-        display: 'inline-block',
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        maxWidth: 185,
-    },
-    nodeText: {
-        fontSize: 11,
-        fontWeight: 500,
-        color: 'var(--text-secondary)',
-        whiteSpace: 'nowrap',
-    },
-    rowActions: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'flex-end',
-        gap: 3,
-    },
-    iconAction: {
-        width: 23,
-        height: 23,
-        padding: 0,
-    },
-};

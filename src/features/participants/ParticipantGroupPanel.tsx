@@ -5,7 +5,6 @@ import {
     useMemo,
     useRef,
     useState,
-    type CSSProperties,
     type FC,
 } from 'react';
 import { createPortal } from 'react-dom';
@@ -629,7 +628,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     if (participants.length === 0 && connectingRows.length === 0 && disconnectedRows.length === 0) {
         if (!embedded) return null;
         return (
-            <div style={{ padding: '18px 12px', textAlign: 'center', fontSize: 12, color: 'var(--text-muted)' }}>
+            <div className="px-3 py-[18px] text-center text-[12px] text-[var(--text-muted)]">
                 Chưa có điểm cầu nào trong phòng họp. Bấm <b>Mời (Ctrl+I)</b> hoặc kéo thả điểm cầu từ <b>Danh bạ</b> bên phải vào đây.
             </div>
         );
@@ -654,8 +653,8 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     }
 
     const bodyNode = (
-        <div style={{ marginTop: embedded ? 0 : 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div style={styles.filterToolbar}>
+        <div className={`flex flex-col gap-1.5 ${embedded ? 'mt-0' : 'mt-2'}`}>
+            <div className="flex items-center gap-1.5 flex-wrap">
                 {canControl && (
                     <BatchActionsBar
                         busy={busy}
@@ -678,8 +677,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                         type="button"
                         disabled={busy}
                         onClick={() => onReconnectParticipants(disconnectedRows.map((d) => d.id))}
-                        className="ops-btn ops-btn--xs ops-btn--emerald-soft"
-                        style={{ width: 24, height: 24, padding: 0 }}
+                        className="ops-btn ops-btn--xs ops-btn--emerald-soft w-6 h-6 p-0"
                         title="Gọi lại tất cả điểm cầu đã ngắt (F5)"
                         aria-label="Gọi lại tất cả đã ngắt"
                     >
@@ -687,12 +685,11 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                     </button>
                 )}
 
-                <div className="ops-search-box" style={styles.searchWrap}>
-                    <Search size={11} color="var(--text-dim)" style={{ flexShrink: 0 }} />
+                <div className="ops-search-box inline-flex items-center gap-[5px] px-[7px] h-6 bg-[var(--surface-input)] border border-[var(--border-default)] flex-[1_1_155px] max-w-[220px]">
+                    <Search size={11} className="text-[var(--text-dim)] shrink-0" />
                     <input
                         ref={searchInputRef}
-                        className="ops-bare-input"
-                        style={styles.searchInput}
+                        className="ops-bare-input border-0 bg-transparent text-[var(--text-primary)] text-[11.5px] outline-none w-full"
                         value={searchText}
                         onChange={(e) => setSearchText(e.target.value)}
                         placeholder="Tìm tên, alias, node... (Ctrl+F)"
@@ -713,16 +710,15 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                     )}
                 </div>
 
-                <div className="ops-segmented" style={{ marginLeft: 'auto' }}>
+                <div className="ops-segmented ml-auto">
                     {filterButtons.map(([id, label]) => (
                         <button
                             key={id}
                             type="button"
                             onClick={() => setFilterChip(id)}
-                            className={`ops-segmented__btn${
+                            className={`ops-segmented__btn px-1.5 py-0.5 text-[10.5px]${
                                 filterChip === id ? ' ops-segmented__btn--active' : ''
                             }`}
-                            style={{ padding: '2px 6px', fontSize: 10.5 }}
                         >
                             {label}
                         </button>
@@ -731,32 +727,39 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
             </div>
 
             {batchProgress && (
-                <div style={styles.progressWrap} role="status" aria-live="polite">
-                    <div style={styles.progressHead}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                            <Loader2 size={11} className="ops-spin" color="var(--text-accent)" />
+                <div
+                    className="flex flex-col gap-1 px-2 py-[5px] bg-[var(--badge-sky-bg)] border border-[var(--badge-sky-border)]"
+                    role="status"
+                    aria-live="polite"
+                >
+                    <div className="flex items-center justify-between text-[11px] text-[var(--badge-sky-text)]">
+                        <span className="inline-flex items-center gap-[5px]">
+                            <Loader2 size={11} className="ops-spin text-[var(--text-accent)]" />
                             <strong>{batchProgress.label}:</strong>
                             <span className="ops-tabular">
                                 {batchProgress.completed}/{batchProgress.total} điểm cầu
                             </span>
                             {batchProgress.failed > 0 && (
-                                <span style={{ color: 'var(--badge-red-text)' }}>
+                                <span className="text-[var(--badge-red-text)]">
                                     ({batchProgress.failed} lỗi)
                                 </span>
                             )}
                         </span>
-                        <span className="ops-mono ops-tabular" style={{ fontWeight: 700 }}>
+                        <span className="ops-mono ops-tabular font-bold">
                             {progressPct}%
                         </span>
                     </div>
-                    <div style={styles.progressTrack}>
-                        <div style={{ ...styles.progressFill, width: `${progressPct}%` }} />
+                    <div className="h-1 w-full bg-[var(--surface-panel)] overflow-hidden">
+                        <div
+                            className="h-full bg-[var(--accent-primary)] transition-[width] duration-100 ease-linear"
+                            style={{ width: `${progressPct}%` }}
+                        />
                     </div>
                 </div>
             )}
 
             {canControl && hasSelection && (
-                <div className="ops-subpanel" style={{ padding: '5px 8px' }}>
+                <div className="ops-subpanel px-2 py-[5px]">
                     <TransferBar
                         busy={busy}
                         selectedUuids={validSelectedUuids}
@@ -770,14 +773,18 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
             <div
                 ref={tableWrapRef}
                 onScroll={isVirtualized ? handleTableScroll : undefined}
-                className="rmx-table-wrap"
-                style={embedded ? styles.embeddedTableWrap : styles.tableMaxHeight}
+                className="rmx-table-wrap overflow-y-auto"
+                style={{
+                    maxHeight: embedded
+                        ? 'clamp(260px, calc(54vh / var(--ui-zoom, 1)), 600px)'
+                        : 'calc(50vh / var(--ui-zoom, 1))',
+                }}
             >
                 <table className="rmx-table" aria-label="Bảng điểm cầu trong phòng họp">
                     <thead>
                         <tr>
                             {canControl && (
-                                <th style={{ width: 30, textAlign: 'center' }}>
+                                <th className="w-[30px] text-center">
                                     <input
                                         ref={headerCheckboxRef}
                                         type="checkbox"
@@ -786,7 +793,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                         onChange={() =>
                                             allFilteredSelected ? clearSelection() : selectAll()
                                         }
-                                        style={styles.headerCheckbox}
+                                        className="w-[13px] h-[13px] accent-[var(--accent-primary)] cursor-pointer align-middle"
                                         title="Chọn / bỏ chọn tất cả đang hiển thị (giữ Shift khi tick để chọn theo dải)"
                                         aria-label="Chọn tất cả điểm cầu đang hiển thị"
                                     />
@@ -799,14 +806,14 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                             <th className="ops-col-hide-md">Địa chỉ IP / Alias</th>
                             <th className="ops-col-hide-md">Giao thức</th>
                             <th className="ops-col-hide-md">Node</th>
-                            <th style={{ width: 42, textAlign: 'center' }}>Ô</th>
-                            {canControl && <th style={{ textAlign: 'right' }}>Thao tác</th>}
+                            <th className="w-[42px] text-center">Ô</th>
+                            {canControl && <th className="text-right">Thao tác</th>}
                         </tr>
                     </thead>
                     <tbody>
                         {topSpacerHeight > 0 && (
                             <tr aria-hidden="true" style={{ height: topSpacerHeight }}>
-                                <td colSpan={totalColCount} style={styles.spacerCell} />
+                                <td colSpan={totalColCount} className="p-0 border-0" />
                             </tr>
                         )}
 
@@ -843,58 +850,42 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                             if (item.kind === 'connecting') {
                                 const c = item.row;
                                 return (
-                                    <tr key={item.key} style={styles.fixedRow}>
+                                    <tr key={item.key} style={{ height: VIRTUAL_ROW_HEIGHT }}>
                                         {canControl && <td />}
                                         <td>
-                                            <strong style={{ color: 'var(--text-primary)' }}>
+                                            <strong className="text-[var(--text-primary)]">
                                                 {c.displayName}
                                             </strong>
                                         </td>
-                                        <td className="ops-mono ops-col-hide-sm" style={{ color: 'var(--text-dim)' }}>
+                                        <td className="ops-mono ops-col-hide-sm text-[var(--text-dim)]">
                                             —
                                         </td>
                                         <td>
-                                            <span
-                                                style={{
-                                                    display: 'inline-flex',
-                                                    alignItems: 'center',
-                                                    gap: 4,
-                                                    fontSize: 11,
-                                                    fontWeight: 600,
-                                                    color: 'var(--text-accent)',
-                                                }}
-                                            >
+                                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--text-accent)]">
                                                 <Loader2 size={10} className="ops-spin" /> Đang gọi...
                                             </span>
                                         </td>
-                                        <td className="ops-col-hide-sm" style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                                        <td className="ops-col-hide-sm text-[var(--text-muted)] text-[11px]">
                                             {c.role === 'chair' ? 'Host' : 'Guest'}
                                         </td>
                                         <td className="ops-col-hide-md">
-                                            <span
-                                                className="ops-mono"
-                                                style={{ fontSize: 10.5, color: 'var(--text-muted)' }}
-                                            >
+                                            <span className="ops-mono text-[10.5px] text-[var(--text-muted)]">
                                                 {c.alias}
                                             </span>
                                         </td>
                                         <td className="ops-col-hide-md">
-                                            <span
-                                                className="ops-mono"
-                                                style={{ fontSize: 10.5, color: 'var(--text-muted)' }}
-                                            >
+                                            <span className="ops-mono text-[10.5px] text-[var(--text-muted)]">
                                                 {c.protocol.toUpperCase()}
                                             </span>
                                         </td>
                                         <td className="ops-col-hide-md">{c.node || '—'}</td>
-                                        <td style={{ textAlign: 'center', color: 'var(--text-dim)' }}>—</td>
+                                        <td className="text-center text-[var(--text-dim)]">—</td>
                                         {canControl && (
-                                            <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                            <td className="text-right whitespace-nowrap">
                                                 {onCancelDialing && (
                                                     <button
                                                         type="button"
-                                                        className="ops-btn ops-btn--xs ops-btn--red-soft"
-                                                        style={{ height: 22, padding: '0 7px' }}
+                                                        className="ops-btn ops-btn--xs ops-btn--red-soft h-[22px] px-[7px]"
                                                         title="Hủy cuộc gọi đang thực hiện"
                                                         onClick={() => onCancelDialing(c.alias)}
                                                     >
@@ -912,17 +903,17 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                 <tr
                                     key={item.key}
                                     className="rmx-row--disconnected"
-                                    style={styles.fixedRow}
+                                    style={{ height: VIRTUAL_ROW_HEIGHT }}
                                 >
                                     {canControl && <td />}
                                     <td>
-                                        <div style={styles.disconnectedNameWrap}>
-                                            <strong style={{ color: 'var(--text-primary)' }}>
+                                        <div className="flex items-center gap-[5px] min-w-0 max-w-[220px]">
+                                            <strong className="text-[var(--text-primary)]">
                                                 {d.displayName}
                                             </strong>
                                             {d.failReason && (
                                                 <span
-                                                    style={styles.failReasonText}
+                                                    className="text-[10.5px] text-[var(--badge-red-text)] truncate min-w-0"
                                                     title={d.failReason}
                                                 >
                                                     ({d.failReason})
@@ -930,44 +921,32 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                             )}
                                         </div>
                                     </td>
-                                    <td className="ops-mono ops-col-hide-sm" style={{ color: 'var(--text-dim)' }}>
+                                    <td className="ops-mono ops-col-hide-sm text-[var(--text-dim)]">
                                         —
                                     </td>
                                     <td>
-                                        <span
-                                            style={{
-                                                fontSize: 11,
-                                                fontWeight: 600,
-                                                color: 'var(--badge-red-text)',
-                                            }}
-                                        >
+                                        <span className="text-[11px] font-semibold text-[var(--badge-red-text)]">
                                             {d.state === 'failed' ? 'Gọi lỗi' : 'Đã ngắt'}
                                         </span>
                                     </td>
-                                    <td className="ops-col-hide-sm" style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                                    <td className="ops-col-hide-sm text-[var(--text-muted)] text-[11px]">
                                         {d.role === 'chair' ? 'Host' : 'Guest'}
                                     </td>
                                     <td className="ops-col-hide-md">
-                                        <span
-                                            className="ops-mono"
-                                            style={{ fontSize: 10.5, color: 'var(--text-muted)' }}
-                                        >
+                                        <span className="ops-mono text-[10.5px] text-[var(--text-muted)]">
                                             {d.alias}
                                         </span>
                                     </td>
                                     <td className="ops-col-hide-md">
-                                        <span
-                                            className="ops-mono"
-                                            style={{ fontSize: 10.5, color: 'var(--text-muted)' }}
-                                        >
+                                        <span className="ops-mono text-[10.5px] text-[var(--text-muted)]">
                                             {d.protocol.toUpperCase()}
                                         </span>
                                     </td>
-                                    <td className="ops-col-hide-md" style={{ color: 'var(--text-secondary)' }}>{d.node || '—'}</td>
-                                    <td style={{ textAlign: 'center', color: 'var(--text-dim)' }}>—</td>
+                                    <td className="ops-col-hide-md text-[var(--text-secondary)]">{d.node || '—'}</td>
+                                    <td className="text-center text-[var(--text-dim)]">—</td>
                                     {canControl && (
                                         <td>
-                                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}>
+                                            <div className="flex justify-end gap-1">
                                                 {onReconnectParticipants && (
                                                     <button
                                                         type="button"
@@ -998,7 +977,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
 
                         {bottomSpacerHeight > 0 && (
                             <tr aria-hidden="true" style={{ height: bottomSpacerHeight }}>
-                                <td colSpan={totalColCount} style={styles.spacerCell} />
+                                <td colSpan={totalColCount} className="p-0 border-0" />
                             </tr>
                         )}
 
@@ -1006,7 +985,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                             <tr>
                                 <td
                                     colSpan={totalColCount}
-                                    style={{ textAlign: 'center', padding: '14px 8px', color: 'var(--text-muted)' }}
+                                    className="text-center px-2 py-3.5 text-[var(--text-muted)]"
                                 >
                                     Không có điểm cầu nào khớp bộ lọc hiện tại.
                                 </td>
@@ -1022,9 +1001,8 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                 createPortal(
                     <div
                         ref={pinMenuRef}
-                        className="ops-panel ops-popover"
+                        className="ops-panel ops-popover fixed w-[200px] max-h-[220px] overflow-y-auto p-2 shadow-[var(--shadow-popover)]"
                         style={{
-                            position: 'fixed',
                             left: Math.max(
                                 POPOVER_BOUNDS.viewportMargin,
                                 Math.min(
@@ -1039,35 +1017,19 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                     window.innerHeight / getCurrentUiZoom() - POPOVER_BOUNDS.pinMenuHeight
                                 )
                             ),
-                            width: 200,
-                            maxHeight: 220,
-                            overflowY: 'auto',
-                            padding: 8,
                             zIndex: Z_INDEX.popover,
-                            boxShadow: 'var(--shadow-popover)',
                         }}
                         onMouseDown={(e) => e.stopPropagation()}
                     >
-                        <div
-                            style={{
-                                fontSize: 10.5,
-                                fontWeight: 700,
-                                color: 'var(--text-secondary)',
-                                marginBottom: 6,
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                            }}
-                        >
+                        <div className="text-[10.5px] font-bold text-[var(--text-secondary)] mb-1.5 truncate">
                             Ghim {activePinMenu.label} vào ô:
                         </div>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
+                        <div className="grid grid-cols-4 gap-1">
                             {Array.from({ length: totalSlots }, (_, idx) => (
                                 <button
                                     key={idx}
                                     type="button"
-                                    className={`ops-btn ops-btn--xs${idx < (snapshot?.main_slot_count ?? 1) ? ' ops-btn--sky-soft' : ''}`}
-                                    style={{ justifyContent: 'center', fontWeight: 700 }}
+                                    className={`ops-btn ops-btn--xs justify-center font-bold${idx < (snapshot?.main_slot_count ?? 1) ? ' ops-btn--sky-soft' : ''}`}
                                     onClick={() => {
                                         onQuickPinSlot(activePinMenu.uuid, idx);
                                         setPinMenu(null);
@@ -1086,13 +1048,13 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     if (embedded) return bodyNode;
 
     return (
-        <section className="ops-panel" style={{ padding: '10px 14px', marginBottom: 12 }}>
+        <section className="ops-panel px-3.5 py-2.5 mb-3">
             <div className="ops-panel-header">
                 <div className="ops-header-left">
                     <div className="ops-icon-box">
-                        <Users size={14} color="var(--text-accent)" />
+                        <Users size={14} className="text-[var(--text-accent)]" />
                     </div>
-                    <strong style={{ fontSize: 13, color: 'var(--text-primary)' }}>
+                    <strong className="text-[13px] text-[var(--text-primary)]">
                         Danh sách Điểm cầu &amp; Thao tác nhóm ({participants.length})
                     </strong>
                     {disconnectedRows.length > 0 && (
@@ -1126,95 +1088,3 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
 };
 
 export const ParticipantGroupPanel = memo(ParticipantGroupPanelComponent);
-
-const styles: Record<string, CSSProperties> = {
-    filterToolbar: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 6,
-        flexWrap: 'wrap',
-    },
-    searchWrap: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 5,
-        padding: '0 7px',
-        height: 24,
-        borderRadius: 0,
-        backgroundColor: 'var(--surface-input)',
-        border: '1px solid var(--border-default)',
-        flex: '1 1 155px',
-        maxWidth: 220,
-    },
-    searchInput: {
-        border: 'none',
-        background: 'transparent',
-        color: 'var(--text-primary)',
-        fontSize: 11.5,
-        outline: 'none',
-        width: '100%',
-    },
-    progressWrap: {
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 4,
-        padding: '5px 8px',
-        backgroundColor: 'var(--badge-sky-bg)',
-        border: '1px solid var(--badge-sky-border)',
-    },
-    progressHead: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        fontSize: 11,
-        color: 'var(--badge-sky-text)',
-    },
-    progressTrack: {
-        height: 4,
-        width: '100%',
-        backgroundColor: 'var(--surface-panel)',
-        overflow: 'hidden',
-    },
-    progressFill: {
-        height: '100%',
-        backgroundColor: 'var(--accent-primary)',
-        transition: 'width 0.1s linear',
-    },
-    embeddedTableWrap: {
-        maxHeight: 'clamp(260px, calc(54vh / var(--ui-zoom, 1)), 600px)',
-        overflowY: 'auto',
-    },
-    tableMaxHeight: {
-        maxHeight: 'calc(50vh / var(--ui-zoom, 1))',
-        overflowY: 'auto',
-    },
-    headerCheckbox: {
-        width: 13,
-        height: 13,
-        accentColor: 'var(--accent-primary)',
-        cursor: 'pointer',
-        verticalAlign: 'middle',
-    },
-    fixedRow: {
-        height: VIRTUAL_ROW_HEIGHT,
-    },
-    spacerCell: {
-        padding: 0,
-        border: 'none',
-    },
-    disconnectedNameWrap: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 5,
-        minWidth: 0,
-        maxWidth: 220,
-    },
-    failReasonText: {
-        fontSize: 10.5,
-        color: 'var(--badge-red-text)',
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        minWidth: 0,
-    },
-};

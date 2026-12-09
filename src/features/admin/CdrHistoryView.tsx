@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FC } from 'react';
+import { useCallback, useEffect, useRef, useState, type FC } from 'react';
 import { Download, RefreshCw, Search, X } from 'lucide-react';
 import type { CdrConferenceRecord, CdrParticipantRecord } from '@contracts/cluster';
 import { opsApi } from '@/services';
 import { formatRoleLabel, getErrorMessage } from '@/utils/formatters';
+
+const TH_CLASS =
+    'text-left px-2.5 py-2 bg-[var(--surface-sub)] text-[var(--text-muted)] border-b border-[var(--border-subtle)] sticky top-0';
+const TD_CLASS = 'px-2.5 py-[7px] border-b border-[var(--border-subtle)] text-[var(--text-primary)]';
 
 function formatSec(sec: number): string {
     const s = Math.max(0, Math.round(sec));
@@ -90,14 +94,13 @@ export const CdrHistoryView: FC = () => {
     };
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={styles.toolbar}>
-                <div className="ops-search-box" style={{ flex: '1 1 200px', height: 30 }}>
-                    <Search size={12} color="var(--text-dim)" style={{ flexShrink: 0 }} />
+        <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-2 flex-wrap">
+                <div className="ops-search-box flex-[1_1_200px] h-[30px]">
+                    <Search size={12} className="text-[var(--text-dim)] shrink-0" />
                     <input
                         ref={searchInputRef}
-                        className="ops-bare-input"
-                        style={styles.searchInput}
+                        className="ops-bare-input border-0 bg-transparent text-[var(--text-primary)] text-[12px] outline-none w-full"
                         value={q}
                         onChange={(e) => setQ(e.target.value)}
                         placeholder="Tìm tên phòng họp trong lịch sử CDR..."
@@ -127,34 +130,41 @@ export const CdrHistoryView: FC = () => {
                 </button>
             </div>
 
-            {error && <div style={styles.errorBox}>{error}</div>}
+            {error && (
+                <div className="px-2.5 py-2 bg-[var(--badge-red-bg)] border border-[var(--badge-red-border)] text-[var(--badge-red-text)] text-[12px]">
+                    {error}
+                </div>
+            )}
 
-            <div style={styles.tableWrap}>
-                <table style={styles.table}>
+            <div className="overflow-x-auto max-h-[300px] overflow-y-auto border border-[var(--border-subtle)]">
+                <table className="w-full border-collapse text-[12px]">
                     <thead>
                         <tr>
-                            <th style={styles.th}>Phòng họp</th>
-                            <th style={styles.th}>Bắt đầu (UTC)</th>
-                            <th style={styles.th}>Kết thúc (UTC)</th>
-                            <th style={styles.th}>Thời lượng</th>
-                            <th style={styles.th}>Chi tiết</th>
+                            <th className={TH_CLASS}>Phòng họp</th>
+                            <th className={TH_CLASS}>Bắt đầu (UTC)</th>
+                            <th className={TH_CLASS}>Kết thúc (UTC)</th>
+                            <th className={TH_CLASS}>Thời lượng</th>
+                            <th className={TH_CLASS}>Chi tiết</th>
                         </tr>
                     </thead>
                     <tbody>
                         {confs.length === 0 ? (
                             <tr>
-                                <td colSpan={5} style={{ ...styles.td, textAlign: 'center', color: 'var(--text-muted)' }}>
+                                <td colSpan={5} className={`${TD_CLASS} text-center text-[var(--text-muted)]`}>
                                     {loading ? 'Đang truy vấn Pexip History API...' : 'Không có bản ghi lịch sử nào.'}
                                 </td>
                             </tr>
                         ) : (
                             confs.map((c) => (
-                                <tr key={c.id} style={{ backgroundColor: selectedConfName === c.name ? 'var(--badge-sky-bg)' : undefined }}>
-                                    <td style={styles.td}><strong>{c.name}</strong></td>
-                                    <td style={styles.td} className="ops-tabular">{c.start_time.replace('T', ' ').slice(0, 19)}</td>
-                                    <td style={styles.td} className="ops-tabular">{c.end_time.replace('T', ' ').slice(0, 19)}</td>
-                                    <td style={styles.td} className="ops-tabular">{formatSec(c.duration)}</td>
-                                    <td style={styles.td}>
+                                <tr
+                                    key={c.id}
+                                    className={selectedConfName === c.name ? 'bg-[var(--badge-sky-bg)]' : undefined}
+                                >
+                                    <td className={TD_CLASS}><strong>{c.name}</strong></td>
+                                    <td className={`${TD_CLASS} ops-tabular`}>{c.start_time.replace('T', ' ').slice(0, 19)}</td>
+                                    <td className={`${TD_CLASS} ops-tabular`}>{c.end_time.replace('T', ' ').slice(0, 19)}</td>
+                                    <td className={`${TD_CLASS} ops-tabular`}>{formatSec(c.duration)}</td>
+                                    <td className={TD_CLASS}>
                                         <button type="button" onClick={() => void openDetails(c.name)} className="ops-btn ops-btn--xs">
                                             Xem điểm cầu
                                         </button>
@@ -167,31 +177,31 @@ export const CdrHistoryView: FC = () => {
             </div>
 
             {selectedConfName && (
-                <div className="ops-subpanel" style={{ padding: 12 }}>
-                    <strong style={{ fontSize: 12.5, color: 'var(--text-primary)', display: 'block', marginBottom: 8 }}>
+                <div className="ops-subpanel p-3">
+                    <strong className="text-[12.5px] text-[var(--text-primary)] block mb-2">
                         Chi tiết điểm cầu tham gia phòng "{selectedConfName}" ({parts.length})
                     </strong>
-                    <div style={{ overflowX: 'auto', maxHeight: 240, overflowY: 'auto' }}>
-                        <table style={styles.table}>
+                    <div className="overflow-x-auto max-h-[240px] overflow-y-auto">
+                        <table className="w-full border-collapse text-[12px]">
                             <thead>
                                 <tr>
-                                    <th style={styles.th}>Tên hiển thị</th>
-                                    <th style={styles.th}>Alias</th>
-                                    <th style={styles.th}>Giao thức</th>
-                                    <th style={styles.th}>Vai trò</th>
-                                    <th style={styles.th}>Thời lượng</th>
-                                    <th style={styles.th}>Lý do ngắt</th>
+                                    <th className={TH_CLASS}>Tên hiển thị</th>
+                                    <th className={TH_CLASS}>Alias</th>
+                                    <th className={TH_CLASS}>Giao thức</th>
+                                    <th className={TH_CLASS}>Vai trò</th>
+                                    <th className={TH_CLASS}>Thời lượng</th>
+                                    <th className={TH_CLASS}>Lý do ngắt</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {parts.map((p) => (
                                     <tr key={p.id}>
-                                        <td style={styles.td}>{p.display_name}</td>
-                                        <td style={styles.td} className="ops-mono">{p.remote_alias}</td>
-                                        <td style={styles.td}>{p.protocol}</td>
-                                        <td style={styles.td}>{formatRoleLabel(p.role)}</td>
-                                        <td style={styles.td} className="ops-tabular">{formatSec(p.duration)}</td>
-                                        <td style={styles.td}>{p.disconnect_reason || '—'}</td>
+                                        <td className={TD_CLASS}>{p.display_name}</td>
+                                        <td className={`${TD_CLASS} ops-mono`}>{p.remote_alias}</td>
+                                        <td className={TD_CLASS}>{p.protocol}</td>
+                                        <td className={TD_CLASS}>{formatRoleLabel(p.role)}</td>
+                                        <td className={`${TD_CLASS} ops-tabular`}>{formatSec(p.duration)}</td>
+                                        <td className={TD_CLASS}>{p.disconnect_reason || '—'}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -201,29 +211,4 @@ export const CdrHistoryView: FC = () => {
             )}
         </div>
     );
-};
-
-const styles: Record<string, CSSProperties> = {
-    toolbar: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-    searchInput: { border: 'none', background: 'transparent', color: 'var(--text-primary)', fontSize: 12, outline: 'none', width: '100%' },
-    errorBox: {
-        padding: '8px 10px',
-        borderRadius: 'var(--radius-md)',
-        backgroundColor: 'var(--badge-red-bg)',
-        border: '1px solid var(--badge-red-border)',
-        color: 'var(--badge-red-text)',
-        fontSize: 12,
-    },
-    tableWrap: { overflowX: 'auto', maxHeight: 300, overflowY: 'auto', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' },
-    table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
-    th: {
-        textAlign: 'left',
-        padding: '8px 10px',
-        backgroundColor: 'var(--surface-sub)',
-        color: 'var(--text-muted)',
-        borderBottom: '1px solid var(--border-subtle)',
-        position: 'sticky',
-        top: 0,
-    },
-    td: { padding: '7px 10px', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-primary)' },
 };

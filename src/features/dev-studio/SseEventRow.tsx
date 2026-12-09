@@ -1,5 +1,5 @@
-import { memo, useMemo, type CSSProperties, type FC } from 'react';
-import type { SseEventRecord } from '../../types/pexip';
+import { memo, useMemo, type FC } from 'react';
+import type { SseEventRecord } from '@/types/pexip';
 
 interface SseEventRowProps {
     event: SseEventRecord;
@@ -17,68 +17,34 @@ export const SseEventRow: FC<SseEventRowProps> = memo(({ event: ev }) => {
         [ev.data]
     );
 
+    const cardToneClass = isSyncBegin
+        ? 'border-[var(--badge-amber-border)] bg-[var(--badge-amber-bg)]'
+        : isSyncEnd
+            ? 'border-[var(--badge-emerald-border)] bg-[var(--badge-emerald-bg)]'
+            : 'border-[var(--border-subtle)] bg-[var(--surface-code)]';
+
+    const titleToneClass = isSyncBegin
+        ? 'text-[var(--badge-amber-text)]'
+        : isSyncEnd
+            ? 'text-[var(--badge-emerald-text)]'
+            : 'text-[var(--text-accent)]';
+
     return (
-        <div
-            style={{
-                ...styles.sseItem,
-                borderColor: isSyncBegin
-                    ? 'var(--badge-amber-border)'
-                    : isSyncEnd
-                        ? 'var(--badge-emerald-border)'
-                        : 'var(--border-subtle)',
-                backgroundColor: isSyncBegin
-                    ? 'var(--badge-amber-bg)'
-                    : isSyncEnd
-                        ? 'var(--badge-emerald-bg)'
-                        : 'var(--surface-code)',
-            }}
-        >
-            <div style={styles.eventHeader}>
-                <b
-                    style={{
-                        fontSize: 11.5,
-                        color: isSyncBegin
-                            ? 'var(--badge-amber-text)'
-                            : isSyncEnd
-                                ? 'var(--badge-emerald-text)'
-                                : 'var(--text-accent)',
-                    }}
-                >
+        <div className={`border px-[9px] py-2 mb-[7px] ${cardToneClass}`}>
+            <div className="flex justify-between items-center gap-2">
+                <b className={`text-[11.5px] ${titleToneClass}`}>
                     {isSyncBegin ? '▶ ' : isSyncEnd ? '■ ' : ''}
                     {ev.event}
                 </b>
-                <span className="ops-mono ops-tabular" style={{ fontSize: 10.5, color: 'var(--text-dim)' }}>
+                <span className="ops-mono ops-tabular text-[10.5px] text-[var(--text-dim)]">
                     {ev.time}
                 </span>
             </div>
             {formattedData !== null && (
-                <pre className="ops-mono" style={styles.eventJson}>
+                <pre className="ops-mono mt-1.5 mb-0 text-[11px] text-[var(--text-secondary)] whitespace-pre-wrap break-all leading-[1.4]">
                     {formattedData}
                 </pre>
             )}
         </div>
     );
 });
-
-const styles: Record<string, CSSProperties> = {
-    sseItem: {
-        border: '1px solid var(--border-subtle)',
-        borderRadius: 'var(--radius-md)',
-        padding: '8px 9px',
-        marginBottom: 7,
-    },
-    eventHeader: {
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        gap: 8,
-    },
-    eventJson: {
-        margin: '6px 0 0 0',
-        fontSize: 11,
-        color: 'var(--text-secondary)',
-        whiteSpace: 'pre-wrap',
-        wordBreak: 'break-all',
-        lineHeight: 1.4,
-    },
-};

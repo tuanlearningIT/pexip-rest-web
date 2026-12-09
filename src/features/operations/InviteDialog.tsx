@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
+import { useEffect, useMemo, useRef, useState, type FC } from 'react';
 import { PhoneOutgoing, Plus, Search, Trash2, UserPlus, X } from 'lucide-react';
 import type { DialTarget, Protocol, Role } from '@contracts/cluster';
 import { isSameEndpointAlias } from '@contracts/constants';
@@ -166,11 +166,15 @@ export const InviteDialog: FC<InviteDialogProps> = ({
             aria-label={`Mời điểm cầu vào phòng ${conferenceAlias}`}
             onClick={onClose}
         >
-            <div className="ops-panel" style={styles.modal} onClick={(e) => e.stopPropagation()}>
-                <div style={styles.header}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <UserPlus size={16} color="var(--text-accent)" />
-                        <strong style={{ fontSize: 14, color: 'var(--text-primary)' }}>
+            <div
+                className="ops-panel w-full max-w-[740px] overflow-y-auto p-4 flex flex-col gap-3"
+                style={{ maxHeight: 'calc(92vh / var(--ui-zoom, 1))' }}
+                onClick={(e) => e.stopPropagation()}
+            >
+                <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                        <UserPlus size={16} className="text-[var(--text-accent)]" />
+                        <strong className="text-[14px] text-[var(--text-primary)]">
                             Mời điểm cầu vào phòng <span className="ops-badge ops-badge--sky">{conferenceAlias}</span>
                         </strong>
                     </div>
@@ -179,7 +183,7 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                     </button>
                 </div>
 
-                <div className="ops-segmented" style={{ alignSelf: 'flex-start' }}>
+                <div className="ops-segmented self-start">
                     <button
                         type="button"
                         onClick={() => setTab('alias')}
@@ -204,14 +208,13 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                 </div>
 
                 {tab === 'registered' ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                            <div className="ops-search-box" style={{ flex: '1 1 200px', height: 30 }}>
-                                <Search size={13} color="var(--text-dim)" style={{ flexShrink: 0 }} />
+                    <div className="flex flex-col gap-2.5">
+                        <div className="flex gap-2 items-center flex-wrap">
+                            <div className="ops-search-box flex-[1_1_200px] h-[30px]">
+                                <Search size={13} className="text-[var(--text-dim)] shrink-0" />
                                 <input
                                     ref={regSearchRef}
-                                    className="ops-bare-input"
-                                    style={styles.searchInput}
+                                    className="ops-bare-input border-0 bg-transparent text-[var(--text-primary)] text-[12.5px] outline-none w-full"
                                     value={regSearch}
                                     onChange={(e) => setRegSearch(e.target.value)}
                                     placeholder="Tìm thiết bị đang đăng ký..."
@@ -240,13 +243,13 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                                 <option value="guest">Vai trò: Guest</option>
                                 <option value="chair">Vai trò: Host</option>
                             </select>
-                            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                            <span className="text-[11.5px] text-[var(--text-muted)]">
                                 Đã chọn: <b>{selectedRegs.size}</b>
                             </span>
                         </div>
-                        <div style={styles.regList}>
+                        <div className="max-h-[260px] overflow-y-auto flex flex-col gap-1.5 p-1.5 bg-[var(--surface-sub)] border border-[var(--border-subtle)]">
                             {filteredRegs.length === 0 ? (
-                                <div style={{ padding: 18, textAlign: 'center', fontSize: 12, color: 'var(--text-muted)' }}>
+                                <div className="p-[18px] text-center text-[12px] text-[var(--text-muted)]">
                                     {backendOnline
                                         ? 'Không có đầu cuối nào đang đăng ký khớp bộ lọc.'
                                         : 'Cần bật Backend server/ để đồng bộ danh sách đầu cuối đã đăng ký.'}
@@ -261,11 +264,9 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                                     return (
                                         <label
                                             key={`${r.alias}-${r.protocol}`}
-                                            style={{
-                                                ...styles.regRow,
-                                                opacity: locked ? 0.65 : 1,
-                                                cursor: locked ? 'not-allowed' : 'pointer',
-                                            }}
+                                            className={`flex items-center gap-2 px-[9px] py-1.5 bg-[var(--surface-card)] flex-wrap ${
+                                                locked ? 'opacity-65 cursor-not-allowed' : 'opacity-100 cursor-pointer'
+                                            }`}
                                             title={
                                                 inRoom
                                                     ? 'Đầu cuối đã có mặt trong phòng'
@@ -280,27 +281,21 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                                                 checked={checked}
                                                 onChange={() => toggleReg(r.alias)}
                                             />
-                                            <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>
+                                            <strong className="text-[12.5px] text-[var(--text-primary)]">
                                                 {r.displayName || r.alias}
                                             </strong>
-                                            <span className="ops-mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                                            <span className="ops-mono text-[11px] text-[var(--text-muted)]">
                                                 {r.alias}
                                             </span>
                                             <span className="ops-badge">{r.protocol.toUpperCase()}</span>
                                             {r.node && <span className="ops-badge ops-badge--sky">{r.node}</span>}
                                             {inRoom && (
-                                                <span
-                                                    className="ops-badge ops-badge--emerald"
-                                                    style={{ marginLeft: 'auto' }}
-                                                >
+                                                <span className="ops-badge ops-badge--emerald ml-auto">
                                                     Trong phòng
                                                 </span>
                                             )}
                                             {isDialing && (
-                                                <span
-                                                    className="ops-badge ops-badge--sky"
-                                                    style={{ marginLeft: 'auto' }}
-                                                >
+                                                <span className="ops-badge ops-badge--sky ml-auto">
                                                     Đang gọi...
                                                 </span>
                                             )}
@@ -311,12 +306,11 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                         </div>
                     </div>
                 ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div className="flex flex-col gap-2">
                         {rows.map((r) => (
-                            <div key={r.id} style={styles.draftRow}>
+                            <div key={r.id} className="flex items-center gap-1.5 flex-wrap">
                                 <select
-                                    className="ops-select ops-select--sm"
-                                    style={{ width: 88 }}
+                                    className="ops-select ops-select--sm w-[88px]"
                                     value={r.protocol}
                                     onChange={(e) => updateRow(r.id, { protocol: e.target.value as Protocol })}
                                 >
@@ -327,22 +321,19 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                                     {tab === 'alias' && <option value="rtmp">RTMP</option>}
                                 </select>
                                 <input
-                                    className="ops-input ops-input--sm"
-                                    style={{ flex: '1 1 180px' }}
+                                    className="ops-input ops-input--sm flex-[1_1_180px]"
                                     value={r.alias}
                                     onChange={(e) => updateRow(r.id, { alias: e.target.value })}
                                     placeholder={tab === 'ip' ? 'VD: 192.168.100.94:1720' : 'VD: 1001@domain.com'}
                                 />
                                 <input
-                                    className="ops-input ops-input--sm"
-                                    style={{ width: 130 }}
+                                    className="ops-input ops-input--sm w-[130px]"
                                     value={r.displayName}
                                     onChange={(e) => updateRow(r.id, { displayName: e.target.value })}
                                     placeholder="Tên hiển thị"
                                 />
                                 <select
-                                    className="ops-select ops-select--sm"
-                                    style={{ width: 82 }}
+                                    className="ops-select ops-select--sm w-[82px]"
                                     value={r.role}
                                     onChange={(e) => updateRow(r.id, { role: e.target.value as Role })}
                                 >
@@ -350,8 +341,7 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                                     <option value="chair">Host</option>
                                 </select>
                                 <input
-                                    className="ops-input ops-input--sm"
-                                    style={{ width: 78 }}
+                                    className="ops-input ops-input--sm w-[78px]"
                                     value={r.dtmf}
                                     onChange={(e) => updateRow(r.id, { dtmf: e.target.value })}
                                     placeholder="DTMF"
@@ -371,8 +361,7 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                         <button
                             type="button"
                             onClick={() => setRows((prev) => [...prev, makeRow(tab === 'ip' ? 'sip' : 'auto')])}
-                            className="ops-btn ops-btn--xs"
-                            style={{ alignSelf: 'flex-start' }}
+                            className="ops-btn ops-btn--xs self-start"
                         >
                             <Plus size={12} /> Thêm dòng đầu cuối
                         </button>
@@ -381,9 +370,9 @@ export const InviteDialog: FC<InviteDialogProps> = ({
 
                 {error && <div className="ops-error-box">{error}</div>}
 
-                <div style={styles.footer}>
+                <div className="flex items-center justify-between gap-2.5 flex-wrap mt-1">
                     {backendOnline && tab !== 'registered' ? (
-                        <label style={styles.checkboxLabel}>
+                        <label className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)] cursor-pointer">
                             <input
                                 type="checkbox"
                                 checked={saveToGuests}
@@ -394,7 +383,7 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                     ) : (
                         <span />
                     )}
-                    <div style={{ display: 'flex', gap: 8 }}>
+                    <div className="flex gap-2">
                         <button type="button" onClick={onClose} className="ops-btn ops-btn--sm">
                             Đóng
                         </button>
@@ -412,64 +401,4 @@ export const InviteDialog: FC<InviteDialogProps> = ({
             </div>
         </div>
     );
-};
-
-const styles: Record<string, CSSProperties> = {
-    modal: {
-        width: '100%',
-        maxWidth: 740,
-        maxHeight: 'calc(92vh / var(--ui-zoom, 1))',
-        overflowY: 'auto',
-        padding: 'var(--space-4)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 'var(--space-3)',
-    },
-    header: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-2)' },
-    draftRow: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-    searchInput: {
-        border: 'none',
-        background: 'transparent',
-        color: 'var(--text-primary)',
-        fontSize: 12.5,
-        outline: 'none',
-        width: '100%',
-    },
-    regList: {
-        maxHeight: 260,
-        overflowY: 'auto',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
-        padding: 6,
-        borderRadius: 'var(--radius-md)',
-        backgroundColor: 'var(--surface-sub)',
-        border: '1px solid var(--border-subtle)',
-    },
-    regRow: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        padding: '6px 9px',
-        borderRadius: 'var(--radius-sm)',
-        backgroundColor: 'var(--surface-card)',
-        cursor: 'pointer',
-        flexWrap: 'wrap',
-    },
-    footer: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 10,
-        flexWrap: 'wrap',
-        marginTop: 4,
-    },
-    checkboxLabel: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 6,
-        fontSize: 12,
-        color: 'var(--text-secondary)',
-        cursor: 'pointer',
-    },
 };

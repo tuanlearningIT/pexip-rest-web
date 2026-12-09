@@ -1,0 +1,672 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useOpsAuth, useOpsDirectory } from '@/context/OpsBackendContext';
+import { opsApi } from '@/services/opsApi';
+import {
+    computeLiveRoomStatus,
+    INITIAL_ENDPOINT_RESOURCES,
+    INITIAL_VMR_RESOURCES,
+    pexipSchedulerApi,
+} from '@/services/pexipSchedulerApi';
+import type {
+    CalendarFilterState,
+    CalendarSettings,
+    EndpointResource,
+    PexipMeetingEvent,
+    RecurrenceEditScope,
+    ResourceConflict,
+    VmrResource,
+} from '@/types/pexipCalendar';
+import { checkResourceConflicts } from '@/utils/conflictChecker';
+import { addDays, MS_PER_MINUTE, parseDateKey, toDateKey } from '@/utils/dateGrid';
+import { getErrorMessage } from '@/utils/formatters';
+import { expandEventsInRange } from '@/utils/recurrence';
+
+export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
+    const { backendOnline } = useOpsAuth();
+    const { addressEntries } = useOpsDirectory();
+
+    const [events, setEvents] = useState<PexipMeetingEvent[]>([]);
+    const [vmrs, setVmrs] = useState<VmrResource[]>(INITIAL_VMR_RESOURCES);
+    const [endpoints, setEndpoints] = useState<EndpointResource[]>(INITIAL_ENDPOINT_RESOURCES);
+    const [settings, setSettingsState] = useState<CalendarSettings>(() => pexipSchedulerApi.loadSettings());
+    const [nowMs, setNowMs] = useState<number>(() => Date.now());
+    const [toast, setToast] = useState<{ tone: 'info' | 'error' | 'success'; text: string } | null>(null);
+    const mountedRef = useRef(true);
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
+
+    const [filters, setFilters] = useState<CalendarFilterState>({
+        searchQuery: '',
+        statusFilter: 'all',
+        vmrFilterId: 'all',
+        dateFrom: '',
+        dateTo: '',
+        visibleVmrIds: INITIAL_VMR_RESOURCES.map((v) => v.id),
+        visibleEndpointIds: [],
+    });
+
+    const showToast = useCallback((tone: 'info' | 'error' | 'success', text: string) => {
+        setToast({ tone, text });
+    }, []);
+
+    useEffect(() => {
+        if (!toast) return;
+        const t = window.setTimeout(() => setToast(null), 4000);
+        return () => window.clearTimeout(t);
+    }, [toast]);
+
+    // Load real schedules, VMRs, and endpoints from backend
+    useEffect(() => {
+        let alive = true;
+        void pexipSchedulerApi
+            .loadSnapshot({ backendOnline, addressEntries, clusterRooms: [] })
+            .then((snap) => {
+                if (!alive) return;
+                setEvents(snap.events);
+                setVmrs(snap.vmrs);
+                setEndpoints(snap.endpoints);
+                setFilters((prev) => ({
+                    ...prev,
+                    visibleVmrIds: snap.vmrs.map((v) => v.id),
+                    visibleEndpointIds: snap.endpoints.map((e) => e.id),
+                }));
+            })
+            .catch((err: unknown) => {
+                if (alive) showToast('error', `Không tải được lịch họp: ${getErrorMessage(err)}`);
+            });
+        return () => {
+            alive = false;
+        };
+    }, [addressEntries, backendOnline, showToast]);
+
+    // Real-time 15s clock tick & 30s live VMR participant refresh
+    useEffect(() => {
+        const clockTimer = window.setInterval(() => setNowMs(Date.now()), 15_000);
+        if (!backendOnline) {
+            return () => window.clearInterval(clockTimer);
+        }
+        const roomTimer = window.setInterval(() => {
+            void opsApi
+                .fetchClusterRooms()
+                .then((res) => {
+                    if (!mountedRef.current) return;
+                    const byAlias = new Map(res.rooms.map((r) => [r.primaryAlias.toLowerCase(), r]));
+                    setVmrs((prev) =>
+                        prev.map((v) => {
+                            if (v.type === 'dynamic_pool') return v;
+                            const live = byAlias.get(v.alias.toLowerCase());
+                            return {
+                                ...v,
+                                liveStatus: live?.isActive ? 'live' : 'idle',
+                                activeParticipants: live?.participantCount ?? 0,
+                            };
+                        })
+                    );
+                })
+                .catch(() => {
+                    // ignore transient polling failure
+                });
+        }, 30_000);
+        return () => {
+            window.clearInterval(clockTimer);
+            window.clearInterval(roomTimer);
+        };
+    }, [backendOnline]);
+
+    const updateSettings = useCallback((patch: Partial<CalendarSettings>) => {
+        setSettingsState((prev) => {
+            const next = { ...prev, ...patch };
+            pexipSchedulerApi.saveSettings(next);
+            return next;
+        });
+    }, []);
+
+    // Expanded events in current view range with live status computed
+    const expandedEvents = useMemo(() => {
+        const occurrences = expandEventsInRange(events, rangeStartMs, rangeEndMs);
+        return occurrences.map((ev) => ({
+            ...ev,
+            ...computeLiveRoomStatus(ev, nowMs),
+        }));
+    }, [events, nowMs, rangeEndMs, rangeStartMs]);
+
+    // Live VMR statuses computed from current expanded events
+    const liveVmrs = useMemo(() => {
+        return vmrs.map((vmr) => {
+            if (vmr.type === 'dynamic_pool') return vmr;
+            const matching = expandedEvents.filter(
+                (e) => e.vmrId === vmr.id || e.vmrAlias.toLowerCase() === vmr.alias.toLowerCase()
+            );
+            const liveEv = matching.find((e) => e.status === 'live');
+            if (liveEv) {
+                return {
+                    ...vmr,
+                    liveStatus: 'live' as const,
+                    activeParticipants: liveEv.liveParticipantCount,
+                };
+            }
+            const readyEv = matching.find((e) => e.status === 'ready');
+            if (readyEv) {
+                return {
+                    ...vmr,
+                    liveStatus: 'ready' as const,
+                    activeParticipants: readyEv.liveParticipantCount,
+                };
+            }
+            return vmr;
+        });
+    }, [expandedEvents, vmrs]);
+
+    // Multi-criteria filtered events
+    const visibleEvents = useMemo(() => {
+        const q = filters.searchQuery.trim().toLowerCase();
+        const fromMs = filters.dateFrom ? parseDateKey(filters.dateFrom).getTime() : null;
+        const toMs = filters.dateTo ? parseDateKey(filters.dateTo).getTime() + 86_399_999 : null;
+
+        return expandedEvents.filter((ev) => {
+            if (!settings.showCancelled && (ev.cancelled || ev.status === 'cancelled')) {
+                return false;
+            }
+            if (filters.statusFilter !== 'all' && ev.status !== filters.statusFilter) {
+                return false;
+            }
+            if (filters.vmrFilterId !== 'all' && ev.vmrId !== filters.vmrFilterId) {
+                return false;
+            }
+            if (fromMs !== null && ev.endAt < fromMs) return false;
+            if (toMs !== null && ev.startAt > toMs) return false;
+
+            const vmrMatch = filters.visibleVmrIds.includes(ev.vmrId);
+            const epMatch = ev.endpointIds.some((epId) => filters.visibleEndpointIds.includes(epId));
+            if (!vmrMatch && !epMatch) return false;
+
+            if (q) {
+                const epNames = ev.endpointIds
+                    .map((id) => endpoints.find((e) => e.id === id)?.name ?? '')
+                    .join(' ');
+                const haystack = [
+                    ev.title,
+                    ev.vmrAlias,
+                    ev.vmrName,
+                    ev.host,
+                    ev.participants.join(' '),
+                    epNames,
+                ]
+                    .join(' ')
+                    .toLowerCase();
+                if (!haystack.includes(q)) return false;
+            }
+            return true;
+        });
+    }, [endpoints, expandedEvents, filters, settings.showCancelled]);
+
+    const validateConflicts = useCallback(
+        (candidate: {
+            id?: string;
+            seriesId?: string;
+            startAt: number;
+            endAt: number;
+            vmrMode: 'static' | 'dynamic';
+            vmrId: string;
+            endpointIds: string[];
+        }): ResourceConflict[] => {
+            const pad = 2 * 86_400_000;
+            const nearby = expandEventsInRange(events, candidate.startAt - pad, candidate.endAt + pad);
+            return checkResourceConflicts(candidate, nearby, vmrs, endpoints, settings.bufferMinutes);
+        },
+        [endpoints, events, settings.bufferMinutes, vmrs]
+    );
+
+    const createMeeting = useCallback(
+        (draft: Omit<PexipMeetingEvent, 'id' | 'status' | 'liveParticipantCount'>) => {
+            if (!backendOnline) {
+                showToast('error', 'Cần kết nối máy chủ điều hành để tạo lịch họp.');
+                return;
+            }
+            void pexipSchedulerApi
+                .saveSchedule(draft, vmrs, endpoints)
+                .then((saved) => {
+                    if (!mountedRef.current) return;
+                    setEvents((prev) => [...prev, saved]);
+                    showToast('success', `Đã đặt lịch "${saved.title}" (VMR ${saved.vmrAlias})`);
+                })
+                .catch((err: unknown) => {
+                    if (mountedRef.current) {
+                        showToast('error', `Không thể lưu lịch họp: ${getErrorMessage(err)}`);
+                    }
+                });
+        },
+        [backendOnline, endpoints, showToast, vmrs]
+    );
+
+    const updateMeeting = useCallback(
+        (
+            targetEvent: PexipMeetingEvent,
+            updatedData: Omit<PexipMeetingEvent, 'id' | 'status' | 'liveParticipantCount'>,
+            scope: RecurrenceEditScope = 'all'
+        ) => {
+            if (!backendOnline) {
+                showToast('error', 'Cần kết nối máy chủ điều hành để cập nhật lịch họp.');
+                return;
+            }
+            const seriesKey = targetEvent.seriesId ?? targetEvent.id;
+            const occDate = targetEvent.occurrenceDate ?? toDateKey(new Date(targetEvent.startAt));
+            const base = events.find((e) => e.id === seriesKey);
+
+            if (!base || base.recurrence.frequency === 'none' || scope === 'all') {
+                void pexipSchedulerApi
+                    .saveSchedule(updatedData, vmrs, endpoints, seriesKey)
+                    .then((saved) => {
+                        setEvents((prev) => prev.map((e) => (e.id === seriesKey ? saved : e)));
+                        showToast('success', `Đã cập nhật lịch họp "${saved.title}"`);
+                    })
+                    .catch((err: unknown) => {
+                        showToast('error', `Cập nhật thất bại: ${getErrorMessage(err)}`);
+                    });
+                return;
+            }
+
+            if (scope === 'this') {
+                const nextExcluded = Array.from(new Set([...(base.excludedDates ?? []), occDate]));
+                const baseDraft: Omit<PexipMeetingEvent, 'id' | 'status' | 'liveParticipantCount'> = {
+                    ...base,
+                    excludedDates: nextExcluded,
+                };
+                const singleDraft: Omit<PexipMeetingEvent, 'id' | 'status' | 'liveParticipantCount'> = {
+                    ...updatedData,
+                    recurrence: { frequency: 'none', interval: 1 },
+                };
+                void Promise.all([
+                    pexipSchedulerApi.saveSchedule(baseDraft, vmrs, endpoints, seriesKey),
+                    pexipSchedulerApi.saveSchedule(singleDraft, vmrs, endpoints),
+                ])
+                    .then(([updatedBase, createdSingle]) => {
+                        setEvents((prev) => [
+                            ...prev.map((e) => (e.id === seriesKey ? updatedBase : e)),
+                            createdSingle,
+                        ]);
+                        showToast('success', `Đã cập nhật lịch họp "${updatedData.title}"`);
+                    })
+                    .catch((err: unknown) => {
+                        showToast('error', `Cập nhật thất bại: ${getErrorMessage(err)}`);
+                    });
+                return;
+            }
+
+            const baseStartKey = toDateKey(new Date(base.startAt));
+            if (occDate <= baseStartKey) {
+                void Promise.all([
+                    pexipSchedulerApi.deleteSchedule(seriesKey),
+                    pexipSchedulerApi.saveSchedule(updatedData, vmrs, endpoints),
+                ])
+                    .then(([, nextSeries]) => {
+                        if (!mountedRef.current) return;
+                        setEvents((prev) => [...prev.filter((e) => e.id !== seriesKey), nextSeries]);
+                        showToast('success', `Đã cập nhật chuỗi lịch họp "${updatedData.title}"`);
+                    })
+                    .catch((err: unknown) => {
+                        if (mountedRef.current) {
+                            showToast('error', `Cập nhật thất bại: ${getErrorMessage(err)}`);
+                        }
+                    });
+                return;
+            }
+
+            const prevDayKey = toDateKey(addDays(parseDateKey(occDate), -1));
+            const baseDraft: Omit<PexipMeetingEvent, 'id' | 'status' | 'liveParticipantCount'> = {
+                ...base,
+                recurrence: { ...base.recurrence, until: prevDayKey },
+            };
+            void Promise.all([
+                pexipSchedulerApi.saveSchedule(baseDraft, vmrs, endpoints, seriesKey),
+                pexipSchedulerApi.saveSchedule(updatedData, vmrs, endpoints),
+            ])
+                .then(([updatedBase, nextSeries]) => {
+                    if (!mountedRef.current) return;
+                    setEvents((prev) => [
+                        ...prev.map((e) => (e.id === seriesKey ? updatedBase : e)),
+                        nextSeries,
+                    ]);
+                    showToast('success', `Đã cập nhật chuỗi lịch họp "${updatedData.title}"`);
+                })
+                .catch((err: unknown) => {
+                    if (mountedRef.current) {
+                        showToast('error', `Cập nhật thất bại: ${getErrorMessage(err)}`);
+                    }
+                });
+        },
+        [backendOnline, endpoints, events, showToast, vmrs]
+    );
+
+    const deleteMeeting = useCallback(
+        (targetEvent: PexipMeetingEvent, scope: RecurrenceEditScope = 'all') => {
+            if (!backendOnline) {
+                showToast('error', 'Cần kết nối máy chủ điều hành để xóa lịch họp.');
+                return;
+            }
+            const seriesKey = targetEvent.seriesId ?? targetEvent.id;
+            const occDate = targetEvent.occurrenceDate ?? toDateKey(new Date(targetEvent.startAt));
+            const base = events.find((e) => e.id === seriesKey);
+
+            if (!base || base.recurrence.frequency === 'none' || scope === 'all') {
+                void pexipSchedulerApi
+                    .deleteSchedule(seriesKey)
+                    .then(() => {
+                        setEvents((prev) => prev.filter((e) => e.id !== seriesKey));
+                        showToast('info', `Đã hủy lịch họp "${targetEvent.title}"`);
+                    })
+                    .catch((err: unknown) => {
+                        showToast('error', `Xóa lịch thất bại: ${getErrorMessage(err)}`);
+                    });
+                return;
+            }
+
+            if (scope === 'this') {
+                const nextExcluded = Array.from(new Set([...(base.excludedDates ?? []), occDate]));
+                void pexipSchedulerApi
+                    .saveSchedule({ ...base, excludedDates: nextExcluded }, vmrs, endpoints, seriesKey)
+                    .then((updatedBase) => {
+                        setEvents((prev) => prev.map((e) => (e.id === seriesKey ? updatedBase : e)));
+                        showToast('info', `Đã bỏ buổi "${targetEvent.title}"`);
+                    })
+                    .catch((err: unknown) => {
+                        showToast('error', `Cập nhật thất bại: ${getErrorMessage(err)}`);
+                    });
+                return;
+            }
+
+            const baseStartKey = toDateKey(new Date(base.startAt));
+            if (occDate <= baseStartKey) {
+                void pexipSchedulerApi
+                    .deleteSchedule(seriesKey)
+                    .then(() => {
+                        if (!mountedRef.current) return;
+                        setEvents((prev) => prev.filter((e) => e.id !== seriesKey));
+                        showToast('info', `Đã xóa chuỗi lịch họp "${targetEvent.title}"`);
+                    })
+                    .catch((err: unknown) => {
+                        if (mountedRef.current) {
+                            showToast('error', `Xóa lịch thất bại: ${getErrorMessage(err)}`);
+                        }
+                    });
+                return;
+            }
+
+            const prevDayKey = toDateKey(addDays(parseDateKey(occDate), -1));
+            void pexipSchedulerApi
+                .saveSchedule(
+                    { ...base, recurrence: { ...base.recurrence, until: prevDayKey } },
+                    vmrs,
+                    endpoints,
+                    seriesKey
+                )
+                .then((updatedBase) => {
+                    if (!mountedRef.current) return;
+                    setEvents((prev) => prev.map((e) => (e.id === seriesKey ? updatedBase : e)));
+                    showToast('info', `Đã dừng chuỗi "${targetEvent.title}"`);
+                })
+                .catch((err: unknown) => {
+                    if (mountedRef.current) {
+                        showToast('error', `Cập nhật thất bại: ${getErrorMessage(err)}`);
+                    }
+                });
+        },
+        [backendOnline, endpoints, events, showToast, vmrs]
+    );
+
+    const moveOrResizeMeeting = useCallback(
+        (ev: PexipMeetingEvent, nextStartAt: number, nextEndAt: number): boolean => {
+            if (nextEndAt <= nextStartAt) return false;
+            const conflicts = validateConflicts({
+                id: ev.id,
+                seriesId: ev.seriesId,
+                startAt: nextStartAt,
+                endAt: nextEndAt,
+                vmrMode: ev.vmrMode,
+                vmrId: ev.vmrId,
+                endpointIds: ev.endpointIds,
+            });
+            if (conflicts.length > 0) {
+                const first = conflicts[0];
+                showToast(
+                    'error',
+                    `Xung đột ${first.resourceName} với "${first.conflictingEventTitle}"${
+                        first.reason === 'buffer' ? ` (kể cả đệm ${settings.bufferMinutes}p)` : ''
+                    }.`
+                );
+                return false;
+            }
+
+            const baseId = ev.seriesId ?? ev.id;
+            const base = events.find((e) => e.id === baseId);
+            if (!base) return false;
+
+            if (ev.seriesId && ev.occurrenceDate && base.recurrence.frequency !== 'none') {
+                const nextExcluded = Array.from(new Set([...(base.excludedDates ?? []), ev.occurrenceDate]));
+                const detachedDraft: Omit<PexipMeetingEvent, 'id' | 'status' | 'liveParticipantCount'> = {
+                    ...ev,
+                    seriesId: undefined,
+                    occurrenceDate: undefined,
+                    startAt: nextStartAt,
+                    endAt: nextEndAt,
+                    recurrence: { frequency: 'none', interval: 1 },
+                };
+                void Promise.all([
+                    pexipSchedulerApi.saveSchedule({ ...base, excludedDates: nextExcluded }, vmrs, endpoints, baseId),
+                    pexipSchedulerApi.saveSchedule(detachedDraft, vmrs, endpoints),
+                ])
+                    .then(([updatedBase, created]) => {
+                        setEvents((prev) => [
+                            ...prev.map((e) => (e.id === baseId ? updatedBase : e)),
+                            created,
+                        ]);
+                        showToast('success', `Đã dời lịch "${ev.title}"`);
+                    })
+                    .catch((err: unknown) => {
+                        showToast('error', `Dời lịch thất bại: ${getErrorMessage(err)}`);
+                    });
+                return true;
+            }
+
+            void pexipSchedulerApi
+                .saveSchedule({ ...base, startAt: nextStartAt, endAt: nextEndAt }, vmrs, endpoints, baseId)
+                .then((saved) => {
+                    setEvents((prev) => prev.map((e) => (e.id === baseId ? saved : e)));
+                    showToast('success', `Đã dời lịch "${ev.title}"`);
+                })
+                .catch((err: unknown) => {
+                    showToast('error', `Dời lịch thất bại: ${getErrorMessage(err)}`);
+                });
+            return true;
+        },
+        [endpoints, events, settings.bufferMinutes, showToast, validateConflicts, vmrs]
+    );
+
+    const openRoomNow = useCallback(
+        (ev: PexipMeetingEvent) => {
+            const baseId = ev.seriesId ?? ev.id;
+            void pexipSchedulerApi
+                .runScheduleNow(baseId)
+                .then(() => {
+                    const now = Date.now();
+                    setEvents((prev) =>
+                        prev.map((e) =>
+                            e.id === baseId
+                                ? {
+                                      ...e,
+                                      manualOpenedAt: now,
+                                      status: 'ready',
+                                  }
+                                : e
+                        )
+                    );
+                    showToast('success', `Đã kích hoạt mở phòng VMR ${ev.vmrAlias}`);
+                })
+                .catch((err: unknown) => {
+                    showToast('error', `Không thể mở phòng ngay: ${getErrorMessage(err)}`);
+                });
+        },
+        [showToast]
+    );
+
+    const extendMeeting = useCallback(
+        (ev: PexipMeetingEvent, minutes = 15) => {
+            const baseId = ev.seriesId ?? ev.id;
+            const base = events.find((e) => e.id === baseId);
+            if (!base) return;
+
+            if (ev.seriesId && ev.occurrenceDate && base.recurrence.frequency !== 'none') {
+                const nextExcluded = Array.from(new Set([...(base.excludedDates ?? []), ev.occurrenceDate]));
+                const detachedDraft: Omit<PexipMeetingEvent, 'id' | 'status' | 'liveParticipantCount'> = {
+                    ...ev,
+                    seriesId: undefined,
+                    occurrenceDate: undefined,
+                    endAt: ev.endAt + minutes * MS_PER_MINUTE,
+                    extendedMinutes: (ev.extendedMinutes ?? 0) + minutes,
+                    recurrence: { frequency: 'none', interval: 1 },
+                };
+                void Promise.all([
+                    pexipSchedulerApi.saveSchedule({ ...base, excludedDates: nextExcluded }, vmrs, endpoints, baseId),
+                    pexipSchedulerApi.saveSchedule(detachedDraft, vmrs, endpoints),
+                ])
+                    .then(([updatedBase, created]) => {
+                        if (!mountedRef.current) return;
+                        setEvents((prev) => [
+                            ...prev.map((e) => (e.id === baseId ? updatedBase : e)),
+                            created,
+                        ]);
+                        showToast('success', `Đã gia hạn +${minutes} phút cho "${ev.title}"`);
+                    })
+                    .catch((err: unknown) => {
+                        if (mountedRef.current) {
+                            showToast('error', `Gia hạn thất bại: ${getErrorMessage(err)}`);
+                        }
+                    });
+                return;
+            }
+
+            const nextEnd = base.endAt + minutes * MS_PER_MINUTE;
+            void pexipSchedulerApi
+                .saveSchedule(
+                    {
+                        ...base,
+                        endAt: nextEnd,
+                        extendedMinutes: (base.extendedMinutes ?? 0) + minutes,
+                    },
+                    vmrs,
+                    endpoints,
+                    baseId
+                )
+                .then((saved) => {
+                    if (!mountedRef.current) return;
+                    setEvents((prev) => prev.map((e) => (e.id === baseId ? saved : e)));
+                    showToast('success', `Đã gia hạn +${minutes} phút cho "${ev.title}"`);
+                })
+                .catch((err: unknown) => {
+                    if (mountedRef.current) {
+                        showToast('error', `Gia hạn thất bại: ${getErrorMessage(err)}`);
+                    }
+                });
+        },
+        [endpoints, events, showToast, vmrs]
+    );
+
+    const duplicateMeeting = useCallback(
+        (ev: PexipMeetingEvent) => {
+            const dur = Math.max(30 * MS_PER_MINUTE, ev.endAt - ev.startAt);
+            const nextStart = ev.startAt + 86_400_000;
+            const draft: Omit<PexipMeetingEvent, 'id' | 'status' | 'liveParticipantCount'> = {
+                ...ev,
+                seriesId: undefined,
+                occurrenceDate: undefined,
+                title: `${ev.title} (Bản sao)`,
+                startAt: nextStart,
+                endAt: nextStart + dur,
+                recurrence: { frequency: 'none', interval: 1 },
+                excludedDates: undefined,
+                manualOpenedAt: undefined,
+                extendedMinutes: undefined,
+                cancelled: false,
+            };
+            void pexipSchedulerApi
+                .saveSchedule(draft, vmrs, endpoints)
+                .then((saved) => {
+                    setEvents((prev) => [...prev, saved]);
+                    showToast('success', `Đã nhân bản cuộc họp sang ngày hôm sau`);
+                })
+                .catch((err: unknown) => {
+                    showToast('error', `Nhân bản thất bại: ${getErrorMessage(err)}`);
+                });
+        },
+        [endpoints, showToast, vmrs]
+    );
+
+    const toggleVmrVisibility = useCallback((vmrId: string) => {
+        setFilters((prev) => {
+            const has = prev.visibleVmrIds.includes(vmrId);
+            return {
+                ...prev,
+                visibleVmrIds: has
+                    ? prev.visibleVmrIds.filter((id) => id !== vmrId)
+                    : [...prev.visibleVmrIds, vmrId],
+            };
+        });
+    }, []);
+
+    const soloVmr = useCallback((vmrId: string) => {
+        setFilters((prev) => ({
+            ...prev,
+            visibleVmrIds: [vmrId],
+            visibleEndpointIds: [],
+        }));
+    }, []);
+
+    const toggleEndpointVisibility = useCallback((epId: string) => {
+        setFilters((prev) => {
+            const has = prev.visibleEndpointIds.includes(epId);
+            return {
+                ...prev,
+                visibleEndpointIds: has
+                    ? prev.visibleEndpointIds.filter((id) => id !== epId)
+                    : [...prev.visibleEndpointIds, epId],
+            };
+        });
+    }, []);
+
+    const updateVmrResource = useCallback((vmrId: string, patch: Partial<VmrResource>) => {
+        pexipSchedulerApi.saveVmrPreference(vmrId, patch);
+        setVmrs((prev) => prev.map((v) => (v.id === vmrId ? { ...v, ...patch } : v)));
+    }, []);
+
+    return {
+        events,
+        expandedEvents,
+        visibleEvents,
+        vmrs: liveVmrs,
+        endpoints,
+        settings,
+        filters,
+        nowMs,
+        toast,
+        setToast,
+        setFilters,
+        updateSettings,
+        validateConflicts,
+        createMeeting,
+        updateMeeting,
+        deleteMeeting,
+        moveOrResizeMeeting,
+        openRoomNow,
+        extendMeeting,
+        duplicateMeeting,
+        toggleVmrVisibility,
+        soloVmr,
+        toggleEndpointVisibility,
+        updateVmrResource,
+    };
+}

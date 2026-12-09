@@ -1,4 +1,4 @@
-import { memo, useMemo, type CSSProperties, type FC } from 'react';
+import { memo, useMemo, type FC } from 'react';
 import {
     Activity,
     ArrowRight,
@@ -14,6 +14,7 @@ import {
     Users,
     Video,
 } from 'lucide-react';
+import { LOAD_THRESHOLDS } from '@/constants/layout';
 import {
     useNodeParticipantCounts,
     useOpsAuth,
@@ -88,17 +89,19 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
     const showingActive = activeRooms.length > 0;
 
     return (
-        <div style={styles.page}>
-            <div style={styles.container}>
+        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 bg-[var(--bg-canvas)]">
+            <div className="max-w-[1120px] mx-auto flex flex-col gap-4">
                 {/* Header tổng quan + thao tác nhanh */}
-                <header style={styles.heroHeader}>
-                    <div style={{ minWidth: 0 }}>
-                        <h1 style={styles.heroTitle}>Trung tâm Điều hành Cụm Pexip</h1>
-                        <p style={styles.heroSub}>
+                <header className="flex items-start justify-between flex-wrap gap-3">
+                    <div className="min-w-0">
+                        <h1 className="m-0 text-lg font-bold tracking-tight text-[var(--text-primary)]">
+                            Trung tâm Điều hành Cụm Pexip
+                        </h1>
+                        <p className="mt-1 mb-0 text-[12.5px] text-[var(--text-muted)]">
                             Chọn phòng họp ở cột bên trái hoặc bấm trực tiếp vào thẻ phòng bên dưới để vào điều hành.
                         </p>
                     </div>
-                    <div style={styles.quickActions}>
+                    <div className="flex items-center flex-wrap gap-1.5">
                         <button
                             type="button"
                             onClick={onAddManualTab}
@@ -138,72 +141,96 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                 </header>
 
                 {/* 4 thẻ KPI tổng quan cụm */}
-                <section style={styles.kpiGrid} aria-label="Chỉ số tổng quan cụm">
-                    <div className="ops-panel" style={styles.kpiCard}>
-                        <div style={styles.kpiTop}>
-                            <span style={styles.kpiLabel}>Phòng đang họp</span>
+                <section
+                    className="grid grid-cols-[repeat(auto-fit,minmax(210px,1fr))] gap-3"
+                    aria-label="Chỉ số tổng quan cụm"
+                >
+                    <div className="ops-panel px-3.5 py-3 flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11.5px] font-semibold text-[var(--text-muted)]">
+                                Phòng đang họp
+                            </span>
                             <Radio size={14} color="var(--text-success)" />
                         </div>
-                        <div style={styles.kpiValueRow} className="ops-tabular">
-                            <span style={styles.kpiValue}>{activeRooms.length}</span>
-                            <span style={styles.kpiUnit}>/ {rooms.length} VMR</span>
+                        <div className="ops-tabular flex items-baseline gap-1.5">
+                            <span className="text-[22px] font-bold leading-tight text-[var(--text-primary)]">
+                                {activeRooms.length}
+                            </span>
+                            <span className="text-xs font-medium text-[var(--text-dim)]">
+                                / {rooms.length} VMR
+                            </span>
                         </div>
-                        <div style={styles.kpiHint}>
+                        <div className="text-[11px] text-[var(--text-dim)]">
                             {activeRooms.length > 0
-                                ? 'Bấm vào phòng để vào điều hành ngay'
+                                ? 'Bấm vào phòng để tự động kết nối'
                                 : 'Chưa có cuộc họp đang diễn ra'}
                         </div>
                     </div>
 
-                    <div className="ops-panel" style={styles.kpiCard}>
-                        <div style={styles.kpiTop}>
-                            <span style={styles.kpiLabel}>Điểm cầu / License</span>
+                    <div className="ops-panel px-3.5 py-3 flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11.5px] font-semibold text-[var(--text-muted)]">
+                                Điểm cầu / License
+                            </span>
                             <Users size={14} color="var(--text-accent)" />
                         </div>
-                        <div style={styles.kpiValueRow} className="ops-tabular">
-                            <span style={styles.kpiValue}>{liveParticipants}</span>
+                        <div className="ops-tabular flex items-baseline gap-1.5">
+                            <span className="text-[22px] font-bold leading-tight text-[var(--text-primary)]">
+                                {liveParticipants}
+                            </span>
                             {licenseMax > 0 && (
-                                <span style={styles.kpiUnit}>/ {licenseMax} cổng</span>
+                                <span className="text-xs font-medium text-[var(--text-dim)]">
+                                    / {licenseMax} cổng
+                                </span>
                             )}
                         </div>
                         {licenseMax > 0 ? (
-                            <div style={styles.progressTrack} title={`Đang dùng ${licensePct}% license`}>
+                            <div
+                                className="w-full h-[5px] bg-[var(--surface-sub)] overflow-hidden border border-[var(--border-subtle)]"
+                                title={`Đang dùng ${licensePct}% license`}
+                            >
                                 <div
+                                    className="h-full transition-[width] duration-200"
                                     style={{
-                                        ...styles.progressFill,
                                         width: `${licensePct}%`,
                                         backgroundColor:
-                                            licensePct > 85
+                                            licensePct > LOAD_THRESHOLDS.licenseDangerPct
                                                 ? 'var(--status-danger)'
-                                                : licensePct > 65
+                                                : licensePct > LOAD_THRESHOLDS.warningPct
                                                     ? 'var(--status-warning)'
                                                     : 'var(--accent-primary)',
                                     }}
                                 />
                             </div>
                         ) : (
-                            <div style={styles.kpiHint}>Đang kết nối trên toàn cụm</div>
+                            <div className="text-[11px] text-[var(--text-dim)]">
+                                Đang kết nối trên toàn cụm
+                            </div>
                         )}
                     </div>
 
-                    <div className="ops-panel" style={styles.kpiCard}>
-                        <div style={styles.kpiTop}>
-                            <span style={styles.kpiLabel}>Hạ tầng Node</span>
+                    <div className="ops-panel px-3.5 py-3 flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11.5px] font-semibold text-[var(--text-muted)]">
+                                Hạ tầng Node
+                            </span>
                             <Server size={14} color="var(--text-secondary)" />
                         </div>
-                        <div style={styles.kpiValueRow} className="ops-tabular">
-                            <span style={styles.kpiValue}>{nodes.length}</span>
-                            <span style={styles.kpiUnit}>Node</span>
+                        <div className="ops-tabular flex items-baseline gap-1.5">
+                            <span className="text-[22px] font-bold leading-tight text-[var(--text-primary)]">
+                                {nodes.length}
+                            </span>
+                            <span className="text-xs font-medium text-[var(--text-dim)]">Node</span>
                         </div>
-                        <div style={styles.kpiHint}>
+                        <div className="text-[11px] text-[var(--text-dim)]">
                             Tải media cao nhất:{' '}
                             <strong
                                 className="ops-tabular"
                                 style={{
                                     color:
-                                        maxNodeLoad > 80
+                                        maxNodeLoad > LOAD_THRESHOLDS.criticalPct
                                             ? 'var(--badge-red-text)'
-                                            : maxNodeLoad > 55
+                                            : maxNodeLoad > LOAD_THRESHOLDS.warningPct
                                                 ? 'var(--badge-amber-text)'
                                                 : 'var(--badge-emerald-text)',
                                 }}
@@ -213,19 +240,25 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                         </div>
                     </div>
 
-                    <div className="ops-panel" style={styles.kpiCard}>
-                        <div style={styles.kpiTop}>
-                            <span style={styles.kpiLabel}>Ghi hình Dual-Stream</span>
+                    <div className="ops-panel px-3.5 py-3 flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11.5px] font-semibold text-[var(--text-muted)]">
+                                Ghi hình Dual-Stream
+                            </span>
                             <CircleDot
                                 size={14}
                                 color={recordingCount > 0 ? 'var(--status-danger)' : 'var(--text-dim)'}
                             />
                         </div>
-                        <div style={styles.kpiValueRow} className="ops-tabular">
-                            <span style={styles.kpiValue}>{recordingCount}</span>
-                            <span style={styles.kpiUnit}>phòng REC</span>
+                        <div className="ops-tabular flex items-baseline gap-1.5">
+                            <span className="text-[22px] font-bold leading-tight text-[var(--text-primary)]">
+                                {recordingCount}
+                            </span>
+                            <span className="text-xs font-medium text-[var(--text-dim)]">
+                                phòng REC
+                            </span>
                         </div>
-                        <div style={styles.kpiHint}>
+                        <div className="text-[11px] text-[var(--text-dim)]">
                             {recordingCount > 0
                                 ? 'Đang ghi hình song song'
                                 : 'Sẵn sàng ghi tách Hình + Slide'}
@@ -236,26 +269,26 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                 {/* Khu vực chính: Phòng họp nhanh + Trạng thái Node */}
                 <div className="ops-overview-grid">
                     {/* Cột trái: Danh sách phòng họp nhanh */}
-                    <section className="ops-panel" style={styles.sectionCard}>
-                        <div style={styles.sectionHeader}>
-                            <div style={styles.sectionTitleRow}>
+                    <section className="ops-panel px-3.5 py-3 flex flex-col gap-2.5">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="inline-flex items-center gap-1.5">
                                 <Radio
                                     size={13}
                                     color={showingActive ? 'var(--text-success)' : 'var(--text-accent)'}
                                 />
-                                <strong style={styles.sectionTitle}>
+                                <strong className="text-[12.5px] text-[var(--text-primary)]">
                                     {showingActive
                                         ? `Phòng đang họp (${activeRooms.length})`
                                         : `Phòng họp VMR sẵn sàng (${standbyRooms.length})`}
                                 </strong>
                             </div>
-                            <span style={styles.sectionMeta}>
+                            <span className="text-[11px] text-[var(--text-dim)]">
                                 Bấm vào thẻ để mở tab phòng &amp; bấm Bật phòng
                             </span>
                         </div>
 
                         {featuredRooms.length === 0 ? (
-                            <div style={styles.emptyBox}>
+                            <div className="p-4 flex flex-col items-center justify-center gap-2 text-center text-xs text-[var(--text-muted)] border border-dashed border-[var(--border-subtle)] bg-[var(--surface-sub)]">
                                 <span>Chưa tải được danh sách VMR từ cụm Pexip.</span>
                                 <button
                                     type="button"
@@ -266,7 +299,7 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                                 </button>
                             </div>
                         ) : (
-                            <div style={styles.roomCardGrid}>
+                            <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2">
                                 {featuredRooms.map((room) => {
                                     const isLive = room.isActive || room.participantCount > 0;
                                     return (
@@ -274,16 +307,15 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                                             key={room.key}
                                             type="button"
                                             onClick={() => onOpenRoom(room)}
-                                            className="ops-row-card"
-                                            style={styles.roomCard}
+                                            className="ops-row-card flex flex-col gap-2 p-2.5 text-left border border-[var(--border-subtle)] bg-[var(--surface-sub)] cursor-pointer w-full"
                                             title={
                                                 isLive
-                                                    ? `Vào điều hành phòng ${room.name}`
+                                                    ? `Mở & tự kết nối phòng ${room.name}`
                                                     : `Mở giao diện chờ phòng ${room.name}`
                                             }
                                         >
-                                            <div style={styles.roomCardTop}>
-                                                <div style={styles.roomCardNameWrap}>
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div className="flex items-center gap-1.5 min-w-0">
                                                     <span
                                                         className={
                                                             isLive
@@ -291,14 +323,13 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                                                                 : 'ops-dot ops-dot--disconnected'
                                                         }
                                                     />
-                                                    <span style={styles.roomCardName}>{room.name}</span>
+                                                    <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                                                        {room.name}
+                                                    </span>
                                                 </div>
-                                                <div style={styles.roomCardBadges}>
+                                                <div className="inline-flex items-center gap-1 shrink-0">
                                                     {room.isLocked && (
-                                                        <Lock
-                                                            size={11}
-                                                            color="var(--status-warning)"
-                                                        />
+                                                        <Lock size={11} color="var(--status-warning)" />
                                                     )}
                                                     {room.isRecording && (
                                                         <span className="ops-badge ops-badge--red">
@@ -313,21 +344,20 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                                                 </div>
                                             </div>
 
-                                            <div style={styles.roomCardBottom}>
-                                                <span className="ops-mono" style={styles.roomCardAlias}>
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="ops-mono ops-tabular text-[11px] text-[var(--text-dim)] truncate">
                                                     {room.primaryAlias}
                                                 </span>
                                                 <span
-                                                    style={{
-                                                        ...styles.roomCardCta,
-                                                        color: isLive
-                                                            ? 'var(--text-success)'
-                                                            : 'var(--text-accent)',
-                                                    }}
+                                                    className={`inline-flex items-center gap-1 text-[11px] font-semibold shrink-0 ${
+                                                        isLive
+                                                            ? 'text-[var(--text-success)]'
+                                                            : 'text-[var(--text-accent)]'
+                                                    }`}
                                                 >
                                                     {isLive ? (
                                                         <>
-                                                            Vào ngay <ArrowRight size={11} />
+                                                            Mở ngay <ArrowRight size={11} />
                                                         </>
                                                     ) : (
                                                         <>
@@ -344,64 +374,66 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                     </section>
 
                     {/* Cột phải: Tình trạng Node MCU & Proxy */}
-                    <section className="ops-panel" style={styles.sectionCard}>
-                        <div style={styles.sectionHeader}>
-                            <div style={styles.sectionTitleRow}>
+                    <section className="ops-panel px-3.5 py-3 flex flex-col gap-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <div className="inline-flex items-center gap-1.5">
                                 <Activity size={13} color="var(--text-accent)" />
-                                <strong style={styles.sectionTitle}>
+                                <strong className="text-[12.5px] text-[var(--text-primary)]">
                                     Tình trạng Node ({nodes.length})
                                 </strong>
                             </div>
                         </div>
 
                         {nodes.length === 0 ? (
-                            <div style={styles.emptyBox}>
-                                <span>Chưa có thông tin Conferencing Node từ Backend.</span>
+                            <div className="p-4 text-center text-xs text-[var(--text-muted)] border border-dashed border-[var(--border-subtle)] bg-[var(--surface-sub)]">
+                                Chưa có thông tin Conferencing Node từ Backend.
                             </div>
                         ) : (
-                            <div style={styles.nodeList}>
+                            <div className="flex flex-col gap-2.5">
                                 {nodes.map((n) => {
                                     const count =
                                         nodeCounts.byNode[n.name.trim().toLowerCase()] ??
                                         (n.ip ? nodeCounts.byNode[n.ip.trim().toLowerCase()] : undefined) ??
                                         0;
                                     const loadColor =
-                                        n.mediaLoad > 80
+                                        n.mediaLoad > LOAD_THRESHOLDS.criticalPct
                                             ? 'var(--status-danger)'
-                                            : n.mediaLoad > 55
+                                            : n.mediaLoad > LOAD_THRESHOLDS.warningPct
                                                 ? 'var(--status-warning)'
                                                 : 'var(--status-success)';
                                     return (
-                                        <div key={n.id} style={styles.nodeRow}>
-                                            <div style={styles.nodeRowTop}>
-                                                <div style={styles.roomCardNameWrap}>
+                                        <div key={n.id} className="flex flex-col gap-1.5">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div className="flex items-center gap-1.5 min-w-0">
                                                     <span
                                                         className={
                                                             n.maintenance
                                                                 ? 'ops-dot ops-dot--warning'
-                                                                : n.mediaLoad > 80
+                                                                : n.mediaLoad > LOAD_THRESHOLDS.criticalPct
                                                                     ? 'ops-dot ops-dot--error'
                                                                     : 'ops-dot ops-dot--connected'
                                                         }
                                                     />
-                                                    <strong style={styles.nodeTitle}>{n.name}</strong>
-                                                    <span className="ops-mono" style={styles.nodeIpText}>
+                                                    <strong className="text-xs text-[var(--text-primary)] truncate">
+                                                        {n.name}
+                                                    </strong>
+                                                    <span className="ops-mono ops-tabular text-[11px] text-[var(--text-dim)] truncate">
                                                         {n.ip || '—'}
                                                     </span>
                                                 </div>
-                                                <div style={styles.nodeStats} className="ops-tabular">
-                                                    <span style={{ fontWeight: 700, color: loadColor }}>
+                                                <div className="ops-tabular inline-flex items-center gap-2 text-[11.5px] shrink-0">
+                                                    <span className="font-bold" style={{ color: loadColor }}>
                                                         {n.mediaLoad}%
                                                     </span>
-                                                    <span style={styles.nodeCountText}>
+                                                    <span className="text-[var(--text-muted)]">
                                                         {count} điểm
                                                     </span>
                                                 </div>
                                             </div>
-                                            <div style={styles.progressTrack}>
+                                            <div className="w-full h-[5px] bg-[var(--surface-sub)] overflow-hidden border border-[var(--border-subtle)]">
                                                 <div
+                                                    className="h-full transition-[width] duration-200"
                                                     style={{
-                                                        ...styles.progressFill,
                                                         width: `${Math.min(100, Math.max(0, n.mediaLoad))}%`,
                                                         backgroundColor: loadColor,
                                                     }}
@@ -416,13 +448,15 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                 </div>
 
                 {/* Dải phím tắt nhanh */}
-                <footer style={styles.shortcutBar}>
-                    <span style={styles.shortcutLead}>
+                <footer className="flex items-center flex-wrap gap-x-4 gap-y-1.5 pt-2 border-t border-[var(--border-subtle)] text-[11.5px] text-[var(--text-muted)]">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-secondary)]">
                         <Keyboard size={12} /> Phím tắt trong phòng họp:
                     </span>
                     {SHORTCUTS.map((item) => (
-                        <span key={item.key} style={styles.shortcutItem}>
-                            <kbd style={styles.kbd}>{item.key}</kbd>
+                        <span key={item.key} className="inline-flex items-center gap-1.5">
+                            <kbd className="px-1.5 py-0.5 text-[10.5px] font-mono bg-[var(--surface-panel)] border border-[var(--border-default)] text-[var(--text-primary)]">
+                                {item.key}
+                            </kbd>
                             <span>{item.desc}</span>
                         </span>
                     ))}
@@ -433,279 +467,3 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
 };
 
 export const ClusterOverviewHome = memo(ClusterOverviewHomeComponent);
-
-const styles: Record<string, CSSProperties> = {
-    page: {
-        flex: 1,
-        minHeight: 0,
-        overflowY: 'auto',
-        padding: '20px 24px',
-        backgroundColor: 'var(--bg-canvas)',
-    },
-    container: {
-        maxWidth: 1120,
-        margin: '0 auto',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 16,
-    },
-    heroHeader: {
-        display: 'flex',
-        alignItems: 'flex-start',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: 12,
-    },
-    heroTitle: {
-        margin: 0,
-        fontSize: 18,
-        fontWeight: 700,
-        color: 'var(--text-primary)',
-        letterSpacing: '-0.01em',
-    },
-    heroSub: {
-        margin: '4px 0 0',
-        fontSize: 12.5,
-        color: 'var(--text-muted)',
-    },
-    quickActions: {
-        display: 'flex',
-        alignItems: 'center',
-        flexWrap: 'wrap',
-        gap: 6,
-    },
-    kpiGrid: {
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
-        gap: 12,
-    },
-    kpiCard: {
-        padding: '12px 14px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
-    },
-    kpiTop: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 8,
-    },
-    kpiLabel: {
-        fontSize: 11.5,
-        fontWeight: 600,
-        color: 'var(--text-muted)',
-    },
-    kpiValueRow: {
-        display: 'flex',
-        alignItems: 'baseline',
-        gap: 6,
-    },
-    kpiValue: {
-        fontSize: 22,
-        fontWeight: 700,
-        color: 'var(--text-primary)',
-        lineHeight: 1.1,
-    },
-    kpiUnit: {
-        fontSize: 12,
-        color: 'var(--text-dim)',
-        fontWeight: 500,
-    },
-    kpiHint: {
-        fontSize: 11,
-        color: 'var(--text-dim)',
-    },
-    progressTrack: {
-        width: '100%',
-        height: 5,
-        borderRadius: 999,
-        backgroundColor: 'var(--surface-sub)',
-        overflow: 'hidden',
-        border: '1px solid var(--border-subtle)',
-    },
-    progressFill: {
-        height: '100%',
-        borderRadius: 999,
-        transition: 'width 0.25s ease',
-    },
-    sectionCard: {
-        padding: '12px 14px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 10,
-    },
-    sectionHeader: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 8,
-        flexWrap: 'wrap',
-    },
-    sectionTitleRow: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 6,
-    },
-    sectionTitle: {
-        fontSize: 12.5,
-        fontWeight: 700,
-        color: 'var(--text-primary)',
-    },
-    sectionMeta: {
-        fontSize: 11,
-        color: 'var(--text-dim)',
-    },
-    emptyBox: {
-        padding: '22px 14px',
-        borderRadius: 'var(--radius-sm)',
-        border: '1px dashed var(--border-default)',
-        backgroundColor: 'var(--surface-sub)',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 10,
-        fontSize: 12,
-        color: 'var(--text-muted)',
-        textAlign: 'center',
-    },
-    roomCardGrid: {
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))',
-        gap: 8,
-    },
-    roomCard: {
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
-        padding: '10px 12px',
-        borderRadius: 'var(--radius-md)',
-        border: '1px solid var(--border-default)',
-        backgroundColor: 'var(--surface-sub)',
-        color: 'inherit',
-        textAlign: 'left',
-        cursor: 'pointer',
-        transition: 'border-color 0.14s ease, background-color 0.14s ease',
-    },
-    roomCardTop: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 6,
-    },
-    roomCardNameWrap: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 6,
-        minWidth: 0,
-    },
-    roomCardName: {
-        fontSize: 12.5,
-        fontWeight: 700,
-        color: 'var(--text-primary)',
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-    },
-    roomCardBadges: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 4,
-        flexShrink: 0,
-    },
-    roomCardBottom: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 6,
-    },
-    roomCardAlias: {
-        fontSize: 11,
-        color: 'var(--text-dim)',
-        whiteSpace: 'nowrap',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-    },
-    roomCardCta: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 4,
-        fontSize: 11,
-        fontWeight: 600,
-        flexShrink: 0,
-    },
-    nodeList: {
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 10,
-    },
-    nodeRow: {
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 5,
-        padding: '8px 10px',
-        borderRadius: 'var(--radius-sm)',
-        backgroundColor: 'var(--surface-sub)',
-        border: '1px solid var(--border-subtle)',
-    },
-    nodeRowTop: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 8,
-    },
-    nodeTitle: {
-        fontSize: 12,
-        fontWeight: 700,
-        color: 'var(--text-primary)',
-    },
-    nodeIpText: {
-        fontSize: 10.5,
-        color: 'var(--text-dim)',
-    },
-    nodeStats: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 8,
-        fontSize: 11,
-        flexShrink: 0,
-    },
-    nodeCountText: {
-        color: 'var(--text-muted)',
-        fontWeight: 600,
-    },
-    shortcutBar: {
-        display: 'flex',
-        alignItems: 'center',
-        flexWrap: 'wrap',
-        gap: 12,
-        padding: '8px 12px',
-        borderRadius: 'var(--radius-sm)',
-        backgroundColor: 'var(--surface-panel)',
-        border: '1px solid var(--border-subtle)',
-        fontSize: 11,
-        color: 'var(--text-muted)',
-    },
-    shortcutLead: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 5,
-        fontWeight: 600,
-        color: 'var(--text-secondary)',
-    },
-    shortcutItem: {
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 5,
-    },
-    kbd: {
-        padding: '1px 5px',
-        borderRadius: 4,
-        border: '1px solid var(--border-default)',
-        backgroundColor: 'var(--surface-sub)',
-        fontSize: 10.5,
-        fontFamily: 'var(--font-mono)',
-        color: 'var(--text-primary)',
-    },
-};
