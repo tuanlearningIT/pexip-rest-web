@@ -361,7 +361,7 @@ export const ScheduleMeetingModal: FC<ScheduleMeetingModalProps> = ({
                     <button
                         type="button"
                         onClick={onClose}
-                        className="w-7 h-7 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-muted)] hover:bg-[var(--cal-hover)] cursor-pointer"
+                        className="w-7 h-7 p-0 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-muted)] hover:bg-[var(--cal-hover)] cursor-pointer"
                         aria-label="Đóng"
                     >
                         <X size={14} />
@@ -698,7 +698,7 @@ export const ScheduleMeetingModal: FC<ScheduleMeetingModalProps> = ({
                                             <button
                                                 type="button"
                                                 onClick={() => setHostPin(generateRandomPin(5))}
-                                                className="w-8 h-8 -ml-px inline-flex items-center justify-center border border-[var(--cal-border)] bg-[var(--cal-surface)] text-[var(--cal-text-muted)] cursor-pointer shrink-0"
+                                                className="w-8 h-8 -ml-px p-0 inline-flex items-center justify-center border border-[var(--cal-border)] bg-[var(--cal-surface)] text-[var(--cal-text-muted)] cursor-pointer shrink-0"
                                                 title="Sinh mã PIN ngẫu nhiên"
                                             >
                                                 <Dice5 size={12} />
@@ -717,7 +717,7 @@ export const ScheduleMeetingModal: FC<ScheduleMeetingModalProps> = ({
                                             <button
                                                 type="button"
                                                 onClick={() => setGuestPin(generateRandomPin(4))}
-                                                className="w-8 h-8 -ml-px inline-flex items-center justify-center border border-[var(--cal-border)] bg-[var(--cal-surface)] text-[var(--cal-text-muted)] cursor-pointer shrink-0"
+                                                className="w-8 h-8 -ml-px p-0 inline-flex items-center justify-center border border-[var(--cal-border)] bg-[var(--cal-surface)] text-[var(--cal-text-muted)] cursor-pointer shrink-0"
                                                 title="Sinh mã PIN ngẫu nhiên"
                                             >
                                                 <Dice5 size={12} />

@@ -172,13 +172,19 @@ export const RecordingsView: FC = () => {
     const anyWorking = items.some(isWorking);
     useEffect(() => {
         if (!anyWorking) return;
+        let cancelled = false;
         const t = setInterval(() => {
             void opsApi
                 .listRecordings()
-                .then(setItems)
+                .then((next) => {
+                    if (!cancelled) setItems(next);
+                })
                 .catch(() => undefined);
         }, 4000);
-        return () => clearInterval(t);
+        return () => {
+            cancelled = true;
+            clearInterval(t);
+        };
     }, [anyWorking]);
 
     const selected = useMemo(
@@ -187,12 +193,12 @@ export const RecordingsView: FC = () => {
     );
 
     // Nạp transcript của bản ghi đang mở (và nạp lại khi transcript / tóm tắt vừa xong).
-    const txVersion = selected
-        ? `${selected.id}|${selected.transcript?.state}|${selected.transcript?.updatedAt}|${selected.summary?.state}`
-        : '';
+    const selectedTranscriptState = selected?.transcript?.state;
+    const selectedTranscriptUpdatedAt = selected?.transcript?.updatedAt;
+    const selectedSummaryState = selected?.summary?.state;
     useEffect(() => {
         let cancelled = false;
-        if (!selected || selected.transcript?.state !== 'done') {
+        if (!selectedId || selectedTranscriptState !== 'done') {
             queueMicrotask(() => {
                 if (!cancelled) setTranscript(null);
             });
@@ -201,7 +207,7 @@ export const RecordingsView: FC = () => {
             };
         }
         opsApi
-            .getTranscript(selected.id)
+            .getTranscript(selectedId)
             .then((t) => {
                 if (!cancelled) setTranscript(t);
             })
@@ -211,8 +217,7 @@ export const RecordingsView: FC = () => {
         return () => {
             cancelled = true;
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [txVersion]);
+    }, [selectedId, selectedSummaryState, selectedTranscriptState, selectedTranscriptUpdatedAt]);
 
     const seekNonceRef = useRef(0);
 

@@ -33,7 +33,7 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
     const toggleTheme = () => onSelectTheme(theme === 'dark' ? 'light' : 'dark');
 
     return (
-        <div className="h-full overflow-y-auto flex flex-col bg-[var(--bg-canvas)]">
+        <div className="ops-cockpit-shell h-full overflow-y-auto flex flex-col bg-[var(--bg-canvas)]">
             <header className="ops-portal-topbar">
                 <div className="flex items-center gap-2">
                     {branding.logoUrl ? (
@@ -112,18 +112,20 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
                             <button
                                 type="button"
                                 onClick={() => setShowChangePw(true)}
-                                className="ops-icon-btn w-6 h-6"
+                                className="ops-icon-btn"
                                 title="Đổi mật khẩu"
+                                aria-label="Đổi mật khẩu"
                             >
-                                <KeyRound size={12} />
+                                <KeyRound size={14} />
                             </button>
                             <button
                                 type="button"
                                 onClick={() => void logout()}
-                                className="ops-icon-btn w-6 h-6 text-[var(--badge-red-text)]"
+                                className="ops-icon-btn text-[var(--badge-red-text)]"
                                 title="Đăng xuất"
+                                aria-label="Đăng xuất"
                             >
-                                <LogOut size={12} />
+                                <LogOut size={14} />
                             </button>
                         </div>
                     )}

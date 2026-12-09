@@ -126,7 +126,7 @@ export const YearView: FC<YearViewProps> = ({
                             <button
                                 type="button"
                                 onClick={() => setPreviewDate(null)}
-                                className="w-6 h-6 inline-flex items-center justify-center border-0 bg-transparent text-[var(--cal-text-muted)] cursor-pointer"
+                                className="w-6 h-6 p-0 inline-flex items-center justify-center border-0 bg-transparent text-[var(--cal-text-muted)] cursor-pointer"
                             >
                                 <X size={13} />
                             </button>

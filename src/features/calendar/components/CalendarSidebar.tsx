@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type FC } from 'react';
+import { useEffect, useMemo, useRef, useState, type FC } from 'react';
 import {
+    Calendar,
     ChevronDown,
     ChevronRight,
     Cpu,
@@ -10,10 +11,13 @@ import {
 } from 'lucide-react';
 import { VMR_COLOR_PALETTE } from '@/services/pexipSchedulerApi';
 import type { EndpointResource, VmrResource } from '@/types/pexipCalendar';
+import { HOLIDAY_CALENDAR_COLOR } from '@/utils/vietnamHolidays';
 import { MiniMonthPicker } from './MiniMonthPicker';
 
 interface CalendarSidebarProps {
     open: boolean;
+    isDrawer?: boolean;
+    onCloseDrawer?: () => void;
     anchorDate: Date;
     activeDateKeys: ReadonlySet<string>;
     weekStartsOn: 0 | 1;
@@ -21,6 +25,7 @@ interface CalendarSidebarProps {
     endpoints: EndpointResource[];
     visibleVmrIds: string[];
     visibleEndpointIds: string[];
+    showHolidays: boolean;
     onScheduleNew: () => void;
     onSelectDate: (date: Date) => void;
     onSelectRange: (dates: Date[]) => void;
@@ -29,10 +34,13 @@ interface CalendarSidebarProps {
     onChangeVmrColor: (vmrId: string, color: string) => void;
     onConfigureVmr: (vmr: VmrResource) => void;
     onToggleEndpoint: (epId: string) => void;
+    onToggleHolidays: () => void;
 }
 
 export const CalendarSidebar: FC<CalendarSidebarProps> = ({
     open,
+    isDrawer = false,
+    onCloseDrawer,
     anchorDate,
     activeDateKeys,
     weekStartsOn,
@@ -40,6 +48,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
     endpoints,
     visibleVmrIds,
     visibleEndpointIds,
+    showHolidays,
     onScheduleNew,
     onSelectDate,
     onSelectRange,
@@ -48,17 +57,19 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
     onChangeVmrColor,
     onConfigureVmr,
     onToggleEndpoint,
+    onToggleHolidays,
 }) => {
     const [staticOpen, setStaticOpen] = useState(true);
     const [poolOpen, setPoolOpen] = useState(true);
     const [endpointsOpen, setEndpointsOpen] = useState(true);
+    const [otherCalOpen, setOtherCalOpen] = useState(true);
     const [menuVmrId, setMenuVmrId] = useState<string | null>(null);
     const menuRef = useRef<HTMLDivElement | null>(null);
 
-    const staticVmrs = vmrs.filter((v) => v.type === 'static');
-    const poolVmrs = vmrs.filter((v) => v.type === 'dynamic_pool');
-    const vmrVisibleSet = new Set(visibleVmrIds);
-    const epVisibleSet = new Set(visibleEndpointIds);
+    const staticVmrs = useMemo(() => vmrs.filter((v) => v.type === 'static'), [vmrs]);
+    const poolVmrs = useMemo(() => vmrs.filter((v) => v.type === 'dynamic_pool'), [vmrs]);
+    const vmrVisibleSet = useMemo(() => new Set(visibleVmrIds), [visibleVmrIds]);
+    const epVisibleSet = useMemo(() => new Set(visibleEndpointIds), [visibleEndpointIds]);
 
     useEffect(() => {
         if (!menuVmrId) return;
@@ -73,9 +84,15 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
 
     return (
         <aside
-            className={`shrink-0 flex flex-col bg-[var(--cal-surface)] border-r border-[var(--cal-border)] transition-[width] duration-200 overflow-hidden ${
-                open ? 'w-[264px]' : 'w-0 border-r-0'
-            }`}
+            className={
+                isDrawer
+                    ? `fixed inset-y-0 left-0 z-40 flex flex-col bg-[var(--cal-surface)] border-r border-[var(--cal-border)] transition-transform duration-200 overflow-hidden shadow-2xl ${
+                          open ? 'w-[264px] translate-x-0' : 'w-[264px] -translate-x-full pointer-events-none'
+                      }`
+                    : `shrink-0 flex flex-col bg-[var(--cal-surface)] border-r border-[var(--cal-border)] transition-[width] duration-200 overflow-hidden ${
+                          open ? 'w-[264px]' : 'w-0 border-r-0'
+                      }`
+            }
             aria-hidden={!open}
         >
             <div className="w-[264px] h-full flex flex-col min-h-0">
@@ -83,7 +100,10 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                 <div className="p-2.5 border-b border-[var(--cal-border)]">
                     <button
                         type="button"
-                        onClick={onScheduleNew}
+                        onClick={() => {
+                            onScheduleNew();
+                            if (isDrawer) onCloseDrawer?.();
+                        }}
                         className="w-full h-9 px-3 inline-flex items-center justify-center gap-2 bg-[var(--cal-accent-bg)] hover:bg-[var(--cal-accent-hover)] text-[var(--cal-accent-fg)] border-0 text-xs font-bold cursor-pointer"
                         title="Đặt lịch họp Pexip mới (C)"
                     >
@@ -176,7 +196,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                                                 onClick={() =>
                                                     setMenuVmrId((cur) => (cur === vmr.id ? null : vmr.id))
                                                 }
-                                                className="w-5 h-5 inline-flex items-center justify-center border-0 bg-transparent text-[var(--cal-text-muted)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--cal-text)] cursor-pointer shrink-0"
+                                                className="w-5 h-5 inline-flex items-center justify-center border-0 bg-transparent text-[var(--cal-text-muted)] opacity-50 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--cal-text)] cursor-pointer shrink-0"
                                                 title="Tùy chọn phòng VMR"
                                                 aria-label={`Tùy chọn ${vmr.name}`}
                                             >
@@ -322,6 +342,37 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                                         </div>
                                     </label>
                                 ))}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Other Calendars / Holidays */}
+                    <div>
+                        <button
+                            type="button"
+                            onClick={() => setOtherCalOpen((v) => !v)}
+                            className="w-full flex items-center justify-between px-1 py-1 bg-transparent border-0 text-[11px] font-bold uppercase tracking-wider text-[var(--cal-text-muted)] cursor-pointer hover:text-[var(--cal-text)]"
+                        >
+                            <span className="inline-flex items-center gap-1.5">
+                                <Calendar size={12} /> Lịch khác
+                            </span>
+                            {otherCalOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                        </button>
+
+                        {otherCalOpen && (
+                            <div className="mt-1 flex flex-col gap-0.5">
+                                <label className="flex items-center gap-2 px-1.5 py-1 hover:bg-[var(--cal-hover)] cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={showHolidays}
+                                        onChange={onToggleHolidays}
+                                        className="w-3.5 h-3.5 shrink-0 cursor-pointer"
+                                        style={{ accentColor: HOLIDAY_CALENDAR_COLOR }}
+                                    />
+                                    <span className="text-xs font-medium text-[var(--cal-text)] truncate">
+                                        Ngày lễ ở Việt Nam
+                                    </span>
+                                </label>
                             </div>
                         )}
                     </div>

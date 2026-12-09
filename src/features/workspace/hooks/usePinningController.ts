@@ -38,7 +38,6 @@ interface UsePinningControllerParams {
     snapshotRef: RefObject<RoomSlotsSnapshot | null>;
     setPinnedSlotMap: Dispatch<SetStateAction<Record<number, string>>>;
     patchParticipantLocal: (uuid: string | '*', patch: Partial<PexipParticipant>) => void;
-    refreshParticipants: (includePinning?: boolean) => Promise<void>;
     syncCalledEndpoint: (method: HttpMethod, path: string, body?: string) => void;
     setLastResponse: Dispatch<SetStateAction<string>>;
 }
@@ -57,7 +56,6 @@ export function usePinningController({
     snapshotRef,
     setPinnedSlotMap,
     patchParticipantLocal,
-    refreshParticipants,
     syncCalledEndpoint,
     setLastResponse,
 }: UsePinningControllerParams) {
@@ -365,7 +363,6 @@ export function usePinningController({
                         2
                     )}`
                 );
-                await refreshParticipants();
             } catch (err: unknown) {
                 pinnedSlotMapRef.current = prevPinnedMap;
                 setPinnedSlotMap(prevPinnedMap);
@@ -381,7 +378,6 @@ export function usePinningController({
             applyPinningSlotMap,
             conferenceAlias,
             pinnedSlotMapRef,
-            refreshParticipants,
             resolvedNode,
             setLastResponse,
             setPinnedSlotMap,
@@ -425,7 +421,6 @@ export function usePinningController({
             setPinnedSlotMap({});
             patchParticipantLocal('*', { spotlight: 0 });
             setLastResponse(logs.join('\n'));
-            await refreshParticipants();
         } catch (err: unknown) {
             setLastResponse(`Lỗi bỏ pin/spotlight: ${getErrorMessage(err)}`);
         } finally {
@@ -436,7 +431,6 @@ export function usePinningController({
         conferenceAlias,
         patchParticipantLocal,
         pinnedSlotMapRef,
-        refreshParticipants,
         resolvedNode,
         setLastResponse,
         setPinnedSlotMap,

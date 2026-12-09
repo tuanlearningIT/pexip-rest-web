@@ -161,11 +161,10 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
                 <div
                     role="status"
                     aria-live="polite"
-                    className={`fixed right-4 bottom-4 flex items-center justify-between gap-2.5 px-3 py-2 bg-[var(--surface-panel)] border border-[var(--border-default)] border-l-[3px] shadow-[var(--shadow-popover)] text-[length:var(--text-sm)] leading-snug ${
-                        dragNotice.tone === 'info'
-                            ? 'border-l-[var(--accent-primary)] text-[var(--text-primary)]'
-                            : 'border-l-[var(--status-danger)] text-[var(--badge-red-text)]'
-                    }`}
+                    className={`fixed right-4 bottom-4 flex items-center justify-between gap-2.5 px-3 py-2 bg-[var(--surface-panel)] border border-[var(--border-default)] border-l-[3px] shadow-[var(--shadow-popover)] text-[length:var(--text-sm)] leading-snug ${dragNotice.tone === 'info'
+                        ? 'border-l-[var(--accent-primary)] text-[var(--text-primary)]'
+                        : 'border-l-[var(--status-danger)] text-[var(--badge-red-text)]'
+                        }`}
                     style={{
                         zIndex: Z_INDEX.dialog,
                         maxWidth: 'min(420px, calc(100vw / var(--ui-zoom, 1) - 32px))',

@@ -106,13 +106,13 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
     }, [advFilterOpen, viewMenuOpen]);
 
     return (
-        <header className="h-14 shrink-0 px-3 flex items-center justify-between gap-3 bg-[var(--cal-surface)] border-b border-[var(--cal-border)] select-none">
+        <header className="min-h-14 md:h-14 shrink-0 px-3 py-1.5 md:py-0 flex flex-wrap md:flex-nowrap items-center justify-between gap-2 md:gap-3 bg-[var(--cal-surface)] border-b border-[var(--cal-border)] select-none">
             {/* Left: Hamburger + Back + Brand + Today + Arrows + Title */}
             <div className="flex items-center gap-2 min-w-0">
                 <button
                     type="button"
                     onClick={onToggleSidebar}
-                    className="w-8 h-8 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer shrink-0"
+                    className="w-8 h-8 p-0 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer shrink-0"
                     title={sidebarOpen ? 'Thu gọn thanh bên' : 'Mở thanh bên'}
                     aria-label="Toggle sidebar"
                 >
@@ -153,7 +153,7 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                     <button
                         type="button"
                         onClick={onPrev}
-                        className="w-8 h-8 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer"
+                        className="w-8 h-8 p-0 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer"
                         title="Kỳ trước (K / P)"
                         aria-label="Previous period"
                     >
@@ -162,7 +162,7 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                     <button
                         type="button"
                         onClick={onNext}
-                        className="w-8 h-8 -ml-px inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer"
+                        className="w-8 h-8 -ml-px p-0 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer"
                         title="Kỳ sau (J / N)"
                         aria-label="Next period"
                     >
@@ -176,10 +176,10 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
             </div>
 
             {/* Right: Search + Advanced Filter + 6-Mode View Selector + Settings */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 flex-wrap max-w-full">
                 {/* Search + Advanced filter */}
                 <div ref={advFilterRef} className="relative flex items-center">
-                    <div className="flex items-center h-8 w-[190px] sm:w-[270px] px-2 gap-1.5 border border-[var(--cal-border)] bg-[var(--cal-cell)] focus-within:border-[var(--cal-accent-bg)]">
+                    <div className="flex items-center h-8 w-[160px] sm:w-[240px] md:w-[270px] px-2 gap-1.5 border border-[var(--cal-border)] bg-[var(--cal-cell)] focus-within:border-[var(--cal-accent-bg)]">
                         <Search size={13} className="text-[var(--cal-text-dim)] shrink-0" />
                         <input
                             ref={searchInputRef}
@@ -343,7 +343,7 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                     </button>
 
                     {viewMenuOpen && (
-                        <div className="absolute right-0 top-[calc(100%+4px)] w-52 py-1 bg-[var(--cal-modal)] border border-[var(--cal-modal-border)] shadow-2xl z-50 flex flex-col">
+                        <div className="absolute right-0 top-[calc(100%+4px)] w-60 py-1 bg-[var(--cal-modal)] border border-[var(--cal-modal-border)] shadow-2xl z-50 flex flex-col">
                             {VIEW_OPTIONS.map((opt) => (
                                 <button
                                     key={opt.mode}
@@ -367,9 +367,10 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
 
                             <div className="h-px bg-[var(--cal-border)] my-1" />
 
-                            <label className="px-3 py-1.5 flex items-center gap-2 text-xs text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer">
+                            <label className="px-3 py-1.5 flex items-center gap-2 text-xs text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer whitespace-nowrap">
                                 <input
                                     type="checkbox"
+                                    className="shrink-0"
                                     checked={settings.showWeekends}
                                     onChange={(e) =>
                                         onUpdateSettings({ showWeekends: e.target.checked })
@@ -378,9 +379,10 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                                 <span>Show weekends</span>
                             </label>
 
-                            <label className="px-3 py-1.5 flex items-center gap-2 text-xs text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer">
+                            <label className="px-3 py-1.5 flex items-center gap-2 text-xs text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer whitespace-nowrap">
                                 <input
                                     type="checkbox"
+                                    className="shrink-0"
                                     checked={settings.showCancelled}
                                     onChange={(e) =>
                                         onUpdateSettings({ showCancelled: e.target.checked })
@@ -397,7 +399,7 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                     <button
                         type="button"
                         onClick={onToggleTheme}
-                        className="w-8 h-8 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer"
+                        className="w-8 h-8 p-0 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer shrink-0"
                         title={
                             theme === 'dark'
                                 ? 'Chuyển sang Giao diện Sáng'
@@ -406,9 +408,9 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                         aria-label="Chuyển giao diện Sáng / Tối"
                     >
                         {theme === 'dark' ? (
-                            <Sun size={19} className="text-[var(--icon-sun)]" />
+                            <Sun size={16} className="text-[var(--icon-sun)] shrink-0" />
                         ) : (
-                            <Moon size={19} className="text-[var(--icon-moon)]" />
+                            <Moon size={16} className="text-[var(--icon-moon)] shrink-0" />
                         )}
                     </button>
                 )}
@@ -417,11 +419,11 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                 <button
                     type="button"
                     onClick={onOpenSettings}
-                    className="w-8 h-8 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer"
+                    className="w-8 h-8 p-0 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer shrink-0"
                     title="Cấu hình Lịch họp Pexip (Múi giờ, Early Join, Buffer)"
                     aria-label="Calendar settings"
                 >
-                    <Settings size={15} />
+                    <Settings size={16} className="shrink-0" />
                 </button>
             </div>
         </header>

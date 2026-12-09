@@ -67,7 +67,7 @@ const AlertsIconTriggerComponent: FC<AlertsIconTriggerProps> = ({
                 aria-label="Cảnh báo hệ thống"
                 aria-expanded={showAlerts}
             >
-                <Bell size={19} />
+                <Bell size={16} className="shrink-0" />
                 {unreadAlerts > 0 && (
                     <span className="ops-tabular absolute -top-[3px] -right-[3px] min-w-[14px] h-[14px] px-[3px] bg-[var(--status-danger)] text-[var(--status-fg)] text-[9px] font-extrabold leading-[14px] text-center">
                         {unreadAlerts > 9 ? '9+' : unreadAlerts}

@@ -205,13 +205,14 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                         createPortal(
                             <div
                                 ref={menuPopoverRef}
-                                className="ops-popover fixed min-w-[220px] p-1 flex flex-col gap-px overflow-y-auto"
+                                className="ops-popover fixed min-w-[220px] p-1 flex flex-col gap-px overflow-y-auto rounded-none"
                                 style={{
                                     left: menuPos.left,
                                     top: menuPos.top,
                                     bottom: menuPos.bottom,
                                     maxHeight: menuPos.maxHeight,
                                     zIndex: Z_INDEX.popover,
+                                    borderRadius: 0,
                                 }}
                                 role="menu"
                             >
@@ -321,7 +322,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                             type="button"
                             disabled={busy}
                             onClick={() => triggerAction('mute', 'Tắt tiếng nhóm')}
-                            className="ops-btn ops-btn--xs w-6 h-6 p-0"
+                            className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
                             title="Tắt tiếng nhóm"
                             aria-label="Tắt tiếng nhóm"
                         >
@@ -331,7 +332,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                             type="button"
                             disabled={busy}
                             onClick={() => triggerAction('unmute', 'Mở tiếng nhóm')}
-                            className="ops-btn ops-btn--xs w-6 h-6 p-0"
+                            className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
                             title="Mở tiếng nhóm"
                             aria-label="Mở tiếng nhóm"
                         >
@@ -341,7 +342,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                             type="button"
                             disabled={busy}
                             onClick={() => triggerAction('video_muted', 'Tắt hình nhóm')}
-                            className="ops-btn ops-btn--xs w-6 h-6 p-0"
+                            className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
                             title="Tắt hình nhóm"
                             aria-label="Tắt hình nhóm"
                         >
@@ -351,7 +352,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                             type="button"
                             disabled={busy}
                             onClick={() => triggerAction('video_unmuted', 'Mở hình nhóm')}
-                            className="ops-btn ops-btn--xs w-6 h-6 p-0"
+                            className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
                             title="Mở hình nhóm"
                             aria-label="Mở hình nhóm"
                         >
@@ -364,7 +365,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                             type="button"
                             disabled={busy}
                             onClick={() => triggerAction('allowrxpresentation', 'Cho phép nhóm nhận chia sẻ')}
-                            className="ops-btn ops-btn--xs w-6 h-6 p-0"
+                            className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
                             title="Cho phép nhóm nhận nội dung chia sẻ"
                             aria-label="Cho phép nhóm nhận chia sẻ"
                         >
@@ -374,7 +375,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                             type="button"
                             disabled={busy}
                             onClick={() => triggerAction('denyrxpresentation', 'Chặn nhóm nhận chia sẻ')}
-                            className="ops-btn ops-btn--xs w-6 h-6 p-0"
+                            className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
                             title="Chặn nhóm nhận nội dung chia sẻ"
                             aria-label="Chặn nhóm nhận chia sẻ"
                         >
@@ -388,7 +389,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                                     type="button"
                                     disabled={busy}
                                     onClick={() => triggerRoleChange('chair', 'Nâng nhóm đã chọn lên Host')}
-                                    className="ops-btn ops-btn--xs w-6 h-6 p-0"
+                                    className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
                                     title="Nâng nhóm đã chọn lên Host"
                                     aria-label="Nâng lên Host"
                                 >
@@ -398,7 +399,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                                     type="button"
                                     disabled={busy}
                                     onClick={() => triggerRoleChange('guest', 'Chuyển nhóm đã chọn thành Guest')}
-                                    className="ops-btn ops-btn--xs w-6 h-6 p-0"
+                                    className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
                                     title="Chuyển nhóm đã chọn thành Guest"
                                     aria-label="Chuyển thành Guest"
                                 >
@@ -413,7 +414,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                             type="button"
                             disabled={busy}
                             onClick={() => triggerAction('disconnect', 'Ngắt kết nối nhóm')}
-                            className="ops-btn ops-btn--xs ops-btn--red-soft w-6 h-6 p-0"
+                            className="ops-btn ops-btn--xs ops-btn--red-soft w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
                             title="Ngắt kết nối nhóm đã chọn"
                             aria-label="Ngắt nhóm"
                         >

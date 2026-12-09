@@ -44,6 +44,7 @@ const CollapsedClusterRailComponent: FC<CollapsedClusterRailProps> = ({
                 onClick={onRefresh}
                 className="ops-icon-btn"
                 title="Làm mới danh sách phòng họp"
+                aria-label="Làm mới danh sách phòng họp"
             >
                 <RefreshCw size={13} className={busy ? 'ops-spin' : undefined} />
             </button>

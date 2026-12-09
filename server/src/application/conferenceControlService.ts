@@ -7,6 +7,7 @@ import type { DiffEmitter } from '../domain/diffEmitter.ts';
 import { OpsError } from '../domain/errors.ts';
 import type { OpsRepository } from '../domain/ports.ts';
 import type { ControlSessions } from '../infra/pexip/clientApi.ts';
+import { HttpError } from '../infra/pexip/https.ts';
 import { mgmt } from '../infra/pexip/mgmt.ts';
 
 export interface ConferenceControlDeps {
@@ -24,7 +25,7 @@ export class ConferenceControlService {
     private readonly emitter: DiffEmitter,
     private readonly sessions: ControlSessions,
     private readonly deps: ConferenceControlDeps,
-  ) {}
+  ) { }
 
   control(c: Conference) {
     const cfg = this.store.configCache.get(c.name);
@@ -320,14 +321,19 @@ export class ConferenceControlService {
 
   async endConference(idOrAlias: string) {
     const c = this.store.requireConference(idOrAlias);
-    if (c.recording) await this.deps.stopRecording(c.id).catch(() => {});
+    if (c.recording) await this.deps.stopRecording(c.id).catch(() => { });
     await Promise.all([
       this.sessions.dropByAlias(c.alias),
       this.sessions.dropByAlias(c.name),
       this.sessions.dropByAlias(idOrAlias),
       this.sessions.drop(c.id),
     ]);
-    await mgmt.command('conference/disconnect', { conference_id: c.id });
+    try {
+      await mgmt.command('conference/disconnect', { conference_id: c.id });
+    } catch (e) {
+      // Phòng có thể đã tự kết thúc trên MCU ngay sau khi ngắt ghi hình / ops-control
+      if (!(e instanceof HttpError && e.status === 404)) throw e;
+    }
     // Cập nhật ngay trạng thái nội bộ & đẩy diff WS để giao diện tắt chấm xanh lập tức (không phải chờ poll kế tiếp)
     this.store.conferences.delete(c.id);
     if (this.store.confByName.get(c.name)?.id === c.id) {
@@ -341,7 +347,7 @@ export class ConferenceControlService {
       }
     }
     this.emitter.sendDiff({ type: 'conference_remove', id: c.id }, `c:${c.id}`, null);
-    this.deps.refreshSoon(500);
+    this.deps.refreshSoon(3000);
   }
 
   async startFromTemplate(templateId: string, actorName = 'operator') {
@@ -368,22 +374,22 @@ export class ConferenceControlService {
     if (t.layout || t.bannerText || t.record) {
       const timer = setTimeout(() => {
         void (async () => {
-          await this.deps.refresh().catch(() => {});
+          await this.deps.refresh().catch(() => { });
           const active = this.store.findConference(t.vmrAlias);
           if (!active) return;
           if (t.layout) {
             await this.control(active)
               .post('transform_layout', { transforms: { layout: t.layout, enable_overlay_text: true } })
-              .catch(() => {});
+              .catch(() => { });
             this.noteProxyLayoutChange(active.alias, t.layout);
           }
           if (t.bannerText) {
             await this.control(active)
               .post('set_message_text', { text: t.bannerText })
-              .catch(() => {});
+              .catch(() => { });
           }
           if (t.record && !active.recording) {
-            await this.deps.startRecording(active.id, actorName, t.layout).catch(() => {});
+            await this.deps.startRecording(active.id, actorName, t.layout).catch(() => { });
           }
         })();
       }, 2500);

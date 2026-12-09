@@ -175,9 +175,9 @@ export function getViewRangeBounds(
             endMs: new Date(anchorDate.getFullYear(), 11, 31, 23, 59, 59, 999).getTime(),
         };
     }
-    // Schedule (Agenda): 60 days window starting from anchorDate - 7 days
-    const s = startOfDay(addDays(anchorDate, -7));
-    return { startMs: s.getTime(), endMs: endOfDay(addDays(s, 90)).getTime() };
+    // Schedule (Agenda): 540 days (~18 months) window starting from anchorDate
+    const s = startOfDay(anchorDate);
+    return { startMs: s.getTime(), endMs: endOfDay(addDays(s, 540)).getTime() };
 }
 
 export function formatHeaderRangeTitle(

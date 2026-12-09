@@ -271,6 +271,7 @@ const LiveTranscriptPanelComponent: FC<Props> = ({ conferenceAlias, participants
                                 className="ops-icon-btn w-5 h-5 border-0"
                                 onClick={download}
                                 title="Tải file .txt"
+                                aria-label="Tải transcript file .txt"
                             >
                                 <Download size={11} />
                             </button>

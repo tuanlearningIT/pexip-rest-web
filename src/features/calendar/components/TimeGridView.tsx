@@ -14,8 +14,9 @@ import {
     toDateKey,
 } from '@/utils/dateGrid';
 import { computeOverlapLayout } from '@/utils/overlapLayout';
+import { isHolidayEvent } from '@/utils/vietnamHolidays';
 
-const HOUR_HEIGHT = 56;
+const HOUR_HEIGHT = 42;
 const MINUTES_PER_DAY = 24 * 60;
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
@@ -26,6 +27,7 @@ interface TimeGridViewProps {
     nowMs: number;
     onSelectTimeRange: (startAt: number, endAt: number, anchorRect?: DOMRect) => void;
     onSelectEvent: (ev: PexipMeetingEvent, anchorRect: DOMRect) => void;
+    onContextMenuEvent?: (ev: PexipMeetingEvent, x: number, y: number) => void;
     onMoveOrResizeEvent: (ev: PexipMeetingEvent, nextStartAt: number, nextEndAt: number) => boolean;
     draftRange?: { startAt: number; endAt: number; allDay?: boolean } | null;
 }
@@ -80,6 +82,7 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
     nowMs,
     onSelectTimeRange,
     onSelectEvent,
+    onContextMenuEvent,
     onMoveOrResizeEvent,
     draftRange,
 }) => {
@@ -168,7 +171,10 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
                     if (day) {
                         const lo = Math.min(current.startMin, current.currentMin);
                         const hi = Math.max(current.startMin, current.currentMin);
-                        const finalEnd = hi - lo < 15 ? Math.min(24 * 60, lo + 60) : hi;
+                        const finalEnd = Math.min(
+                            MINUTES_PER_DAY - 1,
+                            hi - lo < 15 ? lo + 60 : hi
+                        );
                         const dayStart = startOfDay(day).getTime();
                         let anchorRect: DOMRect | undefined;
                         const colEl = gridRef.current?.children[current.dayIdx];
@@ -274,7 +280,8 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
     return (
         <div className="flex-1 min-h-0 flex flex-col bg-[var(--cal-cell)] select-none overflow-hidden">
             {/* Single Scrollable Container so Sticky Headers & 24h Grid Share Exact Column Widths */}
-            <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto relative">
+            <div ref={scrollRef} className="flex-1 min-h-0 overflow-auto relative">
+                <div className={dates.length > 3 ? 'min-w-[640px]' : 'min-w-0'}>
                 <div ref={stickyHeaderRef} className="sticky top-0 z-30 bg-[var(--cal-surface)]">
                     {/* Day Column Headers */}
                     <div className="shrink-0 flex border-b border-[var(--cal-border)] bg-[var(--cal-surface)]">
@@ -348,6 +355,12 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
                                             key={ev.id}
                                             type="button"
                                             onClick={(e) => onSelectEvent(ev, e.currentTarget.getBoundingClientRect())}
+                                            onContextMenu={(e) => {
+                                                if (isHolidayEvent(ev)) return;
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                onContextMenuEvent?.(ev, e.clientX, e.clientY);
+                                            }}
                                             className="mx-0.5 px-2 py-0.5 text-left text-[11px] font-semibold text-white truncate border-0 cursor-pointer flex items-center gap-1.5"
                                             style={{
                                                 gridColumn: `${firstIdx + 1} / ${lastIdx + 2}`,
@@ -449,9 +462,12 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
                                             –{' '}
                                             {formatTimeLabel(
                                                 startOfDay(d).getTime() +
-                                                    Math.max(
-                                                        Math.min(interaction.startMin, interaction.currentMin) + 15,
-                                                        Math.max(interaction.startMin, interaction.currentMin)
+                                                    Math.min(
+                                                        MINUTES_PER_DAY - 1,
+                                                        Math.max(
+                                                            Math.min(interaction.startMin, interaction.currentMin) + 15,
+                                                            Math.max(interaction.startMin, interaction.currentMin)
+                                                        )
                                                     ) *
                                                         MS_PER_MINUTE,
                                                 settings.use24Hour
@@ -465,7 +481,11 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
                                             const ds = new Date(draftRange.startAt);
                                             const de = new Date(draftRange.endAt);
                                             const sMin = ds.getHours() * 60 + ds.getMinutes();
-                                            const eMin = Math.max(sMin + 15, de.getHours() * 60 + de.getMinutes());
+                                            const rawEMin =
+                                                toDateKey(de) !== toDateKey(ds)
+                                                    ? MINUTES_PER_DAY
+                                                    : de.getHours() * 60 + de.getMinutes();
+                                            const eMin = Math.max(sMin + 15, rawEMin);
                                             return (
                                                 <div
                                                     className="absolute left-1 right-1 z-30 pointer-events-none bg-[var(--cal-selection-bg)] border-2 border-[var(--cal-selection-border)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--cal-text)] shadow-sm"
@@ -523,7 +543,7 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
 
                                         const topPx = (startMin / 60) * HOUR_HEIGHT;
                                         const heightPx = Math.max(
-                                            22,
+                                            18,
                                             ((effectiveEndMin - startMin) / 60) * HOUR_HEIGHT
                                         );
                                         const slot = overlapMap.get(ev.id) ?? { column: 0, totalColumns: 1 };
@@ -533,6 +553,12 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
                                         return (
                                             <div
                                                 key={ev.id}
+                                                onContextMenu={(e) => {
+                                                    if (isHolidayEvent(ev)) return;
+                                                    e.preventDefault();
+                                                    e.stopPropagation();
+                                                    onContextMenuEvent?.(ev, e.clientX, e.clientY);
+                                                }}
                                                 onMouseDown={(e) => {
                                                     e.stopPropagation();
                                                     if (e.button !== 0) return;
@@ -610,7 +636,7 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
                                                             <Repeat size={9} className="shrink-0 opacity-80" />
                                                         )}
                                                     </div>
-                                                    {heightPx >= 36 && (
+                                                    {heightPx >= 30 && (
                                                         <div className="text-[10px] opacity-90 truncate tabular-nums">
                                                             {formatTimeLabel(ev.startAt, settings.use24Hour)} –{' '}
                                                             {formatTimeLabel(ev.endAt, settings.use24Hour)} ·{' '}
@@ -621,7 +647,13 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
 
                                                 {/* Bottom Resize Handle (15-min steps) */}
                                                 <div
-                                                    onMouseDown={(e) => {
+                                                    onContextMenu={(e) => {
+                                                    if (isHolidayEvent(ev)) return;
+                                                    e.preventDefault();
+                                                    e.stopPropagation();
+                                                    onContextMenuEvent?.(ev, e.clientX, e.clientY);
+                                                }}
+                                                onMouseDown={(e) => {
                                                         e.stopPropagation();
                                                         if (e.button !== 0) return;
                                                         lastPointerRef.current = { x: e.clientX, y: e.clientY };
@@ -643,6 +675,7 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
                             );
                         })}
                     </div>
+                </div>
                 </div>
             </div>
         </div>

@@ -207,7 +207,7 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
                 onSubmit={handleSubmit}
                 onClick={(e) => e.stopPropagation()}
                 style={{ left: coords.left, top: coords.top, width: POPOVER_W }}
-                className="fixed max-w-[calc(100vw-24px)] bg-[var(--cal-modal)] border border-[var(--cal-modal-border)] shadow-2xl flex flex-col text-xs"
+                className="fixed max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto bg-[var(--cal-modal)] border border-[var(--cal-modal-border)] shadow-2xl flex flex-col text-xs"
             >
                 {/* Header */}
                 <div className="h-9 px-3 bg-[var(--cal-surface)] border-b border-[var(--cal-border)] flex items-center justify-between">
@@ -217,10 +217,10 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
                     <button
                         type="button"
                         onClick={onClose}
-                        className="w-6 h-6 inline-flex items-center justify-center border-0 bg-transparent text-[var(--cal-text-muted)] hover:text-[var(--cal-text)] cursor-pointer"
+                        className="w-7 h-7 p-0 inline-flex items-center justify-center border-0 bg-transparent text-[var(--cal-text-muted)] hover:text-[var(--cal-text)] hover:bg-[var(--cal-hover)] cursor-pointer shrink-0"
                         aria-label="Đóng"
                     >
-                        <X size={14} />
+                        <X size={16} />
                     </button>
                 </div>
 
@@ -334,11 +334,10 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
                                             key={ep.id}
                                             type="button"
                                             onClick={() => toggleEndpoint(ep.id)}
-                                            className={`px-2 py-0.5 text-[11px] border cursor-pointer ${
-                                                picked
-                                                    ? 'bg-[var(--cal-selection-bg)] border-[var(--cal-selection-border)] text-[var(--cal-text)] font-semibold'
-                                                    : 'bg-transparent border-[var(--cal-border)] text-[var(--cal-text-muted)] hover:bg-[var(--cal-hover)]'
-                                            }`}
+                                            className={`px-2 py-0.5 text-[11px] border cursor-pointer ${picked
+                                                ? 'bg-[var(--cal-selection-bg)] border-[var(--cal-selection-border)] text-[var(--cal-text)] font-semibold'
+                                                : 'bg-transparent border-[var(--cal-border)] text-[var(--cal-text-muted)] hover:bg-[var(--cal-hover)]'
+                                                }`}
                                         >
                                             {picked ? '✓ ' : ''}
                                             {ep.name}

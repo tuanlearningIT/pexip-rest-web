@@ -3,6 +3,7 @@ import { useOpsAuth, useOpsDirectory } from '@/context/OpsBackendContext';
 import { opsApi } from '@/services/opsApi';
 import {
     computeLiveRoomStatus,
+    extractCoreAlias,
     INITIAL_ENDPOINT_RESOURCES,
     INITIAL_VMR_RESOURCES,
     pexipSchedulerApi,
@@ -20,6 +21,7 @@ import { checkResourceConflicts } from '@/utils/conflictChecker';
 import { addDays, MS_PER_MINUTE, parseDateKey, toDateKey } from '@/utils/dateGrid';
 import { getErrorMessage } from '@/utils/formatters';
 import { expandEventsInRange } from '@/utils/recurrence';
+import { buildVietnamHolidaysInRange, isHolidayEvent } from '@/utils/vietnamHolidays';
 
 export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
     const { backendOnline } = useOpsAuth();
@@ -30,6 +32,7 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
     const [endpoints, setEndpoints] = useState<EndpointResource[]>(INITIAL_ENDPOINT_RESOURCES);
     const [settings, setSettingsState] = useState<CalendarSettings>(() => pexipSchedulerApi.loadSettings());
     const [nowMs, setNowMs] = useState<number>(() => Date.now());
+    const [showHolidays, setShowHolidays] = useState<boolean>(true);
     const [toast, setToast] = useState<{ tone: 'info' | 'error' | 'success'; text: string } | null>(null);
     const mountedRef = useRef(true);
 
@@ -95,11 +98,23 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
                 .fetchClusterRooms()
                 .then((res) => {
                     if (!mountedRef.current) return;
-                    const byAlias = new Map(res.rooms.map((r) => [r.primaryAlias.toLowerCase(), r]));
+                    const byAlias = new Map<string, typeof res.rooms[number]>();
+                    for (const r of res.rooms) {
+                        if (r.primaryAlias) byAlias.set(r.primaryAlias.toLowerCase(), r);
+                        const core = extractCoreAlias(r.primaryAlias);
+                        if (core) byAlias.set(core, r);
+                        for (const a of r.aliases) {
+                            if (a) byAlias.set(a.toLowerCase(), r);
+                            const aCore = extractCoreAlias(a);
+                            if (aCore) byAlias.set(aCore, r);
+                        }
+                    }
                     setVmrs((prev) =>
                         prev.map((v) => {
                             if (v.type === 'dynamic_pool') return v;
-                            const live = byAlias.get(v.alias.toLowerCase());
+                            const live =
+                                byAlias.get(v.alias.toLowerCase()) ??
+                                byAlias.get(extractCoreAlias(v.alias));
                             return {
                                 ...v,
                                 liveStatus: live?.isActive ? 'live' : 'idle',
@@ -126,21 +141,28 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
         });
     }, []);
 
-    // Expanded events in current view range with live status computed
+    // Expanded events in current view range with live status computed + Vietnam holidays
     const expandedEvents = useMemo(() => {
         const occurrences = expandEventsInRange(events, rangeStartMs, rangeEndMs);
-        return occurrences.map((ev) => ({
+        const mapped = occurrences.map((ev) => ({
             ...ev,
             ...computeLiveRoomStatus(ev, nowMs),
         }));
-    }, [events, nowMs, rangeEndMs, rangeStartMs]);
+        if (!showHolidays) return mapped;
+        return [...mapped, ...buildVietnamHolidaysInRange(rangeStartMs, rangeEndMs)];
+    }, [events, nowMs, rangeEndMs, rangeStartMs, showHolidays]);
 
     // Live VMR statuses computed from current expanded events
     const liveVmrs = useMemo(() => {
         return vmrs.map((vmr) => {
             if (vmr.type === 'dynamic_pool') return vmr;
+            const vmrCore = extractCoreAlias(vmr.alias);
             const matching = expandedEvents.filter(
-                (e) => e.vmrId === vmr.id || e.vmrAlias.toLowerCase() === vmr.alias.toLowerCase()
+                (e) =>
+                    !isHolidayEvent(e) &&
+                    (e.vmrId === vmr.id ||
+                        e.vmrAlias.toLowerCase() === vmr.alias.toLowerCase() ||
+                        (vmrCore && extractCoreAlias(e.vmrAlias) === vmrCore))
             );
             const liveEv = matching.find((e) => e.status === 'live');
             if (liveEv) {
@@ -181,9 +203,13 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
             if (fromMs !== null && ev.endAt < fromMs) return false;
             if (toMs !== null && ev.startAt > toMs) return false;
 
-            const vmrMatch = filters.visibleVmrIds.includes(ev.vmrId);
-            const epMatch = ev.endpointIds.some((epId) => filters.visibleEndpointIds.includes(epId));
-            if (!vmrMatch && !epMatch) return false;
+            if (isHolidayEvent(ev)) {
+                if (filters.statusFilter !== 'all' || filters.vmrFilterId !== 'all') return false;
+            } else {
+                const vmrMatch = filters.visibleVmrIds.includes(ev.vmrId);
+                const epMatch = ev.endpointIds.some((epId) => filters.visibleEndpointIds.includes(epId));
+                if (!vmrMatch && !epMatch) return false;
+            }
 
             if (q) {
                 const epNames = ev.endpointIds
@@ -643,6 +669,17 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
         setVmrs((prev) => prev.map((v) => (v.id === vmrId ? { ...v, ...patch } : v)));
     }, []);
 
+    const updateMeetingColor = useCallback((ev: PexipMeetingEvent, color: string) => {
+        if (isHolidayEvent(ev)) return;
+        const baseId = ev.seriesId ?? ev.id;
+        pexipSchedulerApi.updateEventColor(baseId, color);
+        setEvents((prev) => prev.map((item) => (item.id === baseId ? { ...item, color } : item)));
+    }, []);
+
+    const toggleHolidays = useCallback(() => {
+        setShowHolidays((v) => !v);
+    }, []);
+
     return {
         events,
         expandedEvents,
@@ -652,6 +689,8 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
         settings,
         filters,
         nowMs,
+        showHolidays,
+        toggleHolidays,
         toast,
         setToast,
         setFilters,
@@ -668,5 +707,6 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
         soloVmr,
         toggleEndpointVisibility,
         updateVmrResource,
+        updateMeetingColor,
     };
 }

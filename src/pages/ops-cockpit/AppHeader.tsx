@@ -188,6 +188,11 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                     type="button"
                     onClick={onToggleLeft}
                     className={BRAND_ICON_BTN_CLASS}
+                    aria-label={
+                        leftCollapsed
+                            ? 'Mở cột Máy chủ Node và Phòng họp'
+                            : 'Thu gọn cột điều khiển bên trái'
+                    }
                     title={
                         leftCollapsed
                             ? 'Mở cột Máy chủ Node & Phòng họp'
@@ -457,7 +462,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                             title="Thư viện Bản ghi hình Dual-Stream"
                             aria-label="Thư viện Bản ghi hình"
                         >
-                            <Film size={19} className="text-[var(--rmx-brandbar-emblem-fg)]" />
+                            <Film size={16} className="text-[var(--rmx-brandbar-emblem-fg)] shrink-0" />
                         </button>
                     )}
                     {onOpenCalendar && (
@@ -468,7 +473,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                             title="Pexip Meeting Calendar (Lịch họp)"
                             aria-label="Mở Lịch họp Pexip"
                         >
-                            <CalendarDays size={19} className="text-[var(--rmx-brandbar-emblem-fg)]" />
+                            <CalendarDays size={16} className="text-[var(--rmx-brandbar-emblem-fg)] shrink-0" />
                         </button>
                     )}
                 </div>
@@ -486,9 +491,9 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                     }
                 >
                     {theme === 'dark' ? (
-                        <Sun size={19} className="text-[var(--icon-sun)]" />
+                        <Sun size={16} className="text-[var(--icon-sun)] shrink-0" />
                     ) : (
-                        <Moon size={19} className="text-[var(--icon-moon)]" />
+                        <Moon size={16} className="text-[var(--icon-moon)] shrink-0" />
                     )}
                 </button>
 
@@ -497,7 +502,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                         <button
                             type="button"
                             onClick={() => toggleMenu('user')}
-                            className="inline-flex items-center gap-1.5 h-8 pl-1 pr-2 border border-[var(--rmx-brandbar-btn-border)] bg-[var(--rmx-brandbar-btn-bg)] text-[var(--rmx-brandbar-fg)] cursor-pointer"
+                            className="inline-flex items-center gap-1.5 h-8 pl-1.5 pr-2 border border-[var(--rmx-brandbar-btn-border)] bg-[var(--rmx-brandbar-btn-bg)] text-[var(--rmx-brandbar-fg)] cursor-pointer"
                             title={`${user.displayName} (${ROLE_LABELS[user.role]})`}
                         >
                             <span className="w-6 h-6 bg-[var(--rmx-brandbar-avatar-bg)] border border-[var(--rmx-brandbar-avatar-border)] text-[var(--rmx-brandbar-avatar-fg)] text-[10.5px] font-extrabold inline-flex items-center justify-center">

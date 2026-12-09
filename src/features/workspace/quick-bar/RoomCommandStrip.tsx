@@ -28,6 +28,7 @@ interface RoomCommandStripProps {
     isStandby?: boolean;
     isRoomActiveOnCluster?: boolean;
     isConnecting?: boolean;
+    isEnding?: boolean;
     leftTabsSlot: ReactNode;
     canControl: boolean;
     busy: boolean;
@@ -55,6 +56,7 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
     isStandby = false,
     isRoomActiveOnCluster = false,
     isConnecting = false,
+    isEnding = false,
     leftTabsSlot,
     canControl,
     busy,
@@ -143,8 +145,8 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
             </div>
 
             {/* Phải: Hành động cốt lõi & Bố cục */}
-            <div className="flex items-center gap-1 ml-auto shrink-0 flex-wrap">
-                {!isConnected && isStandby && onStartRoom && (
+            <div className="flex items-center gap-1 ml-auto shrink-0 flex-nowrap">
+                {!isEnding && !isConnected && isStandby && onStartRoom && (
                     <>
                         {!isRoomActiveOnCluster ? (
                             <button
@@ -172,11 +174,13 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                         ) : null}
                         <button
                             type="button"
+                            disabled={busy}
                             onClick={onEditConnection}
                             className="ops-icon-btn"
                             title="Chỉnh thông số kết nối (Node IP, PIN, Tên hiển thị)"
+                            aria-label="Chỉnh thông số kết nối"
                         >
-                            <SlidersHorizontal size={13} />
+                            <SlidersHorizontal size={14} />
                         </button>
                     </>
                 )}
@@ -269,12 +273,13 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                         setConfirmEnd(false);
                                         onEndConference();
                                     }}
-                                    className="ops-btn ops-btn--sm ops-btn--danger"
+                                    className="ops-btn ops-btn--sm ops-btn--danger whitespace-nowrap"
                                 >
-                                    Xác nhận ngắt
+                                    Xác nhận
                                 </button>
                                 <button
                                     type="button"
+                                    disabled={busy}
                                     onClick={() => setConfirmEnd(false)}
                                     className="ops-btn ops-btn--sm"
                                 >
@@ -291,18 +296,20 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                     <div ref={modeMenuRef} style={{ position: 'relative' }}>
                         <button
                             type="button"
+                            disabled={busy}
                             className="ops-icon-btn"
                             aria-haspopup="menu"
-                            aria-expanded={modeMenuOpen}
+                            aria-expanded={modeMenuOpen && !busy && !isEnding}
                             aria-label="Chế độ hiển thị phòng họp"
-                            onClick={() => setModeMenuOpen((v) => !v)}
-                            title={`Chế độ hiển thị: ${
-                                workspaceMode === 'list'
-                                    ? 'Danh sách'
-                                    : workspaceMode === 'stage'
-                                      ? 'Sân khấu'
-                                      : 'Cân bằng'
-                            }`}
+                            onClick={() => {
+                                if (!busy && !isEnding) setModeMenuOpen((v) => !v);
+                            }}
+                            title={`Chế độ hiển thị: ${workspaceMode === 'list'
+                                ? 'Danh sách'
+                                : workspaceMode === 'stage'
+                                    ? 'Sân khấu'
+                                    : 'Cân bằng'
+                                }`}
                         >
                             {workspaceMode === 'list' ? (
                                 <List size={14} />
@@ -313,7 +320,7 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                             )}
                         </button>
 
-                        {modeMenuOpen && (
+                        {modeMenuOpen && !busy && !isEnding && (
                             <div
                                 role="menu"
                                 className="ops-panel ops-popover"
@@ -413,6 +420,7 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
 
                 <button
                     type="button"
+                    disabled={busy}
                     onClick={onToggleRightPanel}
                     className={`ops-icon-btn ${rightPanelOpen ? 'ops-icon-btn--active' : ''}`}
                     style={{ position: 'relative' }}
@@ -422,13 +430,12 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                     {isConnected && liveMonitorStatus !== 'idle' && (
                         <span
                             aria-hidden="true"
-                            className={`absolute top-[3px] right-[3px] ${
-                                liveMonitorStatus === 'error'
-                                    ? 'ops-dot ops-dot--sm ops-dot--error'
-                                    : liveMonitorStatus === 'connecting'
-                                        ? 'ops-dot ops-dot--sm ops-dot--connecting'
-                                        : 'ops-dot ops-dot--sm ops-dot--connected'
-                            }`}
+                            className={`absolute top-[3px] right-[3px] ${liveMonitorStatus === 'error'
+                                ? 'ops-dot ops-dot--sm ops-dot--error'
+                                : liveMonitorStatus === 'connecting'
+                                    ? 'ops-dot ops-dot--sm ops-dot--connecting'
+                                    : 'ops-dot ops-dot--sm ops-dot--connected'
+                                }`}
                         />
                     )}
                 </button>

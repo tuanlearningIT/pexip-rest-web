@@ -677,7 +677,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                         type="button"
                         disabled={busy}
                         onClick={() => onReconnectParticipants(disconnectedRows.map((d) => d.id))}
-                        className="ops-btn ops-btn--xs ops-btn--emerald-soft w-6 h-6 p-0"
+                        className="ops-btn ops-btn--xs ops-btn--emerald-soft w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
                         title="Gọi lại tất cả điểm cầu đã ngắt (F5)"
                         aria-label="Gọi lại tất cả đã ngắt"
                     >
@@ -685,7 +685,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                     </button>
                 )}
 
-                <div className="ops-search-box inline-flex items-center gap-[5px] px-[7px] h-6 bg-[var(--surface-input)] border border-[var(--border-default)] flex-[1_1_155px] max-w-[220px]">
+                <div className="ops-search-box inline-flex items-center gap-[5px] px-[7px] h-[var(--ctrl-xs)] bg-[var(--surface-input)] border border-[var(--border-default)] flex-[1_1_155px] max-w-[220px]">
                     <Search size={11} className="text-[var(--text-dim)] shrink-0" />
                     <input
                         ref={searchInputRef}

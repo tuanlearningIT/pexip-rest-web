@@ -92,7 +92,7 @@ export const MiniMonthPicker: FC<MiniMonthPickerProps> = ({
                     <button
                         type="button"
                         onClick={() => setDisplayMonth((d) => addMonths(d, -1))}
-                        className="w-6 h-6 inline-flex items-center justify-center border-0 bg-transparent text-[var(--cal-text-muted)] hover:bg-[var(--cal-hover)] cursor-pointer"
+                        className="w-6 h-6 p-0 inline-flex items-center justify-center border-0 bg-transparent text-[var(--cal-text-muted)] hover:bg-[var(--cal-hover)] cursor-pointer"
                         title="Tháng trước"
                     >
                         <ChevronLeft size={13} />
@@ -100,7 +100,7 @@ export const MiniMonthPicker: FC<MiniMonthPickerProps> = ({
                     <button
                         type="button"
                         onClick={() => setDisplayMonth((d) => addMonths(d, 1))}
-                        className="w-6 h-6 inline-flex items-center justify-center border-0 bg-transparent text-[var(--cal-text-muted)] hover:bg-[var(--cal-hover)] cursor-pointer"
+                        className="w-6 h-6 p-0 inline-flex items-center justify-center border-0 bg-transparent text-[var(--cal-text-muted)] hover:bg-[var(--cal-hover)] cursor-pointer"
                         title="Tháng sau"
                     >
                         <ChevronRight size={13} />

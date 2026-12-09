@@ -23,7 +23,7 @@ export function getPexipMeetDomain(): string {
     if (typeof window !== 'undefined' && window.location.hostname) {
         return window.location.hostname;
     }
-    return 'localhost';
+    return '';
 }
 
 export const DYNAMIC_POOL_VMR_ID = 'vmr-dynamic-pool';
@@ -37,6 +37,18 @@ export const VMR_COLOR_PALETTE = [
     '#059669',
     '#4f46e5',
     '#0891b2',
+] as const;
+
+export const EVENT_COLOR_PALETTE = [
+    ...VMR_COLOR_PALETTE,
+    '#be123c',
+    '#ea580c',
+    '#ca8a04',
+    '#16a34a',
+    '#14b8a6',
+    '#6366f1',
+    '#a855f7',
+    '#64748b',
 ] as const;
 
 export const PEXIP_SYSTEM_LOCATIONS: readonly PexipSystemLocation[] = [
@@ -141,10 +153,13 @@ export function generateDynamicVmrAlias(): string {
 
 export function buildConnectionDetails(ev: PexipMeetingEvent) {
     const domain = getPexipMeetDomain();
+    const alias = ev.vmrAlias;
     return {
-        webrtcUrl: `https://${domain}/webapp/#/?conference=${encodeURIComponent(ev.vmrAlias)}`,
-        sipUri: `sip:${ev.vmrAlias}@${domain}`,
-        h323Alias: `${ev.vmrAlias}@${domain}`,
+        webrtcUrl: domain
+            ? `https://${domain}/webapp/#/?conference=${encodeURIComponent(alias)}`
+            : `/webapp/#/?conference=${encodeURIComponent(alias)}`,
+        sipUri: domain ? `sip:${alias}@${domain}` : alias,
+        h323Alias: domain ? `${alias}@${domain}` : alias,
         hostPin: ev.vmrConfig.hostPin || 'Không đặt',
         guestPin: ev.vmrConfig.guestPin || 'Không yêu cầu',
     };
@@ -206,6 +221,14 @@ function mapProtocol(proto: string): 'sip' | 'h323' {
     return proto === 'h323' ? 'h323' : 'sip';
 }
 
+export function extractCoreAlias(raw: string): string {
+    const trimmed = (raw ?? '').trim();
+    if (!trimmed) return '';
+    const afterGate = trimmed.includes('##') ? trimmed.split('##').pop() ?? trimmed : trimmed;
+    const beforeDomain = afterGate.includes('@') ? afterGate.split('@')[0] ?? afterGate : afterGate;
+    return beforeDomain.trim().toLowerCase();
+}
+
 function buildRealVmrs(
     adminVmrs: VmrConfigItem[],
     clusterRooms: BackendClusterRoom[],
@@ -213,9 +236,13 @@ function buildRealVmrs(
 ): VmrResource[] {
     const byAlias = new Map<string, BackendClusterRoom>();
     for (const r of clusterRooms) {
-        byAlias.set(r.primaryAlias.toLowerCase(), r);
+        const primaryCore = extractCoreAlias(r.primaryAlias);
+        if (r.primaryAlias) byAlias.set(r.primaryAlias.toLowerCase(), r);
+        if (primaryCore) byAlias.set(primaryCore, r);
         for (const a of r.aliases) {
-            byAlias.set(a.toLowerCase(), r);
+            if (a) byAlias.set(a.toLowerCase(), r);
+            const core = extractCoreAlias(a);
+            if (core) byAlias.set(core, r);
         }
     }
 
@@ -223,16 +250,20 @@ function buildRealVmrs(
     const seenAliases = new Set<string>();
 
     adminVmrs.forEach((v, idx) => {
-        const cleanAlias =
-            v.aliases.find((a) => !a.includes('##')) ?? v.aliases[0] ?? v.name;
+        const plainAlias = v.aliases.find((a) => !a.includes('##') && !a.includes('@'));
+        const fallbackCore = v.aliases[0] ? extractCoreAlias(v.aliases[0]) : '';
+        const cleanAlias = plainAlias ?? (fallbackCore || v.aliases[0] || v.name);
         if (!cleanAlias) return;
         for (const a of v.aliases) {
             if (a.trim()) seenAliases.add(a.trim().toLowerCase());
+            const core = extractCoreAlias(a);
+            if (core) seenAliases.add(core);
         }
         if (v.name.trim()) seenAliases.add(v.name.trim().toLowerCase());
         const liveRoom =
-            v.aliases.map((a) => byAlias.get(a.toLowerCase())).find(Boolean) ??
-            byAlias.get(v.name.toLowerCase());
+            v.aliases
+                .flatMap((a) => [byAlias.get(a.toLowerCase()), byAlias.get(extractCoreAlias(a))])
+                .find(Boolean) ?? byAlias.get(v.name.toLowerCase());
         const id = `vmr-${v.id}`;
         const pref = prefs[id] ?? {};
         result.push({
@@ -252,7 +283,13 @@ function buildRealVmrs(
 
     // Include active cluster rooms not returned by /api/admin/vmrs (e.g., non-admin users)
     clusterRooms.forEach((room, idx) => {
-        const roomKeys = [room.primaryAlias, ...room.aliases, room.name]
+        const roomKeys = [
+            room.primaryAlias,
+            extractCoreAlias(room.primaryAlias),
+            ...room.aliases,
+            ...room.aliases.map(extractCoreAlias),
+            room.name,
+        ]
             .map((k) => k?.trim().toLowerCase())
             .filter(Boolean);
         if (roomKeys.some((k) => seenAliases.has(k))) return;
@@ -297,9 +334,13 @@ function mapScheduledToEvent(
     metaMap: Record<string, EventUiMeta>
 ): PexipMeetingEvent {
     const meta = metaMap[s.id];
+    const targetCore = extractCoreAlias(s.vmrAlias);
     const matchedVmr =
-        vmrs.find((v) => v.alias.toLowerCase() === s.vmrAlias.toLowerCase()) ??
-        (s.autoCreateVmr ? vmrs.find((v) => v.id === DYNAMIC_POOL_VMR_ID) : undefined);
+        vmrs.find(
+            (v) =>
+                v.alias.toLowerCase() === s.vmrAlias.toLowerCase() ||
+                (targetCore && extractCoreAlias(v.alias) === targetCore)
+        ) ?? (s.autoCreateVmr ? vmrs.find((v) => v.id === DYNAMIC_POOL_VMR_ID) : undefined);
 
     const matchedEpIds =
         meta?.endpointIds ??
@@ -513,6 +554,14 @@ export const pexipSchedulerApi = {
         const prefs = readJson<Record<string, Partial<VmrResource>>>(STORAGE_VMR_PREFS_KEY) ?? {};
         prefs[vmrId] = { ...(prefs[vmrId] ?? {}), ...patch };
         writeJson(STORAGE_VMR_PREFS_KEY, prefs);
+    },
+
+    updateEventColor(eventId: string, color: string): void {
+        const map = readJson<Record<string, EventUiMeta>>(STORAGE_EVENT_META_KEY) ?? {};
+        if (map[eventId]) {
+            map[eventId] = { ...map[eventId], color };
+            writeJson(STORAGE_EVENT_META_KEY, map);
+        }
     },
 
     loadSettings(): CalendarSettings {

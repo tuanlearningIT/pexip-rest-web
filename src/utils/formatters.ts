@@ -1,12 +1,22 @@
 import type { RawPexipResponse } from '../types/pexip';
 
-export function formatDuration(totalSec: number): string {
-    const safe = Math.max(0, Math.floor(totalSec));
+export function formatDuration(
+    totalSec: number,
+    options?: { round?: boolean; padHours?: boolean }
+): string {
+    const safe = Math.max(
+        0,
+        options?.round ? Math.round(totalSec) : Math.floor(totalSec)
+    );
     const hours = Math.floor(safe / 3600);
     const minutes = Math.floor((safe % 3600) / 60);
     const seconds = safe % 60;
     const pad = (n: number) => String(n).padStart(2, '0');
-    return hours > 0 ? `${pad(hours)}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
+    if (hours > 0) {
+        const hStr = options?.padHours === false ? String(hours) : pad(hours);
+        return `${hStr}:${pad(minutes)}:${pad(seconds)}`;
+    }
+    return `${pad(minutes)}:${pad(seconds)}`;
 }
 
 const VI_TIME_FORMATTER = new Intl.DateTimeFormat('vi-VN', {

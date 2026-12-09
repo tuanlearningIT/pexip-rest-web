@@ -1069,6 +1069,11 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
         };
     }, [recoverSession]);
 
+    const suppressAutoReconnect = useCallback(() => {
+        manualDisconnectRef.current = true;
+        clearAutoReconnectTimer();
+    }, [clearAutoReconnectTimer]);
+
     const releaseToken = useCallback(async () => {
         sessionGenRef.current += 1;
         manualDisconnectRef.current = true;
@@ -1204,6 +1209,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
         requestToken,
         toggleSSE: sse.toggleSSE,
         resyncSSE: sse.resyncSSE,
+        suppressAutoReconnect,
         releaseToken,
         syncState,
         conferenceStatus,

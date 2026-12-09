@@ -27,6 +27,7 @@ interface ClusterOverviewHomeProps {
     onOpenRoom: (room: ClusterRoomOverview) => void;
     onAddManualTab: () => void;
     onOpenModule: (moduleKey: AdminModuleKey) => void;
+    onOpenCalendar?: () => void;
 }
 
 const SHORTCUTS: ReadonlyArray<{ key: string; desc: string }> = [
@@ -41,6 +42,7 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
     onOpenRoom,
     onAddManualTab,
     onOpenModule,
+    onOpenCalendar,
 }) => {
     const { backendOnline, hasPerm } = useOpsAuth();
     const { platforms, license } = useOpsInfra();
@@ -110,10 +112,10 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                         >
                             <Plus size={13} /> Kết nối thủ công
                         </button>
-                        {backendOnline && hasPerm('admin') && (
+                        {(onOpenCalendar || (backendOnline && hasPerm('admin'))) && (
                             <button
                                 type="button"
-                                onClick={() => onOpenModule('schedule')}
+                                onClick={() => (onOpenCalendar ? onOpenCalendar() : onOpenModule('schedule'))}
                                 className="ops-btn ops-btn--sm"
                             >
                                 <Calendar size={13} /> Lịch họp
@@ -283,7 +285,9 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                                 </strong>
                             </div>
                             <span className="text-[11px] text-[var(--text-dim)]">
-                                Bấm vào thẻ để mở tab phòng &amp; bấm Bật phòng
+                                {showingActive
+                                    ? 'Bấm vào thẻ để mở & tự động kết nối'
+                                    : 'Bấm vào thẻ để mở phòng'}
                             </span>
                         </div>
 

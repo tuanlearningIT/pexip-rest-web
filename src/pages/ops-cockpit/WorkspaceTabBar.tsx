@@ -119,6 +119,7 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
             onClick={onAddRoomTab}
             className="ops-icon-btn w-[var(--ctrl-sm)] h-[var(--ctrl-sm)] ml-0.5"
             title="Mở thêm tab phòng mới"
+            aria-label="Mở thêm tab phòng mới"
         >
             <Plus size={13} />
         </button>

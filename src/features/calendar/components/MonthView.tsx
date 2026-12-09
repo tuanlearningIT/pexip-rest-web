@@ -10,6 +10,7 @@ import {
     MS_PER_MINUTE,
     startOfDay,
 } from '@/utils/dateGrid';
+import { isHolidayEvent } from '@/utils/vietnamHolidays';
 
 interface MonthViewProps {
     anchorDate: Date;
@@ -18,6 +19,7 @@ interface MonthViewProps {
     onCreateOnDate: (date: Date, anchorRect?: DOMRect) => void;
     onCreateRange: (startDate: Date, endDate: Date, anchorRect?: DOMRect) => void;
     onSelectEvent: (ev: PexipMeetingEvent, rect: DOMRect) => void;
+    onContextMenuEvent?: (ev: PexipMeetingEvent, x: number, y: number) => void;
     onMoveEvent: (ev: PexipMeetingEvent, nextStartAt: number, nextEndAt: number) => boolean;
     draftRange?: { startAt: number; endAt: number } | null;
 }
@@ -42,6 +44,7 @@ export const MonthView: FC<MonthViewProps> = ({
     onCreateOnDate,
     onCreateRange,
     onSelectEvent,
+    onContextMenuEvent,
     onMoveEvent,
     draftRange,
 }) => {
@@ -219,7 +222,7 @@ export const MonthView: FC<MonthViewProps> = ({
                                     ? { boxShadow: 'inset 0 0 0 2px var(--cal-selection-border)' }
                                     : undefined
                             }
-                            className={`p-1 border-r border-b border-[var(--cal-border)] flex flex-col gap-0.5 min-h-0 overflow-visible cursor-pointer ${
+                            className={`p-1 border-r border-b border-[var(--cal-border)] flex flex-col gap-0.5 min-w-0 min-h-0 overflow-visible cursor-pointer ${
                                 isMoveTarget
                                     ? 'bg-[var(--cal-selection-bg)]'
                                     : cell.isCurrentMonth
@@ -251,13 +254,25 @@ export const MonthView: FC<MonthViewProps> = ({
                                         {hasLeftEdge ? '(Cuộc họp mới)' : '\u00A0'}
                                     </div>
                                 )}
-                                {shown.map((ev) => (
+                                {shown.map((ev) => {
+                                    const holiday = isHolidayEvent(ev);
+                                    return (
                                     <button
                                         key={ev.id}
                                         type="button"
+                                        onContextMenu={(e) => {
+                                            if (holiday) return;
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            onContextMenuEvent?.(ev, e.clientX, e.clientY);
+                                        }}
                                         onMouseDown={(e) => {
                                             if (e.button !== 0) return;
                                             e.stopPropagation();
+                                            if (holiday) {
+                                                onSelectEvent(ev, e.currentTarget.getBoundingClientRect());
+                                                return;
+                                            }
                                             updateDrag({
                                                 kind: 'move',
                                                 event: ev,
@@ -267,16 +282,21 @@ export const MonthView: FC<MonthViewProps> = ({
                                             });
                                         }}
                                         onClick={(e) => {
-                                            // Chỉ xử lý click bằng bàn phím (Enter/Space); click chuột đã xử lý ở mouseup
                                             if (e.detail !== 0) return;
                                             e.stopPropagation();
                                             onSelectEvent(ev, e.currentTarget.getBoundingClientRect());
                                         }}
-                                        className={`w-full px-1.5 py-0.5 text-left text-[11px] font-medium text-white truncate border-0 cursor-grab active:cursor-grabbing flex items-center gap-1 shrink-0 ${
+                                        className={`w-full px-1.5 py-0.5 text-left text-[11px] font-medium text-white truncate border-0 ${
+                                            holiday ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
+                                        } flex items-center gap-1 shrink-0 ${
                                             ev.cancelled ? 'opacity-50 line-through' : ''
                                         } ${movingEventId === ev.id ? 'opacity-50' : ''}`}
                                         style={{ backgroundColor: ev.color }}
-                                        title={`${ev.title} (${ev.vmrAlias}) · Kéo sang ngày khác để dời lịch`}
+                                        title={
+                                            holiday
+                                                ? `${ev.title} — ${ev.description}`
+                                                : `${ev.title} (${ev.vmrAlias}) · Kéo sang ngày khác hoặc chuột phải để đổi màu`
+                                        }
                                     >
                                         {ev.status === 'live' && (
                                             <Radio size={9} className="shrink-0 text-rose-200" />
@@ -288,7 +308,8 @@ export const MonthView: FC<MonthViewProps> = ({
                                         )}
                                         <span className="truncate font-semibold">{ev.title}</span>
                                     </button>
-                                ))}
+                                    );
+                                })}
 
                                 {hiddenCount > 0 && (
                                     <button
@@ -335,7 +356,7 @@ export const MonthView: FC<MonthViewProps> = ({
                             <button
                                 type="button"
                                 onClick={() => setOverflowDay(null)}
-                                className="w-6 h-6 inline-flex items-center justify-center border-0 bg-transparent text-[var(--cal-text-muted)] hover:text-[var(--cal-text)] cursor-pointer"
+                                className="w-6 h-6 p-0 inline-flex items-center justify-center border-0 bg-transparent text-[var(--cal-text-muted)] hover:text-[var(--cal-text)] cursor-pointer"
                             >
                                 <X size={13} />
                             </button>

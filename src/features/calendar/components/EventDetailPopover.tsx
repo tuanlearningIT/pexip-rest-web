@@ -1,4 +1,4 @@
-import { useState, type FC } from 'react';
+import { useEffect, useRef, useState, type FC } from 'react';
 import {
     Check,
     Clock,
@@ -19,6 +19,7 @@ import { buildConnectionDetails } from '@/services/pexipSchedulerApi';
 import type { CalendarSettings, EndpointResource, PexipMeetingEvent } from '@/types/pexipCalendar';
 import { formatTimeLabel } from '@/utils/dateGrid';
 import { describeRecurrence } from '@/utils/recurrence';
+import { isHolidayEvent } from '@/utils/vietnamHolidays';
 
 interface EventDetailPopoverProps {
     event: PexipMeetingEvent;
@@ -46,13 +47,29 @@ export const EventDetailPopover: FC<EventDetailPopoverProps> = ({
     onDelete,
 }) => {
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
+    const copyTimerRef = useRef<number | null>(null);
+    const holiday = isHolidayEvent(event);
     const conn = buildConnectionDetails(event);
     const bookedEndpoints = endpoints.filter((e) => event.endpointIds.includes(e.id));
+
+    useEffect(() => {
+        return () => {
+            if (copyTimerRef.current !== null) {
+                window.clearTimeout(copyTimerRef.current);
+            }
+        };
+    }, []);
 
     const handleCopy = (key: string, val: string) => {
         void navigator.clipboard?.writeText(val);
         setCopiedKey(key);
-        window.setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1500);
+        if (copyTimerRef.current !== null) {
+            window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => {
+            setCopiedKey((cur) => (cur === key ? null : cur));
+            copyTimerRef.current = null;
+        }, 1500);
     };
 
     const statusBadge =
@@ -80,6 +97,50 @@ export const EventDetailPopover: FC<EventDetailPopoverProps> = ({
         { key: 'hostPin', label: 'Host PIN', value: conn.hostPin },
         { key: 'guestPin', label: 'Guest PIN', value: conn.guestPin },
     ];
+
+    if (holiday) {
+        return (
+            <div
+                className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+                onClick={onClose}
+            >
+                <div
+                    className="w-full max-w-[380px] bg-[var(--cal-modal)] border border-[var(--cal-modal-border)] shadow-2xl flex flex-col overflow-hidden"
+                    onClick={(e) => e.stopPropagation()}
+                >
+                    <div className="h-1.5 w-full" style={{ backgroundColor: event.color }} />
+                    <div className="p-4 flex flex-col gap-2.5 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                            <div>
+                                <span className="inline-block px-1.5 py-0.5 text-[10px] font-bold bg-emerald-600/20 text-emerald-500 border border-emerald-500/40 mb-1">
+                                    Ngày lễ Việt Nam
+                                </span>
+                                <h3 className="m-0 text-base font-bold text-[var(--cal-text)]">
+                                    {event.title}
+                                </h3>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={onClose}
+                                className="w-7 h-7 p-0 inline-flex items-center justify-center border-0 bg-transparent text-[var(--cal-text-muted)] hover:bg-[var(--cal-hover)] cursor-pointer"
+                            >
+                                <X size={15} />
+                            </button>
+                        </div>
+                        <div className="flex items-center gap-2 text-[var(--cal-text-secondary)]">
+                            <Clock size={13} className="text-[var(--cal-text-muted)] shrink-0" />
+                            <span className="capitalize">{dateStr} · Cả ngày</span>
+                        </div>
+                        {event.description && (
+                            <div className="p-2 bg-[var(--cal-surface)] border border-[var(--cal-border)] text-[var(--cal-text-secondary)]">
+                                {event.description}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div
@@ -123,7 +184,7 @@ export const EventDetailPopover: FC<EventDetailPopoverProps> = ({
                     <button
                         type="button"
                         onClick={onClose}
-                        className="w-7 h-7 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-muted)] hover:bg-[var(--cal-hover)] cursor-pointer shrink-0"
+                        className="w-7 h-7 p-0 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-muted)] hover:bg-[var(--cal-hover)] cursor-pointer shrink-0"
                         aria-label="Đóng"
                     >
                         <X size={14} />

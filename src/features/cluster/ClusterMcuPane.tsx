@@ -92,20 +92,22 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                         <button
                             type="button"
                             onClick={onToggleCreds}
-                            className={`ops-icon-btn w-5 h-5 border-0 ${showCreds ? 'ops-icon-btn--active' : ''}`}
+                            className={`ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] border-0 ${showCreds ? 'ops-icon-btn--active' : ''}`}
                             title="Cấu hình đăng nhập Management Node (Standalone)"
+                            aria-label="Cấu hình đăng nhập Management Node"
                         >
-                            <SlidersHorizontal size={11} />
+                            <SlidersHorizontal size={12} />
                         </button>
                     )}
                     <button
                         type="button"
                         disabled={busy}
                         onClick={onRefresh}
-                        className="ops-icon-btn w-5 h-5 border-0"
+                        className="ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] border-0"
                         title="Làm mới trạng thái Node & Phòng họp"
+                        aria-label="Làm mới trạng thái Node và Phòng họp"
                     >
-                        <RefreshCw size={11} className={busy ? 'ops-spin' : undefined} />
+                        <RefreshCw size={12} className={busy ? 'ops-spin' : undefined} />
                     </button>
                 </div>
             </div>

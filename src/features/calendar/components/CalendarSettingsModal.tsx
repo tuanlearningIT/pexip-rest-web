@@ -44,7 +44,7 @@ export const CalendarSettingsModal: FC<CalendarSettingsModalProps> = ({
                     <button
                         type="button"
                         onClick={onClose}
-                        className="w-7 h-7 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-muted)] cursor-pointer"
+                        className="w-7 h-7 p-0 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-muted)] cursor-pointer"
                     >
                         <X size={14} />
                     </button>

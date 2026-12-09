@@ -155,8 +155,9 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                         <button
                             type="button"
                             onClick={onAddTab}
-                            className="ops-icon-btn w-5 h-5 border-0"
+                            className="ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] border-0"
                             title="Mở tab phòng họp thủ công mới"
+                            aria-label="Mở tab phòng họp thủ công mới"
                         >
                             <Plus size={12} />
                         </button>

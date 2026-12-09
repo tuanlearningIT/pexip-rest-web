@@ -78,7 +78,7 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                                 topTab === 'monitor' ? ' ops-segmented__btn--active' : ''
                             }`}
                         >
-                            <Monitor size={11} />
+                            <Monitor size={12} />
                             <span>Giám sát</span>
                             {liveMonitorStatus === 'live' && (
                                 <span className="ops-dot ops-dot--sm ops-dot--connected" />
@@ -121,7 +121,7 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                             title="Đóng bảng Giám sát"
                             aria-label="Đóng bảng Giám sát"
                         >
-                            <X size={12} />
+                            <X size={13} />
                         </button>
                     )}
                 </div>

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type FC } from 'react';
 import { CheckCircle2, Info, X, AlertTriangle } from 'lucide-react';
+import { useViewportTier } from '@/hooks/useViewportTier';
 import type {
     PexipMeetingEvent,
     RecurrenceEditScope,
@@ -24,6 +25,7 @@ import { TimeGridView } from './components/TimeGridView';
 import { MonthView } from './components/MonthView';
 import { YearView } from './components/YearView';
 import { ScheduleView } from './components/ScheduleView';
+import { EventContextMenu } from './components/EventContextMenu';
 import { EventDetailPopover } from './components/EventDetailPopover';
 import { QuickSchedulePopover } from './components/QuickSchedulePopover';
 import { ScheduleMeetingModal, type QuickDraftSeed } from './components/ScheduleMeetingModal';
@@ -75,8 +77,14 @@ export const CalendarPage: FC<CalendarPageProps> = ({
     onOpenOpsConsole,
 }) => {
     const searchInputRef = useRef<HTMLInputElement | null>(null);
-    const [sidebarOpen, setSidebarOpen] = useState(true);
+    const { isCompactViewport } = useViewportTier();
+    const [sidebarOpen, setSidebarOpen] = useState(() => !isCompactViewport);
     const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+    const [contextMenu, setContextMenu] = useState<{
+        event: PexipMeetingEvent;
+        x: number;
+        y: number;
+    } | null>(null);
     const [modalState, setModalState] = useState<ModalDraftState | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [configVmr, setConfigVmr] = useState<VmrResource | null>(null);
@@ -112,6 +120,8 @@ export const CalendarPage: FC<CalendarPageProps> = ({
         settings,
         filters,
         nowMs,
+        showHolidays,
+        toggleHolidays,
         toast,
         setToast,
         setFilters,
@@ -128,6 +138,7 @@ export const CalendarPage: FC<CalendarPageProps> = ({
         soloVmr,
         toggleEndpointVisibility,
         updateVmrResource,
+        updateMeetingColor,
     } = usePexipMeetings(paddedBounds.startMs, paddedBounds.endMs);
 
     const timeGridDates = useMemo(
@@ -203,7 +214,13 @@ export const CalendarPage: FC<CalendarPageProps> = ({
     );
 
     const handleSelectEvent = useCallback((ev: PexipMeetingEvent) => {
+        setContextMenu(null);
         setSelectedEventId(ev.id);
+    }, []);
+
+    const handleContextMenuEvent = useCallback((ev: PexipMeetingEvent, x: number, y: number) => {
+        setSelectedEventId(null);
+        setContextMenu({ event: ev, x, y });
     }, []);
 
     const handleEditEvent = useCallback((ev: PexipMeetingEvent) => {
@@ -275,8 +292,12 @@ export const CalendarPage: FC<CalendarPageProps> = ({
         }
         if (selectedEventId) {
             setSelectedEventId(null);
+            return;
         }
-    }, [configVmr, modalState, pendingRecurrence, selectedEventId, settingsOpen]);
+        if (contextMenu) {
+            setContextMenu(null);
+        }
+    }, [configVmr, contextMenu, modalState, pendingRecurrence, selectedEventId, settingsOpen]);
 
     useCalendarShortcuts({
         onCreate: () => openCreateModal(),
@@ -371,9 +392,18 @@ export const CalendarPage: FC<CalendarPageProps> = ({
                 onExitCalendar={onExitCalendar}
             />
 
-            <div className="flex-1 min-h-0 flex overflow-hidden">
+            <div className="flex-1 min-h-0 flex overflow-hidden relative">
+                {isCompactViewport && sidebarOpen && (
+                    <div
+                        className="fixed inset-0 z-30 bg-black/45"
+                        onClick={() => setSidebarOpen(false)}
+                        aria-hidden="true"
+                    />
+                )}
                 <CalendarSidebar
                     open={sidebarOpen}
+                    isDrawer={isCompactViewport}
+                    onCloseDrawer={() => setSidebarOpen(false)}
                     anchorDate={anchorDate}
                     activeDateKeys={activeDateKeys}
                     weekStartsOn={settings.weekStartsOn}
@@ -381,6 +411,7 @@ export const CalendarPage: FC<CalendarPageProps> = ({
                     endpoints={endpoints}
                     visibleVmrIds={filters.visibleVmrIds}
                     visibleEndpointIds={filters.visibleEndpointIds}
+                    showHolidays={showHolidays}
                     onScheduleNew={() => openCreateModal()}
                     onSelectDate={handleSelectSidebarDate}
                     onSelectRange={selectCustomRange}
@@ -389,6 +420,7 @@ export const CalendarPage: FC<CalendarPageProps> = ({
                     onChangeVmrColor={handleChangeVmrColor}
                     onConfigureVmr={setConfigVmr}
                     onToggleEndpoint={toggleEndpointVisibility}
+                    onToggleHolidays={toggleHolidays}
                 />
 
                 <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
@@ -400,6 +432,7 @@ export const CalendarPage: FC<CalendarPageProps> = ({
                             nowMs={nowMs}
                             onSelectTimeRange={(s, e, rect) => openQuickCreate(s, e, rect, false)}
                             onSelectEvent={handleSelectEvent}
+                            onContextMenuEvent={handleContextMenuEvent}
                             onMoveOrResizeEvent={moveOrResizeMeeting}
                             draftRange={activeDraftRange}
                         />
@@ -412,6 +445,7 @@ export const CalendarPage: FC<CalendarPageProps> = ({
                             onCreateOnDate={handleCreateOnDate}
                             onCreateRange={handleCreateRange}
                             onSelectEvent={handleSelectEvent}
+                            onContextMenuEvent={handleContextMenuEvent}
                             onMoveEvent={moveOrResizeMeeting}
                             draftRange={activeDraftRange}
                         />
@@ -430,11 +464,25 @@ export const CalendarPage: FC<CalendarPageProps> = ({
                             events={scheduleEvents}
                             settings={settings}
                             onSelectEvent={handleSelectEvent}
+                            onContextMenuEvent={handleContextMenuEvent}
                             onOpenOpsConsole={onOpenOpsConsole}
                         />
                     )}
                 </main>
             </div>
+
+            {contextMenu && (
+                <EventContextMenu
+                    event={contextMenu.event}
+                    x={contextMenu.x}
+                    y={contextMenu.y}
+                    defaultColor={vmrs.find((v) => v.id === contextMenu.event.vmrId)?.color}
+                    onSelectColor={updateMeetingColor}
+                    onEdit={handleEditEvent}
+                    onDelete={handleDeleteRequest}
+                    onClose={() => setContextMenu(null)}
+                />
+            )}
 
             {selectedEvent && (
                 <EventDetailPopover
@@ -533,28 +581,29 @@ export const CalendarPage: FC<CalendarPageProps> = ({
             {toast && (
                 <div
                     role="status"
-                    className={`fixed bottom-4 right-4 z-[70] max-w-md px-3.5 py-2.5 border shadow-2xl flex items-center gap-2.5 text-xs ${toast.tone === 'error'
-                        ? 'bg-rose-950/95 border-rose-500 text-rose-100'
-                        : toast.tone === 'success'
-                            ? 'bg-emerald-950/95 border-emerald-500 text-emerald-100'
-                            : 'bg-[var(--cal-modal)] border-[var(--cal-modal-border)] text-[var(--cal-text)]'
-                        }`}
+                    className={`fixed bottom-4 right-4 z-[70] max-w-md px-3.5 py-2.5 bg-[var(--cal-modal)] border border-[var(--cal-modal-border)] border-l-4 text-[var(--cal-text)] shadow-2xl flex items-center gap-2.5 text-xs ${
+                        toast.tone === 'error'
+                            ? 'border-l-rose-500'
+                            : toast.tone === 'success'
+                              ? 'border-l-emerald-500'
+                              : 'border-l-sky-500'
+                    }`}
                 >
                     {toast.tone === 'error' ? (
-                        <AlertTriangle size={14} className="shrink-0 text-rose-400" />
+                        <AlertTriangle size={15} className="shrink-0 text-rose-500" />
                     ) : toast.tone === 'success' ? (
-                        <CheckCircle2 size={14} className="shrink-0 text-emerald-400" />
+                        <CheckCircle2 size={15} className="shrink-0 text-emerald-500" />
                     ) : (
-                        <Info size={14} className="shrink-0 text-sky-400" />
+                        <Info size={15} className="shrink-0 text-sky-500" />
                     )}
-                    <span className="flex-1 leading-snug">{toast.text}</span>
+                    <span className="flex-1 font-medium leading-snug">{toast.text}</span>
                     <button
                         type="button"
                         onClick={() => setToast(null)}
-                        className="p-0.5 opacity-75 hover:opacity-100 cursor-pointer"
+                        className="w-7 h-7 p-0 inline-flex items-center justify-center border-0 bg-transparent text-[var(--cal-text-muted)] hover:text-[var(--cal-text)] hover:bg-[var(--cal-hover)] cursor-pointer shrink-0"
                         aria-label="Đóng thông báo"
                     >
-                        <X size={13} />
+                        <X size={16} />
                     </button>
                 </div>
             )}

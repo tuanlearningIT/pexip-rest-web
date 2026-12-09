@@ -377,6 +377,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                             onOpenRoom={handleOpenRoomUnified}
                             onAddManualTab={handleAddManualTab}
                             onOpenModule={setActiveModule}
+                            onOpenCalendar={handleOpenCalendar}
                         />
                     )}
                     {tabs.map((tab) => {
