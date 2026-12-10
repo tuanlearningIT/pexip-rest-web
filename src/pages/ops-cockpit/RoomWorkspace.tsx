@@ -520,7 +520,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             connected: isConnected,
             sseConnected,
             connecting: loading || reconnectingAttempt > 0 || (isConnected && !sseConnected),
-            hasError: !isConnected && Boolean(disconnectNotice),
+            hasError: !isConnected && Boolean(connectError),
             role,
             layout: activeLayoutName,
             participantCount,
@@ -529,7 +529,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
     }, [
         activeLayoutName,
         conferenceAlias,
-        disconnectNotice,
+        connectError,
         displayName,
         isConnected,
         loading,
@@ -752,6 +752,12 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             void handleRequestToken();
         });
     }, [autoConnect, backendOnline, conferenceAlias, displayName, handleRequestToken, nodeAddress]);
+
+    useEffect(() => {
+        if (disconnectNotice) {
+            manualDisconnectRef.current = true;
+        }
+    }, [disconnectNotice]);
 
     // Tự động kết nối ngay khi phòng đã bật trên cụm (khi load trang, bấm sidebar trái, hoặc chuyển tab)
     useEffect(() => {
@@ -1991,28 +1997,6 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                     Thả điểm cầu vào đây để gọi mời ngay vào phòng{' '}
                                     <strong>{roomLabel || conferenceAlias}</strong>
                                 </span>
-                            </div>
-                        )}
-
-                        {isStandby && !isEndingConference && (disconnectNotice || connectError) && (
-                            <div className="flex items-center gap-2 px-2.5 py-[7px] bg-[var(--badge-amber-bg)] border border-[var(--badge-amber-border)] text-[var(--badge-amber-text)] text-[11.5px] font-medium shrink-0">
-                                <AlertCircle size={14} className="shrink-0" />
-                                <span className="flex-1 min-w-0">
-                                    {connectError
-                                        ? `Không thể kết nối: ${connectError}`
-                                        : `Phiên đã tự động ngắt (${disconnectNotice?.at}): ${disconnectNotice?.reason}`}
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setConnectError(null);
-                                        clearDisconnectNotice();
-                                    }}
-                                    className="ops-icon-btn w-5 h-5 border-0"
-                                    title="Đóng thông báo"
-                                >
-                                    <X size={12} />
-                                </button>
                             </div>
                         )}
 
