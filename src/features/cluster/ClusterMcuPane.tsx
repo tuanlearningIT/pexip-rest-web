@@ -1,15 +1,8 @@
-import { memo, useMemo, useRef, useState, type FC } from 'react';
-import {
-    ChevronDown,
-    ChevronRight,
-    RefreshCw,
-    Search,
-    Server,
-    SlidersHorizontal,
-    X,
-} from 'lucide-react';
+import { memo, useMemo, useState, type FC, type RefObject } from 'react';
+import { RefreshCw, SlidersHorizontal } from 'lucide-react';
 import type { ConferencingNode } from '@contracts/cluster';
 import { LOAD_THRESHOLDS } from '@/constants/layout';
+import { PaneSearchInput } from '@/components/PaneSearchInput';
 
 function getLoadStyle(loadPct: number, backendOnline: boolean, maintenance: boolean) {
     const isCritical = loadPct > LOAD_THRESHOLDS.criticalPct;
@@ -35,6 +28,7 @@ function getLoadStyle(loadPct: number, backendOnline: boolean, maintenance: bool
     };
 }
 
+
 interface ClusterMcuPaneProps {
     backendOnline: boolean;
     displayMgmt: string;
@@ -44,6 +38,9 @@ interface ClusterMcuPaneProps {
     showCreds: boolean;
     onToggleCreds: () => void;
     onRefresh: () => void;
+    paneRef: RefObject<HTMLElement | null>;
+    /** User-dragged height in px, or null for natural height. */
+    paneHeight: number | null;
 }
 
 const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
@@ -55,10 +52,10 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
     showCreds,
     onToggleCreds,
     onRefresh,
+    paneRef,
+    paneHeight,
 }) => {
-    const [collapsed, setCollapsed] = useState(false);
     const [searchText, setSearchText] = useState('');
-    const searchInputRef = useRef<HTMLInputElement | null>(null);
 
     const filteredNodes = useMemo(() => {
         const q = searchText.trim().toLowerCase();
@@ -73,21 +70,24 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
 
     return (
         <section
-            className="border-b border-[var(--border-default)] flex flex-col shrink-0 bg-[var(--surface-panel)]"
+            ref={paneRef}
+            className="flex flex-col shrink-0 min-h-0 overflow-hidden bg-[var(--surface-panel)]"
+            style={paneHeight !== null ? { height: paneHeight } : undefined}
             aria-label="MCUS"
         >
-            <div className="rmx-pane-header">
-                <button
-                    type="button"
-                    onClick={() => setCollapsed((v) => !v)}
-                    className="inline-flex items-center gap-1.5 border-0 bg-transparent text-inherit text-[11px] font-bold p-0 cursor-pointer"
-                    title={collapsed ? 'Mở rộng danh sách MCUS' : 'Thu gọn danh sách MCUS'}
-                >
-                    {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-                    <Server size={11} />
-                    <span>MCUS ({nodes.length || (displayMgmt ? 1 : 0)})</span>
-                </button>
-                <div className="inline-flex items-center gap-0.5">
+            <div className="rmx-pane-header rmx-pane-header--wrap">
+                <span className="inline-flex items-center text-[11px] font-bold whitespace-nowrap">
+                    MCUS ({nodes.length || (displayMgmt ? 1 : 0)})
+                </span>
+                {nodes.length > 0 && (
+                    <PaneSearchInput
+                        value={searchText}
+                        onChange={setSearchText}
+                        placeholder="Tìm node, IP..."
+                        clearLabel="Xóa tìm kiếm máy chủ node"
+                    />
+                )}
+                <div className="inline-flex items-center gap-0.5 ml-auto">
                     {!backendOnline && (
                         <button
                             type="button"
@@ -112,103 +112,54 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                 </div>
             </div>
 
-            {!collapsed && (
-                <>
-                    {nodes.length > 0 && (
-                        <div className="px-1.5 py-1 bg-[var(--surface-sub)] border-b border-[var(--border-subtle)]">
-                            <div className="ops-search-box h-[23px] px-1.5">
-                                <Search size={11} color="var(--text-dim)" className="shrink-0" />
-                                <input
-                                    ref={searchInputRef}
-                                    className="ops-bare-input w-full bg-transparent text-[var(--text-primary)] text-[11px]"
-                                    value={searchText}
-                                    onChange={(e) => setSearchText(e.target.value)}
-                                    placeholder="Tìm node, IP..."
-                                />
-                                {searchText && (
-                                    <button
-                                        type="button"
-                                        className="ops-search-clear"
-                                        onClick={() => {
-                                            setSearchText('');
-                                            searchInputRef.current?.focus();
-                                        }}
-                                        title="Xóa từ khóa tìm kiếm"
-                                        aria-label="Xóa tìm kiếm máy chủ node"
-                                    >
-                                        <X size={11} />
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-                    )}
-                    <div className="max-h-[168px] overflow-y-auto overflow-x-hidden">
+            <div className={`rmx-grid-wrap ${paneHeight === null ? 'max-h-[168px]' : 'flex-1 min-h-0'}`}>
                         {nodes.length > 0 ? (
                             filteredNodes.length > 0 ? (
-                                <div className="flex flex-col min-w-0">
-                                    {filteredNodes.map((n) => {
-                                        const onNodeCount =
-                                            nodeParticipantCounts[n.name.trim().toLowerCase()] ??
-                                            (n.ip ? nodeParticipantCounts[n.ip.trim().toLowerCase()] : undefined) ??
-                                            0;
-                                        const loadPct = Math.max(0, Math.min(100, Math.round(n.mediaLoad)));
-                                        const loadStyle = getLoadStyle(
-                                            loadPct,
-                                            backendOnline,
-                                            Boolean(n.maintenance)
-                                        );
-                                        return (
-                                            <div
-                                                key={n.id}
-                                                className="flex items-center justify-between gap-1.5 min-w-0 px-2 py-1 border-b border-[var(--border-subtle)] hover:bg-[var(--surface-sub)]"
-                                                title={`${n.name} (${n.ip || '—'}) · ${n.role} · ${n.location} · ${onNodeCount} điểm cầu${n.maintenance ? ' · Đang bảo trì' : ''}`}
-                                            >
-                                                <div className="flex items-start gap-1.5 min-w-0 flex-1">
-                                                    <span className={`${loadStyle.dotClass} mt-1`} />
-                                                    <div className="flex flex-col min-w-0 leading-tight">
-                                                        <span className="text-[length:var(--text-xs)] font-semibold text-[var(--text-primary)] truncate">
-                                                            {n.name}
-                                                        </span>
-                                                        {n.ip && (
-                                                            <span className="ops-mono ops-tabular text-[length:var(--text-2xs)] text-[var(--text-dim)] truncate">
-                                                                {n.ip}
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                                <div className="flex flex-col items-end gap-0.5 shrink-0">
-                                                    <div className="flex items-center gap-1">
-                                                    <div className="ops-mcu-bar-track w-8 h-1 bg-[var(--surface-elevated)] overflow-hidden shrink-0">
-                                                        <div
-                                                            className="h-full transition-[width] duration-200"
-                                                            style={{
-                                                                width: `${loadPct}%`,
-                                                                backgroundColor: loadStyle.barColor,
-                                                            }}
-                                                        />
-                                                    </div>
-                                                    <span
-                                                        className="ops-tabular min-w-[28px] text-right text-[length:var(--text-xs)] font-semibold"
+                                <table className="rmx-grid">
+                                    <thead>
+                                        <tr>
+                                            <th>Display Name</th>
+                                            <th>IP Address</th>
+                                            <th>Load</th>
+                                            <th>Calls</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {filteredNodes.map((n) => {
+                                            const onNodeCount =
+                                                nodeParticipantCounts[n.name.trim().toLowerCase()] ??
+                                                (n.ip ? nodeParticipantCounts[n.ip.trim().toLowerCase()] : undefined) ??
+                                                0;
+                                            const loadPct = Math.max(0, Math.min(100, Math.round(n.mediaLoad)));
+                                            const loadStyle = getLoadStyle(
+                                                loadPct,
+                                                backendOnline,
+                                                Boolean(n.maintenance)
+                                            );
+                                            return (
+                                                <tr
+                                                    key={n.id}
+                                                    title={`${n.name} (${n.ip || '—'}) · ${n.role} · ${n.location} · ${onNodeCount} điểm cầu${n.maintenance ? ' · Đang bảo trì' : ''}`}
+                                                >
+                                                    <td>
+                                                        <div className="rmx-cell-inner">
+                                                            <span className={`${loadStyle.dotClass} shrink-0`} />
+                                                            <span className="rmx-cell-text">{n.name}</span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="ops-mono">{n.ip || '—'}</td>
+                                                    <td
+                                                        className="rmx-cell--num"
                                                         style={{ color: loadStyle.textColor }}
                                                     >
                                                         {loadPct}%
-                                                    </span>
-                                                    </div>
-                                                    <span
-                                                        className={`ops-tabular text-[length:var(--text-2xs)] whitespace-nowrap ${
-                                                            onNodeCount > 0
-                                                                ? 'text-[var(--text-secondary)] font-semibold'
-                                                                : 'text-[var(--text-dim)]'
-                                                        }`}
-                                                        title={`${onNodeCount} điểm cầu đang kết nối trên ${n.name}`}
-                                                    >
-                                                        {onNodeCount} điểm
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
+                                                    </td>
+                                                    <td className="rmx-cell--num">{onNodeCount}</td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
                             ) : (
                                 <div className="px-2 py-2.5 text-center text-[11px] text-[var(--text-muted)]">
                                     Không tìm thấy Node khớp.
@@ -223,8 +174,6 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                             </div>
                         )}
                     </div>
-                </>
-            )}
         </section>
     );
 };

@@ -10,9 +10,8 @@ import {
 import { opsApi } from '@/services';
 import { getErrorMessage } from '@/utils/formatters';
 
-const TH_CLASS =
-    'text-left px-2.5 py-2 bg-[var(--surface-sub)] text-[var(--text-muted)] border-b border-[var(--border-subtle)] whitespace-nowrap';
-const TD_CLASS = 'px-2.5 py-2 border-b border-[var(--border-subtle)] text-[var(--text-primary)]';
+const TH_CLASS = '';
+const TD_CLASS = '';
 
 type UserRow = UserInfo & { online: boolean };
 
@@ -200,8 +199,8 @@ export const UsersView: FC = () => {
             </div>
 
             {showMatrix && (
-                <div className="overflow-x-auto border border-[var(--border-subtle)]">
-                    <table className="w-full border-collapse text-[12px]">
+                <div className="overflow-x-auto">
+                    <table className="rmx-table">
                         <thead>
                             <tr>
                                 <th className={TH_CLASS}>Quyền hạn</th>
@@ -234,8 +233,8 @@ export const UsersView: FC = () => {
                 </div>
             )}
 
-            <div className="overflow-x-auto border border-[var(--border-subtle)]">
-                <table className="w-full border-collapse text-[12px]">
+            <div className="overflow-x-auto">
+                <table className="rmx-table">
                     <thead>
                         <tr>
                             <th className={TH_CLASS}>Tài khoản</th>

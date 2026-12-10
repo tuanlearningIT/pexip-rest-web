@@ -6,9 +6,8 @@ import { useOpsDirectory } from '@/context/OpsBackendContext';
 import { opsApi } from '@/services';
 import { formatRoleLabel, getErrorMessage } from '@/utils/formatters';
 
-const TH_CLASS =
-    'text-left px-2.5 py-2 bg-[var(--surface-sub)] text-[var(--text-muted)] border-b border-[var(--border-subtle)]';
-const TD_CLASS = 'px-2.5 py-[7px] border-b border-[var(--border-subtle)] text-[var(--text-primary)]';
+const TH_CLASS = '';
+const TD_CLASS = '';
 
 export const AddressBookAdminView: FC = () => {
     const { addressGroups, addressEntries } = useOpsDirectory();
@@ -201,8 +200,8 @@ export const AddressBookAdminView: FC = () => {
                 </div>
             )}
 
-            <div className="overflow-x-auto max-h-[340px] overflow-y-auto border border-[var(--border-subtle)]">
-                <table className="w-full border-collapse text-[12px]">
+            <div className="overflow-x-auto">
+                <table className="rmx-table">
                     <thead>
                         <tr>
                             <th className={TH_CLASS}>Tên đầu cuối</th>

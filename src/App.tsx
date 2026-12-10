@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { ENV_CONFIG } from '@/config/env';
 import { useOpsAuth, useOpsRoomStore } from '@/context/OpsBackendContext';
 import { LoginScreen } from '@/features/auth/LoginScreen';
-import { ClusterSidebar } from '@/features/cluster';
+import { BottomStatusBar, ClusterSidebar } from '@/features/cluster';
 import { useResizableSidebars } from '@/hooks/useResizableSidebars';
 import { useRoomTabs } from '@/hooks/useRoomTabs';
 import { useThemeMode } from '@/hooks/useThemeMode';
@@ -114,12 +114,24 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
 
     useEffect(() => {
         if (!isCompactViewport || !mobileLeftOpen) return;
+        window.dispatchEvent(new CustomEvent<'left' | 'right'>('ops:compact-drawer-open', { detail: 'left' }));
         const onKey = (e: KeyboardEvent) => {
             if (e.key === 'Escape') setMobileLeftOpen(false);
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
     }, [isCompactViewport, mobileLeftOpen]);
+
+    useEffect(() => {
+        if (!isCompactViewport) return;
+        const onOtherDrawerOpen = (e: Event) => {
+            if ((e as CustomEvent<'left' | 'right'>).detail === 'right') {
+                setMobileLeftOpen(false);
+            }
+        };
+        window.addEventListener('ops:compact-drawer-open', onOtherDrawerOpen);
+        return () => window.removeEventListener('ops:compact-drawer-open', onOtherDrawerOpen);
+    }, [isCompactViewport]);
 
     const {
         tabs,
@@ -418,6 +430,8 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                     })}
                 </main>
             </div>
+
+            <BottomStatusBar />
 
             {activeModule && (
                 <Suspense fallback={null}>

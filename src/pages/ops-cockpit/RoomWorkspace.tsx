@@ -260,12 +260,24 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
 
     useEffect(() => {
         if (!isCompactViewport || !compactRightOpen) return;
+        window.dispatchEvent(new CustomEvent<'left' | 'right'>('ops:compact-drawer-open', { detail: 'right' }));
         const onKey = (e: KeyboardEvent) => {
             if (e.key === 'Escape') setCompactRightOpen(false);
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
     }, [compactRightOpen, isCompactViewport]);
+
+    useEffect(() => {
+        if (!isCompactViewport) return;
+        const onOtherDrawerOpen = (e: Event) => {
+            if ((e as CustomEvent<'left' | 'right'>).detail === 'left') {
+                setCompactRightOpen(false);
+            }
+        };
+        window.addEventListener('ops:compact-drawer-open', onOtherDrawerOpen);
+        return () => window.removeEventListener('ops:compact-drawer-open', onOtherDrawerOpen);
+    }, [isCompactViewport]);
     const [pickedStandbyLayout, setPickedStandbyLayout] = useState<string | null>(null);
     const pendingStandbyLayoutRef = useRef<string | null>(null);
     const [isDragDialOver, setIsDragDialOver] = useState(false);
@@ -2063,7 +2075,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                             <>
                                 {workspaceMode === 'balanced' && (
                                     <div
-                                        className="ops-row-resizer"
+                                        className="ops-row-resizer ops-row-resizer--grip"
                                         role="separator"
                                         aria-orientation="horizontal"
                                         aria-label="Kéo để thay đổi chiều cao sân khấu và danh sách Điểm cầu"
@@ -2075,7 +2087,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                         }}
                                     />
                                 )}
-                                <section className="ops-panel min-w-0 flex flex-col shrink-0 flex-1 min-h-[180px] overflow-y-auto">
+                                <section className="ops-panel min-w-0 flex flex-col shrink-0 flex-1 min-h-[180px] overflow-hidden">
                                     <div className="ops-workbench-tabs" role="tablist">
                                         <button
                                             type="button"
@@ -2114,7 +2126,11 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                         )}
                                     </div>
 
-                                    <div className="px-2 py-1.5">
+                                    <div
+                                        className={`px-2 py-1.5 flex-1 min-h-0 flex flex-col ${
+                                            workbenchTab === 'participants' ? 'overflow-hidden' : 'overflow-y-auto'
+                                        }`}
+                                    >
                                         {workbenchTab === 'participants' && (
                                             <ParticipantGroupPanel
                                                 embedded

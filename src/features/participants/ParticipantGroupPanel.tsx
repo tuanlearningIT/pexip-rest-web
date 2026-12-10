@@ -653,8 +653,8 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     }
 
     const bodyNode = (
-        <div className={`flex flex-col gap-1.5 ${embedded ? 'mt-0' : 'mt-2'}`}>
-            <div className="flex items-center gap-1.5 flex-wrap">
+        <div className={`flex flex-col gap-1.5 ${embedded ? 'flex-1 min-h-0 mt-0' : 'mt-2'}`}>
+            <div className="flex items-center gap-1.5 flex-wrap shrink-0">
                 {canControl && (
                     <BatchActionsBar
                         busy={busy}
@@ -773,12 +773,8 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
             <div
                 ref={tableWrapRef}
                 onScroll={isVirtualized ? handleTableScroll : undefined}
-                className="rmx-table-wrap overflow-y-auto"
-                style={{
-                    maxHeight: embedded
-                        ? 'clamp(260px, calc(54vh / var(--ui-zoom, 1)), 600px)'
-                        : 'calc(50vh / var(--ui-zoom, 1))',
-                }}
+                className={`rmx-table-wrap overflow-y-auto ${embedded ? 'flex-1 min-h-0' : ''}`}
+                style={embedded ? undefined : { maxHeight: 'calc(50vh / var(--ui-zoom, 1))' }}
             >
                 <table className="rmx-table" aria-label="Bảng điểm cầu trong phòng họp">
                     <thead>

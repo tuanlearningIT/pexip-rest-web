@@ -1,9 +1,15 @@
 import { memo, useEffect, useMemo, useRef, useState, type FC } from 'react';
-import { Bell, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Bell, CheckCircle2, Trash2, X } from 'lucide-react';
 import { LOAD_THRESHOLDS } from '@/constants/layout';
 import { useOpsAlerts, useOpsAuth, useOpsInfra } from '@/context/OpsBackendContext';
 import { Z_INDEX } from '@/styles/zIndex';
 import { formatTimeVi } from '@/utils/formatters';
+
+function getAlertBorderColor(level: string): string {
+    if (level === 'error') return 'var(--status-danger)';
+    if (level === 'warning') return 'var(--status-warning)';
+    return 'var(--status-success)';
+}
 
 interface AlertsIconTriggerProps {
     onJumpToConference?: (conferenceId: string) => void;
@@ -86,7 +92,7 @@ const AlertsIconTriggerComponent: FC<AlertsIconTriggerProps> = ({
                 >
                     <div className="flex items-center justify-between gap-2">
                         <strong className="text-xs text-[var(--text-primary)]">
-                            Nhật ký Cảnh báo Hệ thống ({alerts.length})
+                            Thông báo hệ thống ({alerts.length})
                         </strong>
                         <div className="flex gap-1">
                             {alerts.length > 0 && (
@@ -123,17 +129,10 @@ const AlertsIconTriggerComponent: FC<AlertsIconTriggerProps> = ({
                                             setShowAlerts(false);
                                         }
                                     }}
-                                    className={`flex items-center gap-2 px-2 py-1.5 bg-[var(--surface-sub)] border-l-2 ${
+                                    className={`flex items-center gap-2 px-2 py-1.5 bg-[var(--surface-sub)] border-l-[3px] ${
                                         a.conferenceId ? 'cursor-pointer' : 'cursor-default'
                                     }`}
-                                    style={{
-                                        borderLeftColor:
-                                            a.level === 'error'
-                                                ? 'var(--status-danger)'
-                                                : a.level === 'warning'
-                                                    ? 'var(--status-warning)'
-                                                    : 'var(--status-info)',
-                                    }}
+                                    style={{ borderLeftColor: getAlertBorderColor(a.level) }}
                                 >
                                     <span className="ops-mono ops-tabular text-[10.5px] text-[var(--text-dim)] shrink-0">
                                         {formatTimeVi(new Date(a.time))}
@@ -153,7 +152,7 @@ const AlertsIconTriggerComponent: FC<AlertsIconTriggerProps> = ({
 
 export const AlertsIconTrigger = memo(AlertsIconTriggerComponent);
 
-const TopbarStatusPillsComponent: FC = () => {
+const BottomStatusBarComponent: FC = () => {
     const { backendOnline } = useOpsAuth();
     const { platforms, license } = useOpsInfra();
     const { wsConnected } = useOpsAlerts();
@@ -165,65 +164,74 @@ const TopbarStatusPillsComponent: FC = () => {
             ),
         [platforms]
     );
+
     const licPct =
         license.portsTotal > 0
             ? Math.min(100, Math.round((license.portsUsed / license.portsTotal) * 100))
             : 0;
+    const licDanger = licPct > LOAD_THRESHOLDS.licenseDangerPct;
+    const licWarning = !licDanger && licPct > LOAD_THRESHOLDS.warningPct;
 
     if (!backendOnline) {
         return (
-            <div className="flex items-center justify-start gap-1.5 min-w-0 shrink overflow-hidden">
-                <span className="inline-flex items-center gap-1.5 h-6 px-2 text-[length:var(--text-xs)] font-medium whitespace-nowrap border border-[var(--border-subtle)] bg-[var(--surface-sub)] text-[var(--text-secondary)]">
+            <footer
+                className="h-6 px-2 bg-[var(--surface-sub)] border-t border-[var(--border-default)] flex items-center justify-end gap-2 text-[11px] text-[var(--text-secondary)] shrink-0 select-none overflow-x-auto"
+                aria-label="Thanh trạng thái hệ thống"
+            >
+                <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
                     <span className="ops-dot ops-dot--sm ops-dot--disconnected" />
                     <span>Chế độ Standalone</span>
-                </span>
-            </div>
+                </div>
+            </footer>
         );
     }
 
-    const licDanger = licPct > LOAD_THRESHOLDS.licenseDangerPct;
-    const sysAlert = !wsConnected || hasHighLoad;
+    const barColor = licDanger
+        ? 'var(--status-danger)'
+        : licWarning
+            ? 'var(--status-warning)'
+            : 'var(--status-success)';
 
     return (
-        <div className="flex items-center justify-start gap-1.5 min-w-0 shrink overflow-hidden">
+        <footer
+            className="h-6 px-2 bg-[var(--surface-sub)] border-t border-[var(--border-default)] flex items-center justify-end gap-3 text-[11px] text-[var(--text-primary)] shrink-0 select-none overflow-x-auto"
+            aria-label="Thanh trạng thái hệ thống"
+        >
             {license.portsTotal > 0 && (
-                <span
-                    className={`ops-hide-tablet ops-tabular inline-flex items-center gap-1.5 h-6 px-2 text-[length:var(--text-xs)] font-medium whitespace-nowrap border ${
-                        licDanger
-                            ? 'bg-[var(--badge-red-bg)] border-[var(--badge-red-border)] text-[var(--badge-red-text)]'
-                            : 'bg-[var(--surface-sub)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
-                    }`}
+                <div
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap"
                     title={`Giấy phép sử dụng: ${license.portsUsed}/${license.portsTotal} cổng (${licPct}%)`}
                 >
                     <span className="text-[var(--text-muted)]">Cổng:</span>
-                    <strong className="text-[var(--text-primary)]">
-                        {license.portsUsed}/{license.portsTotal}
-                    </strong>
-                </span>
+                    <div className="relative w-20 h-[16px] bg-[var(--surface-panel)] border border-[var(--border-default)] flex items-center justify-center overflow-hidden">
+                        <div
+                            className="absolute left-0 top-0 bottom-0 transition-[width] duration-200 opacity-30"
+                            style={{ width: `${licPct}%`, backgroundColor: barColor }}
+                        />
+                        <span className="ops-tabular relative z-[1] text-[10.5px] font-bold text-[var(--text-primary)]">
+                            {license.portsUsed} / {license.portsTotal}
+                        </span>
+                    </div>
+                </div>
             )}
 
-            <span
-                className={`inline-flex items-center gap-1.5 h-6 px-2 text-[length:var(--text-xs)] font-medium whitespace-nowrap border ${
-                    sysAlert
-                        ? 'bg-[var(--badge-red-bg)] border-[var(--badge-red-border)] text-[var(--badge-red-text)]'
-                        : 'bg-[var(--surface-sub)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
-                }`}
+            <div
+                className="inline-flex items-center gap-1 whitespace-nowrap"
                 title={
                     wsConnected
                         ? 'WebSocket đang đồng bộ thời gian thực'
                         : 'Mất kết nối WebSocket tới máy chủ điều hành'
                 }
             >
-                <span
-                    className={`ops-dot ops-dot--sm ${
-                        !wsConnected
-                            ? 'ops-dot--error'
-                            : hasHighLoad
-                                ? 'ops-dot--warning'
-                                : 'ops-dot--connected'
-                    }`}
-                />
-                <span className="ops-hide-mobile text-[var(--text-muted)]">Hệ thống:</span>
+                {!wsConnected || hasHighLoad ? (
+                    <AlertTriangle
+                        size={12}
+                        className={!wsConnected ? 'text-[var(--status-danger)]' : 'text-[var(--status-warning)]'}
+                    />
+                ) : (
+                    <CheckCircle2 size={12} className="text-[var(--status-success)]" />
+                )}
+                <span className="text-[var(--text-muted)]">Hệ thống:</span>
                 <strong
                     className={
                         !wsConnected
@@ -235,9 +243,10 @@ const TopbarStatusPillsComponent: FC = () => {
                 >
                     {!wsConnected ? 'Mất kết nối' : hasHighLoad ? 'Tải cao' : 'Ổn định'}
                 </strong>
-            </span>
-        </div>
+            </div>
+        </footer>
     );
 };
 
-export const TopbarStatusPills = memo(TopbarStatusPillsComponent);
+export const BottomStatusBar = memo(BottomStatusBarComponent);
+export const TopbarStatusPills = BottomStatusBar;

@@ -23,6 +23,21 @@ export const STAGE_RESIZE_BOUNDS = {
     maxHeight: 520,
 } as const;
 
+/** Vertical pane splitters inside sidebars (MCUS / Conferences / Giám sát / Danh bạ). */
+export const PANE_RESIZE_BOUNDS = {
+    minHeight: 60,
+    maxHeight: 2000,
+    siblingReserve: 80,
+} as const;
+
+/** Hierarchy tree column inside Address Book drawer. */
+export const HIERARCHY_RESIZE_BOUNDS = {
+    defaultWidth: 104,
+    minWidth: 48,
+    maxWidth: 260,
+    siblingReserve: 60,
+} as const;
+
 export const LOAD_THRESHOLDS = {
     warningPct: 55,
     criticalPct: 80,

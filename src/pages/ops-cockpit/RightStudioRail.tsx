@@ -1,14 +1,17 @@
 import { memo, useState, type FC } from 'react';
-import { BookUser, Captions, Monitor, X } from 'lucide-react';
+import { Captions, Monitor, X } from 'lucide-react';
 import type { DialTarget } from '@contracts/cluster';
+import { PaneRowResizer } from '@/components/PaneRowResizer';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
 import { AddressBookDrawer } from '@/features/addressbook/AddressBookDrawer';
 import { LiveMonitorPanel } from '@/features/monitor/LiveMonitorPanel';
 import { LiveTranscriptPanel } from '@/features/monitor/LiveTranscriptPanel';
 import type { LiveMonitorStatus } from '@/hooks/usePexipLiveMonitor';
-import { useViewportTier } from '@/hooks/useViewportTier';
+import { useResizablePaneHeight } from '@/hooks/useResizablePaneHeight';
 import type { PexipParticipant } from '@/types/layout';
 import type { ActivePresenterInfo } from '@/types/pexip';
+
+const MONITOR_PANE_HEIGHT_KEY = 'pexip_ops_right_monitor_pane_h_v1';
 
 interface RightStudioRailProps {
     onCloseRail: () => void;
@@ -60,8 +63,14 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
     onStartTemplate,
 }) => {
     const { addressGroups, addressEntries, templates, registrations } = useOpsDirectory();
-    const { isCompactViewport } = useViewportTier();
     const [topTab, setTopTab] = useState<'monitor' | 'transcript'>('monitor');
+    const {
+        paneRef: topPaneRef,
+        height: topPaneHeight,
+        startResize: startResizeTopPane,
+        resetHeight: resetTopPaneHeight,
+    } = useResizablePaneHeight<HTMLDivElement>({ storageKey: MONITOR_PANE_HEIGHT_KEY });
+    const topPaneStyle = topPaneHeight !== null ? { height: topPaneHeight } : undefined;
 
     const showMonitor = topTab === 'monitor' || !backendOnline;
     const showTranscript = backendOnline && topTab === 'transcript';
@@ -69,72 +78,70 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
     return (
         <aside className="cockpit-right" aria-label="Giám sát trực tiếp và Danh bạ">
             {backendOnline ? (
-                <div className="flex items-center gap-1 p-1.5 pb-1 bg-[var(--surface-sub)] border-b border-[var(--border-subtle)] shrink-0">
-                    <div className="ops-segmented flex-1">
+                <div className="flex items-center gap-1 p-0.5 bg-[var(--surface-sub)] border-b border-[var(--border-subtle)] shrink-0 min-w-0">
+                    <div className="ops-segmented flex-1 min-w-0">
                         <button
                             type="button"
                             onClick={() => setTopTab('monitor')}
-                            className={`ops-segmented__btn flex-1 text-[length:var(--text-xs)] px-1.5 py-[3px] gap-1 inline-flex items-center justify-center${
+                            title="Giám sát"
+                            className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1.5 py-[2px] gap-1 inline-flex items-center justify-center overflow-hidden${
                                 topTab === 'monitor' ? ' ops-segmented__btn--active' : ''
                             }`}
                         >
-                            <Monitor size={12} />
-                            <span>Giám sát</span>
+                            <Monitor size={11} className="shrink-0" />
+                            <span className="truncate">Giám sát</span>
                             {liveMonitorStatus === 'live' && (
-                                <span className="ops-dot ops-dot--sm ops-dot--connected" />
+                                <span className="ops-dot ops-dot--sm ops-dot--connected shrink-0" />
                             )}
                         </button>
                         <button
                             type="button"
                             onClick={() => setTopTab('transcript')}
-                            className={`ops-segmented__btn flex-1 text-[length:var(--text-xs)] px-1.5 py-[3px] gap-1 inline-flex items-center justify-center${
+                            title="Transcript"
+                            className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1.5 py-[2px] gap-1 inline-flex items-center justify-center overflow-hidden${
                                 topTab === 'transcript' ? ' ops-segmented__btn--active' : ''
                             }`}
                         >
-                            <Captions size={11} />
-                            <span>Transcript</span>
+                            <Captions size={11} className="shrink-0" />
+                            <span className="truncate">Transcript</span>
                         </button>
                     </div>
-                    {isCompactViewport && (
-                        <button
+                    <button
                             type="button"
                             onClick={onCloseRail}
-                            className="ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] border-0"
+                            className="ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] border-0 shrink-0"
                             title="Đóng bảng Giám sát & Danh bạ"
                             aria-label="Đóng bảng Giám sát và Danh bạ"
                         >
                             <X size={13} />
                         </button>
-                    )}
                 </div>
             ) : (
                 <div className="rmx-pane-header">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                        <Monitor size={12} />
-                        <span>Giám sát trực tiếp</span>
-                    </div>
-                    {isCompactViewport && (
-                        <button
+                    <span className="whitespace-nowrap">Giám sát trực tiếp</span>
+                    <button
                             type="button"
                             onClick={onCloseRail}
-                            className="ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] border-0"
+                            className="ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] border-0 shrink-0"
                             title="Đóng bảng Giám sát"
                             aria-label="Đóng bảng Giám sát"
                         >
                             <X size={13} />
                         </button>
-                    )}
                 </div>
             )}
 
             {/* Giữ LiveMonitorPanel luôn mounted để không ngắt WebRTC khi chuyển tab */}
             <div
-                className={`border-b border-[var(--border-subtle)] shrink-0 bg-[var(--surface-panel)] ${
-                    showMonitor ? 'block' : 'hidden'
+                ref={showMonitor ? topPaneRef : undefined}
+                style={topPaneStyle}
+                className={`shrink-0 overflow-hidden bg-[var(--surface-panel)] ${
+                    showMonitor ? 'flex flex-col' : 'hidden'
                 }`}
             >
                 <LiveMonitorPanel
                     embedded
+                    fillHeight={topPaneHeight !== null}
                     connected={isConnected}
                     conferenceAlias={conferenceAlias}
                     isRoomActiveOnCluster={isRoomActiveOnCluster}
@@ -150,8 +157,10 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
 
             {backendOnline && (
                 <div
-                    className={`border-b border-[var(--border-subtle)] shrink-0 bg-[var(--surface-panel)] ${
-                        showTranscript ? 'block' : 'hidden'
+                    ref={showTranscript ? topPaneRef : undefined}
+                    style={topPaneStyle}
+                    className={`shrink-0 overflow-hidden bg-[var(--surface-panel)] ${
+                        showTranscript ? 'flex flex-col' : 'hidden'
                     }`}
                 >
                     <LiveTranscriptPanel
@@ -159,18 +168,19 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                         participants={participants}
                         recorderEnabled={recorderEnabled}
                         canControl={canControl}
+                        fillHeight={topPaneHeight !== null}
                     />
                 </div>
             )}
 
+            <PaneRowResizer
+                label="Kéo để đổi chiều cao khung Giám sát"
+                onPointerDown={startResizeTopPane}
+                onReset={resetTopPaneHeight}
+            />
+
             {backendOnline && (
-                <div className="flex-1 basis-0 min-h-[180px] flex flex-col overflow-hidden bg-[var(--surface-panel)]">
-                    <div className="rmx-pane-header">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                            <BookUser size={12} />
-                            <span className="truncate">Danh bạ &amp; Mẫu họp</span>
-                        </div>
-                    </div>
+                <div className="flex-1 basis-0 min-h-[60px] flex flex-col overflow-hidden bg-[var(--surface-panel)]">
                     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
                         <AddressBookDrawer
                             embedded

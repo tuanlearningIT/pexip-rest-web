@@ -583,6 +583,21 @@
   flex-shrink: 0;
 }
 
+.rmx-pane-header--wrap {
+  height: auto;
+  min-height: 26px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.rmx-pane-search {
+  flex: 1 1 90px;
+  min-width: 0;
+  height: 20px;
+}
+
 .rmx-pane-header--crimson {
   background: var(--rmx-pane-head-accent);
   color: var(--rmx-pane-head-accent-fg);
@@ -629,15 +644,13 @@
 .rmx-table-wrap {
   width: 100%;
   overflow-x: auto;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  background-color: var(--surface-panel);
+  background-color: var(--table-body-bg);
 }
 
 .rmx-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   text-align: left;
 }
 
@@ -645,31 +658,32 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  background-color: var(--rmx-table-head-bg);
-  color: var(--text-muted);
+  height: 22px;
+  background: var(--table-head-bg);
+  color: var(--table-head-fg);
   font-size: var(--text-xs);
-  font-weight: 600;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border-default);
+  font-weight: 400;
+  padding: 0 6px;
+  border: 1px solid var(--table-head-border);
   white-space: nowrap;
   user-select: none;
 }
 
 .rmx-table tbody tr {
-  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--table-body-bg);
   transition: background-color 0.1s ease;
 }
 
 .rmx-table tbody tr:nth-child(even) {
-  background-color: var(--rmx-table-stripe);
+  background-color: var(--table-body-bg);
 }
 
 .rmx-table tbody tr:hover {
-  background-color: var(--surface-row-hover);
+  background-color: var(--table-row-hover);
 }
 
 .rmx-table tbody tr.rmx-row--selected {
-  background-color: var(--rmx-table-row-selected);
+  background-color: var(--table-row-selected);
 }
 
 .rmx-table tbody tr.rmx-row--speaking {
@@ -685,9 +699,81 @@
 }
 
 .rmx-table tbody td {
-  padding: 5px 8px;
+  padding: 2px 6px;
   vertical-align: middle;
-  color: var(--text-primary);
+  border: 0;
+  border-bottom: 1px solid var(--table-row-border);
+  color: var(--table-body-fg);
+}
+
+/* Dense single-line grid (RMX Manager style): every cell stays on one line */
+.rmx-grid-wrap {
+  width: 100%;
+  overflow: auto;
+  background-color: var(--table-body-bg);
+}
+
+.rmx-grid {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+  font-size: var(--text-xs);
+}
+
+.rmx-grid th,
+.rmx-grid td {
+  height: 22px;
+  padding: 0 6px;
+  white-space: nowrap;
+  text-align: left;
+  vertical-align: middle;
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--table-body-fg);
+  border: 0;
+}
+
+.rmx-grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--table-head-bg);
+  color: var(--table-head-fg);
+  border: 1px solid var(--table-head-border);
+  user-select: none;
+}
+.rmx-grid tbody tr {
+  cursor: pointer;
+}
+
+.rmx-grid tbody td {
+  border-bottom: 1px solid var(--table-row-border);
+}
+
+.rmx-grid tbody tr:hover {
+  background-color: var(--table-row-hover);
+}
+
+.rmx-grid tbody tr.rmx-row--selected {
+  background-color: var(--table-row-selected);
+}
+
+.rmx-grid td.rmx-cell--num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.rmx-grid .rmx-cell-inner {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.rmx-grid .rmx-cell-text {
+  white-space: nowrap;
 }
 
 .rmx-tree-group {

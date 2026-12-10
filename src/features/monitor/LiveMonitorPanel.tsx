@@ -1,7 +1,5 @@
 import { memo, useEffect, useRef, useState, type FC } from 'react';
 import {
-    ChevronDown,
-    ChevronRight,
     Maximize2,
     Monitor,
     MonitorPlay,
@@ -16,6 +14,7 @@ import type { ActivePresenterInfo } from '@/types/pexip';
 
 interface LiveMonitorPanelProps {
     embedded?: boolean;
+    fillHeight?: boolean;
     connected: boolean;
     conferenceAlias?: string;
     isRoomActiveOnCluster?: boolean;
@@ -33,6 +32,7 @@ const FRAME_ICON_BTN_CLASS =
 
 const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
     embedded = false,
+    fillHeight = false,
     connected,
     conferenceAlias = '',
     isRoomActiveOnCluster = false,
@@ -46,7 +46,6 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
 }) => {
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const [audioMuted, setAudioMuted] = useState(true);
-    const [collapsed, setCollapsed] = useState(false);
     // Lưu presenterKey nếu người vận hành chủ động bấm xem lại Camera trong khi có trình chiếu
     const [cameraOverrideKey, setCameraOverrideKey] = useState<string | null>(null);
 
@@ -93,21 +92,14 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                     : 'text-[var(--text-muted)]';
 
     const content = (
-        <div className="flex flex-col gap-[5px]">
-            <div className="overflow-hidden border-0 bg-[var(--surface-media)]">
-                <div className="flex items-center justify-between gap-1.5 h-7 px-2 text-[11px] font-semibold text-[var(--rmx-brandbar-fg)] bg-[var(--rmx-brandbar-bg)] border-b border-[var(--rmx-brandbar-border)]">
-                    <button
-                        type="button"
-                        onClick={() => setCollapsed((v) => !v)}
-                        className="inline-flex items-center gap-[5px] border-0 bg-transparent text-inherit text-[11px] font-bold p-0 cursor-pointer min-w-0 overflow-hidden"
-                        aria-expanded={!collapsed}
-                        title={collapsed ? 'Mở rộng khung Giám sát trực tiếp' : 'Thu gọn khung Giám sát trực tiếp'}
-                    >
-                        {collapsed ? (
-                            <ChevronRight size={12} className="shrink-0" />
-                        ) : (
-                            <ChevronDown size={12} className="shrink-0" />
-                        )}
+        <div className={`flex flex-col gap-[5px] ${fillHeight ? 'h-full min-h-0' : ''}`}>
+            <div
+                className={`overflow-hidden border-0 bg-[var(--surface-media)] ${
+                    fillHeight ? 'flex-1 min-h-0 flex flex-col' : ''
+                }`}
+            >
+                <div className="flex items-center justify-between gap-1.5 h-7 px-2 shrink-0 text-[11px] font-semibold text-[var(--rmx-brandbar-fg)] bg-[var(--rmx-brandbar-bg)] border-b border-[var(--rmx-brandbar-border)]">
+                    <div className="inline-flex items-center gap-[5px] text-[11px] font-bold min-w-0 overflow-hidden">
                         <span
                             aria-hidden="true"
                             className={
@@ -123,7 +115,7 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                             }
                         />
                         <span className="truncate">Giám sát trực tiếp</span>
-                    </button>
+                    </div>
                     <div className="inline-flex items-center gap-[3px] shrink-0">
                         {isActive && hasPresentationTrack && (
                             <button
@@ -162,7 +154,7 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                         </button>
                         <button
                             type="button"
-                            disabled={!isActive || collapsed}
+                            disabled={!isActive}
                             onClick={() =>
                                 void videoRef.current?.requestFullscreen?.()?.catch(() => undefined)
                             }
@@ -174,7 +166,7 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                     </div>
                 </div>
 
-                <div className={collapsed ? 'hidden' : 'block'}>
+                <div className={fillHeight ? 'flex-1 min-h-0 flex flex-col' : 'block'}>
                     {isActive ? (
                         <video
                             ref={videoRef}
@@ -184,12 +176,18 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                             onDoubleClick={() =>
                                 void videoRef.current?.requestFullscreen?.()?.catch(() => undefined)
                             }
-                            className="w-full aspect-video h-auto max-h-[260px] object-contain block bg-[var(--surface-video)] cursor-zoom-in"
+                            className={
+                                fillHeight
+                                    ? 'w-full flex-1 min-h-0 object-contain block bg-[var(--surface-video)] cursor-zoom-in'
+                                    : 'w-full aspect-video h-auto max-h-[260px] object-contain block bg-[var(--surface-video)] cursor-zoom-in'
+                            }
                             title="Nháy đúp để phóng to toàn màn hình"
                         />
                     ) : (
                         <div
-                            className="w-full box-border min-h-[148px] flex flex-col items-center justify-center gap-1.5 px-3 py-3.5 text-center"
+                            className={`w-full box-border flex flex-col items-center justify-center gap-1.5 px-3 py-2 text-center overflow-hidden ${
+                                fillHeight ? 'flex-1 min-h-0' : 'min-h-[148px] py-3.5'
+                            }`}
                             style={{
                                 background:
                                     'radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--accent-primary) 10%, var(--surface-media)) 0%, var(--surface-media) 78%)',
@@ -219,7 +217,7 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                         </div>
                     )}
 
-                    <div className="flex items-center gap-[5px] h-[30px] px-[7px] bg-[var(--surface-panel)] border-t border-[var(--border-subtle)]">
+                    <div className="flex items-center gap-[5px] h-[30px] shrink-0 px-[7px] bg-[var(--surface-panel)] border-t border-[var(--border-subtle)]">
                         <span
                             className={`text-[10.5px] font-semibold flex-1 min-w-0 truncate ${statusColorClass}`}
                             title={statusLabel}
@@ -254,7 +252,7 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
             </div>
 
             {error && (
-                <div className="px-2 py-[5px] bg-[var(--badge-red-bg)] border border-[var(--badge-red-border)] text-[var(--badge-red-text)] text-[11px]">
+                <div className="px-2 py-[5px] shrink-0 bg-[var(--badge-red-bg)] border border-[var(--badge-red-border)] text-[var(--badge-red-text)] text-[11px]">
                     {error}
                 </div>
             )}

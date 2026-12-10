@@ -13,10 +13,8 @@ import type { ScheduledMeeting } from '@contracts/cluster';
 import { opsApi } from '@/services';
 import { getErrorMessage } from '@/utils/formatters';
 
-const TH_CLASS =
-    'text-left px-3 py-2 bg-[var(--surface-sub)] text-[var(--text-secondary)] text-xs font-semibold border-b border-[var(--border-subtle)] sticky top-0 z-[1] whitespace-nowrap';
-const TD_CLASS =
-    'px-3 py-2.5 border-b border-[var(--border-subtle)] text-[var(--text-primary)] align-top';
+const TH_CLASS = '';
+const TD_CLASS = 'align-top';
 
 const SCHEDULE_STATUS_LABELS: Record<ScheduledMeeting['status'], string> = {
     scheduled: 'Đã lên lịch',
@@ -215,8 +213,8 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar }) => {
             )}
 
             {/* Schedules Table */}
-            <div className="flex-1 min-h-[260px] overflow-auto border border-[var(--border-subtle)] bg-[var(--surface-panel)]">
-                <table className="w-full border-collapse text-xs">
+            <div className="flex-1 min-h-[260px] overflow-auto bg-[var(--table-body-bg)]">
+                <table className="rmx-table">
                     <thead>
                         <tr>
                             <th className={TH_CLASS}>Tên cuộc họp</th>

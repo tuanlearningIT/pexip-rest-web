@@ -17,9 +17,8 @@ const HOST_VIEW_OPTIONS = [
     ['ac', 'Adaptive Composition (ac)'],
 ] as const;
 
-const TH_CLASS =
-    'text-left px-2.5 py-2 bg-[var(--surface-sub)] text-[var(--text-muted)] border-b border-[var(--border-subtle)] sticky top-0';
-const TD_CLASS = 'px-2.5 py-2 border-b border-[var(--border-subtle)] text-[var(--text-primary)]';
+const TH_CLASS = '';
+const TD_CLASS = '';
 
 const HOST_VIEW_LABEL_MAP = new Map<string, string>(HOST_VIEW_OPTIONS);
 
@@ -213,8 +212,8 @@ export const VmrManagerView: FC = () => {
                 </div>
             )}
 
-            <div className="overflow-x-auto max-h-[380px] overflow-y-auto border border-[var(--border-subtle)]">
-                <table className="w-full border-collapse text-[12px]">
+            <div className="overflow-x-auto">
+                <table className="rmx-table">
                     <thead>
                         <tr>
                             <th className={TH_CLASS}>Tên VMR</th>

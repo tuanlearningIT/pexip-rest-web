@@ -136,7 +136,7 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
 
     return (
         <div
-            className="relative flex items-center justify-between gap-x-2 gap-y-1 px-2.5 py-1 min-h-[var(--cmdbar-h)] border-b border-[var(--border-subtle)] bg-[var(--surface-panel)] shrink-0 flex-wrap"
+            className="ops-cmd-strip relative flex items-center justify-between gap-x-2 gap-y-1 px-2.5 py-1 min-h-[var(--cmdbar-h)] border-b border-[var(--border-subtle)] bg-[var(--surface-panel)] shrink-0 flex-wrap"
             style={{ zIndex: Z_INDEX.bar }}
         >
             {/* Trái: Tab phòng họp */}
@@ -161,7 +161,7 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                 ) : (
                                     <Play size={12} />
                                 )}
-                                <span>{isConnecting ? 'Đang bật phòng...' : 'Bật phòng'}</span>
+                                <span className="ops-cmd-label">{isConnecting ? 'Đang bật phòng...' : 'Bật phòng'}</span>
                             </button>
                         ) : isConnecting ? (
                             <span
@@ -169,7 +169,7 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                 style={{ height: 'var(--ctrl-sm)', padding: '0 8px', gap: 5 }}
                             >
                                 <Loader2 size={12} className="ops-spin" />
-                                <span>Đang kết nối...</span>
+                                <span className="ops-cmd-label">Đang kết nối...</span>
                             </span>
                         ) : null}
                         <button
@@ -193,8 +193,9 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                             onClick={onOpenInvite}
                             className="ops-btn ops-btn--sm ops-btn--primary"
                             title="Mời điểm cầu (Ctrl+I)"
+                            aria-label="Mời điểm cầu"
                         >
-                            <UserPlus size={12} /> Mời
+                            <UserPlus size={12} /> <span className="ops-cmd-label">Mời</span>
                         </button>
 
                         <button
@@ -203,9 +204,10 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                             onClick={() => onToggleLock(!isLocked)}
                             className={`ops-btn ops-btn--sm ${isLocked ? 'ops-btn--amber' : ''}`}
                             title={isLocked ? 'Phòng đang khóa — bấm để mở khóa' : 'Khóa phòng họp'}
+                            aria-label={isLocked ? 'Mở khóa phòng họp' : 'Khóa phòng họp'}
                         >
                             {isLocked ? <Lock size={12} /> : <LockOpen size={12} />}
-                            <span>{isLocked ? 'Đã khóa' : 'Khóa'}</span>
+                            <span className="ops-cmd-label">{isLocked ? 'Đã khóa' : 'Khóa'}</span>
                         </button>
 
                         <button
@@ -214,9 +216,10 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                             onClick={() => onToggleMuteGuests(!guestsMuted)}
                             className={`ops-btn ops-btn--sm ${guestsMuted ? 'ops-btn--amber' : ''}`}
                             title={guestsMuted ? 'Đang tắt tiếng tất cả Guest — bấm để mở lại' : 'Tắt tiếng tất cả Guest'}
+                            aria-label={guestsMuted ? 'Mở tiếng tất cả Guest' : 'Tắt tiếng tất cả Guest'}
                         >
                             {guestsMuted ? <MicOff size={12} /> : <Mic size={12} />}
-                            <span>{guestsMuted ? 'Mở khách' : 'Tắt khách'}</span>
+                            <span className="ops-cmd-label">{guestsMuted ? 'Mở khách' : 'Tắt khách'}</span>
                         </button>
 
                         {backendOnline && (
@@ -225,6 +228,7 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                 disabled={busy || (!isRecActive && !recorderEnabled)}
                                 onClick={isRecActive ? onStopRecording : onStartRecording}
                                 className={`ops-btn ops-btn--sm ${isRecActive ? 'ops-btn--danger' : ''}`}
+                                aria-label={isRecActive ? 'Dừng ghi hình' : 'Bắt đầu ghi hình REC'}
                                 title={
                                     !recorderEnabled && !isRecActive
                                         ? 'Chưa cấu hình RECORDER_URL / RECORDER_API_TOKEN'
@@ -236,7 +240,7 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                 {isRecActive ? (
                                     <>
                                         <Square size={10} />
-                                        <span>
+                                        <span className="ops-cmd-label">
                                             {recording?.status === 'starting'
                                                 ? 'Đang gọi REC...'
                                                 : recording?.status === 'reconnecting'
@@ -248,7 +252,7 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                 ) : (
                                     <>
                                         <CircleDot size={12} color="var(--status-danger)" />
-                                        <span>REC</span>
+                                        <span className="ops-cmd-label">REC</span>
                                     </>
                                 )}
                             </button>
@@ -261,8 +265,9 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                 onClick={() => setConfirmEnd(true)}
                                 className="ops-btn ops-btn--sm ops-btn--red-soft"
                                 title="Ngắt toàn bộ điểm cầu & kết thúc cuộc họp"
+                                aria-label="Kết thúc cuộc họp"
                             >
-                                <PhoneOff size={12} /> Kết thúc
+                                <PhoneOff size={12} /> <span className="ops-cmd-label">Kết thúc</span>
                             </button>
                         ) : (
                             <span ref={confirmEndRef} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>

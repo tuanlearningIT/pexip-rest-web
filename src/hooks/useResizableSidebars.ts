@@ -7,14 +7,14 @@ const RIGHT_WIDTH_KEY = 'pexip_ops_right_rail_w_v1';
 export const DEFAULT_LEFT_RAIL_W = 204;
 export const DEFAULT_RIGHT_RAIL_W = 228;
 
-/** Matches .cockpit-left--collapsed (46px width + 6px margin-right) */
-const COLLAPSED_LEFT_W = 52;
-const MIN_LEFT_W = 184;
-const MAX_LEFT_W = 360;
-const MIN_RIGHT_W = 212;
-const MAX_RIGHT_W = 440;
-const MAX_RIGHT_W_ULTRAWIDE = 520;
-const MIN_CENTER_W = 520;
+/** Left sidebar is hidden completely when collapsed */
+const COLLAPSED_LEFT_W = 0;
+const MIN_LEFT_W = 50;
+const MAX_LEFT_W = 1400;
+const MIN_RIGHT_W = 50;
+const MAX_RIGHT_W = 1400;
+const MAX_RIGHT_W_ULTRAWIDE = 2000;
+const MIN_CENTER_W = 80;
 const RESIZERS_W = 12;
 
 export interface ResizableSidebarsOptions {

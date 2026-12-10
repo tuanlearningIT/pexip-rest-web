@@ -1,3 +1,15 @@
+/* Shared table palette (theme-independent, applies to every table in the app) */
+:root {
+  --table-head-bg: linear-gradient(180deg, #f6f6f6 0%, #e4e4e4 100%);
+  --table-head-fg: #1f2933;
+  --table-head-border: #9aa0a6;
+  --table-body-bg: #ffffff;
+  --table-body-fg: #1f2933;
+  --table-row-border: #e5e7eb;
+  --table-row-hover: #f1f5fb;
+  --table-row-selected: #d3ddf3;
+}
+
 /* ============================================================================
    Pexip Ops Console — 3-Layer Design Token Architecture
    Layer 1: Primitive Scales (Colors, Spacing 4px, Radius, Type, Z-Index, Controls)
@@ -215,9 +227,7 @@
   --rmx-pane-head-fg: #e2e8f0;
   --rmx-pane-head-accent: linear-gradient(180deg, #17253f 0%, #101a2e 100%);
   --rmx-pane-head-accent-fg: #f8fafc;
-  --rmx-table-head-bg: #121c30;
   --rmx-table-stripe: rgba(255, 255, 255, 0.02);
-  --rmx-table-row-selected: color-mix(in srgb, var(--accent-primary) 18%, transparent);
 
   /* Elevation & Scrollbars */
   --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.35);
@@ -354,9 +364,7 @@
   --rmx-pane-head-fg: #0f172a;
   --rmx-pane-head-accent: #f8fafc;
   --rmx-pane-head-accent-fg: #0f172a;
-  --rmx-table-head-bg: #f8fafc;
   --rmx-table-stripe: rgba(248, 250, 252, 0.65);
-  --rmx-table-row-selected: color-mix(in srgb, var(--accent-primary) 10%, #ffffff);
 
   /* Elevation & Scrollbars */
   --shadow-panel: 0 1px 2px rgba(15, 23, 42, 0.04);

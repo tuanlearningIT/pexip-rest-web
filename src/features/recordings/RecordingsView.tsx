@@ -26,10 +26,8 @@ import { Highlight } from './Highlight';
 import { TranscriptPanel } from './TranscriptPanel';
 import { formatBytes, formatDuration } from './recordingFormatters';
 
-const TH_CLASS =
-    'text-left p-[var(--table-cell-pad)] bg-[var(--surface-sub)] text-[var(--text-muted)] border-b border-[var(--border-subtle)] whitespace-nowrap';
-const TD_CLASS =
-    'p-[var(--table-cell-pad)] border-b border-[var(--border-subtle)] text-[var(--text-primary)]';
+const TH_CLASS = '';
+const TD_CLASS = '';
 
 const RECORDING_STATE_LABELS: Record<RecordingInfo['state'], string> = {
     waiting: 'Đang chờ',
@@ -513,8 +511,8 @@ export const RecordingsView: FC = () => {
                 </div>
             )}
 
-            <div className="overflow-x-auto border border-[var(--border-subtle)]">
-                <table className="w-full border-collapse text-[length:var(--text-sm)]">
+            <div className="overflow-x-auto">
+                <table className="rmx-table">
                     <thead>
                         <tr>
                             <th className={TH_CLASS}>Tiêu đề bản ghi</th>

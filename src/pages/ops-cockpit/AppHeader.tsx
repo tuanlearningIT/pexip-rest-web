@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { ROLE_LABELS } from '@contracts/recording';
 import { useOpsAuth } from '@/context/OpsBackendContext';
-import { AlertsIconTrigger, TopbarStatusPills } from '@/features/cluster';
+import { AlertsIconTrigger } from '@/features/cluster';
 import type { ThemeMode } from '@/hooks/useThemeMode';
 import { useViewportTier } from '@/hooks/useViewportTier';
 import { Z_INDEX } from '@/styles/zIndex';
@@ -442,9 +442,6 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                         )}
                     </div>
                 </nav>
-
-                <span className={BRAND_DIVIDER_CLASS} />
-                <TopbarStatusPills />
             </div>
 
             {/* Bên phải: Trạng thái hệ thống · Nhóm biểu tượng · Sáng/Tối · Tài khoản */}

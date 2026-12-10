@@ -4,9 +4,8 @@ import type { CdrConferenceRecord, CdrParticipantRecord } from '@contracts/clust
 import { opsApi } from '@/services';
 import { formatRoleLabel, getErrorMessage } from '@/utils/formatters';
 
-const TH_CLASS =
-    'text-left px-2.5 py-2 bg-[var(--surface-sub)] text-[var(--text-muted)] border-b border-[var(--border-subtle)] sticky top-0';
-const TD_CLASS = 'px-2.5 py-[7px] border-b border-[var(--border-subtle)] text-[var(--text-primary)]';
+const TH_CLASS = '';
+const TD_CLASS = '';
 
 function formatSec(sec: number): string {
     const s = Math.max(0, Math.round(sec));
@@ -136,8 +135,8 @@ export const CdrHistoryView: FC = () => {
                 </div>
             )}
 
-            <div className="overflow-x-auto max-h-[300px] overflow-y-auto border border-[var(--border-subtle)]">
-                <table className="w-full border-collapse text-[12px]">
+            <div className="overflow-x-auto">
+                <table className="rmx-table">
                     <thead>
                         <tr>
                             <th className={TH_CLASS}>Phòng họp</th>
@@ -181,8 +180,8 @@ export const CdrHistoryView: FC = () => {
                     <strong className="text-[12.5px] text-[var(--text-primary)] block mb-2">
                         Chi tiết điểm cầu tham gia phòng "{selectedConfName}" ({parts.length})
                     </strong>
-                    <div className="overflow-x-auto max-h-[240px] overflow-y-auto">
-                        <table className="w-full border-collapse text-[12px]">
+                    <div className="overflow-x-auto">
+                        <table className="rmx-table">
                             <thead>
                                 <tr>
                                     <th className={TH_CLASS}>Tên hiển thị</th>
