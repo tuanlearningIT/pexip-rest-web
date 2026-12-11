@@ -123,6 +123,8 @@ export const opsApi = {
             'GET',
             '/api/cluster/rooms'
         ),
+    fetchSystemLocations: () =>
+        req<{ locations: string[] }>('GET', '/api/cluster/locations'),
     fetchClusterQos: (participantUuids: string[]) =>
         req<Record<string, ParticipantQosSummary>>('POST', '/api/cluster/qos', { participantUuids }),
     fetchCustomLayouts: (refresh = false) =>
@@ -256,7 +258,10 @@ export const opsApi = {
         if (params.q) qs.set('q', params.q);
         if (params.limit) qs.set('limit', String(params.limit));
         const str = qs.toString();
-        return req<{ entries: AuditEntry[]; total: number }>('GET', `/api/audit${str ? `?${str}` : ''}`);
+        return req<{ entries: AuditEntry[]; total: number; truncated?: boolean; scannedBytes?: number }>(
+            'GET',
+            `/api/audit${str ? `?${str}` : ''}`
+        );
     },
 
     // --- Phase 4: Address Book, Templates, Schedules, VMRs, CDR, Branding ---

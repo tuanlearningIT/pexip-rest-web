@@ -35,7 +35,7 @@ console.log(`Pexip: ${config.pexip.scheme}://${config.pexip.host || '(chưa đ�
 console.log(`Thư mục chạy: ${process.cwd()}\n`);
 
 if (!config.pexip.host) {
-  bad('Chưa đặt PEXIP_HOST trong server/.env');
+  bad('Chưa đặt PEXIP_HOST trong .env');
   process.exit(1);
 }
 
@@ -53,10 +53,10 @@ if (config.pexip.authMode === 'oauth2') {
 } else {
   if (!config.pexip.username) {
     failed = true;
-    bad('2. Chưa đặt PEXIP_USERNAME trong server/.env');
+    bad('2. Chưa đặt PEXIP_USERNAME trong .env');
   } else if (!config.pexip.password) {
     failed = true;
-    bad(`2. PEXIP_PASSWORD đang TRỐNG (tài khoản "${config.pexip.username}") — kiểm tra xem có dòng "PEXIP_PASSWORD=" rỗng nằm phía dưới ghi đè trong server/.env không!`);
+    bad(`2. PEXIP_PASSWORD đang TRỐNG (tài khoản "${config.pexip.username}") — kiểm tra xem có dòng "PEXIP_PASSWORD=" rỗng nằm phía dưới ghi đè trong .env không!`);
   } else {
     ok(`2. Basic auth với tài khoản "${config.pexip.username}" (mật khẩu dài ${config.pexip.password.length} ký tự)`);
   }

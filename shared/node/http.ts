@@ -1,6 +1,7 @@
 // Tiện ích HTTP cơ bản thuần Node dùng chung giữa server/ và recorder/.
 
 import type http from 'node:http';
+import { isIP } from 'node:net';
 
 export class HttpBodyError extends Error {
   constructor(public status: 400 | 413, message: string) {
@@ -12,17 +13,29 @@ export function readBodyBuffer(req: http.IncomingMessage, limit = 4_000_000, too
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
+    let settled = false;
+    const finishResolve = (buf: Buffer) => {
+      if (settled) return;
+      settled = true;
+      resolve(buf);
+    };
+    const finishReject = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
     req.on('data', (c: Buffer) => {
+      if (settled) return;
       size += c.length;
       if (size > limit) {
-        reject(new HttpBodyError(413, tooLargeMessage));
+        finishReject(new HttpBodyError(413, tooLargeMessage));
         req.destroy();
         return;
       }
       chunks.push(c);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks)));
-    req.on('error', reject);
+    req.on('end', () => finishResolve(Buffer.concat(chunks)));
+    req.on('error', (err) => finishReject(err));
   });
 }
 
@@ -48,6 +61,24 @@ export function sendJson(res: http.ServerResponse, status: number, body?: unknow
   res.end(data);
 }
 
-export function clientIp(req: http.IncomingMessage): string {
-  return req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? '';
+function normalizeIp(raw: string | undefined): string {
+  if (!raw) return '';
+  const trimmed = raw.trim().replace(/^::ffff:/i, '');
+  return isIP(trimmed) ? trimmed : '';
+}
+
+export function clientIp(req: http.IncomingMessage, trustProxy = false): string {
+  if (trustProxy) {
+    const xff = req.headers['x-forwarded-for'];
+    const xffStr = Array.isArray(xff) ? xff[0] : xff;
+    if (typeof xffStr === 'string' && xffStr.trim()) {
+      const first = normalizeIp(xffStr.split(',')[0]);
+      if (first) return first;
+    }
+    const xri = req.headers['x-real-ip'];
+    const xriStr = Array.isArray(xri) ? xri[0] : xri;
+    const real = normalizeIp(typeof xriStr === 'string' ? xriStr : undefined);
+    if (real) return real;
+  }
+  return req.socket?.remoteAddress?.replace(/^::ffff:/i, '') ?? '';
 }

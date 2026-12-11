@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { atomicWriteJsonSync } from '../../../../shared/node/fs.ts';
+import { atomicWriteJsonAsync, atomicWriteJsonSync } from '../../../../shared/node/fs.ts';
 import { can, type Permission, type UserInfo, type UserRole } from '../../../../shared/recording.ts';
 import { config } from '../../config.ts';
 import { AuthError } from '../../domain/errors.ts';
@@ -48,10 +48,13 @@ export interface Session {
 
 export class Auth {
   private file = join(config.dataDir, 'users.json');
+  private sessionsFile = join(config.dataDir, 'sessions.json');
   private users: StoredUser[] = [];
   private sessions = new Map<string, Session>();
   private failures = new Map<string, { count: number; until: number; lastFailedAt: number }>();
   private dummyHash = '';
+  private usersWriteChain: Promise<void> = Promise.resolve();
+  private sessionsWriteChain: Promise<void> = Promise.resolve();
 
   isDisabled(): boolean {
     return config.auth.disabled;
@@ -75,27 +78,82 @@ export class Auth {
         lastLoginAt: null,
         passwordHash: await hashPassword(pw),
       });
-      this.save();
+      atomicWriteJsonSync(this.file, { users: this.users }, { mode: 0o600 });
       console.log('──────────────────────────────────────────────────────────────');
       console.log(' Đã tạo tài khoản quản trị đầu tiên: admin');
       if (!config.auth.adminInitialPassword) console.log(` Mật khẩu: ${pw}   (đổi ngay sau khi đăng nhập)`);
       else console.log(' Mật khẩu: giá trị ADMIN_INITIAL_PASSWORD trong .env');
       console.log('──────────────────────────────────────────────────────────────');
     }
+    this.loadPersistedSessions();
     if (config.auth.disabled) {
       console.log('[auth] CẢNH BÁO: AUTH_DISABLED=true — bỏ qua đăng nhập (chỉ dùng trong lab nội bộ).');
     }
     setInterval(() => this.sweep(), 60_000).unref();
   }
 
+  private loadPersistedSessions() {
+    if (!existsSync(this.sessionsFile)) return;
+    try {
+      const parsed = JSON.parse(readFileSync(this.sessionsFile, 'utf8')) as { sessions?: Session[] };
+      const now = Date.now();
+      const idle = config.auth.sessionIdleHours * 3600_000;
+      const activeUserIds = new Set(this.users.filter((u) => !u.disabled).map((u) => u.id));
+      let dropped = false;
+      for (const s of parsed.sessions ?? []) {
+        if (
+          s &&
+          typeof s.token === 'string' &&
+          s.token.length >= 16 &&
+          typeof s.userId === 'string' &&
+          activeUserIds.has(s.userId) &&
+          Number.isFinite(s.lastSeen) &&
+          now - s.lastSeen <= idle
+        ) {
+          this.sessions.set(s.token, s);
+        } else {
+          dropped = true;
+        }
+      }
+      if (dropped) this.saveSessions();
+    } catch (err) {
+      console.warn('[auth] Không đọc được sessions.json, bỏ qua:', (err as Error).message);
+    }
+  }
+
   private save() {
-    atomicWriteJsonSync(this.file, { users: this.users }, { mode: 0o600 });
+    const snapshot = { users: structuredClone(this.users) };
+    this.usersWriteChain = this.usersWriteChain
+      .then(() => atomicWriteJsonAsync(this.file, snapshot, { mode: 0o600 }))
+      .catch((err) => {
+        console.error('[auth] Lỗi lưu users.json:', (err as Error).message);
+      });
+  }
+
+  private saveSessions() {
+    const snapshot = { sessions: [...this.sessions.values()].map((s) => ({ ...s })) };
+    this.sessionsWriteChain = this.sessionsWriteChain
+      .then(() => atomicWriteJsonAsync(this.sessionsFile, snapshot, { mode: 0o600 }))
+      .catch((err) => {
+        console.error('[auth] Lỗi lưu sessions.json:', (err as Error).message);
+      });
+  }
+
+  async flush(): Promise<void> {
+    await Promise.all([this.usersWriteChain, this.sessionsWriteChain]);
   }
 
   private sweep() {
     const now = Date.now();
     const idle = config.auth.sessionIdleHours * 3600_000;
-    for (const [t, s] of this.sessions) if (now - s.lastSeen > idle) this.sessions.delete(t);
+    let removedSession = false;
+    for (const [t, s] of this.sessions) {
+      if (now - s.lastSeen > idle) {
+        this.sessions.delete(t);
+        removedSession = true;
+      }
+    }
+    if (removedSession) this.saveSessions();
     for (const [k, f] of this.failures) {
       if (f.until < now && now - f.lastFailedAt > 3600_000) this.failures.delete(k);
     }
@@ -142,11 +200,14 @@ export class Auth {
       ip,
     };
     this.sessions.set(session.token, session);
+    this.saveSessions();
     return { session, user: publicUser(u) };
   }
 
   logout(token: string) {
-    this.sessions.delete(token);
+    if (this.sessions.delete(token)) {
+      this.saveSessions();
+    }
   }
 
   resolve(token: string | undefined, touch = true): UserInfo | null {
@@ -156,14 +217,21 @@ export class Auth {
     if (!s) return null;
     if (Date.now() - s.lastSeen > config.auth.sessionIdleHours * 3600_000) {
       this.sessions.delete(token);
+      this.saveSessions();
       return null;
     }
     const u = this.users.find((x) => x.id === s.userId);
     if (!u || u.disabled) {
       this.sessions.delete(token);
+      this.saveSessions();
       return null;
     }
-    if (touch) s.lastSeen = Date.now();
+    if (touch) {
+      const now = Date.now();
+      const shouldPersist = now - s.lastSeen > 5 * 60_000;
+      s.lastSeen = now;
+      if (shouldPersist) this.saveSessions();
+    }
     return publicUser(u);
   }
 
@@ -186,7 +254,14 @@ export class Auth {
   }
 
   private dropSessionsOf(userId: string, except?: string) {
-    for (const [t, s] of this.sessions) if (s.userId === userId && t !== except) this.sessions.delete(t);
+    let changed = false;
+    for (const [t, s] of this.sessions) {
+      if (s.userId === userId && t !== except) {
+        this.sessions.delete(t);
+        changed = true;
+      }
+    }
+    if (changed) this.saveSessions();
   }
 
   list(): (UserInfo & { online: boolean })[] {

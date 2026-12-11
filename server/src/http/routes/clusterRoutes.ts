@@ -27,6 +27,10 @@ export function registerClusterRoutes(router: ApiRouter, state: OpsState) {
 
   router.route('GET', '/api/cluster/rooms', 'console', () => state.fetchClusterRoomsOverview());
 
+  router.route('GET', '/api/cluster/locations', 'console', async () => ({
+    locations: await state.listSystemLocations(),
+  }));
+
   router.route('GET', '/api/cluster/custom-layouts', 'console', (c) =>
     state.fetchCustomLayouts(c.query.get('refresh') === '1'),
   );

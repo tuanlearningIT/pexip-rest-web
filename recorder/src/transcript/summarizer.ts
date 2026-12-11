@@ -4,7 +4,7 @@
 // Transcript dài được chia khúc, tóm tắt từng khúc rồi gộp lại (map-reduce).
 
 import { config } from '../config.ts';
-import { assertInternal } from './internalOnly.ts';
+import { assertInternal, assertInternalResolved } from './internalOnly.ts';
 
 export interface Summarizer {
   readonly name: string;
@@ -27,7 +27,8 @@ Khi nhắc tới một ý quan trọng, có thể ghi mốc thời gian [HH:MM:S
 
 const PART_SYSTEM = `Bạn là thư ký cuộc họp. Đây là MỘT PHẦN transcript (nhận dạng tự động, có thể sai từ). Ghi lại bằng tiếng Việt, gạch đầu dòng, đầy đủ các ý, quyết định, việc cần làm (kèm người/hạn nếu có) và mốc thời gian [HH:MM:SS] quan trọng. Không bịa thêm.`;
 
-async function http(url: string, headers: Record<string, string>, body: unknown): Promise<unknown> {
+async function http(url: string, headers: Record<string, string>, body: unknown, label: string): Promise<unknown> {
+  await assertInternalResolved(url, label);
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
@@ -41,21 +42,35 @@ async function http(url: string, headers: Record<string, string>, body: unknown)
 
 type Complete = (system: string, user: string) => Promise<string>;
 
+function isOllamaEndpoint(baseUrl: string): boolean {
+  try {
+    const u = new URL(baseUrl);
+    return u.port === '11434' || /ollama/i.test(u.hostname) || /ollama/i.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
 function anthropic(): { name: string; complete: Complete } {
   const s = config.summary;
-  const model = s.model || 'claude-sonnet-5-5';
+  const model = s.model || 'claude-sonnet-4-20250514';
   const url = `${(s.apiUrl || 'https://api.anthropic.com/v1').replace(/\/+$/, '')}/messages`;
   assertInternal(url, 'SUMMARY_PROVIDER=anthropic');
   return {
     name: `Claude ${model}`,
     complete: async (system, user) => {
       if (!s.apiKey) throw new Error('Chưa đặt SUMMARY_API_KEY');
-      const j = (await http(url, { 'x-api-key': s.apiKey, 'anthropic-version': '2023-06-01' }, {
-        model,
-        max_tokens: 4096,
-        system,
-        messages: [{ role: 'user', content: user }],
-      })) as { content?: { type: string; text?: string }[] };
+      const j = (await http(
+        url,
+        { 'x-api-key': s.apiKey, 'anthropic-version': '2023-06-01' },
+        {
+          model,
+          max_tokens: 4096,
+          system,
+          messages: [{ role: 'user', content: user }],
+        },
+        'SUMMARY_PROVIDER=anthropic',
+      )) as { content?: { type: string; text?: string }[] };
       return (j.content ?? []).filter((c) => c.type === 'text').map((c) => c.text ?? '').join('').trim();
     },
   };
@@ -67,16 +82,25 @@ function openai(): { name: string; complete: Complete } {
   const model = s.model || 'qwen2.5:7b';
   const base = (s.apiUrl || 'http://127.0.0.1:11434/v1').replace(/\/+$/, '');
   assertInternal(base, 'SUMMARY_API_URL');
+  const ollama = isOllamaEndpoint(base);
   return {
     name: `${model} (${new URL(base).host})`,
     complete: async (system, user) => {
-      const j = (await http(`${base}/chat/completions`, s.apiKey ? { Authorization: `Bearer ${s.apiKey}` } : {}, {
+      const payload: Record<string, unknown> = {
         model,
         temperature: 0.2,
-        // Ollama: đủ ngữ cảnh cho một khúc transcript (mặc định của Ollama chỉ 2–4K token)
-        options: { num_ctx: 32768 },
         messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
-      })) as { choices?: { message?: { content?: string } }[] };
+      };
+      if (ollama) {
+        // Ollama: đủ ngữ cảnh cho một khúc transcript (mặc định của Ollama chỉ 2–4K token)
+        payload.options = { num_ctx: 32768 };
+      }
+      const j = (await http(
+        `${base}/chat/completions`,
+        s.apiKey ? { Authorization: `Bearer ${s.apiKey}` } : {},
+        payload,
+        'SUMMARY_API_URL',
+      )) as { choices?: { message?: { content?: string } }[] };
       return (j.choices?.[0]?.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
     },
   };

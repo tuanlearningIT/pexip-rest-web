@@ -15,6 +15,7 @@ function csvCell(val: unknown): string {
 export const AuditView: FC = () => {
     const [entries, setEntries] = useState<AuditEntry[]>([]);
     const [total, setTotal] = useState(0);
+    const [truncated, setTruncated] = useState(false);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [q, setQ] = useState('');
@@ -38,6 +39,7 @@ export const AuditView: FC = () => {
             });
             setEntries(res.entries);
             setTotal(res.total);
+            setTruncated(Boolean(res.truncated));
         } catch (err) {
             setError(getErrorMessage(err));
         } finally {
@@ -53,6 +55,7 @@ export const AuditView: FC = () => {
                 if (!cancelled) {
                     setEntries(res.entries);
                     setTotal(res.total);
+                    setTruncated(Boolean(res.truncated));
                     setError(null);
                 }
             })
@@ -88,8 +91,8 @@ export const AuditView: FC = () => {
     };
 
     return (
-        <div className="flex flex-col gap-2.5">
-            <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex flex-col gap-2.5 flex-1 min-h-0">
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
                 <div className="ops-search-box flex-[1_1_200px] h-[30px]">
                     <Search size={12} className="text-[var(--text-dim)] shrink-0" />
                     <input
@@ -158,7 +161,13 @@ export const AuditView: FC = () => {
                 </div>
             )}
 
-            <div className="overflow-x-auto">
+            {truncated && (
+                <div className="px-2.5 py-1.5 bg-[var(--badge-amber-bg)] border border-[var(--badge-amber-border)] text-[var(--badge-amber-text)] text-[12px]">
+                    Nhật ký kiểm toán vượt giới hạn đọc nhanh (16 MB/file) — kết quả chỉ bao gồm các bản ghi gần nhất. Hãy thu hẹp bộ lọc hoặc kiểm tra tệp lưu trữ trên máy chủ nếu cần tra cứu sâu hơn.
+                </div>
+            )}
+
+            <div className="rmx-table-wrap flex-1 min-h-[240px]">
                 <table className="rmx-table">
                     <thead>
                         <tr>

@@ -216,6 +216,18 @@ export class RecordingOrchestrator {
     this.deps.refreshSoon(500);
   }
 
+  /** Dọn dẹp bộ nhớ của cuộc họp đã kết thúc (nếu không còn phiên ghi đang chốt). */
+  cleanupConference(conferenceId: string) {
+    this.live.delete(conferenceId);
+    const hasActiveRec = [...this.recCtl.values()].some((ctl) => {
+      const conf = this.store.confByName.get(ctl.confName);
+      return conf?.id === conferenceId;
+    });
+    if (!hasActiveRec) {
+      this.speakerTimelines.delete(conferenceId);
+    }
+  }
+
   /** Ghi nhận mốc người đang nói (VAD) cho cuộc họp đang ghi hình / bật phụ đề. */
   recordSpeakerActivity(conferenceId: string, speakers: string[], at = Date.now()) {
     const clean = speakers
@@ -227,6 +239,13 @@ export class RecordingOrchestrator {
     if (!list) {
       list = [];
       this.speakerTimelines.set(conferenceId, list);
+      if (this.speakerTimelines.size > 100) {
+        for (const id of this.speakerTimelines.keys()) {
+          if (id !== conferenceId && !this.store.conferences.has(id)) {
+            this.speakerTimelines.delete(id);
+          }
+        }
+      }
     }
     const last = list[list.length - 1];
     if (last && last.speakers.join('\0') === clean.join('\0')) return;

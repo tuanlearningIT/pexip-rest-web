@@ -42,6 +42,10 @@ const tag = () => randomBytes(6).toString('hex');
 const branch = () => `z9hG4bK${randomBytes(8).toString('hex')}`;
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
+const MAX_TCP_SOCKETS = 64;
+const TCP_IDLE_TIMEOUT_MS = 120_000;
+const OUTBOUND_TCP_TIMEOUT_MS = 10_000;
+
 export class SipUa implements CallHangupPort {
   private udp!: dgram.Socket;
   private tcp!: net.Server;
@@ -60,9 +64,17 @@ export class SipUa implements CallHangupPort {
     this.udp.on('error', (e) => log('SIP UDP lỗi:', e.message));
     await new Promise<void>((res) => this.udp.bind(config.sipPort, '0.0.0.0', () => res()));
     this.tcp = net.createServer((sock) => {
+      if (this.tcpSockets.size >= MAX_TCP_SOCKETS) {
+        log(`SIP TCP từ chối kết nối từ ${sock.remoteAddress ?? 'unknown'}: vượt giới hạn ${MAX_TCP_SOCKETS} socket`);
+        sock.destroy();
+        return;
+      }
       this.tcpSockets.add(sock);
       sock.on('close', () => this.tcpSockets.delete(sock));
       sock.setKeepAlive(true, 30_000);
+      sock.setTimeout(TCP_IDLE_TIMEOUT_MS, () => {
+        sock.destroy();
+      });
       const framer = new StreamFramer((raw) =>
         this.onRaw(raw, { proto: 'tcp', address: sock.remoteAddress?.replace(/^::ffff:/, '') ?? '', port: sock.remotePort ?? 0, socket: sock }),
       );
@@ -73,13 +85,32 @@ export class SipUa implements CallHangupPort {
     log(`SIP lắng nghe UDP/TCP ${config.sipPort}`);
   }
 
+  private isAllowedOutboundPeer(address: string): boolean {
+    const clean = address.replace(/^::ffff:/, '').trim();
+    if (!clean || clean === '0.0.0.0' || clean === '::') return false;
+    if (config.allowedSipSources.length > 0 && !config.allowedSipSources.includes(clean)) return false;
+    return true;
+  }
+
   private send(m: SipMessage, peer: Peer) {
     const raw = serialize(m);
     if (config.logSip) log(`SIP → ${peer.address}:${peer.port}/${peer.proto}\n${raw}`);
     if (peer.proto === 'udp') this.udp.send(raw, peer.port, peer.address);
     else if (peer.socket && !peer.socket.destroyed) peer.socket.write(raw);
     else {
-      const s = net.connect({ host: peer.address, port: peer.port }, () => s.write(raw));
+      if (!this.isAllowedOutboundPeer(peer.address)) {
+        log(`SIP TCP chặn kết nối ra tới đích không hợp lệ: ${peer.address}:${peer.port}`);
+        return raw;
+      }
+      if (this.tcpSockets.size >= MAX_TCP_SOCKETS) {
+        log(`SIP TCP bỏ qua kết nối ra tới ${peer.address}:${peer.port}: đã đầy giới hạn socket`);
+        return raw;
+      }
+      const s = net.connect({ host: peer.address, port: peer.port }, () => {
+        s.setTimeout(TCP_IDLE_TIMEOUT_MS, () => s.destroy());
+        s.write(raw);
+      });
+      s.setTimeout(OUTBOUND_TCP_TIMEOUT_MS, () => s.destroy());
       this.tcpSockets.add(s);
       s.on('close', () => this.tcpSockets.delete(s));
       s.on('error', (e) => log('SIP TCP gửi lỗi:', e.message));
@@ -269,7 +300,10 @@ export class SipUa implements CallHangupPort {
       ['allow', ALLOW],
       ['content-type', 'application/sdp'],
     ], answer);
-    this.send(ok, peer);
+    dlg.confirmed = false;
+    clearTimeout(dlg.retransmit);
+    dlg.lastResponse = this.send(ok, peer);
+    if (peer.proto === 'udp') this.retransmit200(dlg, ok, 500);
     log(`[${dlg.sessionId}] re-INVITE đã xử lý`);
   }
 
@@ -288,9 +322,19 @@ export class SipUa implements CallHangupPort {
 
   private sendBye(dlg: Dialog) {
     const target = hostPortOf(dlg.remoteTarget);
+    const candidateAddress = target.host || dlg.peer.address;
+    const useContactTarget = this.isAllowedOutboundPeer(candidateAddress);
     const peer: Peer = dlg.peer.socket && !dlg.peer.socket.destroyed
       ? dlg.peer
-      : { proto: target.transport === 'tcp' ? 'tcp' : dlg.peer.proto, address: target.host || dlg.peer.address, port: target.port };
+      : {
+          proto: target.transport === 'tcp' ? 'tcp' : dlg.peer.proto,
+          address: useContactTarget ? candidateAddress : dlg.peer.address,
+          port: useContactTarget ? target.port : dlg.peer.port,
+        };
+    if (!this.isAllowedOutboundPeer(peer.address)) {
+      log(`[${dlg.sessionId}] bỏ qua gửi BYE tới địa chỉ không được phép: ${peer.address}`);
+      return;
+    }
     const via = `SIP/2.0/${peer.proto.toUpperCase()} ${config.publicIp}:${config.sipPort};branch=${branch()};rport`;
     const hs: [string, string][] = [
       ['via', via],

@@ -39,14 +39,32 @@ const bindSocket = (port: number) =>
     });
   });
 
+export function isAllowedRtpSource(
+  rinfoIp: string,
+  expectedRemoteIp: string,
+  allowedSources: readonly string[] = config.allowedSipSources,
+): boolean {
+  const normalized = rinfoIp.replace(/^::ffff:/, '');
+  const expected = expectedRemoteIp.replace(/^::ffff:/, '');
+  if (expected && expected !== '0.0.0.0' && expected !== '::' && normalized === expected) {
+    return true;
+  }
+  if (allowedSources.length > 0) {
+    return allowedSources.includes(normalized);
+  }
+  // Khi chưa cấu hình allowlist: chỉ cho phép cập nhật khi chưa biết IP đích hoặc khớp IP SDP
+  return !expected || expected === '0.0.0.0' || expected === '::' || normalized === expected;
+}
+
 export function h264HasKeyframe(payload: Buffer): boolean {
   if (payload.length < 2) return false;
   const t = payload[0] & 0x1f;
   if (t === 5 || t === 7) return true;
   if (t === 24) {
     let o = 1;
-    while (o + 2 < payload.length) {
+    while (o + 2 <= payload.length) {
       const size = payload.readUInt16BE(o);
+      if (size === 0 || o + 2 + size > payload.length) break;
       const nt = payload[o + 2] & 0x1f;
       if (nt === 5 || nt === 7) return true;
       o += 2 + size;
@@ -57,6 +75,35 @@ export function h264HasKeyframe(payload: Buffer): boolean {
     return (payload[1] & 0x80) !== 0 && ((payload[1] & 0x1f) === 5 || (payload[1] & 0x1f) === 7);
   }
   return false;
+}
+
+const MAX_PENDING_PACKETS = 4500;
+
+export async function openPortPairWithRetry(
+  rtcpMux: boolean,
+  preferredPort?: number,
+  maxAttempts = 16,
+): Promise<{ localPort: number; rtp: dgram.Socket; rtcp: dgram.Socket | null }> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const port = attempt === 0 && preferredPort !== undefined ? preferredPort : ports.alloc();
+    let rtp: dgram.Socket | null = null;
+    try {
+      rtp = await bindSocket(port);
+      let rtcp: dgram.Socket | null = null;
+      if (!rtcpMux) {
+        rtcp = await bindSocket(port + 1);
+      }
+      return { localPort: port, rtp, rtcp };
+    } catch (err) {
+      lastErr = err;
+      try { rtp?.close(); } catch { /* đã đóng */ }
+      ports.free(port);
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code !== 'EADDRINUSE' && code !== 'EACCES') throw err;
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('Không bind được cặp cổng RTP');
 }
 
 export interface RelayOptions {
@@ -97,19 +144,18 @@ export class RtpRelay {
 
   constructor(public opts: RelayOptions) {}
 
-  async open() {
-    this.rtp = await bindSocket(this.opts.localPort);
-    if (!this.opts.rtcpMux) {
-      try {
-        this.rtcp = await bindSocket(this.opts.localPort + 1);
-      } catch (e) {
-        try { this.rtp.close(); } catch { /* đã đóng */ }
-        throw e;
-      }
-    }
+  async open(): Promise<number> {
+    const bound = await openPortPairWithRetry(this.opts.rtcpMux, this.opts.localPort);
+    this.opts.localPort = bound.localPort;
+    this.rtp = bound.rtp;
+    this.rtcp = bound.rtcp;
     this.rtp.on('message', (msg, rinfo) => this.onRtpSocket(msg, rinfo));
-    this.rtcp?.on('message', (msg) => this.onRtcp(msg));
+    this.rtcp?.on('message', (msg, rinfo) => {
+      if (!isAllowedRtpSource(rinfo.address, this.opts.remoteAddress)) return;
+      this.onRtcp(msg);
+    });
     this.timer = setInterval(() => this.sendRtcp(false), 5000);
+    return this.opts.localPort;
   }
 
   update(o: Partial<RelayOptions>) { this.opts = { ...this.opts, ...o }; }
@@ -122,7 +168,10 @@ export class RtpRelay {
     for (const m of this.pending) this.rtp.send(m, rtpPort, '127.0.0.1');
     this.pending = [];
     if (this.keyframeAfterForward) this.onKeyframe?.();
-    if (this.opts.isVideo && !this.keyframeAfterForward) this.scheduleKeyframeRequests(0);
+    if (this.opts.isVideo && !this.keyframeAfterForward) {
+      this.requestKeyframe();
+      this.scheduleKeyframeRequests(0);
+    }
   }
 
   private scheduleKeyframeRequests(attempt: number) {
@@ -138,9 +187,15 @@ export class RtpRelay {
 
   private onRtpSocket(msg: Buffer, rinfo: dgram.RemoteInfo) {
     if (msg.length < 12 || msg[0] >> 6 !== 2) return;
+    if (!isAllowedRtpSource(rinfo.address, this.opts.remoteAddress)) return;
     const pt = msg[1] & 0x7f;
     if (this.opts.rtcpMux && pt >= 64 && pt <= 95) return this.onRtcp(msg);
-    if (rinfo.address !== this.opts.remoteAddress && this.packets === 0) this.opts.remoteAddress = rinfo.address;
+    const sourceIp = rinfo.address.replace(/^::ffff:/, '');
+    if (sourceIp !== this.opts.remoteAddress && this.packets === 0) {
+      if (!this.opts.remoteAddress || this.opts.remoteAddress === '0.0.0.0' || config.allowedSipSources.includes(sourceIp)) {
+        this.opts.remoteAddress = sourceIp;
+      }
+    }
     this.packets++;
     this.received++;
     const seq = msg.readUInt16BE(2);
@@ -160,7 +215,7 @@ export class RtpRelay {
       let off = 12 + cc * 4;
       if (ext && msg.length >= off + 4) off += 4 + msg.readUInt16BE(off + 2) * 4;
       if (off < msg.length && h264HasKeyframe(msg.subarray(off))) {
-        if (!this.target && this.pending.length < 3000) this.pendingHasKeyframe = true;
+        if (!this.target && this.pending.length < MAX_PENDING_PACKETS) this.pendingHasKeyframe = true;
         if (this.target && !this.keyframeAfterForward && Date.now() >= this.forwardStartedAt) {
           this.keyframeAfterForward = true;
           this.onKeyframe?.();
@@ -168,7 +223,7 @@ export class RtpRelay {
       }
     }
     if (this.target) this.rtp.send(msg, this.target.rtp, '127.0.0.1');
-    else if (this.pending.length < 3000) this.pending.push(Buffer.from(msg));
+    else if (this.pending.length < MAX_PENDING_PACKETS) this.pending.push(Buffer.from(msg));
   }
 
   private onRtcp(msg: Buffer) {
@@ -176,6 +231,7 @@ export class RtpRelay {
     while (o + 4 <= msg.length) {
       const pt = msg[o + 1];
       const len = (msg.readUInt16BE(o + 2) + 1) * 4;
+      if (len <= 0 || o + len > msg.length) break;
       if (pt === 200 && o + 16 <= msg.length) {
         const ntpMid = msg.readUInt32BE(o + 10);
         this.lastSr = { ntpMid, at: Date.now() };

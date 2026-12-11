@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FC } from 'react';
-import { Lock, LockOpen, Plus, RefreshCw, Shield, Trash2 } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { KeyRound, Lock, LockOpen, Plus, RefreshCw, Shield, Trash2, X } from 'lucide-react';
 import {
     ROLE_LABELS,
     ROLE_PERMISSIONS,
@@ -7,7 +8,9 @@ import {
     type UserInfo,
     type UserRole,
 } from '@contracts/recording';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { opsApi } from '@/services';
+import { Z_INDEX } from '@/styles/zIndex';
 import { getErrorMessage } from '@/utils/formatters';
 
 const TH_CLASS = '';
@@ -115,20 +118,33 @@ export const UsersView: FC = () => {
         }
     };
 
-    const handleResetPassword = async (u: UserRow) => {
-        const nextPw = window.prompt(`Nhập mật khẩu mới cho "${u.username}" (tối thiểu 8 ký tự):`);
-        if (!nextPw) return;
+    const [resetTarget, setResetTarget] = useState<UserRow | null>(null);
+    const [resetPassword, setResetPassword] = useState('');
+    const [resetBusy, setResetBusy] = useState(false);
+    const [deleteTarget, setDeleteTarget] = useState<UserRow | null>(null);
+
+    const handleResetPassword = (u: UserRow) => {
+        setResetTarget(u);
+        setResetPassword('');
+    };
+
+    const submitResetPassword = async () => {
+        if (!resetTarget || resetPassword.length < 8) return;
+        setResetBusy(true);
         setError(null);
         try {
-            await opsApi.updateUser(u.id, { password: nextPw });
+            await opsApi.updateUser(resetTarget.id, { password: resetPassword });
+            setResetTarget(null);
+            setResetPassword('');
             await load();
         } catch (err) {
             setError(getErrorMessage(err));
+        } finally {
+            setResetBusy(false);
         }
     };
 
-    const handleDelete = async (u: UserRow) => {
-        if (!window.confirm(`Xóa tài khoản "${u.username}"?`)) return;
+    const executeDelete = async (u: UserRow) => {
         setError(null);
         try {
             await opsApi.deleteUser(u.id);
@@ -138,9 +154,13 @@ export const UsersView: FC = () => {
         }
     };
 
+    const handleDelete = (u: UserRow) => {
+        setDeleteTarget(u);
+    };
+
     return (
-        <div className="flex flex-col gap-3">
-            <div className="ops-subpanel p-3 flex flex-col gap-2">
+        <div className="flex flex-col gap-3 flex-1 min-h-0">
+            <div className="ops-subpanel p-3 flex flex-col gap-2 shrink-0">
                 <div className="flex justify-between items-center flex-wrap gap-2">
                     <strong className="text-[12.5px] text-[var(--text-primary)]">Thêm tài khoản mới</strong>
                     <div className="flex gap-1.5">
@@ -199,7 +219,7 @@ export const UsersView: FC = () => {
             </div>
 
             {showMatrix && (
-                <div className="overflow-x-auto">
+                <div className="rmx-table-wrap shrink-0 max-h-[260px]">
                     <table className="rmx-table">
                         <thead>
                             <tr>
@@ -233,7 +253,7 @@ export const UsersView: FC = () => {
                 </div>
             )}
 
-            <div className="overflow-x-auto">
+            <div className="rmx-table-wrap flex-1 min-h-[240px]">
                 <table className="rmx-table">
                     <thead>
                         <tr>
@@ -319,6 +339,89 @@ export const UsersView: FC = () => {
                     </tbody>
                 </table>
             </div>
+            {deleteTarget && (
+                <ConfirmDialog
+                    title="Xóa tài khoản"
+                    message={`Xóa vĩnh viễn tài khoản "${deleteTarget.username}"?`}
+                    confirmLabel="Xóa tài khoản"
+                    danger
+                    onCancel={() => setDeleteTarget(null)}
+                    onConfirm={() => {
+                        const target = deleteTarget;
+                        setDeleteTarget(null);
+                        void executeDelete(target);
+                    }}
+                />
+            )}
+            {resetTarget &&
+                createPortal(
+                    <div
+                        className="ops-modal-overlay"
+                        style={{ zIndex: Z_INDEX.dialog }}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Đặt lại mật khẩu"
+                        onClick={() => !resetBusy && setResetTarget(null)}
+                    >
+                        <div
+                            className="ops-panel w-[380px] max-w-[94vw] overflow-hidden"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="rmx-pane-header h-[34px] px-3">
+                                <span className="inline-flex items-center gap-1.5">
+                                    <KeyRound size={13} color="var(--text-accent)" />
+                                    Đặt lại mật khẩu: {resetTarget.username}
+                                </span>
+                                <button
+                                    type="button"
+                                    className="ops-btn ops-btn--xs ops-btn--ghost"
+                                    onClick={() => !resetBusy && setResetTarget(null)}
+                                    aria-label="Đóng"
+                                >
+                                    <X size={13} />
+                                </button>
+                            </div>
+                            <form
+                                className="p-3.5 flex flex-col gap-3"
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    void submitResetPassword();
+                                }}
+                            >
+                                <label className="flex flex-col gap-1.5 text-[12px] text-[var(--text-muted)]">
+                                    <span>Mật khẩu mới (tối thiểu 8 ký tự)</span>
+                                    <input
+                                        type="password"
+                                        className="ops-input ops-input--sm"
+                                        value={resetPassword}
+                                        onChange={(e) => setResetPassword(e.target.value)}
+                                        placeholder="Nhập mật khẩu mới..."
+                                        minLength={8}
+                                        autoFocus
+                                    />
+                                </label>
+                                <div className="flex justify-end gap-2">
+                                    <button
+                                        type="button"
+                                        className="ops-btn ops-btn--sm"
+                                        disabled={resetBusy}
+                                        onClick={() => setResetTarget(null)}
+                                    >
+                                        Hủy
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        className="ops-btn ops-btn--sm ops-btn--primary"
+                                        disabled={resetBusy || resetPassword.length < 8}
+                                    >
+                                        {resetBusy ? 'Đang lưu...' : 'Cập nhật mật khẩu'}
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>,
+                    document.body
+                )}
         </div>
     );
 };

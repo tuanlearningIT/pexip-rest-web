@@ -3,12 +3,12 @@
 //  - openai: API /audio/transcriptions tương thích OpenAI (OpenAI, Groq, speaches / faster-whisper-server tự dựng…).
 // Mỗi engine nhận file MP4 của một đoạn và trả về danh sách câu (giây tính từ đầu file).
 
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { basename } from 'node:path';
 import type { TranscriptCue, TranscriptStatus } from '../../../shared/recording.ts';
 import { config } from '../config.ts';
-import { assertInternal } from './internalOnly.ts';
+import { assertInternal, assertInternalResolved } from './internalOnly.ts';
 import { cleanCues, parseSrt } from './srt.ts';
 
 export type ProgressFn = (fraction: number, stage?: TranscriptStatus['stage']) => void;
@@ -18,18 +18,41 @@ export interface TranscribeEngine {
   transcribe(mediaPath: string, workBase: string, durationSec: number, onProgress: ProgressFn): Promise<TranscriptCue[]>;
 }
 
+const activeChildren = new Set<ChildProcess>();
+
+export function shutdownTranscribeProcesses(): void {
+  for (const p of activeChildren) {
+    try { p.kill('SIGKILL'); } catch { /* ignore */ }
+  }
+  activeChildren.clear();
+}
+
 function run(bin: string, args: string[], onStderr?: (chunk: string) => void, timeoutMs = 0) {
   return new Promise<{ code: number | null; err: string }>((resolve) => {
     const p = spawn(bin, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+    activeChildren.add(p);
     let err = '';
-    const t = timeoutMs ? setTimeout(() => p.kill('SIGKILL'), timeoutMs) : undefined;
+    let settled = false;
+    const finish = (code: number | null, message: string) => {
+      if (settled) return;
+      settled = true;
+      if (t) clearTimeout(t);
+      activeChildren.delete(p);
+      resolve({ code, err: message });
+    };
+    const t = timeoutMs
+      ? setTimeout(() => {
+          try { p.kill('SIGKILL'); } catch { /* ignore */ }
+          finish(-1, `${err}\nQuá thời gian xử lý (${Math.round(timeoutMs / 1000)}s)`);
+        }, timeoutMs)
+      : undefined;
     p.stderr.on('data', (d: Buffer) => {
       const s = d.toString();
       err = (err + s).slice(-6000);
       onStderr?.(s);
     });
-    p.on('exit', (code) => { clearTimeout(t); resolve({ code, err }); });
-    p.on('error', (e) => { clearTimeout(t); resolve({ code: -1, err: e.message }); });
+    p.on('exit', (code) => finish(code, err));
+    p.on('error', (e) => finish(-1, e.message));
   });
 }
 
@@ -39,7 +62,11 @@ const lastLines = (s: string, n = 2) => s.trim().split(/\r?\n/).slice(-n).join('
 const VOICE_ENHANCE_FILTER = 'highpass=f=80,lowpass=f=7600,loudnorm=I=-16:TP=-1.5:LRA=11';
 
 /** Tách tiếng từ MP4: mono 16 kHz (định dạng Whisper cần), có lọc nhiễu & nâng chuẩn âm lượng. */
-async function extractAudio(src: string, out: string, opts: { start?: number; length?: number; codec: 'wav' | 'flac' }) {
+async function extractAudio(
+  src: string,
+  out: string,
+  opts: { start?: number; length?: number; codec: 'wav' | 'flac'; durationSec?: number },
+) {
   const args = ['-hide_banner', '-loglevel', 'error', '-y'];
   if (opts.start) args.push('-ss', String(opts.start));
   args.push('-i', src);
@@ -52,7 +79,9 @@ async function extractAudio(src: string, out: string, opts: { start?: number; le
     ...(opts.codec === 'wav' ? ['-c:a', 'pcm_s16le'] : ['-c:a', 'flac']),
     out,
   );
-  const r = await run(config.ffmpeg, args);
+  const estSec = Math.max(60, opts.length ?? opts.durationSec ?? 600);
+  const timeoutMs = Math.max(10 * 60_000, Math.min(4 * 3600_000, estSec * 1500));
+  const r = await run(config.ffmpeg, args, undefined, timeoutMs);
   if (r.code !== 0 || !existsSync(out)) throw new Error(`Không tách được âm thanh: ${lastLines(r.err)}`);
 }
 
@@ -62,14 +91,14 @@ async function extractAudio(src: string, out: string, opts: { start?: number; le
 class WhisperCppEngine implements TranscribeEngine {
   readonly name = 'whisper.cpp';
 
-  async transcribe(mediaPath: string, workBase: string, _duration: number, onProgress: ProgressFn) {
+  async transcribe(mediaPath: string, workBase: string, durationSec: number, onProgress: ProgressFn) {
     const t = config.transcribe;
     if (!t.whisperModel || !existsSync(t.whisperModel)) {
       throw new Error(`Không thấy model Whisper (WHISPER_MODEL=${t.whisperModel || 'chưa đặt'}) — tải ggml-large-v3-turbo.bin vào recorder/tools/whisper/models`);
     }
     const wav = `${workBase}.wav`;
     onProgress(0.02, 'extracting');
-    await extractAudio(mediaPath, wav, { codec: 'wav' });
+    await extractAudio(mediaPath, wav, { codec: 'wav', durationSec });
     try {
       onProgress(0.08, 'loading');
       const args = [
@@ -82,11 +111,18 @@ class WhisperCppEngine implements TranscribeEngine {
           : []),
         ...t.whisperExtraArgs,
       ];
-      const r = await run(t.whisperPath, args, (chunk) => {
-        // whisper_print_progress_callback: progress =  45%
-        const m = [...chunk.matchAll(/progress\s*=\s*(\d+)%/g)].pop();
-        if (m) onProgress(0.08 + (Number(m[1]) / 100) * 0.91, 'transcribing');
-      });
+      // Timeout động: tối thiểu 30 phút, tỷ lệ 4x thời lượng âm thanh (trần 12 giờ) để không giết nhầm cuộc họp dài trên CPU
+      const whisperTimeoutMs = Math.max(30 * 60_000, Math.min(12 * 3600_000, Math.max(60, durationSec) * 4000));
+      const r = await run(
+        t.whisperPath,
+        args,
+        (chunk) => {
+          // whisper_print_progress_callback: progress =  45%
+          const m = [...chunk.matchAll(/progress\s*=\s*(\d+)%/g)].pop();
+          if (m) onProgress(0.08 + (Number(m[1]) / 100) * 0.91, 'transcribing');
+        },
+        whisperTimeoutMs,
+      );
       const srt = `${workBase}.srt`;
       if (r.code !== 0 || !existsSync(srt)) {
         throw new Error(`whisper-cli lỗi (mã ${r.code}): ${lastLines(r.err, 3)}${r.code === -1 ? ` — kiểm tra WHISPER_CPP_PATH=${t.whisperPath}` : ''}`);
@@ -117,13 +153,14 @@ class OpenAiCompatibleEngine implements TranscribeEngine {
 
   async transcribe(mediaPath: string, workBase: string, durationSec: number, onProgress: ProgressFn) {
     const t = config.transcribe;
+    await assertInternalResolved(t.apiUrl, 'TRANSCRIBE_API_URL');
     const chunk = Math.max(60, t.chunkMinutes * 60);
     const total = Math.max(durationSec, 1);
     const cues: TranscriptCue[] = [];
     for (let start = 0, i = 0; start < total; start += chunk, i++) {
       const part = `${workBase}-${i}.flac`;
       onProgress(Math.max(0.02, start / total), 'extracting');
-      await extractAudio(mediaPath, part, { start, length: chunk, codec: 'flac' });
+      await extractAudio(mediaPath, part, { start, length: chunk, codec: 'flac', durationSec: chunk });
       try {
         onProgress(Math.max(0.05, (start + chunk * 0.2) / total), 'transcribing');
         const form = new FormData();

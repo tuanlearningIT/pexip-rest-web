@@ -127,10 +127,14 @@ export class PexipManagement {
   }
 
   async list<T>(path: string, query: Record<string, string> = {}): Promise<T[]> {
+    const MAX_PAGES = 100;
     const qs = new URLSearchParams({ limit: '500', ...query }).toString();
     let next: string | null | undefined = `${path}?${qs}`;
+    const seen = new Set<string>();
     const out: T[] = [];
-    while (next) {
+    for (let pageCount = 0; next && pageCount < MAX_PAGES; pageCount++) {
+      if (seen.has(next)) break;
+      seen.add(next);
       const page: ListResponse<T> = await this.request<ListResponse<T>>('GET', next);
       out.push(...(page.objects ?? []));
       next = page.meta?.next ? page.meta.next.replace(/^https?:\/\/[^/]+/, '') : null;

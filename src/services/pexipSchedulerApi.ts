@@ -51,11 +51,7 @@ export const EVENT_COLOR_PALETTE = [
     '#64748b',
 ] as const;
 
-export const PEXIP_SYSTEM_LOCATIONS: readonly PexipSystemLocation[] = [
-    'HA_NOI',
-    'HO_CHI_MINH',
-    'INTERNET',
-];
+export const PEXIP_SYSTEM_LOCATIONS: readonly PexipSystemLocation[] = ['Default'];
 
 export const DEFAULT_CALENDAR_SETTINGS: CalendarSettings = {
     timezone: 'Asia/Ho_Chi_Minh',
@@ -76,7 +72,7 @@ export const DYNAMIC_POOL_VMR: VmrResource = {
     color: '#d97706',
     liveStatus: 'idle',
     activeParticipants: 0,
-    systemLocation: 'HA_NOI',
+    systemLocation: 'Default',
     defaultLayout: 'ac',
     maxBandwidthKbps: 2048,
     description: 'Tự động cấp phát & thu hồi alias VMR theo lịch họp',
@@ -232,7 +228,8 @@ export function extractCoreAlias(raw: string): string {
 function buildRealVmrs(
     adminVmrs: VmrConfigItem[],
     clusterRooms: BackendClusterRoom[],
-    prefs: Record<string, Partial<VmrResource>>
+    prefs: Record<string, Partial<VmrResource>>,
+    defaultLocation = 'Default'
 ): VmrResource[] {
     const byAlias = new Map<string, BackendClusterRoom>();
     for (const r of clusterRooms) {
@@ -274,7 +271,7 @@ function buildRealVmrs(
             color: pref.color ?? VMR_COLOR_PALETTE[idx % VMR_COLOR_PALETTE.length],
             liveStatus: liveRoom?.isActive ? 'live' : 'idle',
             activeParticipants: liveRoom?.participantCount ?? 0,
-            systemLocation: pref.systemLocation ?? 'HA_NOI',
+            systemLocation: pref.systemLocation ?? defaultLocation,
             defaultLayout: pref.defaultLayout ?? mapLayoutToCalendar(v.host_view),
             maxBandwidthKbps: pref.maxBandwidthKbps ?? v.max_callrate_in ?? 2048,
             description: v.description || undefined,
@@ -304,14 +301,14 @@ function buildRealVmrs(
             color: pref.color ?? VMR_COLOR_PALETTE[(adminVmrs.length + idx) % VMR_COLOR_PALETTE.length],
             liveStatus: room.isActive ? 'live' : 'idle',
             activeParticipants: room.participantCount,
-            systemLocation: pref.systemLocation ?? 'HA_NOI',
+            systemLocation: pref.systemLocation ?? defaultLocation,
             defaultLayout: pref.defaultLayout ?? '1:7',
             maxBandwidthKbps: pref.maxBandwidthKbps ?? 2048,
         });
     });
 
     const poolPref = prefs[DYNAMIC_POOL_VMR_ID] ?? {};
-    result.push({ ...DYNAMIC_POOL_VMR, ...poolPref });
+    result.push({ ...DYNAMIC_POOL_VMR, systemLocation: defaultLocation, ...poolPref });
     return result;
 }
 
@@ -331,7 +328,8 @@ function mapScheduledToEvent(
     s: ScheduledMeeting,
     vmrs: VmrResource[],
     endpoints: EndpointResource[],
-    metaMap: Record<string, EventUiMeta>
+    metaMap: Record<string, EventUiMeta>,
+    defaultLocation = 'Default'
 ): PexipMeetingEvent {
     const meta = metaMap[s.id];
     const targetCore = extractCoreAlias(s.vmrAlias);
@@ -343,6 +341,7 @@ function mapScheduledToEvent(
         ) ?? (s.autoCreateVmr ? vmrs.find((v) => v.id === DYNAMIC_POOL_VMR_ID) : undefined);
 
     const matchedEpIds =
+        s.endpointIds ??
         meta?.endpointIds ??
         s.inviteTargets
             .map((t) => endpoints.find((ep) => ep.address.toLowerCase() === t.alias.toLowerCase())?.id)
@@ -359,27 +358,27 @@ function mapScheduledToEvent(
 
     const ev: PexipMeetingEvent = {
         id: s.id,
-        seriesId: meta?.seriesId,
+        seriesId: s.seriesId ?? meta?.seriesId,
         title: s.title,
         description: s.description,
         startAt: s.startAt,
         endAt: s.endAt,
-        allDay: meta?.allDay ?? false,
-        timezone: meta?.timezone ?? DEFAULT_CALENDAR_SETTINGS.timezone,
-        vmrMode: meta?.vmrMode ?? (s.autoCreateVmr ? 'dynamic' : 'static'),
-        vmrId: meta?.vmrId ?? matchedVmr?.id ?? DYNAMIC_POOL_VMR_ID,
+        allDay: s.allDay ?? meta?.allDay ?? false,
+        timezone: s.timezone ?? meta?.timezone ?? DEFAULT_CALENDAR_SETTINGS.timezone,
+        vmrMode: s.vmrMode ?? meta?.vmrMode ?? (s.autoCreateVmr ? 'dynamic' : 'static'),
+        vmrId: s.vmrId ?? meta?.vmrId ?? matchedVmr?.id ?? DYNAMIC_POOL_VMR_ID,
         vmrAlias: s.vmrAlias,
-        vmrName: meta?.vmrName ?? matchedVmr?.name ?? `VMR ${s.vmrAlias}`,
+        vmrName: s.vmrName ?? meta?.vmrName ?? matchedVmr?.name ?? `VMR ${s.vmrAlias}`,
         endpointIds: matchedEpIds,
         host: s.createdBy || 'Quản trị hệ thống',
-        participants: meta?.participants ?? s.inviteTargets.map((t) => t.displayName || t.alias),
-        color: meta?.color ?? matchedVmr?.color ?? VMR_COLOR_PALETTE[0],
+        participants: s.participants ?? meta?.participants ?? s.inviteTargets.map((t) => t.displayName || t.alias),
+        color: s.color ?? meta?.color ?? matchedVmr?.color ?? VMR_COLOR_PALETTE[0],
         status,
         liveParticipantCount: matchedVmr?.activeParticipants ?? 0,
         cancelled: s.status === 'cancelled',
-        extendedMinutes: meta?.extendedMinutes,
-        manualOpenedAt: meta?.manualOpenedAt ?? s.startedAtActual,
-        lifecycle: meta?.lifecycle ?? {
+        extendedMinutes: s.extendedMinutes ?? meta?.extendedMinutes,
+        manualOpenedAt: s.manualOpenedAt ?? meta?.manualOpenedAt ?? s.startedAtActual,
+        lifecycle: s.lifecycle ?? meta?.lifecycle ?? {
             autoOpenBeforeMinutes: 10,
             autoCloseAfterMinutes: s.autoEnd ? 15 : 0,
             keepOpenWhileActive: !s.autoEnd,
@@ -389,8 +388,8 @@ function mapScheduledToEvent(
             hostPin: s.hostPin ?? '',
             guestPin: s.guestPin ?? '',
             defaultLayout: mapLayoutToCalendar(s.layout),
-            systemLocation: meta?.systemLocation ?? matchedVmr?.systemLocation ?? 'HA_NOI',
-            maxBandwidthKbps: meta?.maxBandwidthKbps ?? matchedVmr?.maxBandwidthKbps ?? 2048,
+            systemLocation: s.systemLocation ?? meta?.systemLocation ?? matchedVmr?.systemLocation ?? defaultLocation,
+            maxBandwidthKbps: s.maxBandwidthKbps ?? meta?.maxBandwidthKbps ?? matchedVmr?.maxBandwidthKbps ?? 2048,
             autoDialoutTargets: s.inviteTargets.map((t, idx) => ({
                 id: `ad-${s.id}-${idx}`,
                 address: t.alias,
@@ -398,8 +397,8 @@ function mapScheduledToEvent(
                 displayName: t.displayName,
             })),
         },
-        recurrence: meta?.recurrence ?? { frequency: 'none', interval: 1 },
-        excludedDates: meta?.excludedDates,
+        recurrence: s.recurrence ?? meta?.recurrence ?? { frequency: 'none', interval: 1 },
+        excludedDates: s.excludedDates ?? meta?.excludedDates,
     };
 
     const live = computeLiveRoomStatus(ev);
@@ -454,6 +453,22 @@ function toBackendSchedulePayload(
         autoRecord: false,
         autoEnd: !draft.lifecycle.keepOpenWhileActive && draft.lifecycle.autoCloseAfterMinutes > 0,
         status: draft.cancelled ? 'cancelled' : 'scheduled',
+        allDay: draft.allDay,
+        timezone: draft.timezone,
+        vmrMode: draft.vmrMode,
+        vmrId: draft.vmrId,
+        vmrName: draft.vmrName,
+        endpointIds: draft.endpointIds,
+        participants: draft.participants,
+        color: draft.color,
+        lifecycle: draft.lifecycle,
+        recurrence: draft.recurrence,
+        excludedDates: draft.excludedDates,
+        extendedMinutes: draft.extendedMinutes,
+        manualOpenedAt: draft.manualOpenedAt,
+        seriesId: draft.seriesId,
+        systemLocation: draft.vmrConfig.systemLocation,
+        maxBandwidthKbps: draft.vmrConfig.maxBandwidthKbps,
     };
 }
 
@@ -484,6 +499,7 @@ export interface PexipSchedulerSnapshot {
     events: PexipMeetingEvent[];
     vmrs: VmrResource[];
     endpoints: EndpointResource[];
+    systemLocations: PexipSystemLocation[];
 }
 
 export const pexipSchedulerApi = {
@@ -499,12 +515,13 @@ export const pexipSchedulerApi = {
         if (!params.backendOnline) {
             return {
                 events: [],
-                vmrs: buildRealVmrs([], params.clusterRooms, vmrPrefs),
+                vmrs: buildRealVmrs([], params.clusterRooms, vmrPrefs, 'Default'),
                 endpoints,
+                systemLocations: [...PEXIP_SYSTEM_LOCATIONS],
             };
         }
 
-        const [schedules, adminVmrs, roomsResp] = await Promise.all([
+        const [schedules, adminVmrs, roomsResp, locationsResp] = await Promise.all([
             opsApi.listSchedules().catch(() => [] as ScheduledMeeting[]),
             opsApi.listVmrs().catch(() => [] as VmrConfigItem[]),
             params.clusterRooms.length > 0
@@ -513,14 +530,20 @@ export const pexipSchedulerApi = {
                       .fetchClusterRooms()
                       .then((r) => r.rooms)
                       .catch(() => [] as BackendClusterRoom[]),
+            opsApi
+                .fetchSystemLocations()
+                .then((r) => r.locations)
+                .catch(() => [] as string[]),
             syncCustomLayoutsFromBackend().catch(() => undefined),
         ]);
 
-        const vmrs = buildRealVmrs(adminVmrs, roomsResp, vmrPrefs);
+        const systemLocations = locationsResp.length > 0 ? locationsResp : [...PEXIP_SYSTEM_LOCATIONS];
+        const defaultLocation = systemLocations[0] ?? 'Default';
+        const vmrs = buildRealVmrs(adminVmrs, roomsResp, vmrPrefs, defaultLocation);
         const metaMap = readJson<Record<string, EventUiMeta>>(STORAGE_EVENT_META_KEY) ?? {};
-        const events = schedules.map((s) => mapScheduledToEvent(s, vmrs, endpoints, metaMap));
+        const events = schedules.map((s) => mapScheduledToEvent(s, vmrs, endpoints, metaMap, defaultLocation));
 
-        return { events, vmrs, endpoints };
+        return { events, vmrs, endpoints, systemLocations };
     },
 
     async saveSchedule(
@@ -534,7 +557,7 @@ export const pexipSchedulerApi = {
         );
         saveEventMeta(saved.id, draft);
         const metaMap = readJson<Record<string, EventUiMeta>>(STORAGE_EVENT_META_KEY) ?? {};
-        return mapScheduledToEvent(saved, vmrs, endpoints, metaMap);
+        return mapScheduledToEvent(saved, vmrs, endpoints, metaMap, draft.vmrConfig.systemLocation || 'Default');
     },
 
     async deleteSchedule(id: string): Promise<void> {

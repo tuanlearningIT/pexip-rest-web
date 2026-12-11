@@ -8,12 +8,11 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "start": "node --env-file=.env dist/server/src/server.js",
-    "dev": "tsc -p tsconfig.json && node --env-file=.env dist/server/src/server.js",
-    "check": "node --env-file=.env dist/server/src/check.js"
+    "start": "node dist/server/src/server.js",
+    "dev": "tsc -p tsconfig.json && node dist/server/src/server.js",
+    "check": "node dist/server/src/check.js"
   },
   "dependencies": {
-    "pexip-rest-web": "file:..",
     "ws": "^8.18.0"
   },
   "devDependencies": {

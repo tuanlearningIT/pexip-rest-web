@@ -92,6 +92,17 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
     const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
     const cardDragCleanupRef = useRef<(() => void) | null>(null);
     const [interaction, setInteraction] = useState<InteractionState | null>(null);
+    const interactionRef = useRef<InteractionState | null>(null);
+
+    const updateInteraction = (
+        next: InteractionState | null | ((prev: InteractionState | null) => InteractionState | null)
+    ) => {
+        setInteraction((prev) => {
+            const resolved = typeof next === 'function' ? next(prev) : next;
+            interactionRef.current = resolved;
+            return resolved;
+        });
+    };
 
     useEffect(() => {
         return () => {
@@ -142,7 +153,7 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
             const pos = computeGridPos(gridRef.current, clientX, clientY, dates.length);
             if (!pos) return;
 
-            setInteraction((prev) => {
+            updateInteraction((prev) => {
                 if (!prev) return null;
                 if (prev.kind === 'create') {
                     return { ...prev, currentMin: snap15(pos.minutes) };
@@ -164,54 +175,55 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
 
         const onMouseUp = () => {
             lastPointerRef.current = null;
-            setInteraction((current) => {
-                if (!current) return null;
-                if (current.kind === 'create') {
-                    const day = dates[current.dayIdx];
-                    if (day) {
-                        const lo = Math.min(current.startMin, current.currentMin);
-                        const hi = Math.max(current.startMin, current.currentMin);
-                        const finalEnd = Math.min(
-                            MINUTES_PER_DAY - 1,
-                            hi - lo < 15 ? lo + 60 : hi
-                        );
-                        const dayStart = startOfDay(day).getTime();
-                        let anchorRect: DOMRect | undefined;
-                        const colEl = gridRef.current?.children[current.dayIdx];
-                        if (colEl instanceof HTMLElement) {
-                            const cr = colEl.getBoundingClientRect();
-                            const topOffset = (lo / MINUTES_PER_DAY) * cr.height;
-                            const boxHeight = Math.max(24, ((finalEnd - lo) / MINUTES_PER_DAY) * cr.height);
-                            anchorRect = new DOMRect(cr.left, cr.top + topOffset, cr.width, boxHeight);
-                        }
-                        onSelectTimeRange(
-                            dayStart + lo * MS_PER_MINUTE,
-                            dayStart + finalEnd * MS_PER_MINUTE,
-                            anchorRect
-                        );
+            const current = interactionRef.current;
+            interactionRef.current = null;
+            setInteraction(null);
+            if (!current) return;
+
+            if (current.kind === 'create') {
+                const day = dates[current.dayIdx];
+                if (day) {
+                    const lo = Math.min(current.startMin, current.currentMin);
+                    const hi = Math.max(current.startMin, current.currentMin);
+                    const finalEnd = Math.min(
+                        MINUTES_PER_DAY - 1,
+                        hi - lo < 15 ? lo + 60 : hi
+                    );
+                    const dayStart = startOfDay(day).getTime();
+                    let anchorRect: DOMRect | undefined;
+                    const colEl = gridRef.current?.children[current.dayIdx];
+                    if (colEl instanceof HTMLElement) {
+                        const cr = colEl.getBoundingClientRect();
+                        const topOffset = (lo / MINUTES_PER_DAY) * cr.height;
+                        const boxHeight = Math.max(24, ((finalEnd - lo) / MINUTES_PER_DAY) * cr.height);
+                        anchorRect = new DOMRect(cr.left, cr.top + topOffset, cr.width, boxHeight);
                     }
-                } else if (current.kind === 'move') {
-                    const day = dates[current.targetDayIdx];
-                    if (day) {
-                        const dayStart = startOfDay(day).getTime();
-                        const nextStart = dayStart + current.targetStartMin * MS_PER_MINUTE;
-                        const nextEnd = nextStart + current.durationMin * MS_PER_MINUTE;
-                        if (nextStart !== current.event.startAt || nextEnd !== current.event.endAt) {
-                            onMoveOrResizeEvent(current.event, nextStart, nextEnd);
-                        }
-                    }
-                } else if (current.kind === 'resize') {
-                    const day = dates[current.dayIdx];
-                    if (day) {
-                        const dayStart = startOfDay(day).getTime();
-                        const nextEnd = dayStart + current.targetEndMin * MS_PER_MINUTE;
-                        if (nextEnd !== current.event.endAt) {
-                            onMoveOrResizeEvent(current.event, current.event.startAt, nextEnd);
-                        }
+                    onSelectTimeRange(
+                        dayStart + lo * MS_PER_MINUTE,
+                        dayStart + finalEnd * MS_PER_MINUTE,
+                        anchorRect
+                    );
+                }
+            } else if (current.kind === 'move') {
+                const day = dates[current.targetDayIdx];
+                if (day) {
+                    const dayStart = startOfDay(day).getTime();
+                    const nextStart = dayStart + current.targetStartMin * MS_PER_MINUTE;
+                    const nextEnd = nextStart + current.durationMin * MS_PER_MINUTE;
+                    if (nextStart !== current.event.startAt || nextEnd !== current.event.endAt) {
+                        onMoveOrResizeEvent(current.event, nextStart, nextEnd);
                     }
                 }
-                return null;
-            });
+            } else if (current.kind === 'resize') {
+                const day = dates[current.dayIdx];
+                if (day) {
+                    const dayStart = startOfDay(day).getTime();
+                    const nextEnd = dayStart + current.targetEndMin * MS_PER_MINUTE;
+                    if (nextEnd !== current.event.endAt) {
+                        onMoveOrResizeEvent(current.event, current.event.startAt, nextEnd);
+                    }
+                }
+            }
         };
 
         const onScroll = () => {
@@ -268,7 +280,7 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
         const pos = computeGridPos(gridRef.current, e.clientX, e.clientY, dates.length);
         if (!pos) return;
         const startMin = floor15(pos.minutes);
-        setInteraction({ kind: 'create', dayIdx, startMin, currentMin: startMin + 15 });
+        updateInteraction({ kind: 'create', dayIdx, startMin, currentMin: startMin + 15 });
     };
 
     const nowDate = new Date(nowMs);
@@ -584,7 +596,7 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
                                                             startedDrag = true;
                                                             cleanup();
                                                             lastPointerRef.current = { x: me.clientX, y: me.clientY };
-                                                            setInteraction({
+                                                            updateInteraction({
                                                                 kind: 'move',
                                                                 event: ev,
                                                                 durationMin: endMin - startMin,
@@ -657,7 +669,7 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
                                                         e.stopPropagation();
                                                         if (e.button !== 0) return;
                                                         lastPointerRef.current = { x: e.clientX, y: e.clientY };
-                                                        setInteraction({
+                                                        updateInteraction({
                                                             kind: 'resize',
                                                             event: ev,
                                                             dayIdx,

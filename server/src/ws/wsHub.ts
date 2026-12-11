@@ -7,6 +7,8 @@ import { can } from '../../../shared/recording.ts';
 import type { Auth } from '../application/auth/authService.ts';
 import { sessionToken } from '../application/auth/cookie.ts';
 import type { OpsState } from '../application/opsState.ts';
+import { config } from '../config.ts';
+import { isAllowedOrigin } from '../http/originPolicy.ts';
 
 export interface WsHub {
   broadcast: (e: ServerEvent) => void;
@@ -18,6 +20,15 @@ export function createWsHub(server: http.Server, auth: Auth, state: OpsState): W
     server,
     path: '/ws',
     verifyClient: (info, cb) => {
+      if (
+        !isAllowedOrigin(info.req, {
+          allowedOrigins: config.security.allowedOrigins,
+          trustProxy: config.security.trustProxy,
+          requireForWebSocket: true,
+        })
+      ) {
+        return cb(false, 403, 'Origin không được phép');
+      }
       const u = auth.resolve(sessionToken(info.req.headers.cookie));
       if (!u) return cb(false, 401, 'Chưa đăng nhập');
       if (!can(u.role, 'console')) return cb(false, 403, 'Không có quyền');
@@ -35,6 +46,10 @@ export function createWsHub(server: http.Server, auth: Auth, state: OpsState): W
     ws.on('pong', () => {
       isAlive = true;
     });
+    ws.on('message', (raw) => {
+      const txt = typeof raw === 'string' ? raw : raw.toString('utf8');
+      if (txt === 'pong' || txt.includes('"pong"')) isAlive = true;
+    });
     ws.on('error', () => ws.terminate());
     ws.send(JSON.stringify({ type: 'snapshot', data: state.snapshot() } satisfies ServerEvent));
     const token = sessionToken(req.headers.cookie);
@@ -49,7 +64,10 @@ export function createWsHub(server: http.Server, auth: Auth, state: OpsState): W
         return;
       }
       isAlive = false;
-      if (ws.readyState === WebSocket.OPEN) ws.ping();
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.ping();
+        ws.send(JSON.stringify({ type: 'ping', ts: Date.now() } satisfies ServerEvent));
+      }
     }, 25_000);
     ping.unref();
     ws.on('close', () => clearInterval(ping));

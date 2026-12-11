@@ -30,11 +30,21 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
     const [events, setEvents] = useState<PexipMeetingEvent[]>([]);
     const [vmrs, setVmrs] = useState<VmrResource[]>(INITIAL_VMR_RESOURCES);
     const [endpoints, setEndpoints] = useState<EndpointResource[]>(INITIAL_ENDPOINT_RESOURCES);
+    const [systemLocations, setSystemLocations] = useState<string[]>(['Default']);
     const [settings, setSettingsState] = useState<CalendarSettings>(() => pexipSchedulerApi.loadSettings());
     const [nowMs, setNowMs] = useState<number>(() => Date.now());
     const [showHolidays, setShowHolidays] = useState<boolean>(true);
     const [toast, setToast] = useState<{ tone: 'info' | 'error' | 'success'; text: string } | null>(null);
     const mountedRef = useRef(true);
+    const settingsRef = useRef<CalendarSettings>(settings);
+    const initializedVmrFiltersRef = useRef(false);
+    const initializedEpFiltersRef = useRef(false);
+    const knownVmrIdsRef = useRef<Set<string>>(new Set());
+    const knownEpIdsRef = useRef<Set<string>>(new Set());
+
+    useEffect(() => {
+        settingsRef.current = settings;
+    }, [settings]);
 
     useEffect(() => {
         mountedRef.current = true;
@@ -73,11 +83,42 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
                 setEvents(snap.events);
                 setVmrs(snap.vmrs);
                 setEndpoints(snap.endpoints);
-                setFilters((prev) => ({
-                    ...prev,
-                    visibleVmrIds: snap.vmrs.map((v) => v.id),
-                    visibleEndpointIds: snap.endpoints.map((e) => e.id),
-                }));
+                setSystemLocations(snap.systemLocations);
+
+                const nextVmrIds = snap.vmrs.map((v) => v.id);
+                const nextEpIds = snap.endpoints.map((e) => e.id);
+                const nextVmrSet = new Set(nextVmrIds);
+                const nextEpSet = new Set(nextEpIds);
+
+                setFilters((prev) => {
+                    let visibleVmrIds: string[];
+                    if (!initializedVmrFiltersRef.current) {
+                        visibleVmrIds = nextVmrIds;
+                        initializedVmrFiltersRef.current = true;
+                    } else {
+                        const retained = prev.visibleVmrIds.filter((id) => nextVmrSet.has(id));
+                        const newlyAdded = nextVmrIds.filter((id) => !knownVmrIdsRef.current.has(id));
+                        visibleVmrIds = Array.from(new Set([...retained, ...newlyAdded]));
+                    }
+
+                    let visibleEndpointIds: string[];
+                    if (!initializedEpFiltersRef.current && nextEpIds.length > 0) {
+                        visibleEndpointIds = nextEpIds;
+                        initializedEpFiltersRef.current = true;
+                    } else {
+                        const retained = prev.visibleEndpointIds.filter((id) => nextEpSet.has(id));
+                        const newlyAdded = nextEpIds.filter((id) => !knownEpIdsRef.current.has(id));
+                        visibleEndpointIds = Array.from(new Set([...retained, ...newlyAdded]));
+                    }
+
+                    knownVmrIdsRef.current = nextVmrSet;
+                    knownEpIdsRef.current = nextEpSet;
+                    return {
+                        ...prev,
+                        visibleVmrIds,
+                        visibleEndpointIds,
+                    };
+                });
             })
             .catch((err: unknown) => {
                 if (alive) showToast('error', `Không tải được lịch họp: ${getErrorMessage(err)}`);
@@ -134,11 +175,10 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
     }, [backendOnline]);
 
     const updateSettings = useCallback((patch: Partial<CalendarSettings>) => {
-        setSettingsState((prev) => {
-            const next = { ...prev, ...patch };
-            pexipSchedulerApi.saveSettings(next);
-            return next;
-        });
+        const next = { ...settingsRef.current, ...patch };
+        settingsRef.current = next;
+        setSettingsState(next);
+        pexipSchedulerApi.saveSettings(next);
     }, []);
 
     // Expanded events in current view range with live status computed + Vietnam holidays
@@ -669,12 +709,23 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
         setVmrs((prev) => prev.map((v) => (v.id === vmrId ? { ...v, ...patch } : v)));
     }, []);
 
-    const updateMeetingColor = useCallback((ev: PexipMeetingEvent, color: string) => {
-        if (isHolidayEvent(ev)) return;
-        const baseId = ev.seriesId ?? ev.id;
-        pexipSchedulerApi.updateEventColor(baseId, color);
-        setEvents((prev) => prev.map((item) => (item.id === baseId ? { ...item, color } : item)));
-    }, []);
+    const updateMeetingColor = useCallback(
+        (ev: PexipMeetingEvent, color: string) => {
+            if (isHolidayEvent(ev)) return;
+            const baseId = ev.seriesId ?? ev.id;
+            pexipSchedulerApi.updateEventColor(baseId, color);
+            setEvents((prev) => prev.map((item) => (item.id === baseId ? { ...item, color } : item)));
+            const base = events.find((item) => item.id === baseId);
+            if (backendOnline && base) {
+                void pexipSchedulerApi
+                    .saveSchedule({ ...base, color }, vmrs, endpoints, baseId)
+                    .catch(() => {
+                        // Màu đã được giữ cục bộ; bỏ qua lỗi tạm thời
+                    });
+            }
+        },
+        [backendOnline, endpoints, events, vmrs]
+    );
 
     const toggleHolidays = useCallback(() => {
         setShowHolidays((v) => !v);
@@ -686,6 +737,7 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
         visibleEvents,
         vmrs: liveVmrs,
         endpoints,
+        systemLocations,
         settings,
         filters,
         nowMs,

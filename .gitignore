@@ -23,6 +23,7 @@ dist-ssr
 *.key
 
 # Runtime data & recordings (không commit hoặc mang sang máy mới)
+/data/
 server/data/
 recorder/data/
 recorder/tools/

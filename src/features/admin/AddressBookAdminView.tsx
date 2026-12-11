@@ -92,8 +92,8 @@ export const AddressBookAdminView: FC = () => {
     };
 
     return (
-        <div className="flex flex-col gap-3">
-            <div className="ops-subpanel p-3 flex flex-col gap-2">
+        <div className="flex flex-col gap-3 flex-1 min-h-0">
+            <div className="ops-subpanel p-3 flex flex-col gap-2 shrink-0">
                 <strong className="text-[12.5px] text-[var(--text-primary)]">Nhóm Danh bạ dùng chung</strong>
                 <div className="flex gap-2 flex-wrap items-center">
                     <input
@@ -167,7 +167,7 @@ export const AddressBookAdminView: FC = () => {
                 </div>
             </div>
 
-            <div className="ops-subpanel p-3 flex flex-col gap-2">
+            <div className="ops-subpanel p-3 flex flex-col gap-2 shrink-0">
                 <strong className="text-[12.5px] text-[var(--text-primary)]">Thêm Đầu cuối vào Danh bạ</strong>
                 <div className="flex gap-2 flex-wrap">
                     <input className="ops-input ops-input--sm w-[165px]" value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên đầu cuối" />
@@ -200,7 +200,7 @@ export const AddressBookAdminView: FC = () => {
                 </div>
             )}
 
-            <div className="overflow-x-auto">
+            <div className="rmx-table-wrap flex-1 min-h-[240px]">
                 <table className="rmx-table">
                     <thead>
                         <tr>

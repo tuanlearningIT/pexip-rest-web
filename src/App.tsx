@@ -15,17 +15,32 @@ import { getErrorMessage } from '@/utils/formatters';
 
 const EMPTY_TAB_SUMMARIES: Record<string, RoomTabSummary> = {};
 
+async function retryImport<T>(importer: () => Promise<T>, retries = 2): Promise<T> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= retries; attempt += 1) {
+        try {
+            return await importer();
+        } catch (err) {
+            lastError = err;
+            if (attempt < retries) {
+                await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+            }
+        }
+    }
+    throw lastError;
+}
+
 const LazyAdminModalShell = lazy(() =>
-    import('@/pages/admin-console').then((m) => ({ default: m.AdminModalShell }))
+    retryImport(() => import('@/pages/admin-console').then((m) => ({ default: m.AdminModalShell })))
 );
 const LazyPortalView = lazy(() =>
-    import('@/pages/portal').then((m) => ({ default: m.PortalView }))
+    retryImport(() => import('@/pages/portal').then((m) => ({ default: m.PortalView })))
 );
 const LazyChangePasswordModal = lazy(() =>
-    import('@/features/auth/ChangePasswordModal').then((m) => ({ default: m.ChangePasswordModal }))
+    retryImport(() => import('@/features/auth/ChangePasswordModal').then((m) => ({ default: m.ChangePasswordModal })))
 );
 const LazyCalendarPage = lazy(() =>
-    import('@/features/calendar').then((m) => ({ default: m.CalendarPage }))
+    retryImport(() => import('@/features/calendar').then((m) => ({ default: m.CalendarPage })))
 );
 
 function isCalendarUrlInitial(): boolean {
@@ -92,7 +107,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
 
     const [mgmtNode, setMgmtNode] = useState<string>(ENV_CONFIG.mgmtIp);
     const [mgmtUser, setMgmtUser] = useState<string>(ENV_CONFIG.mgmtUser);
-    const [mgmtPass, setMgmtPass] = useState<string>(ENV_CONFIG.mgmtPass);
+    const [mgmtPass, setMgmtPass] = useState<string>('');
     const mgmtNodeRef = useRef(mgmtNode);
     const openRoomReqSeqRef = useRef(0);
     useEffect(() => {

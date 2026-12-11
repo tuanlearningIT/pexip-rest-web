@@ -150,7 +150,7 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar }) => {
     };
 
     return (
-        <div className="flex flex-col gap-3 h-full min-h-0">
+        <div className="flex flex-col gap-3 flex-1 min-h-0">
             {/* Header Toolbar */}
             <div className="flex items-center justify-between gap-2.5 flex-wrap pb-2 border-b border-[var(--border-subtle)]">
                 <div className="flex items-center gap-2 min-w-0">
@@ -213,7 +213,7 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar }) => {
             )}
 
             {/* Schedules Table */}
-            <div className="flex-1 min-h-[260px] overflow-auto bg-[var(--table-body-bg)]">
+            <div className="rmx-table-wrap flex-1 min-h-[260px]">
                 <table className="rmx-table">
                     <thead>
                         <tr>

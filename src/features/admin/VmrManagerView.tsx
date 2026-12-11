@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FC } from 'react';
 import { Edit3, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
 import type { PexipIvrTheme, VmrConfigItem } from '@contracts/cluster';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useOpsAuth } from '@/context/OpsBackendContext';
 import { opsApi } from '@/services';
 import { getErrorMessage } from '@/utils/formatters';
@@ -140,8 +141,9 @@ export const VmrManagerView: FC = () => {
         }
     };
 
-    const handleDelete = async (v: VmrConfigItem) => {
-        if (!window.confirm(`Xóa phòng họp VMR "${v.name}" trên Pexip Management Node?`)) return;
+    const [deleteTarget, setDeleteTarget] = useState<VmrConfigItem | null>(null);
+
+    const executeDelete = async (v: VmrConfigItem) => {
         setError(null);
         try {
             await opsApi.deleteVmr(v.id);
@@ -151,9 +153,13 @@ export const VmrManagerView: FC = () => {
         }
     };
 
+    const handleDelete = (v: VmrConfigItem) => {
+        setDeleteTarget(v);
+    };
+
     return (
-        <div className="flex flex-col gap-3">
-            <div className="ops-subpanel p-3 flex flex-col gap-[9px]">
+        <div className="flex flex-col gap-3 flex-1 min-h-0">
+            <div className="ops-subpanel p-3 flex flex-col gap-[9px] shrink-0">
                 <div className="flex justify-between items-center">
                     <strong className="text-[12.5px] text-[var(--text-primary)]">
                         {editingId !== null ? `Đang sửa VMR #${editingId}` : 'Tạo phòng họp VMR mới trên Pexip'}
@@ -212,7 +218,7 @@ export const VmrManagerView: FC = () => {
                 </div>
             )}
 
-            <div className="overflow-x-auto">
+            <div className="rmx-table-wrap flex-1 min-h-[240px]">
                 <table className="rmx-table">
                     <thead>
                         <tr>
@@ -266,6 +272,20 @@ export const VmrManagerView: FC = () => {
                     </tbody>
                 </table>
             </div>
+            {deleteTarget && (
+                <ConfirmDialog
+                    title="Xóa phòng họp VMR"
+                    message={`Xóa phòng họp VMR "${deleteTarget.name}" trên Pexip Management Node?`}
+                    confirmLabel="Xóa VMR"
+                    danger
+                    onCancel={() => setDeleteTarget(null)}
+                    onConfirm={() => {
+                        const target = deleteTarget;
+                        setDeleteTarget(null);
+                        void executeDelete(target);
+                    }}
+                />
+            )}
         </div>
     );
 };

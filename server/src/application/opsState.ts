@@ -92,6 +92,10 @@ export class OpsState {
     this.sync = new ClusterSyncService(repo, this.store, this.emitter, this.sessions, {
       onFirstConnected: () => this.recording.recoverRecordings(),
       onConferenceEndedRecording: (sessionId) => this.recording.finishRecorder(sessionId, 'cuộc họp kết thúc'),
+      onConferenceEnded: (conferenceId) => {
+        this.captions.cleanupConference(conferenceId);
+        this.recording.cleanupConference(conferenceId);
+      },
       onReconcileWowza: () => this.recording.reconcileWowzaRecordings(),
     });
 
@@ -140,6 +144,7 @@ export class OpsState {
 
   // --- Cluster Queries ---
   fetchClusterRoomsOverview() { return this.query.fetchClusterRoomsOverview(); }
+  listSystemLocations() { return this.query.listSystemLocations(); }
   fetchConferenceQos(participantUuids: string[]) { return this.query.fetchConferenceQos(participantUuids); }
   fetchCustomLayouts(forceRefresh = false) { return this.customLayouts.getCustomLayouts({ forceRefresh }); }
   saveCustomLayout(payload: unknown) { return this.customLayouts.saveCustomLayout(payload); }

@@ -35,6 +35,7 @@ import { mgmt } from '../infra/pexip/mgmt.ts';
 export interface ClusterSyncHooks {
   onFirstConnected: () => Promise<void>;
   onConferenceEndedRecording: (sessionId: string) => Promise<void>;
+  onConferenceEnded?: (conferenceId: string) => void;
   onReconcileWowza: () => void;
 }
 
@@ -270,6 +271,7 @@ export class ClusterSyncService {
         void this.sessions.drop(id);
         void this.sessions.dropByAlias(c.alias);
         void this.sessions.dropByAlias(c.name);
+        this.hooks.onConferenceEnded?.(id);
         if (![...nextConfs.values()].some((n) => n.name === c.name)) {
           const rec = this.store.extras.get(c.name)?.recording;
           if (rec?.mode === 'recorder') void this.hooks.onConferenceEndedRecording(rec.sessionId);

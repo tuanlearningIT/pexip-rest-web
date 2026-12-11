@@ -2,6 +2,7 @@
 
 import type { ConferenceRecordingState, MonitorTicket } from '../../../shared/cluster.ts';
 import { MONITOR_CALL_TAG } from '../../../shared/constants.ts';
+import { config } from '../config.ts';
 import type { ClusterRuntimeStore } from '../domain/clusterStore.ts';
 import { extractAliasStrings, type PexMediaStream } from '../domain/pexipMapping.ts';
 import type { OpsRepository } from '../domain/ports.ts';
@@ -38,11 +39,42 @@ export interface ServerQosSummary {
 }
 
 export class ClusterQueryService {
+  private locationsCache: { items: string[]; fetchedAt: number } | null = null;
+
   constructor(
     private readonly repo: OpsRepository,
     private readonly store: ClusterRuntimeStore,
     private readonly ensureConnected: () => Promise<void>,
   ) {}
+
+  async listSystemLocations(): Promise<string[]> {
+    const out = new Set<string>();
+    for (const loc of config.pexip.systemLocations) {
+      if (loc.trim()) out.add(loc.trim());
+    }
+    for (const node of this.store.platform.nodes) {
+      if (node.location?.trim()) out.add(node.location.trim());
+    }
+    if (mgmt.configured()) {
+      const now = Date.now();
+      if (this.locationsCache && now - this.locationsCache.fetchedAt < 5 * 60_000) {
+        for (const loc of this.locationsCache.items) out.add(loc);
+      } else {
+        try {
+          const rows = await mgmt.list<{ name?: string }>('/api/admin/configuration/v1/system_location/');
+          const names = rows
+            .map((r) => (typeof r.name === 'string' ? r.name.trim() : ''))
+            .filter(Boolean);
+          this.locationsCache = { items: names, fetchedAt: now };
+          for (const loc of names) out.add(loc);
+        } catch {
+          // Bỏ qua nếu Pexip Management tạm thời không truy cập được
+        }
+      }
+    }
+    if (out.size === 0) out.add('Default');
+    return Array.from(out);
+  }
 
   async fetchClusterRoomsOverview(): Promise<{ rooms: ServerClusterRoomOverview[]; activeCount: number; totalParticipants: number }> {
     if (!this.store.platform.connected && mgmt.configured()) await this.ensureConnected();

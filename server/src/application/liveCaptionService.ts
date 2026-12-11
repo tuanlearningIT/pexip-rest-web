@@ -9,7 +9,7 @@ import {
   type LiveCaptionState,
 } from '../../../shared/cluster.ts';
 import type { DiffEmitter } from '../domain/diffEmitter.ts';
-import { audit } from '../infra/storage/auditLog.ts';
+import { audit } from './auditService.ts';
 
 export interface CaptionControlPort {
   post(c: Conference, path: string, body: unknown): Promise<unknown>;
@@ -95,7 +95,13 @@ export class LiveCaptionService {
     let e = this.entries.get(conf.id);
     const base = e?.state.options ?? this.lastOptions.get(conf.name) ?? DEFAULT_LIVE_CAPTION_OPTIONS;
     const opts = normalizeCaptionOptions(options, base);
+    this.lastOptions.delete(conf.name);
     this.lastOptions.set(conf.name, opts);
+    while (this.lastOptions.size > 200) {
+      const oldestKey = this.lastOptions.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.lastOptions.delete(oldestKey);
+    }
 
     if (enabled) {
       if (!e || !e.state.enabled) {
@@ -207,6 +213,15 @@ export class LiveCaptionService {
       }
     });
     return e.sendChain;
+  }
+
+  cleanupConference(conferenceId: string) {
+    const e = this.entries.get(conferenceId);
+    if (!e) return;
+    clearTimeout(e.clearTimer);
+    e.queue = [];
+    e.state.enabled = false;
+    this.entries.delete(conferenceId);
   }
 
   /** Bỏ trạng thái của các cuộc họp đã kết thúc. */

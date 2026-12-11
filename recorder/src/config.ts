@@ -2,13 +2,73 @@
 // Hỗ trợ RECORDER_PUBLIC_IP=auto (tự nhận diện IPv4 LAN thật của từng máy)
 // và BACKEND_EVENTS_URL=auto (tự trỏ về http://127.0.0.1:<BACKEND_PORT>/api/recorder/events).
 
-import { existsSync, readdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { availableParallelism } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { env as readEnv, envBool } from '../../shared/node/env.ts';
 import { detectLocalIpv4 } from '../../shared/node/net.ts';
 
-const env = (name: string, fallback?: string): string => readEnv(name, fallback, 'recorder/.env.example');
+function resolveRepoRoot(): string {
+  let dir = dirname(fileURLToPath(import.meta.url));
+  for (let i = 0; i < 6; i++) {
+    if (existsSync(resolve(dir, 'index.html')) && existsSync(resolve(dir, 'package.json'))) {
+      return dir;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return process.cwd();
+}
+
+const repoRoot = resolveRepoRoot();
+
+function loadEnvFileIfExists(filePath: string): void {
+  if (!existsSync(filePath)) return;
+  try {
+    const content = readFileSync(filePath, 'utf8');
+    for (const rawLine of content.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eq = line.indexOf('=');
+      if (eq <= 0) continue;
+      const key = line.slice(0, eq).trim().replace(/^export\s+/, '');
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
+      if (process.env[key] !== undefined && process.env[key] !== '') continue;
+      let val = line.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      } else {
+        val = val.replace(/\s+#.*$/, '').trim();
+      }
+      if (val !== '') process.env[key] = val;
+    }
+  } catch {
+    // Bỏ qua lỗi đọc tệp .env cục bộ
+  }
+}
+
+loadEnvFileIfExists(resolve(repoRoot, 'recorder/.env'));
+loadEnvFileIfExists(resolve(repoRoot, '.env'));
+
+function resolveRecorderDataDir(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === './data' || trimmed === 'data' || trimmed === './server/data' || trimmed === 'server/data') {
+    return resolve(repoRoot, 'recorder/data');
+  }
+  return resolve(repoRoot, trimmed);
+}
+
+function resolveRecorderAssetPath(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || existsSync(trimmed)) return trimmed;
+  const underRecorder = resolve(repoRoot, 'recorder', trimmed);
+  if (existsSync(underRecorder)) return underRecorder;
+  return trimmed;
+}
+
+const env = (name: string, fallback?: string): string => readEnv(name, fallback, '.env.example');
 
 const allowedSipSources = env('ALLOWED_SIP_SOURCES', '').split(',').map((s) => s.trim()).filter(Boolean);
 const rawPublicIp = env('RECORDER_PUBLIC_IP', 'auto').trim();
@@ -129,7 +189,11 @@ function resolveWhisper(rawBin: string, rawModel: string, rawVad: string) {
   }
   return { bin, model, vadModel };
 }
-const whisper = resolveWhisper(env('WHISPER_CPP_PATH', ''), env('WHISPER_MODEL', ''), env('WHISPER_VAD_MODEL', ''));
+const whisper = resolveWhisper(
+  resolveRecorderAssetPath(env('WHISPER_CPP_PATH', '')),
+  resolveRecorderAssetPath(env('WHISPER_MODEL', '')),
+  resolveRecorderAssetPath(env('WHISPER_VAD_MODEL', '')),
+);
 const rawEngine = env('TRANSCRIBE_ENGINE', 'auto').trim().toLowerCase();
 
 const resolvedFfmpeg = resolveMediaBinary(env('FFMPEG_PATH', 'ffmpeg'), 'ffmpeg');
@@ -144,7 +208,7 @@ export const config = {
   httpPort: Number(env('HTTP_PORT', '8090').trim()),
   apiToken: env('RECORDER_API_TOKEN').trim(),
   eventsUrl: resolvedEventsUrl,
-  dataDir: env('DATA_DIR', './data'),
+  dataDir: resolveRecorderDataDir(env('RECORDER_DATA_DIR', '') || env('DATA_DIR', '')),
   ffmpeg: resolvedFfmpeg,
   ffprobe: resolvedFfprobe,
   defaultMaxMinutes: Number(env('DEFAULT_MAX_MINUTES', '480')),
@@ -190,7 +254,7 @@ export const config = {
       join(dirname(whisper.bin), process.platform === 'win32' ? 'whisper-server.exe' : 'whisper-server'),
     serverPort: Number(env('WHISPER_SERVER_PORT', '8178')),
     /** Model riêng cho trực tiếp (vd bản nhỏ hơn khi chỉ có CPU). Trống = dùng WHISPER_MODEL. */
-    model: env('WHISPER_LIVE_MODEL', '') || whisper.model,
+    model: resolveRecorderAssetPath(env('WHISPER_LIVE_MODEL', '')) || whisper.model,
     threads: Number(env('WHISPER_LIVE_THREADS', String(Math.max(1, Math.min(8, availableParallelism() - 1))))),
     /** Câu dài nhất (giây) trước khi buộc cắt. */
     maxChunkSec: Number(env('LIVE_MAX_CHUNK_SEC', '12')),

@@ -18,6 +18,7 @@ import type {
     RecordingTranscript,
 } from '@contracts/recording';
 import { foldText, matchesAll, queryTerms } from '@contracts/textSearch';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useOpsAuth } from '@/context/OpsBackendContext';
 import { opsApi } from '@/services';
 import { getErrorMessage } from '@/utils/formatters';
@@ -242,15 +243,15 @@ export const RecordingsView: FC = () => {
         setSeek({ time, nonce: ++seekNonceRef.current });
     };
 
-    const runTranscriptJob = async (kind: 'transcribe' | 'summarize', target: RecordingInfo | null = selected) => {
-        if (!target) return;
-        if (
-            kind === 'transcribe' &&
-            target.transcript?.state === 'done' &&
-            !window.confirm('Nhận dạng lại giọng nói sẽ ghi đè transcript, phụ đề SRT và bản tóm tắt hiện có. Tiếp tục?')
-        ) {
-            return;
-        }
+    const [pendingConfirm, setPendingConfirm] = useState<{
+        title: string;
+        message: string;
+        confirmLabel: string;
+        danger: boolean;
+        action: () => void;
+    } | null>(null);
+
+    const executeTranscriptJob = async (kind: 'transcribe' | 'summarize', target: RecordingInfo) => {
         setTxBusy(true);
         setError(null);
         try {
@@ -264,6 +265,21 @@ export const RecordingsView: FC = () => {
         } finally {
             setTxBusy(false);
         }
+    };
+
+    const runTranscriptJob = (kind: 'transcribe' | 'summarize', target: RecordingInfo | null = selected) => {
+        if (!target) return;
+        if (kind === 'transcribe' && target.transcript?.state === 'done') {
+            setPendingConfirm({
+                title: 'Nhận dạng lại giọng nói',
+                message: 'Nhận dạng lại giọng nói sẽ ghi đè transcript, phụ đề SRT và bản tóm tắt hiện có. Tiếp tục?',
+                confirmLabel: 'Tiếp tục',
+                danger: false,
+                action: () => void executeTranscriptJob(kind, target),
+            });
+            return;
+        }
+        void executeTranscriptJob(kind, target);
     };
 
     const handleSaveMeta = async () => {
@@ -284,8 +300,7 @@ export const RecordingsView: FC = () => {
         }
     };
 
-    const handleDelete = async (rec: RecordingInfo) => {
-        if (!window.confirm(`Xóa vĩnh viễn bản ghi "${rec.title}" khỏi máy chủ Recording?`)) return;
+    const executeDelete = async (rec: RecordingInfo) => {
         setError(null);
         try {
             await opsApi.deleteRecording(rec.id);
@@ -296,11 +311,21 @@ export const RecordingsView: FC = () => {
         }
     };
 
+    const handleDelete = (rec: RecordingInfo) => {
+        setPendingConfirm({
+            title: 'Xóa bản ghi hình',
+            message: `Xóa vĩnh viễn bản ghi "${rec.title}" khỏi máy chủ Recording?`,
+            confirmLabel: 'Xóa vĩnh viễn',
+            danger: true,
+            action: () => void executeDelete(rec),
+        });
+    };
+
     const activeSegment = selected?.segments[segIndex] ?? selected?.segments[0] ?? null;
 
     return (
-        <div className="flex flex-col gap-3">
-            <div className="flex justify-start items-center gap-2.5 flex-wrap">
+        <div className="flex flex-col gap-3 flex-1 min-h-0">
+            <div className="flex justify-start items-center gap-2.5 flex-wrap shrink-0">
                 <div className="ops-search-box flex-[1_1_240px] max-w-[380px] h-[var(--ctrl-md)]">
                     <Search size={13} className="text-[var(--text-dim)] shrink-0" />
                     <input
@@ -511,7 +536,7 @@ export const RecordingsView: FC = () => {
                 </div>
             )}
 
-            <div className="overflow-x-auto">
+            <div className={`rmx-table-wrap flex-1 min-h-[260px] ${selected ? 'max-h-[55vh]' : ''}`}>
                 <table className="rmx-table">
                     <thead>
                         <tr>
@@ -677,6 +702,20 @@ export const RecordingsView: FC = () => {
                     </tbody>
                 </table>
             </div>
+            {pendingConfirm && (
+                <ConfirmDialog
+                    title={pendingConfirm.title}
+                    message={pendingConfirm.message}
+                    confirmLabel={pendingConfirm.confirmLabel}
+                    danger={pendingConfirm.danger}
+                    onCancel={() => setPendingConfirm(null)}
+                    onConfirm={() => {
+                        const act = pendingConfirm.action;
+                        setPendingConfirm(null);
+                        act();
+                    }}
+                />
+            )}
         </div>
     );
 };

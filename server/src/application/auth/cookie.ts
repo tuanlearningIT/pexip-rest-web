@@ -12,6 +12,8 @@ export function sessionToken(cookieHeader: string | undefined): string | undefin
   return undefined;
 }
 
-export function sessionCookie(token: string, maxAgeSec: number): string {
-  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSec}${config.auth.cookieSecure ? '; Secure' : ''}`;
+export function sessionCookie(token: string, maxAgeSec: number, isHttps = false): string {
+  const secure = config.auth.cookieSecure || isHttps;
+  const sameSite = secure ? 'None' : 'Lax';
+  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=${sameSite}; Max-Age=${maxAgeSec}${secure ? '; Secure' : ''}`;
 }

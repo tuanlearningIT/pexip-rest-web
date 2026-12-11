@@ -1,4 +1,4 @@
-﻿# Cài đặt transcript tiếng Việt + tóm tắt cho recorder trên Windows (chạy trên máy recorder, cần Internet một lần).
+# Cài đặt transcript tiếng Việt + tóm tắt cho recorder trên Windows (chạy trên máy recorder, cần Internet một lần).
 #   - Tải whisper.cpp bản mới nhất (tự chọn bản CUDA nếu có GPU NVIDIA) vào recorder\tools\whisper
 #   - Tải model ggml-large-v3-turbo.bin (~1,6 GB) + model VAD Silero
 #   - Kiểm tra / cài Ollama và tải model tóm tắt (mặc định qwen2.5:7b)

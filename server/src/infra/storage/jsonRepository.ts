@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { GUEST_GROUP_ID } from '../../../../shared/constants.ts';
-import { atomicWriteJsonSync } from '../../../../shared/node/fs.ts';
+import { atomicWriteJsonAsync, atomicWriteJsonSync } from '../../../../shared/node/fs.ts';
 import type {
   AddressEntry,
   AddressGroup,
@@ -41,10 +41,13 @@ const initial: StoreData = {
 export class JsonFileRepository implements OpsRepository {
   private file = join(config.dataDir, 'store.json');
   private data: StoreData;
+  private writeChain: Promise<void> = Promise.resolve();
 
   constructor() {
     mkdirSync(config.dataDir, { recursive: true });
+    let existed = false;
     if (existsSync(this.file)) {
+      existed = true;
       const parsed = JSON.parse(readFileSync(this.file, 'utf8')) as Partial<StoreData>;
       this.data = {
         ...structuredClone(initial),
@@ -62,11 +65,24 @@ export class JsonFileRepository implements OpsRepository {
     if (!this.data.addressGroups.some((g) => g.id === GUEST_GROUP_ID)) {
       this.data.addressGroups.unshift({ id: GUEST_GROUP_ID, name: 'Khách mời' });
     }
-    this.flush();
+    if (!existed) {
+      atomicWriteJsonSync(this.file, this.data);
+    } else {
+      this.flush();
+    }
   }
 
   private flush() {
-    atomicWriteJsonSync(this.file, this.data);
+    const snapshot = structuredClone(this.data);
+    this.writeChain = this.writeChain
+      .then(() => atomicWriteJsonAsync(this.file, snapshot))
+      .catch((err) => {
+        console.error('[store] Lỗi ghi store.json:', (err as Error).message);
+      });
+  }
+
+  async waitForPendingWrites(): Promise<void> {
+    await this.writeChain;
   }
 
   read(): StoreData {

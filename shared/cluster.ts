@@ -171,6 +171,23 @@ export interface MonitorTicket {
 
 export type ScheduledMeetingStatus = 'scheduled' | 'active' | 'completed' | 'cancelled' | 'error';
 
+export type ScheduledRecurrenceFrequency = 'none' | 'daily' | 'weekly' | 'weekdays' | 'monthly' | 'custom';
+
+export interface ScheduledRecurrenceRule {
+    frequency: ScheduledRecurrenceFrequency;
+    interval: number;
+    byWeekDays?: number[];
+    until?: string;
+    count?: number;
+}
+
+export interface ScheduledLifecycleConfig {
+    autoOpenBeforeMinutes: 0 | 5 | 10 | 15 | 30;
+    autoCloseAfterMinutes: 0 | 15 | 30;
+    keepOpenWhileActive: boolean;
+    lobbyEnabled: boolean;
+}
+
 export interface ScheduledMeeting {
     id: string;
     title: string;
@@ -193,6 +210,23 @@ export interface ScheduledMeeting {
     lastError?: string;
     startedAtActual?: number;
     endedAtActual?: number;
+    allDay?: boolean;
+    timezone?: string;
+    vmrMode?: 'static' | 'dynamic';
+    vmrId?: string;
+    vmrName?: string;
+    endpointIds?: string[];
+    participants?: string[];
+    color?: string;
+    lifecycle?: ScheduledLifecycleConfig;
+    recurrence?: ScheduledRecurrenceRule;
+    excludedDates?: string[];
+    extendedMinutes?: number;
+    manualOpenedAt?: number;
+    seriesId?: string;
+    systemLocation?: string;
+    maxBandwidthKbps?: number;
+    lastRunDateKey?: string;
 }
 
 export interface VmrConfigItem {
@@ -309,7 +343,9 @@ export type ServerEvent =
     | { type: 'live_transcript'; conferenceId: string; sessionId: string; cue: LiveCue; serverSkewMs: number }
     | { type: 'live_transcript_status'; conferenceId: string; sessionId: string; status: LiveTranscriptStatus }
     /** Trạng thái phụ đề trên layout cuộc họp (do người vận hành bật/tắt). */
-    | { type: 'live_caption_state'; conferenceId: string; state: LiveCaptionState };
+    | { type: 'live_caption_state'; conferenceId: string; state: LiveCaptionState }
+    /** Nhịp tim ứng dụng để client phát hiện kết nối WS treo (half-open). */
+    | { type: 'ping'; ts?: number };
 
 /** Tùy chọn hiện transcript trực tiếp lên layout cuộc họp (qua banner thông báo của Pexip). */
 export interface LiveCaptionOptions {

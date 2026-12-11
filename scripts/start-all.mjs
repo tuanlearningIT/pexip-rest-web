@@ -2,7 +2,7 @@
 // Nhấn Ctrl+C để dừng gọn cả 2 dịch vụ mà không để kẹt cổng.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,15 +12,25 @@ const recorderDir = join(rootDir, 'recorder');
 
 const serverEntry = join(serverDir, 'dist', 'server', 'src', 'server.js');
 const recorderEntry = join(recorderDir, 'dist', 'recorder', 'src', 'main.js');
-const serverEnv = join(serverDir, '.env');
-const recorderEnv = join(recorderDir, '.env');
+const rootEnv = join(rootDir, '.env');
+const serverEnv = existsSync(join(serverDir, '.env')) ? join(serverDir, '.env') : rootEnv;
+const recorderEnv = existsSync(join(recorderDir, '.env')) ? join(recorderDir, '.env') : rootEnv;
+
+function hasRecorderToken(envPath) {
+    if (!existsSync(envPath)) return false;
+    try {
+        return /^\s*RECORDER_API_TOKEN\s*=\s*\S+/m.test(readFileSync(envPath, 'utf8'));
+    } catch {
+        return false;
+    }
+}
 
 if (!existsSync(serverEntry)) {
     console.error('[start-all] Chưa có bản build Backend (server/dist/...). Chạy "npm run build:all" trước.');
     process.exit(1);
 }
 if (!existsSync(serverEnv)) {
-    console.error('[start-all] Thiếu file server/.env — sao chép từ server/.env.example rồi cấu hình.');
+    console.error('[start-all] Thiếu file .env — sao chép từ .env.example ở thư mục gốc rồi cấu hình.');
     process.exit(1);
 }
 
@@ -47,9 +57,10 @@ function pipeLines(stream, prefix, isErr = false) {
     });
 }
 
-function launch(name, colorCode, cwd, entryRelPath) {
+function launch(name, colorCode, cwd, entryRelPath, envFilePath) {
     const tag = paint(colorCode, `[${name.padEnd(8)}]`);
-    const child = spawn(process.execPath, ['--env-file=.env', entryRelPath], {
+    const args = envFilePath && existsSync(envFilePath) ? [`--env-file=${envFilePath}`, entryRelPath] : [entryRelPath];
+    const child = spawn(process.execPath, args, {
         cwd,
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
@@ -118,18 +129,18 @@ function shutdown(exitCode = 0) {
 process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));
 
-// 1. Khởi chạy Recorder trước (nếu đã cấu hình recorder/.env & đã build)
-if (existsSync(recorderEnv) && existsSync(recorderEntry)) {
-    launch('recorder', '35', recorderDir, 'dist/recorder/src/main.js');
-} else if (!existsSync(recorderEnv)) {
-    console.log(paint('33', '[recorder]') + ' Bỏ qua (chưa có recorder/.env — chỉ chạy Backend + Web).');
+// 1. Khởi chạy Recorder trước (nếu đã cấu hình RECORDER_API_TOKEN & đã build)
+if (hasRecorderToken(recorderEnv) && existsSync(recorderEntry)) {
+    launch('recorder', '35', recorderDir, 'dist/recorder/src/main.js', recorderEnv);
+} else if (!hasRecorderToken(recorderEnv)) {
+    console.log(paint('33', '[recorder]') + ' Bỏ qua (chưa cấu hình RECORDER_API_TOKEN trong .env — chỉ chạy Backend + Web).');
 } else {
     console.log(paint('33', '[recorder]') + ' Chưa build recorder — chạy "npm run build:recorder" để bật ghi hình.');
 }
 
-// 2. Khởi chạy Backend + Web Production (:4000) sau 350ms để Recorder mở cổng :8090 trước
+// 2. Khởi chạy Backend + Web Production sau 350ms để Recorder mở cổng :8090 trước
 setTimeout(() => {
     if (!shuttingDown) {
-        launch('server', '36', serverDir, 'dist/server/src/server.js');
+        launch('server', '36', serverDir, 'dist/server/src/server.js', serverEnv);
     }
 }, 350);

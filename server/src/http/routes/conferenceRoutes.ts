@@ -1,5 +1,6 @@
 // Nhóm route điều khiển cuộc họp, điểm cầu, ghi hình phiên họp, khởi chạy mẫu và cài đặt.
 
+import { audit } from '../../application/auditService.ts';
 import type { OpsState } from '../../application/opsState.ts';
 import { BadRequestError } from '../../domain/errors.ts';
 import type { ApiRouter } from '../router.ts';
@@ -53,5 +54,20 @@ export function registerConferenceRoutes(router: ApiRouter, state: OpsState) {
   router.postConsole('/api/templates/:id/start', (p, _b, c) =>
     state.startFromTemplate(p.id, c.user!.displayName || c.user!.username),
   );
-  router.postConsole('/api/settings', (_, b) => state.saveSettings({ retentionMinutes: Number(b.retentionMinutes) }));
+  router.route('POST', '/api/settings', 'admin', (c) => {
+    const retentionMinutes = Number(c.body.retentionMinutes);
+    if (!Number.isFinite(retentionMinutes) || retentionMinutes < 0 || retentionMinutes > 1440) {
+      throw new BadRequestError('retentionMinutes phải nằm trong khoảng 0..1440 phút');
+    }
+    const normalized = Math.round(retentionMinutes);
+    const result = state.saveSettings({ retentionMinutes: normalized });
+    audit({
+      user: c.user!.username,
+      action: 'settings.update',
+      target: 'settings',
+      detail: `retentionMinutes=${normalized}`,
+      ip: c.ip,
+    });
+    return result;
+  });
 }

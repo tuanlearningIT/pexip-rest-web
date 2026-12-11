@@ -58,11 +58,9 @@ const AlertsIconTriggerComponent: FC<AlertsIconTriggerProps> = ({
             <button
                 type="button"
                 onClick={() => {
-                    setShowAlerts((prev) => {
-                        const next = !prev;
-                        if (next) markAlertsRead();
-                        return next;
-                    });
+                    const next = !showAlerts;
+                    setShowAlerts(next);
+                    if (next) markAlertsRead();
                 }}
                 className={`relative w-8 h-8 border inline-flex items-center justify-center cursor-pointer shrink-0 ${
                     alertActive

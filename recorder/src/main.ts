@@ -9,6 +9,7 @@ import { config } from './config.ts';
 import { startApi } from './http/apiServer.ts';
 import { createWebhookEmitter } from './infra/webhookClient.ts';
 import { SipUa } from './sip/ua.ts';
+import { shutdownTranscribeProcesses } from './transcript/engines.ts';
 
 for (const [name, bin] of [['ffmpeg', config.ffmpeg], ['ffprobe', config.ffprobe]] as const) {
   try {
@@ -49,6 +50,7 @@ const shutdown = async () => {
   shuttingDown = true;
   console.log('Đang dừng recorder — chốt các phiên đang ghi…');
   await Promise.all(store.activeSessions().map((s) => store.stop(s.id, 'recorder dừng').catch(() => {})));
+  shutdownTranscribeProcesses();
   live.shutdown();
   ua.close();
   server.close();

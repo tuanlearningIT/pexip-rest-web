@@ -6,7 +6,9 @@ import type { Permission, UserInfo } from '../../../shared/recording.ts';
 import { audit } from '../application/auditService.ts';
 import type { Auth } from '../application/auth/authService.ts';
 import type { OpsState } from '../application/opsState.ts';
+import { config } from '../config.ts';
 import { AuthError } from '../domain/errors.ts';
+import { assertSafeOrigin } from './originPolicy.ts';
 
 export interface RouteCtx {
   params: Record<string, string>;
@@ -53,6 +55,10 @@ export class ApiRouter {
     token: string | undefined,
   ): Promise<void> {
     const path = url.pathname;
+    assertSafeOrigin(req, {
+      allowedOrigins: config.security.allowedOrigins,
+      trustProxy: config.security.trustProxy,
+    });
     const hasBody = Number(req.headers['content-length'] ?? 0) > 0 || req.headers['transfer-encoding'] !== undefined;
     if (
       req.method !== 'GET' &&
@@ -83,7 +89,16 @@ export class ApiRouter {
         throw new AuthError(400, 'Tham số URL không hợp lệ');
       }
       const body = req.method === 'GET' || req.method === 'DELETE' ? {} : await readJsonBody(req);
-      const ctx: RouteCtx = { params, body, query: url.searchParams, user, token, ip: clientIp(req), req, res };
+      const ctx: RouteCtx = {
+        params,
+        body,
+        query: url.searchParams,
+        user,
+        token,
+        ip: clientIp(req, config.security.trustProxy),
+        req,
+        res,
+      };
       const result = await r.fn(ctx);
 
       if (r.audit && user) {

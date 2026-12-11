@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type FC } from 'react';
 import { Save, Server, X } from 'lucide-react';
 import { SmartLayoutPicker } from '@/components/SmartLayoutPicker';
-import { PEXIP_SYSTEM_LOCATIONS } from '@/services/pexipSchedulerApi';
 import type {
     PexipDefaultLayout,
     PexipSystemLocation,
@@ -16,15 +15,23 @@ import {
 
 interface VmrConfigModalProps {
     vmr: VmrResource;
+    systemLocations: readonly PexipSystemLocation[];
     onSave: (vmrId: string, patch: Partial<VmrResource>) => void;
     onClose: () => void;
 }
 
-export const VmrConfigModal: FC<VmrConfigModalProps> = ({ vmr, onSave, onClose }) => {
+export const VmrConfigModal: FC<VmrConfigModalProps> = ({ vmr, systemLocations, onSave, onClose }) => {
+    const locationOptions = useMemo(() => {
+        const set = new Set<string>(systemLocations.length > 0 ? systemLocations : ['Default']);
+        if (vmr.systemLocation) set.add(vmr.systemLocation);
+        return Array.from(set);
+    }, [systemLocations, vmr.systemLocation]);
     const [name, setName] = useState(vmr.name);
     const [alias, setAlias] = useState(vmr.alias);
     const [defaultLayout, setDefaultLayout] = useState<PexipDefaultLayout>(vmr.defaultLayout);
-    const [systemLocation, setSystemLocation] = useState<PexipSystemLocation>(vmr.systemLocation);
+    const [systemLocation, setSystemLocation] = useState<PexipSystemLocation>(
+        vmr.systemLocation || locationOptions[0] || 'Default'
+    );
     const [maxBandwidthKbps, setMaxBandwidthKbps] = useState(vmr.maxBandwidthKbps);
     const customLayoutsVersion = useSyncExternalStore(
         subscribeCustomLayouts,
@@ -100,7 +107,7 @@ export const VmrConfigModal: FC<VmrConfigModalProps> = ({ vmr, onSave, onClose }
                                 onChange={(e) => setSystemLocation(e.target.value as PexipSystemLocation)}
                                 className="h-8 px-2 bg-[var(--cal-cell)] border border-[var(--cal-border)] text-[var(--cal-text)]"
                             >
-                                {PEXIP_SYSTEM_LOCATIONS.map((loc) => (
+                                {locationOptions.map((loc) => (
                                     <option key={loc} value={loc}>{loc}</option>
                                 ))}
                             </select>

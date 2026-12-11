@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type FC } from 'react';
 import { Edit3, FileText, Play, Plus, Save, Trash2, X } from 'lucide-react';
 import type { ConferenceTemplate } from '@contracts/cluster';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { SmartLayoutPicker } from '@/components/SmartLayoutPicker';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
 import { opsApi } from '@/services';
@@ -123,8 +124,9 @@ export const TemplatesAdminView: FC = () => {
         }
     };
 
-    const handleDelete = async (id: string) => {
-        if (!window.confirm('Xóa mẫu cuộc họp này?')) return;
+    const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+
+    const executeDelete = async (id: string) => {
         setBusy(true);
         setError(null);
         try {
@@ -137,9 +139,13 @@ export const TemplatesAdminView: FC = () => {
         }
     };
 
+    const handleDelete = (id: string) => {
+        setDeleteTargetId(id);
+    };
+
     return (
-        <div className="flex flex-col gap-3">
-            <div className="ops-subpanel p-3 flex flex-col gap-[9px]">
+        <div className="flex flex-col gap-3 flex-1 min-h-0">
+            <div className="ops-subpanel p-3 flex flex-col gap-[9px] shrink-0">
                 <div className="flex justify-between items-center">
                     <strong className="text-[12.5px] text-[var(--text-primary)]">
                         {editingId ? 'Đang chỉnh sửa Mẫu cuộc họp' : 'Tạo Mẫu cuộc họp dùng chung (Server)'}
@@ -199,8 +205,8 @@ export const TemplatesAdminView: FC = () => {
                 </div>
             )}
 
-            <div className="rmx-table-wrap">
-                <div className="rmx-pane-header">
+            <div className="flex flex-col flex-1 min-h-[240px] border border-[var(--table-head-border)] bg-[var(--table-body-bg)] overflow-hidden">
+                <div className="rmx-pane-header border-b border-[var(--table-head-border)]">
                     <div className="flex items-center gap-1.5">
                         <FileText size={11} />
                         <span>Danh sách Mẫu cuộc họp ({templates.length})</span>
@@ -212,7 +218,8 @@ export const TemplatesAdminView: FC = () => {
                         Chưa có mẫu cuộc họp dùng chung nào.
                     </div>
                 ) : (
-                    <table className="rmx-table">
+                    <div className="rmx-table-wrap flex-1 min-h-0 border-0">
+                        <table className="rmx-table">
                         <thead>
                             <tr>
                                 <th>Tên mẫu</th>
@@ -288,9 +295,24 @@ export const TemplatesAdminView: FC = () => {
                                 </tr>
                             ))}
                         </tbody>
-                    </table>
+                        </table>
+                    </div>
                 )}
             </div>
+            {deleteTargetId && (
+                <ConfirmDialog
+                    title="Xóa mẫu cuộc họp"
+                    message="Xóa vĩnh viễn mẫu cuộc họp này khỏi máy chủ?"
+                    confirmLabel="Xóa mẫu"
+                    danger
+                    onCancel={() => setDeleteTargetId(null)}
+                    onConfirm={() => {
+                        const target = deleteTargetId;
+                        setDeleteTargetId(null);
+                        void executeDelete(target);
+                    }}
+                />
+            )}
         </div>
     );
 };

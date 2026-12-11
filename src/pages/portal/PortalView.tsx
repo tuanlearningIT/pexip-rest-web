@@ -33,7 +33,7 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
     const toggleTheme = () => onSelectTheme(theme === 'dark' ? 'light' : 'dark');
 
     return (
-        <div className="ops-cockpit-shell h-full overflow-y-auto flex flex-col bg-[var(--bg-canvas)]">
+        <div className="ops-cockpit-shell h-full overflow-hidden flex flex-col bg-[var(--bg-canvas)]">
             <header className="ops-portal-topbar">
                 <div className="flex items-center gap-2">
                     {branding.logoUrl ? (
@@ -132,8 +132,8 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
                 </div>
             </header>
 
-            <main className="flex-1 p-4 flex justify-center">
-                <div className="ops-panel w-full max-w-[1320px] p-4 min-h-0">
+            <main className="flex-1 min-h-0 p-4 flex justify-center overflow-hidden">
+                <div className="ops-panel w-full max-w-[1320px] p-4 h-full min-h-0 flex flex-col overflow-y-auto">
                     <Suspense fallback={null}>
                         {tab === 'recordings' && <LazyRecordingsView />}
                         {tab === 'audit' && canAudit && <LazyAuditView />}

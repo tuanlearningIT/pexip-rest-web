@@ -93,8 +93,8 @@ export const CdrHistoryView: FC = () => {
     };
 
     return (
-        <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex flex-col gap-3 flex-1 min-h-0">
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
                 <div className="ops-search-box flex-[1_1_200px] h-[30px]">
                     <Search size={12} className="text-[var(--text-dim)] shrink-0" />
                     <input
@@ -135,7 +135,7 @@ export const CdrHistoryView: FC = () => {
                 </div>
             )}
 
-            <div className="overflow-x-auto">
+            <div className={`rmx-table-wrap flex-1 min-h-[220px] ${selectedConfName ? 'max-h-[42vh]' : ''}`}>
                 <table className="rmx-table">
                     <thead>
                         <tr>
@@ -176,11 +176,11 @@ export const CdrHistoryView: FC = () => {
             </div>
 
             {selectedConfName && (
-                <div className="ops-subpanel p-3">
+                <div className="ops-subpanel p-3 shrink-0">
                     <strong className="text-[12.5px] text-[var(--text-primary)] block mb-2">
                         Chi tiết điểm cầu tham gia phòng "{selectedConfName}" ({parts.length})
                     </strong>
-                    <div className="overflow-x-auto">
+                    <div className="rmx-table-wrap max-h-[340px]">
                         <table className="rmx-table">
                             <thead>
                                 <tr>

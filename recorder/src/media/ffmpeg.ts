@@ -93,6 +93,29 @@ export class Capture {
     }
   }
 
+  waitReady(settleMs = 350): Promise<boolean> {
+    if (!this.proc || this.stopping) return Promise.resolve(false);
+    if (this.proc.exitCode !== null) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (ok: boolean) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        this.proc?.off('exit', onExit);
+        this.proc?.off('error', onExit);
+        resolve(ok);
+      };
+      const onExit = () => finish(false);
+      this.proc?.once('exit', onExit);
+      this.proc?.once('error', onExit);
+      const timer = setTimeout(() => {
+        finish(Boolean(this.proc && !this.stopping && this.proc.exitCode === null));
+      }, settleMs);
+      timer.unref?.();
+    });
+  }
+
   lastError() {
     return this.stderr.trim().split('\n').slice(-3).join(' | ');
   }
@@ -136,15 +159,25 @@ export async function finalizeTs(tsPath: string, mp4Path: string): Promise<{ siz
     if (existsSync(tsPath)) unlinkSync(tsPath);
     return null;
   }
-  const attempts: string[][] = [
-    ['-hide_banner', '-loglevel', 'error', '-y', '-i', tsPath, '-map', '0:v?', '-map', '0:a?', '-c', 'copy', '-movflags', '+faststart', mp4Path],
-    ['-hide_banner', '-loglevel', 'error', '-y', '-i', tsPath, '-map', '0:v?', '-map', '0:a?', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', mp4Path],
-    ['-hide_banner', '-loglevel', 'error', '-y', '-i', tsPath, '-map', '0:v?', '-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', mp4Path],
+  const sizeMb = statSync(tsPath).size / (1024 * 1024);
+  const attempts: Array<{ args: string[]; timeoutMs: number }> = [
+    {
+      args: ['-hide_banner', '-loglevel', 'error', '-y', '-i', tsPath, '-map', '0:v?', '-map', '0:a?', '-c', 'copy', '-movflags', '+faststart', mp4Path],
+      timeoutMs: Math.max(5 * 60_000, Math.min(30 * 60_000, Math.ceil(sizeMb * 500))),
+    },
+    {
+      args: ['-hide_banner', '-loglevel', 'error', '-y', '-i', tsPath, '-map', '0:v?', '-map', '0:a?', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', mp4Path],
+      timeoutMs: Math.max(10 * 60_000, Math.min(60 * 60_000, Math.ceil(sizeMb * 1500))),
+    },
+    {
+      args: ['-hide_banner', '-loglevel', 'error', '-y', '-i', tsPath, '-map', '0:v?', '-map', '0:a?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', mp4Path],
+      timeoutMs: Math.max(30 * 60_000, Math.min(6 * 3600_000, Math.ceil(sizeMb * 15_000))),
+    },
   ];
   let lastErr = '';
   let ok = false;
-  for (const args of attempts) {
-    const r = await run(config.ffmpeg, args, 5 * 60_000);
+  for (const attempt of attempts) {
+    const r = await run(config.ffmpeg, attempt.args, attempt.timeoutMs);
     if (r.code === 0 && existsSync(mp4Path) && statSync(mp4Path).size > 0) {
       ok = true;
       break;

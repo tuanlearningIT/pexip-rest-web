@@ -117,6 +117,7 @@ export const CalendarPage: FC<CalendarPageProps> = ({
         visibleEvents,
         vmrs,
         endpoints,
+        systemLocations,
         settings,
         filters,
         nowMs,
@@ -546,6 +547,7 @@ export const CalendarPage: FC<CalendarPageProps> = ({
                     events={expandedEvents}
                     vmrs={vmrs}
                     endpoints={endpoints}
+                    systemLocations={systemLocations}
                     settings={settings}
                     validateConflicts={validateConflicts}
                     onSave={handleSaveModal}
@@ -564,6 +566,7 @@ export const CalendarPage: FC<CalendarPageProps> = ({
             {configVmr && (
                 <VmrConfigModal
                     vmr={configVmr}
+                    systemLocations={systemLocations}
                     onSave={updateVmrResource}
                     onClose={() => setConfigVmr(null)}
                 />

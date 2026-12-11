@@ -1,5 +1,6 @@
 import { memo, useState, type FC } from 'react';
 import { ArrowRightLeft } from 'lucide-react';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import type { ClusterRoomOverview } from '@/types/pexip';
 
 const LARGE_TRANSFER_CONFIRM_THRESHOLD = 20;
@@ -19,18 +20,21 @@ export const TransferBar: FC<TransferBarProps> = memo(
         const hasSelection = selectedUuids.length > 0;
         const cleanTarget = transferTarget.trim();
 
-        const handleSubmit = () => {
+        const [confirmOpen, setConfirmOpen] = useState(false);
+
+        const executeTransfer = () => {
             if (!hasSelection || !cleanTarget) return;
-            if (
-                selectedUuids.length >= LARGE_TRANSFER_CONFIRM_THRESHOLD &&
-                !window.confirm(
-                    `Xác nhận điều chuyển ${selectedUuids.length} điểm cầu sang phòng "${cleanTarget}"?`
-                )
-            ) {
-                return;
-            }
             onBatchTransfer(selectedUuids, cleanTarget, transferRole);
             onClearSelection();
+        };
+
+        const handleSubmit = () => {
+            if (!hasSelection || !cleanTarget) return;
+            if (selectedUuids.length >= LARGE_TRANSFER_CONFIRM_THRESHOLD) {
+                setConfirmOpen(true);
+                return;
+            }
+            executeTransfer();
         };
 
         return (
@@ -80,6 +84,19 @@ export const TransferBar: FC<TransferBarProps> = memo(
                 >
                     Chuyển{hasSelection ? ` (${selectedUuids.length})` : ''}
                 </button>
+                {confirmOpen && (
+                    <ConfirmDialog
+                        title="Xác nhận điều chuyển hàng loạt"
+                        message={`Xác nhận điều chuyển ${selectedUuids.length} điểm cầu sang phòng "${cleanTarget}"?`}
+                        confirmLabel="Điều chuyển"
+                        danger={false}
+                        onCancel={() => setConfirmOpen(false)}
+                        onConfirm={() => {
+                            setConfirmOpen(false);
+                            executeTransfer();
+                        }}
+                    />
+                )}
             </div>
         );
     }

@@ -44,10 +44,21 @@ function request(
   });
 }
 
+const MAX_JSON_BYTES = 10 * 1024 * 1024;
+
 async function json<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await request(method, path, body);
   const chunks: Buffer[] = [];
-  for await (const c of res) chunks.push(c as Buffer);
+  let totalBytes = 0;
+  for await (const c of res) {
+    const buf = Buffer.isBuffer(c) ? c : Buffer.from(c as Uint8Array);
+    totalBytes += buf.length;
+    if (totalBytes > MAX_JSON_BYTES) {
+      res.destroy();
+      throw new RecorderError(502, `Phản hồi từ recorder vượt quá giới hạn ${Math.round(MAX_JSON_BYTES / (1024 * 1024))}MB`);
+    }
+    chunks.push(buf);
+  }
   const text = Buffer.concat(chunks).toString('utf8');
   let j: unknown = null;
   try { j = JSON.parse(text); } catch { /* không phải JSON */ }
@@ -115,7 +126,10 @@ export const recorder = {
       const v = up.headers[h];
       if (typeof v === 'string') out[h] = v;
     }
-    if (download && (up.statusCode ?? 500) < 300) out['Content-Disposition'] = `attachment; filename="${name}"`;
+    if (download && (up.statusCode ?? 500) < 300) {
+      const safeName = name.replace(/[^a-zA-Z0-9._-]/g, '_') || 'recording';
+      out['Content-Disposition'] = `attachment; filename="${safeName}"`;
+    }
     res.writeHead(up.statusCode ?? 502, out);
     up.on('error', () => {
       if (!res.writableEnded) res.end();

@@ -43,7 +43,16 @@ class Chunker {
   constructor(private readonly onChunk: (startSample: number, endSample: number, pcm: Buffer, t0: number) => void) {}
 
   push(data: Buffer) {
-    if (!this.t0) this.t0 = Date.now();
+    const now = Date.now();
+    if (!this.t0) {
+      this.t0 = now;
+    } else if (!this.active) {
+      const expectedNow = this.t0 + (this.sample / RATE) * 1000;
+      if (now - expectedNow > 2000) {
+        // Hiệu chỉnh lại mốc giờ thực nếu luồng âm thanh bị gián đoạn (RTP gap / im lặng dài)
+        this.t0 = now - (this.sample / RATE) * 1000;
+      }
+    }
     const buf = this.rest.length ? Buffer.concat([this.rest, data]) : data;
     let off = 0;
     while (buf.length - off >= FRAME_BYTES) {
@@ -129,6 +138,8 @@ export class LiveTranscriptService {
   private sessions = new Map<string, SessionState>();
   private queue: Job[] = [];
   private busy = false;
+  private activeJobSessionId: string | null = null;
+  private endTimers = new Set<ReturnType<typeof setTimeout>>();
   private latency: number[] = [];
 
   constructor(private readonly emit: RecorderEventEmitter) {
@@ -199,9 +210,16 @@ export class LiveTranscriptService {
     if (!st) return;
     for (const c of st.chunkers.values()) c.flush();
     this.sessions.delete(sessionId);
-    // Gửi nốt các câu đang chờ của phiên rồi mới báo tắt.
+    // Gửi nốt các câu đang chờ của phiên này rồi mới báo tắt (không bị chặn bởi phiên khác).
     const waitDone = () => {
-      if (this.queue.some((j) => j.sessionId === sessionId) || this.busy) { setTimeout(waitDone, 500); return; }
+      if (this.queue.some((j) => j.sessionId === sessionId) || this.activeJobSessionId === sessionId) {
+        const timer = setTimeout(() => {
+          this.endTimers.delete(timer);
+          waitDone();
+        }, 500);
+        this.endTimers.add(timer);
+        return;
+      }
       this.emit({ type: 'live_status', sessionId, status: { state: 'off' } });
       if (this.sessions.size === 0) this.server?.scheduleIdleStop();
     };
@@ -218,6 +236,8 @@ export class LiveTranscriptService {
 
   shutdown() {
     this.queue = [];
+    for (const timer of this.endTimers) clearTimeout(timer);
+    this.endTimers.clear();
     this.server?.stop();
   }
 
@@ -257,6 +277,7 @@ export class LiveTranscriptService {
     const job = this.queue.shift();
     if (!job) return;
     this.busy = true;
+    this.activeJobSessionId = job.sessionId;
     try {
       const text = await this.server.infer(pcmToWav(job.pcm), config.transcribe.prompt);
       const start = job.startSample / RATE;
@@ -287,6 +308,7 @@ export class LiveTranscriptService {
       if (st && st.status.state !== 'error') this.setStatus(job.sessionId, { state: 'error', engine: this.server.name, message: msg });
     } finally {
       this.busy = false;
+      this.activeJobSessionId = null;
       if (this.queue.length) void this.pump();
     }
   }

@@ -22,7 +22,16 @@ class HttpError extends Error {
 }
 
 function serveFile(req: http.IncomingMessage, res: http.ServerResponse, path: string) {
-  const size = statSync(path).size;
+  let size: number;
+  try {
+    size = statSync(path).size;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === 'ENOENT') {
+      throw new HttpError(404, 'File đã bị xóa khỏi ổ đĩa');
+    }
+    throw err;
+  }
   const type = path.endsWith('.mp4') ? 'video/mp4'
     : path.endsWith('.json') ? 'application/json'
     : path.endsWith('.srt') ? 'application/x-subrip; charset=utf-8'
@@ -31,8 +40,9 @@ function serveFile(req: http.IncomingMessage, res: http.ServerResponse, path: st
     : 'application/octet-stream';
   const headOnly = req.method === 'HEAD';
   const pipeStream = (stream: ReturnType<typeof createReadStream>) => {
-    stream.on('error', () => {
-      if (!res.headersSent) res.writeHead(500).end();
+    stream.on('error', (err) => {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (!res.headersSent) res.writeHead(code === 'ENOENT' ? 404 : 500).end();
       else if (!res.writableEnded) res.end();
     });
     res.on('close', () => stream.destroy());
@@ -125,6 +135,9 @@ export function startApi(store: SessionManager, transcripts: TranscriptService, 
       const speakersMatch = p.match(/^\/sessions\/([\w-]+)\/speakers$/);
       if (speakersMatch && req.method === 'POST') {
         const id = speakersMatch[1];
+        if (!/^[A-Za-z0-9_-]{6,64}$/.test(id) || (!store.get(id) && !store.read(id))) {
+          throw new HttpError(404, 'Không tìm thấy phiên ghi hợp lệ');
+        }
         const dir = join(recordingsDir(), id);
         if (!existsSync(dir)) throw new HttpError(404, 'Không tìm thấy thư mục phiên ghi');
         const b = await readJsonBody(req, 2_000_000, 'Timeline người nói quá lớn');

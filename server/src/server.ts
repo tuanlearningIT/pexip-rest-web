@@ -2,13 +2,15 @@
 // Khởi tạo hạ tầng, dịch vụ nghiệp vụ, bộ định tuyến HTTP, Pexip Proxy, WebSocket /ws và vòng đời shutdown.
 
 import http from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { clientIp, sendJson } from '../../shared/node/http.ts';
 import { Auth } from './application/auth/authService.ts';
 import { sessionToken } from './application/auth/cookie.ts';
 import { OpsState } from './application/opsState.ts';
 import { MeetingScheduler } from './application/scheduler.ts';
-import { config } from './config.ts';
+import { config, repoRoot } from './config.ts';
 import { handleHttpError } from './http/errorHandler.ts';
+import { assertSafeOrigin } from './http/originPolicy.ts';
 import { handlePexipProxy } from './http/pexipProxy.ts';
 import { ApiRouter } from './http/router.ts';
 import { registerAdminRoutes } from './http/routes/adminRoutes.ts';
@@ -40,6 +42,27 @@ registerConferenceRoutes(router, state);
 registerDirectoryRoutes(router, state);
 registerScheduleRoutes(router, scheduler);
 
+const isCompiledJs = fileURLToPath(import.meta.url).endsWith('.js');
+const isProd =
+  process.env.NODE_ENV === 'production' ||
+  (isCompiledJs && process.env.NODE_ENV !== 'development');
+let viteDevServer: {
+  middlewares: (req: http.IncomingMessage, res: http.ServerResponse, next: () => void) => void;
+  close: () => Promise<void>;
+} | null = null;
+
+if (!isProd) {
+  const { createServer: createViteServer } = await import('vite');
+  viteDevServer = await createViteServer({
+    root: repoRoot,
+    server: {
+      middlewareMode: true,
+      hmr: false,
+    },
+    appType: 'spa',
+  });
+}
+
 const server = http.createServer(async (req, res) => {
   let path = '/';
   try {
@@ -60,6 +83,10 @@ const server = http.createServer(async (req, res) => {
     // Unified Pexip Proxy (REST + Streaming SSE) và Monitor Proxy tương thích ngược
     const pexProxy = path.match(/^\/api\/(?:pexip-proxy|monitor\/proxy)\/([^/]+)(\/.*)$/);
     if (pexProxy) {
+      assertSafeOrigin(req, {
+        allowedOrigins: config.security.allowedOrigins,
+        trustProxy: config.security.trustProxy,
+      });
       const authed = auth.require(user, 'console');
       let targetNode: string;
       try {
@@ -68,7 +95,15 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { message: 'Tên node không hợp lệ' });
         return;
       }
-      await handlePexipProxy(req, res, state, authed, targetNode, pexProxy[2] + url.search, clientIp(req));
+      await handlePexipProxy(
+        req,
+        res,
+        state,
+        authed,
+        targetNode,
+        pexProxy[2] + url.search,
+        clientIp(req, config.security.trustProxy),
+      );
       return;
     }
 
@@ -81,6 +116,15 @@ const server = http.createServer(async (req, res) => {
 
     if (path.startsWith('/api/')) {
       await router.dispatch(req, res, url, auth, state, user, token);
+      return;
+    }
+
+    if (viteDevServer) {
+      viteDevServer.middlewares(req, res, () => {
+        if (!res.writableEnded) {
+          sendJson(res, 404, { message: 'Not found' });
+        }
+      });
       return;
     }
 
@@ -111,7 +155,11 @@ const shutdown = async () => {
   console.log('Đang dừng backend…');
   scheduler.stop();
   await state.stop();
+  await Promise.allSettled([auth.flush(), repo.waitForPendingWrites()]);
   wsHub.close();
+  if (viteDevServer) {
+    await viteDevServer.close().catch(() => {});
+  }
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000).unref();
 };

@@ -6,7 +6,7 @@ export type VmrLiveIndicator = 'live' | 'ready' | 'idle';
 
 export type PexipDefaultLayout = string;
 
-export type PexipSystemLocation = 'HA_NOI' | 'HO_CHI_MINH' | 'INTERNET';
+export type PexipSystemLocation = string;
 
 export type RecurrenceFrequency = 'none' | 'daily' | 'weekly' | 'weekdays' | 'monthly' | 'custom';
 

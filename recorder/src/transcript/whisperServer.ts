@@ -5,7 +5,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { config } from '../config.ts';
-import { assertInternal } from './internalOnly.ts';
+import { assertInternal, assertInternalResolved } from './internalOnly.ts';
 
 const HALLUCINATION_ONLY_RE =
   /^(?:cảm ơn (?:các bạn|mọi người|quý vị)(?: đã)?(?: xem| theo dõi| lắng nghe)?(?: video(?: này)?)?[.!,\s]*|hãy (?:đăng ký|subscribe|like|chia sẻ)[^.!?]*[.!,\s]*|hẹn gặp lại(?: các bạn)?[^.!?]*[.!,\s]*|\[(?:blank_audio|music|applause|silence|âm nhạc|vỗ tay)\]|\((?:âm nhạc|nhạc|tiếng ồn|vỗ tay|im lặng)\))$/i;
@@ -58,10 +58,13 @@ export class WhisperServer {
   }
 
   /** Bảo đảm server sẵn sàng, trả base URL. */
-  ensure(): Promise<string> {
+  async ensure(): Promise<string> {
     clearTimeout(this.idleTimer);
-    if (this.external) return Promise.resolve(this.external);
-    if (this.proc && this.proc.exitCode === null && !this.starting) return Promise.resolve(this.localUrl);
+    if (this.external) {
+      await assertInternalResolved(this.external, 'WHISPER_SERVER_URL');
+      return this.external;
+    }
+    if (this.proc && this.proc.exitCode === null && !this.starting) return this.localUrl;
     if (!this.starting) {
       this.starting = this.spawnLocal().finally(() => { this.starting = null; });
     }
@@ -116,18 +119,22 @@ export class WhisperServer {
       if (this.proc === p) this.proc = null;
       log(`whisper-server thoát (mã ${code})`);
     });
-    p.on('error', (e) => { this.lastErr += `\n${e.message}`; });
+    let spawnFailed = false;
+    p.on('error', (e) => {
+      spawnFailed = true;
+      this.lastErr += `\n${e.message}`;
+    });
     // Nạp model large-v3-turbo mất vài giây tới vài chục giây.
     const t0 = Date.now();
     while (Date.now() - t0 < 180_000) {
-      if (p.exitCode !== null || p.killed) break;
+      if (spawnFailed || p.exitCode !== null || p.killed) break;
       if (await this.alive(url)) {
         log(`whisper-server sẵn sàng sau ${Math.round((Date.now() - t0) / 1000)} s`);
         return url;
       }
       await new Promise((r) => setTimeout(r, 500));
     }
-    p.kill();
+    try { p.kill(); } catch { /* ignore */ }
     const tail = this.lastErr.trim().split(/\r?\n/).slice(-3).join(' | ');
     throw new Error(`Không khởi động được whisper-server: ${tail || 'quá thời gian chờ nạp model'}`);
   }

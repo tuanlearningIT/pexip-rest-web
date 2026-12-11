@@ -193,7 +193,7 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
                 hostPin: '',
                 guestPin: '',
                 defaultLayout: resolvedVmr?.defaultLayout ?? '1:7',
-                systemLocation: resolvedVmr?.systemLocation ?? 'HA_NOI',
+                systemLocation: resolvedVmr?.systemLocation ?? 'Default',
                 maxBandwidthKbps: resolvedVmr?.maxBandwidthKbps ?? 2048,
                 autoDialoutTargets: [],
             },

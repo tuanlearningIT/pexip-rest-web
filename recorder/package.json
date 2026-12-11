@@ -9,13 +9,10 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "start": "node --env-file=.env dist/recorder/src/main.js"
+    "start": "node dist/recorder/src/main.js"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.9.0"
-  },
-  "dependencies": {
-    "pexip-rest-web": "file:.."
   }
 }

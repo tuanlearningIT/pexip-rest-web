@@ -61,7 +61,7 @@ function loadPersistedRoomTabs(scope: string | null): {
                                 initialNodeAddress: ENV_CONFIG.nodeIp,
                                 initialConferenceAlias: alias,
                                 initialDisplayName: ENV_CONFIG.displayName,
-                                initialPin: ENV_CONFIG.hostPin,
+                                initialPin: '',
                                 initialDefaultLayout: item.initialDefaultLayout,
                                 autoConnect: false,
                             })
@@ -94,7 +94,7 @@ function createInitialTab(id: string, overrides?: Partial<RoomTabItem>): RoomTab
         initialNodeAddress: ENV_CONFIG.nodeIp,
         initialConferenceAlias: ENV_CONFIG.conferenceAlias,
         initialDisplayName: ENV_CONFIG.displayName,
-        initialPin: ENV_CONFIG.hostPin,
+        initialPin: '',
         autoConnect: false,
         ...overrides,
     };
@@ -271,7 +271,7 @@ export function useRoomTabs(storageScope: string | null) {
             initialNodeAddress: room.mediaNodeIp || activeSummary?.nodeAddress || ENV_CONFIG.nodeIp,
             initialConferenceAlias: room.primaryAlias,
             initialDisplayName: activeSummary?.displayName || ENV_CONFIG.displayName,
-            initialPin: room.hostPin || ENV_CONFIG.hostPin,
+            initialPin: room.hostPin || '',
             initialDefaultLayout: room.defaultLayout,
             roomLabel: room.name,
             autoConnect: false,

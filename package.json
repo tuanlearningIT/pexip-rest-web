@@ -4,23 +4,28 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "tsx server/src/server.ts",
     "dev:server": "npm --prefix server run dev",
-    "start": "node scripts/start-all.mjs",
+    "start": "node server/dist/server/src/server.js",
+    "start:all": "node scripts/start-all.mjs",
     "start:server": "npm --prefix server start",
     "start:recorder": "npm --prefix recorder start",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && tsc -p server/tsconfig.json",
     "build:server": "npm --prefix server run build",
     "build:recorder": "npm --prefix recorder run build",
-    "build:all": "npm run build && npm run build:server && npm run build:recorder",
+    "build:all": "npm run build && npm run build:recorder",
     "check:server": "npm --prefix server run check",
     "lint": "eslint .",
+    "test": "tsx --tsconfig tsconfig.app.json --test tests/*.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@types/ws": "^8.18.2",
     "lucide-react": "^1.77.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.15",
+    "ws": "^8.23.2"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

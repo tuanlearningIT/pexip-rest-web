@@ -15,6 +15,7 @@ import {
     X,
 } from 'lucide-react';
 import type { Role } from '@contracts/cluster';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { getCurrentUiZoom, POPOVER_BOUNDS } from '@/constants/layout';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { BatchParticipantAction, QuickSelectMode } from '@/types/pexip';
@@ -143,34 +144,57 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
             };
         }, [computeMenuPosition, menuOpen]);
 
+        const [pendingConfirm, setPendingConfirm] = useState<{
+            title: string;
+            message: string;
+            confirmLabel: string;
+            danger: boolean;
+            action: () => void;
+        } | null>(null);
+
         const triggerAction = (action: BatchParticipantAction, label: string) => {
             if (!hasSelection) return;
+            const snapshotUuids = [...selectedUuids];
             if (action === 'disconnect') {
-                if (!window.confirm(`Ngắt kết nối ${selectedUuids.length} điểm cầu đang chọn?`)) {
-                    return;
-                }
-                onBatchAction(selectedUuids, action);
-                onClearSelection();
+                setPendingConfirm({
+                    title: 'Ngắt kết nối hàng loạt',
+                    message: `Ngắt kết nối ${snapshotUuids.length} điểm cầu đang chọn?`,
+                    confirmLabel: 'Ngắt kết nối',
+                    danger: true,
+                    action: () => {
+                        onBatchAction(snapshotUuids, action);
+                        onClearSelection();
+                    },
+                });
                 return;
             }
-            if (
-                selectedUuids.length >= LARGE_BATCH_CONFIRM_THRESHOLD &&
-                !window.confirm(`Xác nhận "${label}" cho ${selectedUuids.length} điểm cầu đang chọn?`)
-            ) {
+            if (snapshotUuids.length >= LARGE_BATCH_CONFIRM_THRESHOLD) {
+                setPendingConfirm({
+                    title: 'Xác nhận thao tác hàng loạt',
+                    message: `Xác nhận "${label}" cho ${snapshotUuids.length} điểm cầu đang chọn?`,
+                    confirmLabel: 'Xác nhận',
+                    danger: false,
+                    action: () => onBatchAction(snapshotUuids, action),
+                });
                 return;
             }
-            onBatchAction(selectedUuids, action);
+            onBatchAction(snapshotUuids, action);
         };
 
         const triggerRoleChange = (role: Role, label: string) => {
             if (!hasSelection || !onSetRoleParticipants) return;
-            if (
-                selectedUuids.length >= LARGE_BATCH_CONFIRM_THRESHOLD &&
-                !window.confirm(`Xác nhận "${label}" cho ${selectedUuids.length} điểm cầu đang chọn?`)
-            ) {
+            const snapshotUuids = [...selectedUuids];
+            if (snapshotUuids.length >= LARGE_BATCH_CONFIRM_THRESHOLD) {
+                setPendingConfirm({
+                    title: 'Xác nhận đổi vai trò hàng loạt',
+                    message: `Xác nhận "${label}" cho ${snapshotUuids.length} điểm cầu đang chọn?`,
+                    confirmLabel: 'Xác nhận',
+                    danger: false,
+                    action: () => onSetRoleParticipants(snapshotUuids, role),
+                });
                 return;
             }
-            onSetRoleParticipants(selectedUuids, role);
+            onSetRoleParticipants(snapshotUuids, role);
         };
 
         const pickQuickOption = (mode: QuickSelectMode) => {
@@ -432,6 +456,20 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                             <X size={11} />
                         </button>
                     </div>
+                )}
+                {pendingConfirm && (
+                    <ConfirmDialog
+                        title={pendingConfirm.title}
+                        message={pendingConfirm.message}
+                        confirmLabel={pendingConfirm.confirmLabel}
+                        danger={pendingConfirm.danger}
+                        onCancel={() => setPendingConfirm(null)}
+                        onConfirm={() => {
+                            const act = pendingConfirm.action;
+                            setPendingConfirm(null);
+                            act();
+                        }}
+                    />
                 )}
             </div>
         );

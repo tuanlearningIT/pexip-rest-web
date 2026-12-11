@@ -7,18 +7,18 @@ import { config } from '../../config.ts';
 
 const file = () => join(config.dataDir, 'audit.log');
 const MAX_BYTES = 50 * 1024 * 1024;
-const MAX_READ_BYTES_PER_FILE = 8 * 1024 * 1024;
+const MAX_READ_BYTES_PER_FILE = 16 * 1024 * 1024;
 
 let dirEnsured = false;
 let writeQueue: Promise<void> = Promise.resolve();
 let writesSinceSizeCheck = 0;
 
-async function readTailLines(filePath: string): Promise<string[]> {
+async function readTailLines(filePath: string): Promise<{ lines: string[]; truncated: boolean; scannedBytes: number }> {
   let fh;
   try {
     fh = await open(filePath, 'r');
     const st = await fh.stat();
-    if (st.size === 0) return [];
+    if (st.size === 0) return { lines: [], truncated: false, scannedBytes: 0 };
     const readSize = Math.min(st.size, MAX_READ_BYTES_PER_FILE);
     const offset = st.size - readSize;
     const buf = Buffer.allocUnsafe(readSize);
@@ -27,9 +27,9 @@ async function readTailLines(filePath: string): Promise<string[]> {
     const lines = text.split('\n');
     // Nếu đọc cắt giữa dòng đầu tiên do giới hạn tail thì bỏ dòng vỡ đó
     if (offset > 0 && lines.length > 0) lines.shift();
-    return lines;
+    return { lines, truncated: offset > 0, scannedBytes: bytesRead };
   } catch {
-    return [];
+    return { lines: [], truncated: false, scannedBytes: 0 };
   } finally {
     await fh?.close().catch(() => {});
   }
@@ -66,13 +66,25 @@ export interface AuditQuery {
   limit?: number;
 }
 
-export async function readAudit(query: AuditQuery): Promise<{ entries: AuditEntry[]; total: number }> {
+export interface AuditQueryResult {
+  entries: AuditEntry[];
+  total: number;
+  truncated: boolean;
+  scannedBytes: number;
+}
+
+export async function readAudit(query: AuditQuery): Promise<AuditQueryResult> {
   const rawLimit = Number(query.limit);
   const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.floor(rawLimit), 5000) : 500;
   const q = query.q?.toLowerCase();
   const out: AuditEntry[] = [];
+  let truncated = false;
+  let scannedBytes = 0;
   for (const f of [file(), `${file()}.1`]) {
-    const lines = await readTailLines(f);
+    const res = await readTailLines(f);
+    if (res.truncated) truncated = true;
+    scannedBytes += res.scannedBytes;
+    const { lines } = res;
     for (let i = lines.length - 1; i >= 0; i--) {
       if (!lines[i]) continue;
       let e: AuditEntry;
@@ -84,5 +96,5 @@ export async function readAudit(query: AuditQuery): Promise<{ entries: AuditEntr
       out.push(e);
     }
   }
-  return { entries: out.slice(0, limit), total: out.length };
+  return { entries: out.slice(0, limit), total: out.length, truncated, scannedBytes };
 }

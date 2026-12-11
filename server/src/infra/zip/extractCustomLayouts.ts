@@ -11,6 +11,8 @@ import type {
 const ZIP_LOCAL_HEADER_SIG = 0x04034b50;
 const ZIP_CENTRAL_HEADER_SIG = 0x02014b50;
 const ZIP_EOCD_SIG = 0x06054b50;
+const ZIP64_EOCD_SIG = 0x06064b50;
+const ZIP64_EOCD_LOCATOR_SIG = 0x07064b50;
 const MAX_JSON_ENTRY_BYTES = 1024 * 1024; // 1 MB mỗi file JSON layout
 
 export function isZipBuffer(buf: Buffer): boolean {
@@ -119,7 +121,15 @@ export function extractCustomLayoutsFromZip(
   if (eocdOffset < 0) return [];
 
   const totalEntries = zipBuffer.readUInt16LE(eocdOffset + 10);
+  const cdSize = zipBuffer.readUInt32LE(eocdOffset + 12);
   const cdOffset = zipBuffer.readUInt32LE(eocdOffset + 16);
+  const hasZip64Locator =
+    eocdOffset >= 20 &&
+    (zipBuffer.readUInt32LE(eocdOffset - 20) === ZIP64_EOCD_LOCATOR_SIG ||
+      zipBuffer.readUInt32LE(eocdOffset - 20) === ZIP64_EOCD_SIG);
+  if (hasZip64Locator || totalEntries === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff) {
+    throw new Error('Không hỗ trợ định dạng ZIP64 cho gói IVR Theme Custom Layouts');
+  }
   const results: PexipCustomLayoutDefinition[] = [];
 
   let cursor = cdOffset;
@@ -134,6 +144,9 @@ export function extractCustomLayoutsFromZip(
     const extraLen = zipBuffer.readUInt16LE(cursor + 30);
     const commentLen = zipBuffer.readUInt16LE(cursor + 32);
     const localHeaderOffset = zipBuffer.readUInt32LE(cursor + 42);
+    if (compressedSize === 0xffffffff || uncompressedSize === 0xffffffff || localHeaderOffset === 0xffffffff) {
+      throw new Error('Không hỗ trợ entry ZIP64 trong gói IVR Theme Custom Layouts');
+    }
 
     const fileNameStart = cursor + 46;
     const fileNameEnd = fileNameStart + fileNameLen;

@@ -14,6 +14,7 @@ class ControlSession {
   private token = '';
   private timer: ReturnType<typeof setInterval> | undefined;
   private ready: Promise<void> | null = null;
+  private reloginInFlight: Promise<void> | null = null;
 
   constructor(
     public readonly node: string,
@@ -69,15 +70,24 @@ class ControlSession {
     return this.ready;
   }
 
+  private relogin(): Promise<void> {
+    if (!this.reloginInFlight) {
+      this.ready = null;
+      this.token = '';
+      this.reloginInFlight = this.ensure().finally(() => {
+        this.reloginInFlight = null;
+      });
+    }
+    return this.reloginInFlight;
+  }
+
   private async withRelogin<T>(fn: () => Promise<T>): Promise<T> {
     await this.ensure();
     try {
       return await fn();
     } catch (e) {
-      if (e instanceof HttpError && e.status === 403) {
-        this.ready = null;
-        this.token = '';
-        await this.ensure();
+      if (e instanceof HttpError && (e.status === 401 || e.status === 403)) {
+        await this.relogin();
         return fn();
       }
       throw e;
@@ -97,6 +107,7 @@ class ControlSession {
     if (this.token) await this.raw('release_token').catch(() => {});
     this.token = '';
     this.ready = null;
+    this.reloginInFlight = null;
   }
 }
 

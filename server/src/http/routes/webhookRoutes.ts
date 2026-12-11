@@ -14,15 +14,17 @@ export async function tryHandleSystemEndpoint(
   path: string,
   state: OpsState,
 ): Promise<boolean> {
-  if (path === '/pexip/events' && req.method === 'POST') {
+  if ((path === '/pexip/events' || path === '/api/pexip/events') && req.method === 'POST') {
     const { eventSinkUsername: u, eventSinkPassword: pw } = config.pexip;
     if (!verifyBasicAuth(req.headers.authorization, u, pw)) {
       sendJson(res, 401, { message: 'unauthorized' });
       return true;
     }
     if (!u) {
-      const peer = clientIp(req);
-      const isLocal = peer === '127.0.0.1' || peer === '::1';
+      const hasForwarded = Boolean(req.headers['x-forwarded-for'] || req.headers['x-real-ip']);
+      const peer = clientIp(req, config.security.trustProxy);
+      const allowLocalDirect = !config.security.trustProxy && !hasForwarded;
+      const isLocal = allowLocalDirect && (peer === '127.0.0.1' || peer === '::1');
       if (!isLocal && !state.isAllowedProxyNode(peer, false)) {
         sendJson(res, 403, { message: 'forbidden' });
         return true;
