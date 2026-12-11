@@ -28,7 +28,6 @@ import { ROLE_LABELS } from '@contracts/recording';
 import { useOpsAuth } from '@/context/OpsBackendContext';
 import { AlertsIconTrigger } from '@/features/cluster';
 import type { ThemeMode } from '@/hooks/useThemeMode';
-import { useViewportTier } from '@/hooks/useViewportTier';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { AdminModuleKey } from '@/types/pexip';
 
@@ -107,7 +106,6 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
     const [openMenu, setOpenMenu] = useState<MenuKey>(null);
     const [alertsPopoverOpen, setAlertsPopoverOpen] = useState(false);
     const [uiZoom, setUiZoom] = useState<string>(loadSavedZoom);
-    const { isCompactViewport } = useViewportTier();
     const headerRef = useRef<HTMLElement | null>(null);
 
     useEffect(() => {
@@ -131,7 +129,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
 
     const handleResetDisplayDefaults = () => {
         setUiZoom('100%');
-        if (!isCompactViewport && leftCollapsed) onToggleLeft();
+        if (leftCollapsed) onToggleLeft();
         window.dispatchEvent(new CustomEvent('ops:reset-display-defaults'));
         setOpenMenu(null);
     };

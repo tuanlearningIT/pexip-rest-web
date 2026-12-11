@@ -70,13 +70,6 @@ export function useResizableSidebars(options: ResizableSidebarsOptions = {}) {
         const vw = getEffectiveViewportWidth();
         const rootStyle = document.documentElement.style;
 
-        if (vw <= BREAKPOINTS.compactMax) {
-            // Let CSS @media rules govern compact/mobile layouts
-            rootStyle.removeProperty('--left-rail-w');
-            rootStyle.removeProperty('--right-rail-w');
-            return;
-        }
-
         const customLeft = leftCustomRef.current;
         const customRight = rightCustomRef.current;
 

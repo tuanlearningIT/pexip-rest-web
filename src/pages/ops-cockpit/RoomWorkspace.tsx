@@ -22,7 +22,6 @@ import {
 import { setSpeakerBackendTarget } from '@/context/speakerActivity';
 import { usePexipLiveMonitor } from '@/hooks/usePexipLiveMonitor';
 import { usePexipRestSession } from '@/hooks/session/usePexipRestSession';
-import { useViewportTier } from '@/hooks/useViewportTier';
 import { opsApi } from '@/services';
 import type { RoomSlotsSnapshot } from '@/types/layout';
 import type {
@@ -215,12 +214,9 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
     const stageHeightRef = useRef<number | null>(null);
     const heroStageRef = useRef<HTMLElement | null>(null);
     const stageResizeCleanupRef = useRef<(() => void) | null>(null);
-    const [desktopRightOpen, setDesktopRightOpen] = useState<boolean>(
+    const [rightOpen, setRightOpen] = useState<boolean>(
         Boolean(initialConferenceAlias.trim())
     );
-    const [compactRightOpen, setCompactRightOpen] = useState<boolean>(false);
-    const { isCompactViewport } = useViewportTier();
-    const effectiveRightOpen = isCompactViewport ? compactRightOpen : desktopRightOpen;
 
     useEffect(() => {
         return () => {
@@ -228,27 +224,6 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             stageResizeCleanupRef.current = null;
         };
     }, []);
-
-    useEffect(() => {
-        if (!isCompactViewport || !compactRightOpen) return;
-        window.dispatchEvent(new CustomEvent<'left' | 'right'>('ops:compact-drawer-open', { detail: 'right' }));
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setCompactRightOpen(false);
-        };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [compactRightOpen, isCompactViewport]);
-
-    useEffect(() => {
-        if (!isCompactViewport) return;
-        const onOtherDrawerOpen = (e: Event) => {
-            if ((e as CustomEvent<'left' | 'right'>).detail === 'left') {
-                setCompactRightOpen(false);
-            }
-        };
-        window.addEventListener('ops:compact-drawer-open', onOtherDrawerOpen);
-        return () => window.removeEventListener('ops:compact-drawer-open', onOtherDrawerOpen);
-    }, [isCompactViewport]);
     const [pickedStandbyLayout, setPickedStandbyLayout] = useState<string | null>(null);
     const pendingStandbyLayoutRef = useRef<string | null>(null);
     const [draftNode, setDraftNode] = useState(initialNodeAddress);
@@ -740,16 +715,16 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         const waitForDisconnect =
             (sseConnected && isConnectedRef.current) || (backendOnline && isRoomActiveOnCluster)
                 ? new Promise<void>((resolve) => {
-                      const timer = window.setTimeout(() => {
-                          endDisconnectResolverRef.current = null;
-                          resolve();
-                      }, 15000);
-                      endDisconnectResolverRef.current = () => {
-                          window.clearTimeout(timer);
-                          endDisconnectResolverRef.current = null;
-                          resolve();
-                      };
-                  })
+                    const timer = window.setTimeout(() => {
+                        endDisconnectResolverRef.current = null;
+                        resolve();
+                    }, 15000);
+                    endDisconnectResolverRef.current = () => {
+                        window.clearTimeout(timer);
+                        endDisconnectResolverRef.current = null;
+                        resolve();
+                    };
+                })
                 : Promise.resolve();
         try {
             if (backendOnline) {
@@ -868,10 +843,9 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
     }, [handleSyncMcuLayout]);
 
     const handleStartLiveMonitorFromStage = useCallback(() => {
-        if (isCompactViewport) setCompactRightOpen(true);
-        else setDesktopRightOpen(true);
+        setRightOpen(true);
         void startMonitor();
-    }, [isCompactViewport, startMonitor]);
+    }, [startMonitor]);
 
     const handleStartRecordingClick = useCallback(() => {
         void handleStartRecording();
@@ -883,12 +857,8 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         void handleEndConference();
     }, [handleEndConference]);
     const handleToggleRightPanel = useCallback(() => {
-        if (isCompactViewport) {
-            setCompactRightOpen((v) => !v);
-        } else {
-            setDesktopRightOpen((v) => !v);
-        }
-    }, [isCompactViewport]);
+        setRightOpen((v) => !v);
+    }, []);
     const handleToggleConnEditor = useCallback(() => {
         if (!showConnEditor) {
             setDraftNode(nodeAddress);
@@ -1141,7 +1111,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                 recording={backendConf?.recording ?? null}
                 backendOnline={backendOnline}
                 recorderEnabled={recorderEnabled}
-                rightPanelOpen={effectiveRightOpen}
+                rightPanelOpen={rightOpen}
                 workspaceMode={workspaceMode}
                 liveMonitorStatus={liveMonitor.status}
                 onOpenInvite={handleOpenInvite}
@@ -1184,7 +1154,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             )}
 
             <div
-                className={`cockpit-room-grid relative${!effectiveRightOpen || isCompactViewport ? ' cockpit-room-grid--solo' : ''}`}
+                className={`cockpit-room-grid relative${!rightOpen ? ' cockpit-room-grid--solo' : ''}`}
             >
                 {isEndingConference && (
                     <div
@@ -1368,9 +1338,8 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                     </div>
 
                                     <div
-                                        className={`px-2 py-1.5 flex-1 min-h-0 flex flex-col ${
-                                            workbenchTab === 'participants' ? 'overflow-hidden' : 'overflow-y-auto'
-                                        }`}
+                                        className={`px-2 py-1.5 flex-1 min-h-0 flex flex-col ${workbenchTab === 'participants' ? 'overflow-hidden' : 'overflow-y-auto'
+                                            }`}
                                     >
                                         {workbenchTab === 'participants' && (
                                             <ParticipantGroupPanel
@@ -1438,26 +1407,17 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                     </div>
                 )}
 
-                {effectiveRightOpen && (
+                {rightOpen && (
                     <>
-                        {isCompactViewport && (
-                            <div
-                                className="cockpit-drawer-backdrop"
-                                onClick={() => setCompactRightOpen(false)}
-                                aria-hidden="true"
-                            />
-                        )}
-                        {!isCompactViewport && (
-                            <div
-                                className="cockpit-resizer"
-                                role="separator"
-                                aria-orientation="vertical"
-                                aria-label="Kéo để thay đổi độ rộng cột bên phải"
-                                title="Kéo để đổi độ rộng cột phải (Nháy đúp để khôi phục mặc định)"
-                                onPointerDown={onResizeRightStart}
-                                onDoubleClick={onResetRightWidth}
-                            />
-                        )}
+                        <div
+                            className="cockpit-resizer"
+                            role="separator"
+                            aria-orientation="vertical"
+                            aria-label="Kéo để thay đổi độ rộng cột bên phải"
+                            title="Kéo để đổi độ rộng cột phải (Nháy đúp để khôi phục mặc định)"
+                            onPointerDown={onResizeRightStart}
+                            onDoubleClick={onResetRightWidth}
+                        />
                         <RightStudioRail
                             onCloseRail={handleToggleRightPanel}
                             backendOnline={backendOnline}
