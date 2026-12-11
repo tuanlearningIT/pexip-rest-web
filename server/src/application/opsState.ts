@@ -169,7 +169,6 @@ export class OpsState {
   setRole(ids: string[], role: Role) { return this.controlSvc.setRole(ids, role); }
   setLocked(idOrAlias: string, locked: boolean) { return this.controlSvc.setLocked(idOrAlias, locked); }
   setGuestsMuted(idOrAlias: string, muted: boolean) { return this.controlSvc.setGuestsMuted(idOrAlias, muted); }
-  startConference(idOrAlias: string) { return this.controlSvc.startConference(idOrAlias); }
   endConference(idOrAlias: string) { return this.controlSvc.endConference(idOrAlias); }
   startFromTemplate(templateId: string, actorName = 'operator') { return this.controlSvc.startFromTemplate(templateId, actorName); }
 

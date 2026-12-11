@@ -297,28 +297,6 @@ export class ConferenceControlService {
     this.deps.refreshSoon(200);
   }
 
-  async startConference(idOrAlias: string): Promise<{ ok: true; alias: string; nodeIp: string }> {
-    const trimmed = idOrAlias.trim();
-    if (!trimmed || trimmed.length > 256) throw new OpsError('Alias phòng họp không hợp lệ');
-    const active = this.store.findConference(trimmed);
-    const cfg = active ? this.store.configCache.get(active.name) : this.store.findConfigByAliasOrName(trimmed);
-    if (this.store.configCache.size > 0 && !active && !cfg) {
-      throw new OpsError('Không tìm thấy phòng họp trong cấu hình Pexip');
-    }
-    const targetAlias = active?.alias || (cfg ? this.store.primaryAlias(cfg) : undefined) || trimmed;
-    const nodeIp = this.store.nodeForConference(active);
-    const pin = cfg?.pin || null;
-    const keepKey = `keep:${targetAlias.trim().toLowerCase()}`;
-    try {
-      await this.sessions.get(keepKey, nodeIp, targetAlias, pin).ensure();
-    } catch (e) {
-      await this.sessions.drop(keepKey);
-      throw e;
-    }
-    this.deps.refreshSoon(400);
-    return { ok: true, alias: targetAlias, nodeIp };
-  }
-
   async endConference(idOrAlias: string) {
     const c = this.store.requireConference(idOrAlias);
     if (c.recording) await this.deps.stopRecording(c.id).catch(() => { });

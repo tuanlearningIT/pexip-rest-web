@@ -164,12 +164,6 @@ export const opsApi = {
         }),
 
     // --- Conference Actions (Recording, End, Invite, Reconnect, Role) ---
-    startConference: (conferenceIdOrAlias: string) =>
-        req<{ ok: boolean; alias: string; nodeIp: string }>(
-            'POST',
-            `/api/conferences/${encodeURIComponent(conferenceIdOrAlias)}/start`,
-            {}
-        ),
     startRecording: (conferenceIdOrAlias: string, currentLayout?: string) =>
         req<{ status: string }>(
             'POST',

@@ -8,7 +8,7 @@ import { useResizableSidebars } from '@/hooks/useResizableSidebars';
 import { useRoomTabs } from '@/hooks/useRoomTabs';
 import { useThemeMode } from '@/hooks/useThemeMode';
 import { AppHeader, ClusterOverviewHome, RoomWorkspace } from '@/pages/ops-cockpit';
-import { checkPexipNodesHealthApi, opsApi } from '@/services';
+import { checkPexipNodesHealthApi } from '@/services';
 import type { AdminModuleKey, ClusterRoomOverview, NodeHealthResult, RoomTabSummary } from '@/types/pexip';
 import { getErrorMessage } from '@/utils/formatters';
 
@@ -101,14 +101,12 @@ interface CockpitShellProps {
 }
 
 function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps) {
-    const { backendOnline } = useOpsAuth();
     const roomStore = useOpsRoomStore();
 
     const [mgmtNode, setMgmtNode] = useState<string>(ENV_CONFIG.mgmtIp);
     const [mgmtUser, setMgmtUser] = useState<string>(ENV_CONFIG.mgmtUser);
     const [mgmtPass, setMgmtPass] = useState<string>('');
     const mgmtNodeRef = useRef(mgmtNode);
-    const openRoomReqSeqRef = useRef(0);
     useEffect(() => {
         mgmtNodeRef.current = mgmtNode;
     }, [mgmtNode]);
@@ -201,36 +199,11 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
         }
     }, [getActiveSummary, logToActiveTab, roomStore]);
 
-    const handleOpenRoomUnified = useCallback(
-        (room: ClusterRoomOverview) => {
-            if (!backendOnline) {
-                handleOpenRoomFromDashboard(room);
-                return;
-            }
-            const reqSeq = ++openRoomReqSeqRef.current;
-            void opsApi
-                .monitorTicket(room.primaryAlias, 'host')
-                .then((ticket) => {
-                    if (reqSeq !== openRoomReqSeqRef.current) return;
-                    handleOpenRoomFromDashboard({
-                        ...room,
-                        hostPin: ticket.pin ?? room.hostPin,
-                        mediaNodeIp: ticket.nodeIp || room.mediaNodeIp,
-                    });
-                })
-                .catch(() => {
-                    if (reqSeq !== openRoomReqSeqRef.current) return;
-                    handleOpenRoomFromDashboard(room);
-                });
-        },
-        [backendOnline, handleOpenRoomFromDashboard]
-    );
-
     const handleJumpToConference = useCallback(
         (conferenceId: string) => {
             const c = roomStore.getConferences().find((x) => x.id === conferenceId);
             if (!c) return;
-            handleOpenRoomUnified({
+            handleOpenRoomFromDashboard({
                 key: c.id,
                 name: c.name,
                 primaryAlias: c.alias,
@@ -242,7 +215,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                 hostPin: '',
             });
         },
-        [handleOpenRoomUnified, roomStore]
+        [handleOpenRoomFromDashboard, roomStore]
     );
 
     const handleOpenOpsConsoleFromCalendar = useCallback(
@@ -253,7 +226,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
             const existing = roomStore
                 .getConferences()
                 .find((c) => c.alias.toLowerCase() === normalized.toLowerCase());
-            handleOpenRoomUnified({
+            handleOpenRoomFromDashboard({
                 key: existing?.id ?? `cal-${normalized}`,
                 name: existing?.name ?? normalized,
                 primaryAlias: existing?.alias ?? normalized,
@@ -265,7 +238,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                 hostPin: '',
             });
         },
-        [handleCloseCalendar, handleOpenRoomUnified, roomStore]
+        [handleCloseCalendar, handleOpenRoomFromDashboard, roomStore]
     );
 
     const handleCloseTabClick = useCallback(
@@ -342,7 +315,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                     setPassword={setMgmtPass}
                     activeAlias={activeAlias}
                     tabSummaries={tabSummaries}
-                    onOpenRoom={handleOpenRoomUnified}
+                    onOpenRoom={handleOpenRoomFromDashboard}
                     onAddTab={handleAddManualTab}
                     onRoomsLoaded={setClusterRooms}
                     onLogResponse={logToActiveTab}
@@ -364,7 +337,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                     {visibleTabs.length === 0 && (
                         <ClusterOverviewHome
                             rooms={clusterRooms}
-                            onOpenRoom={handleOpenRoomUnified}
+                            onOpenRoom={handleOpenRoomFromDashboard}
                             onAddManualTab={handleAddManualTab}
                             onOpenModule={setActiveModule}
                             onOpenCalendar={handleOpenCalendar}

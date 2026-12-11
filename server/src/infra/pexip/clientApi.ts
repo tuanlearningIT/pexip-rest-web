@@ -138,7 +138,7 @@ export class ControlSessions {
     if (!norm) return;
     const toClose: ControlSession[] = [];
     for (const [key, s] of this.sessions) {
-      if (s.alias.trim().toLowerCase() === norm || key === `keep:${norm}`) {
+      if (s.alias.trim().toLowerCase() === norm) {
         this.sessions.delete(key);
         toClose.push(s);
       }

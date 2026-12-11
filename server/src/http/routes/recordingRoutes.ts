@@ -5,6 +5,7 @@ import { clientIp } from '../../../../shared/node/http.ts';
 import type { UserInfo } from '../../../../shared/recording.ts';
 import { audit } from '../../application/auditService.ts';
 import type { Auth } from '../../application/auth/authService.ts';
+import { config } from '../../config.ts';
 import { BadRequestError, OpsError } from '../../domain/errors.ts';
 import { recorder } from '../../infra/gateways/recorderClient.ts';
 import type { ApiRouter } from '../router.ts';
@@ -28,7 +29,7 @@ export async function handleRecordingFileStream(
   ensureRecorderEnabled();
   const range = req.headers.range;
   if (req.method === 'GET' && (download || !range || /^bytes=0-/.test(range))) {
-    audit({ user: u.username, action: download ? 'recording.download' : 'recording.play', target: id, detail: name, ip: clientIp(req) });
+    audit({ user: u.username, action: download ? 'recording.download' : 'recording.play', target: id, detail: name, ip: clientIp(req, config.security.trustProxy) });
   }
   await recorder.pipeFile(id, name, req, res, download);
 }

@@ -42,7 +42,24 @@ export class LocalDirectoryService {
 
   updateBrandingFromPayload(body: Record<string, unknown>): BrandingConfig {
     const current = this.getBranding();
-    let logoUrl = typeof body.logoUrl === 'string' ? body.logoUrl : current.logoUrl;
+    let logoUrl = current.logoUrl;
+    if (typeof body.logoUrl === 'string') {
+      const trimmed = body.logoUrl.trim();
+      if (trimmed === '' || trimmed.startsWith('/api/branding/logo/')) {
+        logoUrl = trimmed;
+      } else {
+        let parsed: URL;
+        try {
+          parsed = new URL(trimmed);
+        } catch {
+          throw new OpsError('URL logo không hợp lệ');
+        }
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          throw new OpsError('URL logo chỉ hỗ trợ http:// hoặc https://');
+        }
+        logoUrl = trimmed;
+      }
+    }
     if (typeof body.logoDataUrl === 'string' && body.logoDataUrl.startsWith('data:image/')) {
       logoUrl = this.logoStore.saveLogoDataUrl(body.logoDataUrl);
     }

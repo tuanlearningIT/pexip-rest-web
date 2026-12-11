@@ -21,7 +21,6 @@ export function registerConferenceRoutes(router: ApiRouter, state: OpsState) {
   router.postConsole('/api/conferences/:id/recording/stop', (p, b) =>
     state.stopRecording(p.id, typeof b.currentLayout === 'string' ? b.currentLayout : undefined),
   );
-  router.postConsole('/api/conferences/:id/start', (p) => state.startConference(p.id));
   router.postConsole('/api/conferences/:id/end', (p) => state.endConference(p.id));
   router.route('GET', '/api/conferences/:id/live-transcript', 'console', (c) => state.liveTranscript(c.params.id));
   router.postConsole('/api/conferences/:id/live-captions', (p, b, c) =>

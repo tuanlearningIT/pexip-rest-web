@@ -554,9 +554,6 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             setLastResponse(JSON.stringify(json, null, 2));
             if (json && json.status === 'success') {
                 setShowConnEditor(false);
-                if (backendOnline && conferenceAlias.trim()) {
-                    void opsApi.startConference(conferenceAlias.trim()).catch(() => undefined);
-                }
             } else {
                 const reason =
                     typeof json?.result === 'string'
