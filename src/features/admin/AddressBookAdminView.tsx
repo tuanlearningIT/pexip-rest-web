@@ -1,195 +1,200 @@
-import { useState, type FC } from 'react';
-import { FolderPlus, Pencil, Plus, Trash2 } from 'lucide-react';
-import { GUEST_GROUP_ID, PEXIP_DEVICES_GROUP_ID } from '@contracts/constants';
-import type { Protocol, Role } from '@contracts/cluster';
+import { useEffect, useMemo, useState, useSyncExternalStore, type FC } from 'react';
+import { Edit3, FileText, Play, Plus, Save, Trash2, X } from 'lucide-react';
+import type { ConferenceTemplate } from '@contracts/cluster';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { SmartLayoutPicker } from '@/components/SmartLayoutPicker';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
 import { opsApi } from '@/services';
-import { formatRoleLabel, getErrorMessage } from '@/utils/formatters';
-
-const TH_CLASS = '';
-const TD_CLASS = '';
+import { getErrorMessage } from '@/utils/formatters';
+import {
+    getCustomLayoutsVersion,
+    getSelectableLayoutOptions,
+    subscribeCustomLayouts,
+    syncCustomLayoutsFromBackend,
+} from '@/utils/layout';
 
 export const AddressBookAdminView: FC = () => {
-    const { addressGroups, addressEntries } = useOpsDirectory();
-    const [groupName, setGroupName] = useState('');
-    const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
-    const [editingGroupName, setEditingGroupName] = useState('');
+    const { templates, addressEntries } = useOpsDirectory();
+    const [editingId, setEditingId] = useState<string | null>(null);
     const [name, setName] = useState('');
-    const [alias, setAlias] = useState('');
-    const [groupId, setGroupId] = useState(GUEST_GROUP_ID);
-    const [protocol, setProtocol] = useState<Protocol>('sip');
-    const [defaultRole, setDefaultRole] = useState<Role>('guest');
-    const [dtmf, setDtmf] = useState('');
+    const [vmrAlias, setVmrAlias] = useState('');
+    const [layout, setLayout] = useState('1:7');
+    const [bannerText, setBannerText] = useState('');
+    const [record, setRecord] = useState(false);
+    const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
     const [error, setError] = useState<string | null>(null);
+    const [busy, setBusy] = useState(false);
 
-    const editableGroups = addressGroups.filter((g) => g.id !== PEXIP_DEVICES_GROUP_ID);
-    const editableEntries = addressEntries.filter((e) => e.source !== 'pexip');
+    const validAddressIds = useMemo(
+        () => new Set(addressEntries.map((e) => e.id)),
+        [addressEntries]
+    );
+    const customLayoutsVersion = useSyncExternalStore(
+        subscribeCustomLayouts,
+        getCustomLayoutsVersion,
+        getCustomLayoutsVersion
+    );
 
-    const handleAddGroup = async () => {
-        if (!groupName.trim()) return;
-        setError(null);
-        try {
-            await opsApi.saveAddressGroup({ name: groupName.trim() });
-            setGroupName('');
-        } catch (err) {
-            setError(getErrorMessage(err));
-        }
+    useEffect(() => {
+        void syncCustomLayoutsFromBackend();
+    }, []);
+
+    const layoutOptions = useMemo(() => {
+        void customLayoutsVersion;
+        return getSelectableLayoutOptions(layout);
+    }, [customLayoutsVersion, layout]);
+
+    const toggleId = (id: string) => {
+        setSelectedIds((prev) => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
     };
 
-    const handleDeleteGroup = async (id: string) => {
-        setError(null);
-        try {
-            await opsApi.deleteAddressGroup(id);
-            if (editingGroupId === id) setEditingGroupId(null);
-        } catch (err) {
-            setError(getErrorMessage(err));
-        }
+    const resetForm = () => {
+        setEditingId(null);
+        setName('');
+        setVmrAlias('');
+        setLayout('1:7');
+        setBannerText('');
+        setRecord(false);
+        setSelectedIds(new Set());
     };
 
-    const handleSaveEditGroup = async () => {
-        if (!editingGroupId || !editingGroupName.trim()) return;
+    const startEdit = (t: ConferenceTemplate) => {
+        setEditingId(t.id);
+        setName(t.name);
+        setVmrAlias(t.vmrAlias);
+        setLayout(t.layout || '1:7');
+        setBannerText(t.bannerText ?? '');
+        setRecord(Boolean(t.record));
+        setSelectedIds(
+            new Set(
+                addressEntries.length > 0
+                    ? t.participantIds.filter((id) => validAddressIds.has(id))
+                    : t.participantIds
+            )
+        );
         setError(null);
-        try {
-            await opsApi.saveAddressGroup({ id: editingGroupId, name: editingGroupName.trim() });
-            setEditingGroupId(null);
-            setEditingGroupName('');
-        } catch (err) {
-            setError(getErrorMessage(err));
-        }
     };
 
-    const handleAddEntry = async () => {
-        if (!name.trim() || !alias.trim()) {
-            setError('Nhập tên hiển thị và địa chỉ đầu cuối.');
+    const handleSave = async () => {
+        if (!name.trim() || !vmrAlias.trim()) {
+            setError('Nhập tên mẫu và alias phòng họp VMR.');
             return;
         }
+        setBusy(true);
         setError(null);
         try {
-            await opsApi.saveAddressEntry({
+            const existingTpl = editingId ? templates.find((t) => t.id === editingId) : undefined;
+            const participantIds =
+                addressEntries.length > 0
+                    ? Array.from(selectedIds).filter((id) => validAddressIds.has(id))
+                    : Array.from(selectedIds);
+            await opsApi.saveTemplate({
+                ...(editingId ? { id: editingId } : {}),
                 name: name.trim(),
-                alias: alias.trim(),
-                groupId,
-                protocol,
-                defaultRole,
-                dtmf: dtmf.trim() || undefined,
-                source: groupId === GUEST_GROUP_ID ? 'guest' : 'local',
+                vmrAlias: vmrAlias.trim(),
+                layout,
+                bannerText: bannerText.trim(),
+                participantIds,
+                record,
+                ...(existingTpl?.pinnedSlotMap ? { pinnedSlotMap: existingTpl.pinnedSlotMap } : {}),
+                ...(existingTpl?.clockPayload !== undefined ? { clockPayload: existingTpl.clockPayload } : {}),
             });
-            setName('');
-            setAlias('');
-            setDtmf('');
+            resetForm();
         } catch (err) {
             setError(getErrorMessage(err));
+        } finally {
+            setBusy(false);
         }
     };
 
-    const handleDeleteEntry = async (id: string) => {
+    const handleStart = async (id: string) => {
+        setBusy(true);
         setError(null);
         try {
-            await opsApi.deleteAddressEntry(id);
+            await opsApi.startTemplate(id);
         } catch (err) {
             setError(getErrorMessage(err));
+        } finally {
+            setBusy(false);
         }
+    };
+
+    const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+
+    const executeDelete = async (id: string) => {
+        setBusy(true);
+        setError(null);
+        try {
+            await opsApi.deleteTemplate(id);
+            if (editingId === id) resetForm();
+        } catch (err) {
+            setError(getErrorMessage(err));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const handleDelete = (id: string) => {
+        setDeleteTargetId(id);
     };
 
     return (
         <div className="flex flex-col gap-3 flex-1 min-h-0">
-            <div className="ops-subpanel p-3 flex flex-col gap-2 shrink-0">
-                <strong className="text-[12.5px] text-[var(--text-primary)]">Nhóm Danh bạ dùng chung</strong>
-                <div className="flex gap-2 flex-wrap items-center">
-                    <input
-                        className="ops-input ops-input--sm w-[220px]"
-                        value={groupName}
-                        onChange={(e) => setGroupName(e.target.value)}
-                        placeholder="Tên nhóm mới (VD: Chi nhánh Miền Nam)"
-                    />
-                    <button type="button" onClick={() => void handleAddGroup()} className="ops-btn ops-btn--sm ops-btn--primary">
-                        <FolderPlus size={12} /> Thêm nhóm
-                    </button>
-                </div>
-                <div className="flex gap-1.5 flex-wrap">
-                    {editableGroups.map((g) =>
-                        editingGroupId === g.id ? (
-                            <span key={g.id} className="ops-badge inline-flex items-center gap-1">
-                                <input
-                                    className="ops-input ops-input--sm w-[130px] h-5 text-[11px] px-1"
-                                    value={editingGroupName}
-                                    onChange={(e) => setEditingGroupName(e.target.value)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter') void handleSaveEditGroup();
-                                        if (e.key === 'Escape') setEditingGroupId(null);
-                                    }}
-                                    autoFocus
-                                />
-                                <button
-                                    type="button"
-                                    onClick={() => void handleSaveEditGroup()}
-                                    className="ops-btn ops-btn--xs ops-btn--primary h-5 px-1.5 text-[10.5px]"
-                                >
-                                    Lưu
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setEditingGroupId(null)}
-                                    className="ops-btn ops-btn--xs ops-btn--ghost h-5 px-[5px] text-[10.5px]"
-                                >
-                                    Hủy
-                                </button>
-                            </span>
-                        ) : (
-                            <span key={g.id} className="ops-badge inline-flex items-center gap-[5px]">
-                                {g.name}
-                                {g.id !== GUEST_GROUP_ID && (
-                                    <>
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setEditingGroupId(g.id);
-                                                setEditingGroupName(g.name);
-                                            }}
-                                            title="Sửa tên nhóm"
-                                            className="bg-transparent border-0 text-[var(--text-secondary)] cursor-pointer p-0 inline-flex"
-                                        >
-                                            <Pencil size={10} />
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => void handleDeleteGroup(g.id)}
-                                            title="Xóa nhóm"
-                                            className="bg-transparent border-0 text-[var(--badge-red-text)] cursor-pointer p-0"
-                                        >
-                                            ×
-                                        </button>
-                                    </>
-                                )}
-                            </span>
-                        )
+            <div className="ops-subpanel p-3 flex flex-col gap-[9px] shrink-0">
+                <div className="flex justify-between items-center">
+                    <strong className="text-[12.5px] text-[var(--text-primary)]">
+                        {editingId ? 'Đang chỉnh sửa Mẫu cuộc họp' : 'Tạo Mẫu cuộc họp dùng chung (Server)'}
+                    </strong>
+                    {editingId && (
+                        <button type="button" onClick={resetForm} className="ops-btn ops-btn--xs">
+                            <X size={11} /> Hủy sửa
+                        </button>
                     )}
                 </div>
-            </div>
-
-            <div className="ops-subpanel p-3 flex flex-col gap-2 shrink-0">
-                <strong className="text-[12.5px] text-[var(--text-primary)]">Thêm Đầu cuối vào Danh bạ</strong>
                 <div className="flex gap-2 flex-wrap">
-                    <input className="ops-input ops-input--sm w-[165px]" value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên đầu cuối" />
-                    <input className="ops-input ops-input--sm flex-[1_1_180px]" value={alias} onChange={(e) => setAlias(e.target.value)} placeholder="Alias / IP (VD: 192.168.1.50)" />
-                    <select className="ops-select ops-select--sm" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
-                        {editableGroups.map((g) => (
-                            <option key={g.id} value={g.id}>{g.name}</option>
-                        ))}
-                    </select>
-                    <select className="ops-select ops-select--sm" value={protocol} onChange={(e) => setProtocol(e.target.value as Protocol)}>
-                        <option value="sip">SIP</option>
-                        <option value="h323">H.323</option>
-                        <option value="auto">Auto</option>
-                        <option value="mssip">MSSIP</option>
-                    </select>
-                    <select className="ops-select ops-select--sm" value={defaultRole} onChange={(e) => setDefaultRole(e.target.value as Role)}>
-                        <option value="guest">Guest</option>
-                        <option value="chair">Host</option>
-                    </select>
-                    <input className="ops-input ops-input--sm w-[78px]" value={dtmf} onChange={(e) => setDtmf(e.target.value)} placeholder="DTMF" />
-                    <button type="button" onClick={() => void handleAddEntry()} className="ops-btn ops-btn--sm ops-btn--success">
-                        <Plus size={12} /> Lưu
+                    <input className="ops-input ops-input--sm flex-[1_1_180px]" value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên mẫu (VD: Họp Ban Giám đốc)" />
+                    <input className="ops-input ops-input--sm w-[150px]" value={vmrAlias} onChange={(e) => setVmrAlias(e.target.value)} placeholder="VMR Alias" />
+                    <SmartLayoutPicker
+                        busy={busy}
+                        currentLayout={layout}
+                        quickLayouts={layoutOptions}
+                        onSelectLayout={setLayout}
+                        align="left"
+                    />
+                    <input className="ops-input ops-input--sm flex-[1_1_180px]" value={bannerText} onChange={(e) => setBannerText(e.target.value)} placeholder="Banner mặc định (tùy chọn)" />
+                    <label className="inline-flex items-center gap-[5px] text-[12px] text-[var(--text-secondary)]">
+                        <input type="checkbox" checked={record} onChange={(e) => setRecord(e.target.checked)} />
+                        Tự ghi hình REC
+                    </label>
+                </div>
+
+                {addressEntries.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 max-h-[100px] overflow-y-auto">
+                        {addressEntries.map((e) => {
+                            const picked = selectedIds.has(e.id);
+                            return (
+                                <button
+                                    key={e.id}
+                                    type="button"
+                                    onClick={() => toggleId(e.id)}
+                                    className={`ops-btn ops-btn--xs ${picked ? 'ops-btn--sky-soft' : ''}`}
+                                >
+                                    {picked ? '✓ ' : ''}{e.name}
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
+
+                <div>
+                    <button type="button" disabled={busy} onClick={() => void handleSave()} className="ops-btn ops-btn--sm ops-btn--success">
+                        {editingId ? <Save size={12} /> : <Plus size={12} />}
+                        {editingId ? 'Cập nhật mẫu' : 'Lưu mẫu cuộc họp'}
                     </button>
                 </div>
             </div>
@@ -200,44 +205,114 @@ export const AddressBookAdminView: FC = () => {
                 </div>
             )}
 
-            <div className="rmx-table-wrap flex-1 min-h-[240px]">
-                <table className="rmx-table">
-                    <thead>
-                        <tr>
-                            <th className={TH_CLASS}>Tên đầu cuối</th>
-                            <th className={TH_CLASS}>Alias / IP</th>
-                            <th className={TH_CLASS}>Nhóm</th>
-                            <th className={TH_CLASS}>Giao thức</th>
-                            <th className={TH_CLASS}>Vai trò</th>
-                            <th className={TH_CLASS}>Xóa</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {editableEntries.length === 0 ? (
-                            <tr>
-                                <td colSpan={6} className={`${TD_CLASS} text-center text-[var(--text-muted)]`}>
-                                    Chưa có mục danh bạ cục bộ nào (nhóm Thiết bị Pexip được đồng bộ tự động từ Management Node).
-                                </td>
-                            </tr>
-                        ) : (
-                            editableEntries.map((e) => (
-                                <tr key={e.id}>
-                                    <td className={TD_CLASS}><strong>{e.name}</strong></td>
-                                    <td className={`${TD_CLASS} ops-mono`}>{e.alias}</td>
-                                    <td className={TD_CLASS}>{addressGroups.find((g) => g.id === e.groupId)?.name ?? 'Khách mời'}</td>
-                                    <td className={TD_CLASS}>{e.protocol.toUpperCase()}</td>
-                                    <td className={TD_CLASS}>{formatRoleLabel(e.defaultRole)}</td>
-                                    <td className={TD_CLASS}>
-                                        <button type="button" onClick={() => void handleDeleteEntry(e.id)} className="ops-btn ops-btn--xs ops-btn--red-soft">
-                                            <Trash2 size={11} />
-                                        </button>
-                                    </td>
+            <div className="flex flex-col flex-1 min-h-[240px] bg-[var(--table-body-bg)] overflow-hidden">
+                <div className="rmx-pane-header">
+                    <div className="flex items-center gap-1.5">
+                        <FileText size={11} />
+                        <span>Danh sách Mẫu cuộc họp ({templates.length})</span>
+                    </div>
+                </div>
+
+                {templates.length === 0 ? (
+                    <div className="p-[18px] text-center text-[12px] text-[var(--text-muted)]">
+                        Chưa có mẫu cuộc họp dùng chung nào.
+                    </div>
+                ) : (
+                    <div className="rmx-table-wrap flex-1 min-h-0 border-0">
+                        <table className="rmx-table">
+                            <thead>
+                                <tr>
+                                    <th>Tên mẫu</th>
+                                    <th className="w-[130px]">VMR Alias</th>
+                                    <th className="w-[90px]">Layout</th>
+                                    <th className="w-24">Ghi hình</th>
+                                    <th className="w-[90px]">Điểm cầu</th>
+                                    <th>Banner mặc định</th>
+                                    <th className="w-[165px] text-right">Thao tác</th>
                                 </tr>
-                            ))
-                        )}
-                    </tbody>
-                </table>
+                            </thead>
+                            <tbody>
+                                {templates.map((t) => (
+                                    <tr
+                                        key={t.id}
+                                        className={editingId === t.id ? 'rmx-row--selected' : undefined}
+                                    >
+                                        <td>
+                                            <strong className="text-[var(--text-primary)]">{t.name}</strong>
+                                        </td>
+                                        <td>
+                                            <span className="ops-badge ops-badge--sky ops-mono">{t.vmrAlias}</span>
+                                        </td>
+                                        <td>
+                                            <span className="ops-badge">{t.layout}</span>
+                                        </td>
+                                        <td>
+                                            {t.record ? (
+                                                <span className="ops-badge ops-badge--red">Tự ghi REC</span>
+                                            ) : (
+                                                <span className="text-[var(--text-dim)] text-[11px]">Thủ công</span>
+                                            )}
+                                        </td>
+                                        <td className="ops-tabular">
+                                            {addressEntries.length > 0
+                                                ? t.participantIds.filter((id) => validAddressIds.has(id)).length
+                                                : t.participantIds.length}{' '}
+                                            điểm
+                                        </td>
+                                        <td className="text-[var(--text-muted)] max-w-[220px] truncate">
+                                            {t.bannerText || '—'}
+                                        </td>
+                                        <td>
+                                            <div className="flex justify-end gap-1">
+                                                <button
+                                                    type="button"
+                                                    disabled={busy}
+                                                    onClick={() => void handleStart(t.id)}
+                                                    className="ops-btn ops-btn--xs ops-btn--primary"
+                                                >
+                                                    <Play size={11} /> Chạy mẫu
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={busy}
+                                                    onClick={() => startEdit(t)}
+                                                    className="ops-btn ops-btn--xs"
+                                                    title="Sửa mẫu cuộc họp"
+                                                >
+                                                    <Edit3 size={11} />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={busy}
+                                                    onClick={() => void handleDelete(t.id)}
+                                                    className="ops-btn ops-btn--xs ops-btn--red-soft"
+                                                    title="Xóa mẫu cuộc họp"
+                                                >
+                                                    <Trash2 size={11} />
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
             </div>
+            {deleteTargetId && (
+                <ConfirmDialog
+                    title="Xóa mẫu cuộc họp"
+                    message="Xóa vĩnh viễn mẫu cuộc họp này khỏi máy chủ?"
+                    confirmLabel="Xóa mẫu"
+                    danger
+                    onCancel={() => setDeleteTargetId(null)}
+                    onConfirm={() => {
+                        const target = deleteTargetId;
+                        setDeleteTargetId(null);
+                        void executeDelete(target);
+                    }}
+                />
+            )}
         </div>
     );
 };

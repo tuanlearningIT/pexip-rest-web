@@ -164,42 +164,52 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
                 data-testid="admin-modal"
                 onClick={(e) => e.stopPropagation()}
             >
-                <aside className="ops-admin-sidebar">
-                    <div className="rmx-pane-header h-11 px-3.5 justify-start gap-2 text-xs font-bold">
-                        <Settings size={14} color="var(--text-accent)" />
-                        <span>Trung tâm Quản trị</span>
+                <div className="rmx-pane-header h-11 px-3.5 justify-between gap-2 text-xs font-bold shrink-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                        <Settings size={14} color="var(--text-accent)" className="shrink-0" />
+                        <span className="truncate">Trung tâm Quản trị</span>
                     </div>
-                    <div className="ops-admin-nav">
-                        {allowedModules.map((m) => {
-                            const isSelected = m.key === activeKey;
-                            return (
-                                <button
-                                    key={m.key}
-                                    type="button"
-                                    onClick={() => onSelectModule?.(m.key)}
-                                    className={`ops-menu-item flex items-center gap-2 px-2.5 py-2 border text-xs cursor-pointer text-left w-full ${
-                                        isSelected
-                                            ? 'bg-[var(--surface-tab-active)] border-[var(--badge-sky-border)] text-[var(--text-primary)] font-bold'
-                                            : 'bg-transparent border-transparent text-[var(--text-muted)] font-medium'
-                                    }`}
-                                >
-                                    <span
-                                        className={`inline-flex ${
-                                            isSelected ? 'text-[var(--text-accent)]' : 'text-[var(--text-dim)]'
-                                        }`}
-                                    >
-                                        {m.icon}
-                                    </span>
-                                    <span>{m.label}</span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                </aside>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="ops-btn ops-btn--xs ops-btn--ghost shrink-0"
+                        title="Đóng (Esc)"
+                        aria-label="Đóng"
+                    >
+                        <X size={14} />
+                    </button>
+                </div>
 
-                <div className="flex flex-col min-w-0 min-h-0 overflow-hidden bg-[var(--surface-panel)]">
-                    <div className="h-[var(--modal-header-h)] px-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2.5 shrink-0 bg-[var(--surface-sub)]">
-                        <div className="flex items-center gap-2 min-w-0">
+                <div className="ops-admin-body">
+                    <aside className="ops-admin-sidebar">
+                        <div className="ops-admin-nav">
+                            {allowedModules.map((m) => {
+                                const isSelected = m.key === activeKey;
+                                return (
+                                    <button
+                                        key={m.key}
+                                        type="button"
+                                        onClick={() => onSelectModule?.(m.key)}
+                                        className={`ops-menu-item flex items-center gap-2 px-2.5 py-2 border text-xs cursor-pointer text-left w-full ${isSelected
+                                                ? 'bg-[var(--surface-tab-active)] border-[var(--badge-sky-border)] text-[var(--text-primary)] font-bold'
+                                                : 'bg-transparent border-transparent text-[var(--text-muted)] font-medium'
+                                            }`}
+                                    >
+                                        <span
+                                            className={`inline-flex ${isSelected ? 'text-[var(--text-accent)]' : 'text-[var(--text-dim)]'
+                                                }`}
+                                        >
+                                            {m.icon}
+                                        </span>
+                                        <span>{m.label}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </aside>
+
+                    <div className="flex flex-col min-w-0 min-h-0 overflow-hidden bg-[var(--surface-panel)]">
+                        <div className="h-[38px] px-4 border-b border-[var(--border-subtle)] flex items-center gap-2 shrink-0 bg-[var(--surface-sub)]">
                             <span className="text-[var(--text-accent)] inline-flex shrink-0">
                                 {currentDef?.icon}
                             </span>
@@ -207,38 +217,30 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
                                 {currentDef?.title}
                             </strong>
                         </div>
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="ops-btn ops-btn--sm"
-                            title="Đóng (Esc)"
-                        >
-                            <X size={13} /> Đóng
-                        </button>
-                    </div>
-                    <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col">
-                        <Suspense fallback={null}>
-                            {activeKey === 'recordings' && <LazyRecordingsView />}
-                            {activeKey === 'audit' && <LazyAuditView />}
-                            {activeKey === 'users' && <LazyUsersView />}
-                            {activeKey === 'vmr' && <LazyVmrManagerView />}
-                            {activeKey === 'schedule' && (
-                                <LazySchedulerView
-                                    onOpenCalendar={
-                                        onOpenCalendar
-                                            ? () => {
-                                                  onClose();
-                                                  onOpenCalendar();
-                                              }
-                                            : undefined
-                                    }
-                                />
-                            )}
-                            {activeKey === 'addressbook' && <LazyAddressBookAdminView />}
-                            {activeKey === 'templates' && <LazyTemplatesAdminView />}
-                            {activeKey === 'cdr' && <LazyCdrHistoryView />}
-                            {activeKey === 'branding' && <LazyBrandingSettingsView />}
-                        </Suspense>
+                        <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col">
+                            <Suspense fallback={null}>
+                                {activeKey === 'recordings' && <LazyRecordingsView />}
+                                {activeKey === 'audit' && <LazyAuditView />}
+                                {activeKey === 'users' && <LazyUsersView />}
+                                {activeKey === 'vmr' && <LazyVmrManagerView />}
+                                {activeKey === 'schedule' && (
+                                    <LazySchedulerView
+                                        onOpenCalendar={
+                                            onOpenCalendar
+                                                ? () => {
+                                                    onClose();
+                                                    onOpenCalendar();
+                                                }
+                                                : undefined
+                                        }
+                                    />
+                                )}
+                                {activeKey === 'addressbook' && <LazyAddressBookAdminView />}
+                                {activeKey === 'templates' && <LazyTemplatesAdminView />}
+                                {activeKey === 'cdr' && <LazyCdrHistoryView />}
+                                {activeKey === 'branding' && <LazyBrandingSettingsView />}
+                            </Suspense>
+                        </div>
                     </div>
                 </div>
             </div>

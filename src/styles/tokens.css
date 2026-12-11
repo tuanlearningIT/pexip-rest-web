@@ -1,15 +1,3 @@
-/* Shared table palette (theme-independent, applies to every table in the app) */
-:root {
-  --table-head-bg: linear-gradient(180deg, #f6f6f6 0%, #e4e4e4 100%);
-  --table-head-fg: #1f2933;
-  --table-head-border: #9aa0a6;
-  --table-body-bg: #ffffff;
-  --table-body-fg: #1f2933;
-  --table-row-border: #e5e7eb;
-  --table-row-hover: #f1f5fb;
-  --table-row-selected: #d3ddf3;
-}
-
 /* ============================================================================
    Pexip Ops Console — 3-Layer Design Token Architecture
    Layer 1: Primitive Scales (Colors, Spacing 4px, Radius, Type, Z-Index, Controls)
@@ -101,8 +89,7 @@
   --status-fg: #ffffff;
 }
 
-/* --- Layer 2: Semantic Tokens — Dark Studio (Default) --- */
-:root,
+/* --- Layer 2: Semantic Tokens — Dark Studio --- */
 :root[data-theme='dark'] {
   color-scheme: dark;
 
@@ -229,6 +216,16 @@
   --rmx-pane-head-accent-fg: #f8fafc;
   --rmx-table-stripe: rgba(255, 255, 255, 0.02);
 
+  /* Table Palette (Dark Studio) */
+  --table-head-bg: linear-gradient(180deg, #17233a 0%, #111a2d 100%);
+  --table-head-fg: #e2e8f0;
+  --table-head-border: rgba(148, 163, 184, 0.24);
+  --table-body-bg: #121b2e;
+  --table-body-fg: #e2e8f0;
+  --table-row-border: rgba(148, 163, 184, 0.14);
+  --table-row-hover: rgba(30, 41, 59, 0.58);
+  --table-row-selected: color-mix(in srgb, var(--accent-primary) 22%, #121b2e);
+
   /* Elevation & Scrollbars */
   --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28);
@@ -239,7 +236,8 @@
   --scrollbar-thumb-hover: rgba(148, 163, 184, 0.6);
 }
 
-/* --- Layer 2: Semantic Tokens — Light Precision --- */
+/* --- Layer 2: Semantic Tokens — Light Precision (Default) --- */
+:root,
 :root[data-theme='light'] {
   color-scheme: light;
 
@@ -365,6 +363,16 @@
   --rmx-pane-head-accent: #f8fafc;
   --rmx-pane-head-accent-fg: #0f172a;
   --rmx-table-stripe: rgba(248, 250, 252, 0.65);
+
+  /* Table Palette (Light Precision) */
+  --table-head-bg: linear-gradient(180deg, #f6f6f6 0%, #e4e4e4 100%);
+  --table-head-fg: #1f2933;
+  --table-head-border: #9aa0a6;
+  --table-body-bg: #ffffff;
+  --table-body-fg: #1f2933;
+  --table-row-border: #e5e7eb;
+  --table-row-hover: #f1f5fb;
+  --table-row-selected: #d3ddf3;
 
   /* Elevation & Scrollbars */
   --shadow-panel: 0 1px 2px rgba(15, 23, 42, 0.04);

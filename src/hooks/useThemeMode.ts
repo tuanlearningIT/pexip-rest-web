@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 export type ThemeMode = 'dark' | 'light';
 
-const THEME_STORAGE_KEY = 'pexip_ops_theme_v1';
+const THEME_STORAGE_KEY = 'pexip_ops_theme_v2';
 
 function loadInitialTheme(): ThemeMode {
     try {
@@ -11,7 +11,7 @@ function loadInitialTheme(): ThemeMode {
     } catch {
         // Bỏ qua nếu localStorage bị chặn
     }
-    return 'dark';
+    return 'light';
 }
 
 export function useThemeMode() {

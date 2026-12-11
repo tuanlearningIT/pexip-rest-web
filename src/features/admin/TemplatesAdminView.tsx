@@ -205,8 +205,8 @@ export const TemplatesAdminView: FC = () => {
                 </div>
             )}
 
-            <div className="flex flex-col flex-1 min-h-[240px] border border-[var(--table-head-border)] bg-[var(--table-body-bg)] overflow-hidden">
-                <div className="rmx-pane-header border-b border-[var(--table-head-border)]">
+            <div className="flex flex-col flex-1 min-h-[240px] bg-[var(--table-body-bg)] overflow-hidden">
+                <div className="rmx-pane-header">
                     <div className="flex items-center gap-1.5">
                         <FileText size={11} />
                         <span>Danh sách Mẫu cuộc họp ({templates.length})</span>
@@ -220,81 +220,81 @@ export const TemplatesAdminView: FC = () => {
                 ) : (
                     <div className="rmx-table-wrap flex-1 min-h-0 border-0">
                         <table className="rmx-table">
-                        <thead>
-                            <tr>
-                                <th>Tên mẫu</th>
-                                <th className="w-[130px]">VMR Alias</th>
-                                <th className="w-[90px]">Layout</th>
-                                <th className="w-24">Ghi hình</th>
-                                <th className="w-[90px]">Điểm cầu</th>
-                                <th>Banner mặc định</th>
-                                <th className="w-[165px] text-right">Thao tác</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {templates.map((t) => (
-                                <tr
-                                    key={t.id}
-                                    className={editingId === t.id ? 'rmx-row--selected' : undefined}
-                                >
-                                    <td>
-                                        <strong className="text-[var(--text-primary)]">{t.name}</strong>
-                                    </td>
-                                    <td>
-                                        <span className="ops-badge ops-badge--sky ops-mono">{t.vmrAlias}</span>
-                                    </td>
-                                    <td>
-                                        <span className="ops-badge">{t.layout}</span>
-                                    </td>
-                                    <td>
-                                        {t.record ? (
-                                            <span className="ops-badge ops-badge--red">Tự ghi REC</span>
-                                        ) : (
-                                            <span className="text-[var(--text-dim)] text-[11px]">Thủ công</span>
-                                        )}
-                                    </td>
-                                    <td className="ops-tabular">
-                                        {addressEntries.length > 0
-                                            ? t.participantIds.filter((id) => validAddressIds.has(id)).length
-                                            : t.participantIds.length}{' '}
-                                        điểm
-                                    </td>
-                                    <td className="text-[var(--text-muted)] max-w-[220px] truncate">
-                                        {t.bannerText || '—'}
-                                    </td>
-                                    <td>
-                                        <div className="flex justify-end gap-1">
-                                            <button
-                                                type="button"
-                                                disabled={busy}
-                                                onClick={() => void handleStart(t.id)}
-                                                className="ops-btn ops-btn--xs ops-btn--primary"
-                                            >
-                                                <Play size={11} /> Chạy mẫu
-                                            </button>
-                                            <button
-                                                type="button"
-                                                disabled={busy}
-                                                onClick={() => startEdit(t)}
-                                                className="ops-btn ops-btn--xs"
-                                                title="Sửa mẫu cuộc họp"
-                                            >
-                                                <Edit3 size={11} />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                disabled={busy}
-                                                onClick={() => void handleDelete(t.id)}
-                                                className="ops-btn ops-btn--xs ops-btn--red-soft"
-                                                title="Xóa mẫu cuộc họp"
-                                            >
-                                                <Trash2 size={11} />
-                                            </button>
-                                        </div>
-                                    </td>
+                            <thead>
+                                <tr>
+                                    <th>Tên mẫu</th>
+                                    <th className="w-[130px]">VMR Alias</th>
+                                    <th className="w-[90px]">Layout</th>
+                                    <th className="w-24">Ghi hình</th>
+                                    <th className="w-[90px]">Điểm cầu</th>
+                                    <th>Banner mặc định</th>
+                                    <th className="w-[165px] text-right">Thao tác</th>
                                 </tr>
-                            ))}
-                        </tbody>
+                            </thead>
+                            <tbody>
+                                {templates.map((t) => (
+                                    <tr
+                                        key={t.id}
+                                        className={editingId === t.id ? 'rmx-row--selected' : undefined}
+                                    >
+                                        <td>
+                                            <strong className="text-[var(--text-primary)]">{t.name}</strong>
+                                        </td>
+                                        <td>
+                                            <span className="ops-badge ops-badge--sky ops-mono">{t.vmrAlias}</span>
+                                        </td>
+                                        <td>
+                                            <span className="ops-badge">{t.layout}</span>
+                                        </td>
+                                        <td>
+                                            {t.record ? (
+                                                <span className="ops-badge ops-badge--red">Tự ghi REC</span>
+                                            ) : (
+                                                <span className="text-[var(--text-dim)] text-[11px]">Thủ công</span>
+                                            )}
+                                        </td>
+                                        <td className="ops-tabular">
+                                            {addressEntries.length > 0
+                                                ? t.participantIds.filter((id) => validAddressIds.has(id)).length
+                                                : t.participantIds.length}{' '}
+                                            điểm
+                                        </td>
+                                        <td className="text-[var(--text-muted)] max-w-[220px] truncate">
+                                            {t.bannerText || '—'}
+                                        </td>
+                                        <td>
+                                            <div className="flex justify-end gap-1">
+                                                <button
+                                                    type="button"
+                                                    disabled={busy}
+                                                    onClick={() => void handleStart(t.id)}
+                                                    className="ops-btn ops-btn--xs ops-btn--primary"
+                                                >
+                                                    <Play size={11} /> Chạy mẫu
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={busy}
+                                                    onClick={() => startEdit(t)}
+                                                    className="ops-btn ops-btn--xs"
+                                                    title="Sửa mẫu cuộc họp"
+                                                >
+                                                    <Edit3 size={11} />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={busy}
+                                                    onClick={() => void handleDelete(t.id)}
+                                                    className="ops-btn ops-btn--xs ops-btn--red-soft"
+                                                    title="Xóa mẫu cuộc họp"
+                                                >
+                                                    <Trash2 size={11} />
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
                         </table>
                     </div>
                 )}

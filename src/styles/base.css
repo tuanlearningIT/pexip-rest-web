@@ -92,7 +92,6 @@ textarea::placeholder {
   min-height: 0;
   min-width: 0;
   overflow: hidden;
-  padding: 2px;
   gap: 0;
   background-color: var(--bg-canvas);
 }
@@ -101,7 +100,7 @@ textarea::placeholder {
   width: var(--left-rail-w);
   flex-shrink: 0;
   background-color: var(--surface-panel);
-  border: 1px solid var(--border-subtle);
+  border-inline: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-panel);
   display: flex;
   flex-direction: column;
@@ -138,6 +137,7 @@ textarea::placeholder {
   .ops-cmd-label {
     display: none;
   }
+
   .ops-cmd-strip .ops-btn--sm {
     padding: 0 7px;
   }
@@ -158,7 +158,7 @@ textarea::placeholder {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
   overflow: visible;
 }
 
@@ -308,11 +308,11 @@ textarea::placeholder {
   align-items: start;
 }
 
-.ops-api-grid > * {
+.ops-api-grid>* {
   min-width: 0;
 }
 
-.ops-api-grid > :last-child {
+.ops-api-grid> :last-child {
   grid-column: 1 / -1;
 }
 
@@ -320,7 +320,8 @@ textarea::placeholder {
   .ops-api-grid {
     grid-template-columns: 280px minmax(0, 1.15fr) minmax(0, 1fr);
   }
-  .ops-api-grid > :last-child {
+
+  .ops-api-grid> :last-child {
     grid-column: auto;
   }
 }
@@ -329,7 +330,8 @@ textarea::placeholder {
   .ops-api-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .ops-api-grid > :last-child {
+
+  .ops-api-grid> :last-child {
     grid-column: auto;
   }
 }
@@ -352,6 +354,15 @@ textarea::placeholder {
   max-width: 1360px;
   height: calc(88vh / var(--ui-zoom, 1));
   height: calc(88dvh / var(--ui-zoom, 1));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ops-admin-body {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
   display: grid;
   grid-template-columns: 216px minmax(0, 1fr);
   overflow: hidden;
@@ -434,6 +445,7 @@ textarea::placeholder {
   .cockpit-resizer {
     display: none !important;
   }
+
   .cockpit-left {
     position: fixed;
     top: var(--topbar-h);
@@ -444,12 +456,15 @@ textarea::placeholder {
     border-right: 1px solid var(--border-strong);
     box-shadow: var(--shadow-popover);
   }
+
   .cockpit-left--collapsed {
     display: none !important;
   }
+
   .cockpit-room-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+
   .cockpit-right {
     position: fixed;
     top: var(--topbar-h);
@@ -460,12 +475,15 @@ textarea::placeholder {
     border-left: 1px solid var(--border-strong);
     box-shadow: var(--shadow-popover);
   }
+
   .ops-api-grid {
     grid-template-columns: 1fr;
   }
+
   .ops-stage-canvas--expanded {
     min-height: 280px;
   }
+
   .ops-hide-tablet {
     display: none !important;
   }
@@ -475,6 +493,7 @@ textarea::placeholder {
   .ops-stage-canvas--expanded {
     min-height: 200px;
   }
+
   .ops-col-hide-sm {
     display: none !important;
   }
@@ -482,33 +501,37 @@ textarea::placeholder {
 
 @media (max-width: 860px) {
   .ops-admin-window {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
     height: calc(92dvh / var(--ui-zoom, 1));
   }
+
+  .ops-admin-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
   .ops-admin-sidebar {
     border-right: none;
     border-bottom: 1px solid var(--border-default);
   }
+
   .ops-admin-nav {
     flex-direction: row;
     overflow-x: auto;
     overflow-y: hidden;
     padding: 5px 6px;
     gap: 4px;
-    scrollbar-width: none;
   }
-  .ops-admin-nav::-webkit-scrollbar {
-    display: none;
-  }
-  .ops-admin-nav > button {
+
+  .ops-admin-nav>button {
     width: auto !important;
     flex-shrink: 0;
     white-space: nowrap;
   }
+
   .ops-overview-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+
   .ops-dual-video-grid--equal,
   .ops-dual-video-grid--slides {
     grid-template-columns: minmax(0, 1fr);
@@ -525,18 +548,22 @@ textarea::placeholder {
   .ops-hide-mobile {
     display: none !important;
   }
+
   .rmx-menu-trigger {
     padding: 0 5px !important;
     font-size: 11px !important;
   }
+
   .ops-modal-overlay {
     padding: 0 !important;
   }
+
   .ops-admin-window {
     max-width: 100vw;
     height: calc(100dvh / var(--ui-zoom, 1));
     border: none !important;
   }
+
   .ops-portal-topbar {
     height: auto;
     padding: 8px 10px;
@@ -545,11 +572,13 @@ textarea::placeholder {
   }
 }
 
-@media (max-width: 639px), (pointer: coarse) {
+@media (max-width: 639px),
+(pointer: coarse) {
   .ops-login-input {
     font-size: 16px !important;
     min-height: 42px !important;
   }
+
   .ops-login-submit {
     min-height: 44px !important;
   }
@@ -559,9 +588,11 @@ textarea::placeholder {
   0% {
     box-shadow: 0 0 0 0 var(--status-success-ring), inset 0 0 0 1px var(--status-success);
   }
+
   50% {
     box-shadow: 0 0 0 4px var(--status-success-ring), inset 0 0 0 1px var(--status-success);
   }
+
   100% {
     box-shadow: 0 0 0 0 var(--status-success-ring), inset 0 0 0 1px var(--status-success);
   }
@@ -572,11 +603,13 @@ textarea::placeholder {
 }
 
 @keyframes liveDotPulse {
+
   0%,
   100% {
     opacity: 1;
     transform: scale(1);
   }
+
   50% {
     opacity: 0.45;
     transform: scale(0.82);
@@ -633,6 +666,7 @@ textarea::placeholder {
   from {
     transform: rotate(0deg);
   }
+
   to {
     transform: rotate(360deg);
   }
@@ -643,6 +677,7 @@ textarea::placeholder {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .slot-speaking,
   .ops-live-dot,
   .ops-dot--connected,

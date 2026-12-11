@@ -75,7 +75,7 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
             style={paneHeight !== null ? { height: paneHeight } : undefined}
             aria-label="MCUS"
         >
-            <div className="rmx-pane-header rmx-pane-header--wrap">
+            <div className="rmx-pane-header rmx-pane-header--wrap border-0">
                 <span className="inline-flex items-center text-[11px] font-bold whitespace-nowrap">
                     MCUS ({nodes.length || (displayMgmt ? 1 : 0)})
                 </span>
@@ -113,67 +113,67 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
             </div>
 
             <div className={`rmx-grid-wrap ${paneHeight === null ? 'max-h-[168px]' : 'flex-1 min-h-0'}`}>
-                        {nodes.length > 0 ? (
-                            filteredNodes.length > 0 ? (
-                                <table className="rmx-grid">
-                                    <thead>
-                                        <tr>
-                                            <th>Display Name</th>
-                                            <th>IP Address</th>
-                                            <th>Load</th>
-                                            <th>Calls</th>
+                {nodes.length > 0 ? (
+                    filteredNodes.length > 0 ? (
+                        <table className="rmx-grid">
+                            <thead>
+                                <tr>
+                                    <th>Display Name</th>
+                                    <th>IP Address</th>
+                                    <th>Load</th>
+                                    <th>Calls</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {filteredNodes.map((n) => {
+                                    const onNodeCount =
+                                        nodeParticipantCounts[n.name.trim().toLowerCase()] ??
+                                        (n.ip ? nodeParticipantCounts[n.ip.trim().toLowerCase()] : undefined) ??
+                                        0;
+                                    const loadPct = Math.max(0, Math.min(100, Math.round(n.mediaLoad)));
+                                    const loadStyle = getLoadStyle(
+                                        loadPct,
+                                        backendOnline,
+                                        Boolean(n.maintenance)
+                                    );
+                                    return (
+                                        <tr
+                                            key={n.id}
+                                            title={`${n.name} (${n.ip || '—'}) · ${n.role} · ${n.location} · ${onNodeCount} điểm cầu${n.maintenance ? ' · Đang bảo trì' : ''}`}
+                                        >
+                                            <td>
+                                                <div className="rmx-cell-inner">
+                                                    <span className={`${loadStyle.dotClass} shrink-0`} />
+                                                    <span className="rmx-cell-text">{n.name}</span>
+                                                </div>
+                                            </td>
+                                            <td className="ops-mono">{n.ip || '—'}</td>
+                                            <td
+                                                className="rmx-cell--num"
+                                                style={{ color: loadStyle.textColor }}
+                                            >
+                                                {loadPct}%
+                                            </td>
+                                            <td className="rmx-cell--num">{onNodeCount}</td>
                                         </tr>
-                                    </thead>
-                                    <tbody>
-                                        {filteredNodes.map((n) => {
-                                            const onNodeCount =
-                                                nodeParticipantCounts[n.name.trim().toLowerCase()] ??
-                                                (n.ip ? nodeParticipantCounts[n.ip.trim().toLowerCase()] : undefined) ??
-                                                0;
-                                            const loadPct = Math.max(0, Math.min(100, Math.round(n.mediaLoad)));
-                                            const loadStyle = getLoadStyle(
-                                                loadPct,
-                                                backendOnline,
-                                                Boolean(n.maintenance)
-                                            );
-                                            return (
-                                                <tr
-                                                    key={n.id}
-                                                    title={`${n.name} (${n.ip || '—'}) · ${n.role} · ${n.location} · ${onNodeCount} điểm cầu${n.maintenance ? ' · Đang bảo trì' : ''}`}
-                                                >
-                                                    <td>
-                                                        <div className="rmx-cell-inner">
-                                                            <span className={`${loadStyle.dotClass} shrink-0`} />
-                                                            <span className="rmx-cell-text">{n.name}</span>
-                                                        </div>
-                                                    </td>
-                                                    <td className="ops-mono">{n.ip || '—'}</td>
-                                                    <td
-                                                        className="rmx-cell--num"
-                                                        style={{ color: loadStyle.textColor }}
-                                                    >
-                                                        {loadPct}%
-                                                    </td>
-                                                    <td className="rmx-cell--num">{onNodeCount}</td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            ) : (
-                                <div className="px-2 py-2.5 text-center text-[11px] text-[var(--text-muted)]">
-                                    Không tìm thấy Node khớp.
-                                </div>
-                            )
-                        ) : (
-                            <div className="flex items-center justify-between gap-1.5 px-2 py-1.5 text-[11px]">
-                                <span className="text-[var(--text-muted)]">Mgmt Node:</span>
-                                <span className="ops-mono text-[var(--text-primary)] font-semibold">
-                                    {displayMgmt || 'Chưa cấu hình'}
-                                </span>
-                            </div>
-                        )}
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    ) : (
+                        <div className="px-2 py-2.5 text-center text-[11px] text-[var(--text-muted)]">
+                            Không tìm thấy Node khớp.
+                        </div>
+                    )
+                ) : (
+                    <div className="flex items-center justify-between gap-1.5 px-2 py-1.5 text-[11px]">
+                        <span className="text-[var(--text-muted)]">Mgmt Node:</span>
+                        <span className="ops-mono text-[var(--text-primary)] font-semibold">
+                            {displayMgmt || 'Chưa cấu hình'}
+                        </span>
                     </div>
+                )}
+            </div>
         </section>
     );
 };

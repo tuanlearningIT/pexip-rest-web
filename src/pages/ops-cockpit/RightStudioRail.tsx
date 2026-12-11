@@ -84,9 +84,8 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                             type="button"
                             onClick={() => setTopTab('monitor')}
                             title="Giám sát"
-                            className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1.5 py-[2px] gap-1 inline-flex items-center justify-center overflow-hidden${
-                                topTab === 'monitor' ? ' ops-segmented__btn--active' : ''
-                            }`}
+                            className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1.5 py-[2px] gap-1 inline-flex items-center justify-center overflow-hidden${topTab === 'monitor' ? ' ops-segmented__btn--active' : ''
+                                }`}
                         >
                             <Monitor size={11} className="shrink-0" />
                             <span className="truncate">Giám sát</span>
@@ -98,36 +97,26 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                             type="button"
                             onClick={() => setTopTab('transcript')}
                             title="Transcript"
-                            className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1.5 py-[2px] gap-1 inline-flex items-center justify-center overflow-hidden${
-                                topTab === 'transcript' ? ' ops-segmented__btn--active' : ''
-                            }`}
+                            className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1.5 py-[2px] gap-1 inline-flex items-center justify-center overflow-hidden${topTab === 'transcript' ? ' ops-segmented__btn--active' : ''
+                                }`}
                         >
                             <Captions size={11} className="shrink-0" />
                             <span className="truncate">Transcript</span>
                         </button>
                     </div>
-                    <button
-                            type="button"
-                            onClick={onCloseRail}
-                            className="ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] border-0 shrink-0"
-                            title="Đóng bảng Giám sát & Danh bạ"
-                            aria-label="Đóng bảng Giám sát và Danh bạ"
-                        >
-                            <X size={13} />
-                        </button>
                 </div>
             ) : (
                 <div className="rmx-pane-header">
                     <span className="whitespace-nowrap">Giám sát trực tiếp</span>
                     <button
-                            type="button"
-                            onClick={onCloseRail}
-                            className="ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] border-0 shrink-0"
-                            title="Đóng bảng Giám sát"
-                            aria-label="Đóng bảng Giám sát"
-                        >
-                            <X size={13} />
-                        </button>
+                        type="button"
+                        onClick={onCloseRail}
+                        className="ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] border-0 shrink-0"
+                        title="Đóng bảng Giám sát"
+                        aria-label="Đóng bảng Giám sát"
+                    >
+                        <X size={13} />
+                    </button>
                 </div>
             )}
 
@@ -135,9 +124,8 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
             <div
                 ref={showMonitor ? topPaneRef : undefined}
                 style={topPaneStyle}
-                className={`shrink-0 overflow-hidden bg-[var(--surface-panel)] ${
-                    showMonitor ? 'flex flex-col' : 'hidden'
-                }`}
+                className={`shrink-0 overflow-hidden bg-[var(--surface-panel)] ${showMonitor ? 'flex flex-col' : 'hidden'
+                    }`}
             >
                 <LiveMonitorPanel
                     embedded
@@ -159,9 +147,8 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                 <div
                     ref={showTranscript ? topPaneRef : undefined}
                     style={topPaneStyle}
-                    className={`shrink-0 overflow-hidden bg-[var(--surface-panel)] ${
-                        showTranscript ? 'flex flex-col' : 'hidden'
-                    }`}
+                    className={`shrink-0 overflow-hidden bg-[var(--surface-panel)] ${showTranscript ? 'flex flex-col' : 'hidden'
+                        }`}
                 >
                     <LiveTranscriptPanel
                         conferenceAlias={conferenceAlias}
