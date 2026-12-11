@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
-import { BREAKPOINTS, getCurrentUiZoom } from '@/constants/layout';
+import { getCurrentUiZoom } from '@/constants/layout';
 
 const LEFT_WIDTH_KEY = 'pexip_ops_left_rail_w_v1';
 const RIGHT_WIDTH_KEY = 'pexip_ops_right_rail_w_v1';
@@ -10,12 +10,11 @@ export const DEFAULT_RIGHT_RAIL_W = 228;
 /** Left sidebar is hidden completely when collapsed */
 const COLLAPSED_LEFT_W = 0;
 const MIN_LEFT_W = 50;
-const MAX_LEFT_W = 1400;
+const MAX_LEFT_W = 3200;
 const MIN_RIGHT_W = 50;
-const MAX_RIGHT_W = 1400;
-const MAX_RIGHT_W_ULTRAWIDE = 2000;
-const MIN_CENTER_W = 80;
-const RESIZERS_W = 12;
+const MAX_RIGHT_W = 3200;
+const MIN_CENTER_W = 64;
+const SINGLE_RESIZER_W = 6;
 
 export interface ResizableSidebarsOptions {
     leftCollapsed?: boolean;
@@ -30,10 +29,15 @@ function getEffectiveViewportWidth(): number {
     return window.innerWidth / getCurrentUiZoom();
 }
 
-function getDynamicRightMax(): number {
-    return getEffectiveViewportWidth() >= BREAKPOINTS.ultrawideMin
-        ? MAX_RIGHT_W_ULTRAWIDE
-        : MAX_RIGHT_W;
+function isSidebarVisible(selector: string): boolean {
+    if (typeof document === 'undefined') return false;
+    const els = Array.from(document.querySelectorAll<HTMLElement>(selector));
+    for (const el of els) {
+        if (el.getClientRects().length > 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 function getComputedCssPx(cssVar: string, fallback: number): number {
@@ -58,7 +62,7 @@ function loadSavedWidth(key: string, min: number, max: number): number | null {
 
 export function useResizableSidebars(options: ResizableSidebarsOptions = {}) {
     const leftCustomRef = useRef<number | null>(loadSavedWidth(LEFT_WIDTH_KEY, MIN_LEFT_W, MAX_LEFT_W));
-    const rightCustomRef = useRef<number | null>(loadSavedWidth(RIGHT_WIDTH_KEY, MIN_RIGHT_W, MAX_RIGHT_W_ULTRAWIDE));
+    const rightCustomRef = useRef<number | null>(loadSavedWidth(RIGHT_WIDTH_KEY, MIN_RIGHT_W, MAX_RIGHT_W));
     const optionsRef = useRef(options);
     const activeCleanupRef = useRef<(() => void) | null>(null);
 
@@ -80,25 +84,34 @@ export function useResizableSidebars(options: ResizableSidebarsOptions = {}) {
             return;
         }
 
-        const effectiveLeft = optionsRef.current.leftCollapsed
-            ? COLLAPSED_LEFT_W
-            : (customLeft ?? getComputedCssPx('--left-rail-w', DEFAULT_LEFT_RAIL_W));
-        const effectiveRight = customRight ?? getComputedCssPx('--right-rail-w', DEFAULT_RIGHT_RAIL_W);
+        const leftVisible = !optionsRef.current.leftCollapsed;
+        const rightVisible = isSidebarVisible('.cockpit-right');
+        const resizersW = (leftVisible ? SINGLE_RESIZER_W : 0) + (rightVisible ? SINGLE_RESIZER_W : 0);
 
-        const budget = Math.max(MIN_LEFT_W + MIN_RIGHT_W, vw - MIN_CENTER_W - RESIZERS_W);
+        const effectiveLeft = leftVisible
+            ? (customLeft ?? getComputedCssPx('--left-rail-w', DEFAULT_LEFT_RAIL_W))
+            : COLLAPSED_LEFT_W;
+        const effectiveRight = rightVisible
+            ? (customRight ?? getComputedCssPx('--right-rail-w', DEFAULT_RIGHT_RAIL_W))
+            : 0;
+
+        const budget = Math.max(
+            (leftVisible ? MIN_LEFT_W : 0) + (rightVisible ? MIN_RIGHT_W : 0),
+            vw - MIN_CENTER_W - resizersW
+        );
         let l = customLeft !== null ? clamp(customLeft, MIN_LEFT_W, MAX_LEFT_W) : null;
-        let r = customRight !== null ? clamp(customRight, MIN_RIGHT_W, getDynamicRightMax()) : null;
+        let r = customRight !== null ? clamp(customRight, MIN_RIGHT_W, MAX_RIGHT_W) : null;
 
         if (effectiveLeft + effectiveRight > budget) {
             const overflow = effectiveLeft + effectiveRight - budget;
-            if (r !== null) {
+            if (rightVisible && r !== null) {
                 const reduceRight = Math.min(overflow, Math.max(0, r - MIN_RIGHT_W));
                 r -= reduceRight;
                 const remaining = overflow - reduceRight;
-                if (remaining > 0 && l !== null && !optionsRef.current.leftCollapsed) {
+                if (remaining > 0 && leftVisible && l !== null) {
                     l = Math.max(MIN_LEFT_W, l - remaining);
                 }
-            } else if (l !== null && !optionsRef.current.leftCollapsed) {
+            } else if (leftVisible && l !== null) {
                 l = Math.max(MIN_LEFT_W, l - overflow);
             }
         }
@@ -114,7 +127,7 @@ export function useResizableSidebars(options: ResizableSidebarsOptions = {}) {
         applyCustomWidths();
 
         let rafId = 0;
-        const onResize = () => {
+        const scheduleApply = () => {
             if (rafId) return;
             rafId = window.requestAnimationFrame(() => {
                 rafId = 0;
@@ -135,16 +148,25 @@ export function useResizableSidebars(options: ResizableSidebarsOptions = {}) {
             }
         };
 
-        window.addEventListener('resize', onResize, { passive: true });
+        window.addEventListener('resize', scheduleApply, { passive: true });
+        window.addEventListener('ops:layout-rails-changed', scheduleApply);
         window.addEventListener('ops:reset-display-defaults', onReset);
         return () => {
             if (rafId) window.cancelAnimationFrame(rafId);
-            window.removeEventListener('resize', onResize);
+            window.removeEventListener('resize', scheduleApply);
+            window.removeEventListener('ops:layout-rails-changed', scheduleApply);
             window.removeEventListener('ops:reset-display-defaults', onReset);
             activeCleanupRef.current?.();
             activeCleanupRef.current = null;
         };
     }, [applyCustomWidths]);
+
+    useEffect(() => {
+        const rafId = window.requestAnimationFrame(() => {
+            applyCustomWidths();
+        });
+        return () => window.cancelAnimationFrame(rafId);
+    }, [options.leftCollapsed, applyCustomWidths]);
 
     const beginDrag = useCallback(
         (
@@ -173,13 +195,19 @@ export function useResizableSidebars(options: ResizableSidebarsOptions = {}) {
             const onMove = (ev: PointerEvent) => {
                 const rawDelta = side === 'left' ? ev.clientX - startX : startX - ev.clientX;
                 const vw = getEffectiveViewportWidth();
+                const leftVisible = !optionsRef.current.leftCollapsed;
+                const rightVisible = isSidebarVisible('.cockpit-right');
+                const resizersW =
+                    (leftVisible ? SINGLE_RESIZER_W : 0) + (rightVisible ? SINGLE_RESIZER_W : 0);
                 const otherW =
                     side === 'left'
-                        ? (rightCustomRef.current ?? getComputedCssPx('--right-rail-w', DEFAULT_RIGHT_RAIL_W))
-                        : optionsRef.current.leftCollapsed
-                            ? COLLAPSED_LEFT_W
-                            : (leftCustomRef.current ?? getComputedCssPx('--left-rail-w', DEFAULT_LEFT_RAIL_W));
-                const dynamicMax = Math.min(max, Math.max(min, vw - MIN_CENTER_W - RESIZERS_W - otherW));
+                        ? (rightVisible
+                            ? (rightCustomRef.current ?? getComputedCssPx('--right-rail-w', DEFAULT_RIGHT_RAIL_W))
+                            : 0)
+                        : (leftVisible
+                            ? (leftCustomRef.current ?? getComputedCssPx('--left-rail-w', DEFAULT_LEFT_RAIL_W))
+                            : COLLAPSED_LEFT_W);
+                const dynamicMax = Math.min(max, Math.max(min, vw - MIN_CENTER_W - resizersW - otherW));
                 latestW = clamp(startW + rawDelta / zoom, min, dynamicMax);
                 document.documentElement.style.setProperty(cssVar, `${latestW}px`);
             };
@@ -227,7 +255,7 @@ export function useResizableSidebars(options: ResizableSidebarsOptions = {}) {
     }, []);
 
     const startResizeRight = useCallback(
-        (e: ReactPointerEvent<HTMLDivElement>) => beginDrag(e, 'right', MIN_RIGHT_W, getDynamicRightMax()),
+        (e: ReactPointerEvent<HTMLDivElement>) => beginDrag(e, 'right', MIN_RIGHT_W, MAX_RIGHT_W),
         [beginDrag]
     );
 

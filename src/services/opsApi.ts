@@ -88,10 +88,12 @@ async function req<T>(
 
     const text = await res.text();
     let parsed: unknown = null;
+    let jsonValid = true;
     if (text) {
         try {
             parsed = JSON.parse(text);
         } catch {
+            jsonValid = false;
             parsed = text;
         }
     }
@@ -102,6 +104,10 @@ async function req<T>(
                 ? (parsed as { message: string }).message
                 : `HTTP ${res.status}`;
         throw new OpsApiError(res.status, msg);
+    }
+
+    if (text && !jsonValid) {
+        throw new OpsApiError(res.status, 'Phản hồi từ máy chủ không phải JSON hợp lệ');
     }
 
     return parsed as T;

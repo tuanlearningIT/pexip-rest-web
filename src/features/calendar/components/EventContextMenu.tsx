@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, type FC } from 'react';
 import { Check, Edit3, RotateCcw, Trash2 } from 'lucide-react';
+import { getCurrentUiZoom } from '@/constants/layout';
 import { EVENT_COLOR_PALETTE, VMR_COLOR_PALETTE } from '@/services/pexipSchedulerApi';
 import type { PexipMeetingEvent } from '@/types/pexipCalendar';
 
@@ -31,11 +32,14 @@ export const EventContextMenu: FC<EventContextMenuProps> = ({
 
     const coords = useMemo(() => {
         if (typeof window === 'undefined') return { left: x, top: y };
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
+        const zoom = getCurrentUiZoom();
+        const vw = window.innerWidth / zoom;
+        const vh = window.innerHeight / zoom;
+        const zx = x / zoom;
+        const zy = y / zoom;
         return {
-            left: Math.max(8, Math.min(vw - MENU_WIDTH - 8, x)),
-            top: Math.max(8, Math.min(vh - MENU_HEIGHT_EST - 8, y)),
+            left: Math.max(8, Math.min(vw - MENU_WIDTH - 8, zx)),
+            top: Math.max(8, Math.min(vh - MENU_HEIGHT_EST - 8, zy)),
         };
     }, [x, y]);
 

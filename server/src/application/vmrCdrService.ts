@@ -135,6 +135,7 @@ export class VmrCdrService {
   ) {}
 
   async listVmrs(): Promise<VmrConfigItem[]> {
+    if (!mgmt.configured()) return [];
     const list = await mgmt.list<PexConferenceConfig>('/api/admin/configuration/v1/conference/');
     this.store.configCache = new Map(list.map((c) => [c.name, c]));
     this.store.configAt = Date.now();
@@ -158,6 +159,7 @@ export class VmrCdrService {
   }
 
   async createVmr(payload: Record<string, unknown>) {
+    if (!mgmt.configured()) throw new OpsError('Chưa cấu hình PEXIP_HOST trong server/.env');
     const body = normalizeVmrCreatePayload(payload);
     await mgmt.request('POST', '/api/admin/configuration/v1/conference/', body);
     this.store.configAt = 0;
@@ -166,6 +168,7 @@ export class VmrCdrService {
   }
 
   async updateVmr(id: string, payload: Record<string, unknown>) {
+    if (!mgmt.configured()) throw new OpsError('Chưa cấu hình PEXIP_HOST trong server/.env');
     if (!/^\d+$/.test(id)) throw new OpsError('ID VMR không hợp lệ');
     const body = normalizeVmrUpdatePayload(payload);
     await mgmt.request('PATCH', `/api/admin/configuration/v1/conference/${encodeURIComponent(id)}/`, body);
@@ -175,6 +178,7 @@ export class VmrCdrService {
   }
 
   async deleteVmr(id: string) {
+    if (!mgmt.configured()) throw new OpsError('Chưa cấu hình PEXIP_HOST trong server/.env');
     await mgmt.request('DELETE', `/api/admin/configuration/v1/conference/${encodeURIComponent(id)}/`);
     this.store.configAt = 0;
     this.refreshSoon(300);
@@ -182,11 +186,13 @@ export class VmrCdrService {
   }
 
   async listIvrThemes(): Promise<PexipIvrTheme[]> {
+    if (!mgmt.configured()) return [];
     const list = await mgmt.list<{ id: number; name: string; uuid?: string }>('/api/admin/configuration/v1/ivr_theme/');
     return list.map((t) => ({ id: t.id, name: t.name, uuid: t.uuid }));
   }
 
   async queryCdrConferences(params: { from?: string; to?: string; q?: string; limit?: number }): Promise<CdrConferenceRecord[]> {
+    if (!mgmt.configured()) return [];
     const query: Record<string, string> = { limit: String(Math.min(params.limit ?? 200, 500)), order_by: '-start_time' };
     if (params.from) query.start_time__gte = params.from;
     if (params.to) query.start_time__lte = params.to;
@@ -208,6 +214,7 @@ export class VmrCdrService {
   }
 
   async queryCdrParticipants(params: { conferenceName?: string; from?: string; to?: string; limit?: number }): Promise<CdrParticipantRecord[]> {
+    if (!mgmt.configured()) return [];
     const query: Record<string, string> = { limit: String(Math.min(params.limit ?? 200, 500)), order_by: '-start_time' };
     if (params.conferenceName) query.conference_name = params.conferenceName;
     if (params.from) query.start_time__gte = params.from;

@@ -28,7 +28,7 @@ export const BrandingSettingsView: FC = () => {
         void opsApi
             .listIvrThemes()
             .then((list) => {
-                if (!cancelled) setThemes(list);
+                if (!cancelled) setThemes(Array.isArray(list) ? list : []);
             })
             .catch(() => undefined);
         return () => {

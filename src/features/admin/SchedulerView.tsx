@@ -79,7 +79,8 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar }) => {
         setLoading(true);
         setError(null);
         try {
-            setItems(await opsApi.listSchedules());
+            const list = await opsApi.listSchedules();
+            setItems(Array.isArray(list) ? list : []);
             setNowMs(Date.now());
         } catch (err) {
             setError(getErrorMessage(err));
@@ -94,7 +95,7 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar }) => {
             .listSchedules()
             .then((list) => {
                 if (!cancelled) {
-                    setItems(list);
+                    setItems(Array.isArray(list) ? list : []);
                     setError(null);
                     setNowMs(Date.now());
                 }

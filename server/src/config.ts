@@ -99,9 +99,12 @@ function resolveRecorderUrl(raw: string): string {
 
 const adminInitialPassword = env('ADMIN_INITIAL_PASSWORD', '');
 const defaultAuthDisabled =
-  !process.env.AUTH_DISABLED &&
   !adminInitialPassword &&
   process.env.NODE_ENV !== 'production';
+const authDisabled =
+  defaultAuthDisabled && process.env.AUTH_DISABLED?.toLowerCase() !== 'true'
+    ? true
+    : envBool('AUTH_DISABLED', defaultAuthDisabled);
 
 function resolveServerDataDir(raw: string): string {
   const trimmed = raw.trim();
@@ -156,7 +159,7 @@ export const config = {
   },
 
   auth: {
-    disabled: envBool('AUTH_DISABLED', defaultAuthDisabled),
+    disabled: authDisabled,
     adminInitialPassword,
     sessionIdleHours: Number(env('SESSION_IDLE_HOURS', '8')),
     cookieSecure: envBool('COOKIE_SECURE', false),

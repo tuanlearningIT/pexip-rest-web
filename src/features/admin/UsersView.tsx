@@ -44,7 +44,8 @@ export const UsersView: FC = () => {
         setLoading(true);
         setError(null);
         try {
-            setUsers(await opsApi.listUsers());
+            const list = await opsApi.listUsers();
+            setUsers(Array.isArray(list) ? list : []);
         } catch (err) {
             setError(getErrorMessage(err));
         } finally {
@@ -58,7 +59,7 @@ export const UsersView: FC = () => {
             .listUsers()
             .then((list) => {
                 if (!cancelled) {
-                    setUsers(list);
+                    setUsers(Array.isArray(list) ? list : []);
                     setError(null);
                 }
             })

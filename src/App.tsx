@@ -316,118 +316,118 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
             )}
 
             <div className={showCalendar ? 'ops-cockpit-shell hidden' : 'ops-cockpit-shell'}>
-                <AppHeader
-                    theme={theme}
-                    onToggleTheme={onToggleTheme}
-                    leftCollapsed={leftCollapsed}
-                    onToggleLeft={handleToggleLeft}
-                    checkingHealth={checkingHealth}
-                    onCheckHealth={handleCheckHealthClick}
-                    onOpenModule={setActiveModule}
-                    onOpenDevStudio={openDevStudioOnActiveTab}
-                    onOpenChangePassword={handleOpenChangePassword}
-                    onOpenCalendar={handleOpenCalendar}
-                    onJumpToConference={handleJumpToConference}
+            <AppHeader
+                theme={theme}
+                onToggleTheme={onToggleTheme}
+                leftCollapsed={leftCollapsed}
+                onToggleLeft={handleToggleLeft}
+                checkingHealth={checkingHealth}
+                onCheckHealth={handleCheckHealthClick}
+                onOpenModule={setActiveModule}
+                onOpenDevStudio={openDevStudioOnActiveTab}
+                onOpenChangePassword={handleOpenChangePassword}
+                onOpenCalendar={handleOpenCalendar}
+                onJumpToConference={handleJumpToConference}
+            />
+
+            <div className="cockpit-body">
+                <ClusterSidebar
+                    collapsed={leftCollapsed}
+                    onToggleCollapse={handleToggleLeft}
+                    mgmtNode={mgmtNode}
+                    setMgmtNode={setMgmtNode}
+                    username={mgmtUser}
+                    setUsername={setMgmtUser}
+                    password={mgmtPass}
+                    setPassword={setMgmtPass}
+                    activeAlias={activeAlias}
+                    tabSummaries={tabSummaries}
+                    onOpenRoom={handleOpenRoomUnified}
+                    onAddTab={handleAddManualTab}
+                    onRoomsLoaded={setClusterRooms}
+                    onLogResponse={logToActiveTab}
                 />
 
-                <div className="cockpit-body">
-                    <ClusterSidebar
-                        collapsed={leftCollapsed}
-                        onToggleCollapse={handleToggleLeft}
-                        mgmtNode={mgmtNode}
-                        setMgmtNode={setMgmtNode}
-                        username={mgmtUser}
-                        setUsername={setMgmtUser}
-                        password={mgmtPass}
-                        setPassword={setMgmtPass}
-                        activeAlias={activeAlias}
-                        tabSummaries={tabSummaries}
-                        onOpenRoom={handleOpenRoomUnified}
-                        onAddTab={handleAddManualTab}
-                        onRoomsLoaded={setClusterRooms}
-                        onLogResponse={logToActiveTab}
+                {!leftCollapsed && (
+                    <div
+                        className="cockpit-resizer"
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label="Kéo để thay đổi độ rộng cột bên trái"
+                        title="Kéo để đổi độ rộng cột trái (Nháy đúp để khôi phục mặc định)"
+                        onPointerDown={startResizeLeft}
+                        onDoubleClick={resetLeftWidth}
                     />
+                )}
 
-                    {!leftCollapsed && (
-                        <div
-                            className="cockpit-resizer"
-                            role="separator"
-                            aria-orientation="vertical"
-                            aria-label="Kéo để thay đổi độ rộng cột bên trái"
-                            title="Kéo để đổi độ rộng cột trái (Nháy đúp để khôi phục mặc định)"
-                            onPointerDown={startResizeLeft}
-                            onDoubleClick={resetLeftWidth}
+                <main className="cockpit-main">
+                    {visibleTabs.length === 0 && (
+                        <ClusterOverviewHome
+                            rooms={clusterRooms}
+                            onOpenRoom={handleOpenRoomUnified}
+                            onAddManualTab={handleAddManualTab}
+                            onOpenModule={setActiveModule}
+                            onOpenCalendar={handleOpenCalendar}
                         />
                     )}
-
-                    <main className="cockpit-main">
-                        {visibleTabs.length === 0 && (
-                            <ClusterOverviewHome
-                                rooms={clusterRooms}
-                                onOpenRoom={handleOpenRoomUnified}
-                                onAddManualTab={handleAddManualTab}
-                                onOpenModule={setActiveModule}
-                                onOpenCalendar={handleOpenCalendar}
+                    {tabs.map((tab) => {
+                        const tabIsActive = !tab.hidden && tab.id === effectiveActiveTabId;
+                        return (
+                            <RoomWorkspace
+                                key={tab.id}
+                                tabId={tab.id}
+                                onRegisterHandle={registerWorkspaceHandle}
+                                roomLabel={tab.roomLabel}
+                                isActive={tabIsActive}
+                                initialNodeAddress={tab.initialNodeAddress}
+                                initialConferenceAlias={tab.initialConferenceAlias}
+                                initialDisplayName={tab.initialDisplayName}
+                                initialPin={tab.initialPin}
+                                initialDefaultLayout={tab.initialDefaultLayout}
+                                autoConnect={tab.autoConnect}
+                                mgmtNode={mgmtNode}
+                                mgmtUser={mgmtUser}
+                                mgmtPass={mgmtPass}
+                                nodeHealthResults={nodeHealthResults}
+                                checkingHealth={checkingHealth}
+                                availableRooms={clusterRooms}
+                                onCheckHealth={handleCheckHealthClick}
+                                onSummaryChange={handleSummaryChange}
+                                onResizeRightStart={startResizeRight}
+                                onResetRightWidth={resetRightWidth}
+                                allTabs={visibleTabs}
+                                activeTabId={effectiveActiveTabId}
+                                tabSummaries={tabIsActive ? tabSummaries : EMPTY_TAB_SUMMARIES}
+                                closingTabIds={closingTabIds}
+                                liveSseCount={globalStats.sseCount}
+                                onSelectRoomTab={setActiveTabId}
+                                onAddRoomTab={handleAddManualTab}
+                                onCloseRoomTab={handleCloseTabClick}
                             />
-                        )}
-                        {tabs.map((tab) => {
-                            const tabIsActive = !tab.hidden && tab.id === effectiveActiveTabId;
-                            return (
-                                <RoomWorkspace
-                                    key={tab.id}
-                                    tabId={tab.id}
-                                    onRegisterHandle={registerWorkspaceHandle}
-                                    roomLabel={tab.roomLabel}
-                                    isActive={tabIsActive}
-                                    initialNodeAddress={tab.initialNodeAddress}
-                                    initialConferenceAlias={tab.initialConferenceAlias}
-                                    initialDisplayName={tab.initialDisplayName}
-                                    initialPin={tab.initialPin}
-                                    initialDefaultLayout={tab.initialDefaultLayout}
-                                    autoConnect={tab.autoConnect}
-                                    mgmtNode={mgmtNode}
-                                    mgmtUser={mgmtUser}
-                                    mgmtPass={mgmtPass}
-                                    nodeHealthResults={nodeHealthResults}
-                                    checkingHealth={checkingHealth}
-                                    availableRooms={clusterRooms}
-                                    onCheckHealth={handleCheckHealthClick}
-                                    onSummaryChange={handleSummaryChange}
-                                    onResizeRightStart={startResizeRight}
-                                    onResetRightWidth={resetRightWidth}
-                                    allTabs={visibleTabs}
-                                    activeTabId={effectiveActiveTabId}
-                                    tabSummaries={tabIsActive ? tabSummaries : EMPTY_TAB_SUMMARIES}
-                                    closingTabIds={closingTabIds}
-                                    liveSseCount={globalStats.sseCount}
-                                    onSelectRoomTab={setActiveTabId}
-                                    onAddRoomTab={handleAddManualTab}
-                                    onCloseRoomTab={handleCloseTabClick}
-                                />
-                            );
-                        })}
-                    </main>
-                </div>
-
-                <BottomStatusBar />
-
-                {activeModule && (
-                    <Suspense fallback={null}>
-                        <LazyAdminModalShell
-                            moduleKey={activeModule}
-                            onSelectModule={setActiveModule}
-                            onOpenCalendar={handleOpenCalendar}
-                            onClose={handleCloseAdminModule}
-                        />
-                    </Suspense>
-                )}
-
-                {showChangePw && (
-                    <Suspense fallback={null}>
-                        <LazyChangePasswordModal onClose={handleCloseChangePassword} />
-                    </Suspense>
-                )}
+                        );
+                    })}
+                </main>
             </div>
+
+            <BottomStatusBar />
+
+            {activeModule && (
+                <Suspense fallback={null}>
+                    <LazyAdminModalShell
+                        moduleKey={activeModule}
+                        onSelectModule={setActiveModule}
+                        onOpenCalendar={handleOpenCalendar}
+                        onClose={handleCloseAdminModule}
+                    />
+                </Suspense>
+            )}
+
+            {showChangePw && (
+                <Suspense fallback={null}>
+                    <LazyChangePasswordModal onClose={handleCloseChangePassword} />
+                </Suspense>
+            )}
+        </div>
         </>
     );
 }

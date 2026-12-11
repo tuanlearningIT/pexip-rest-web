@@ -1,4 +1,4 @@
-import { useMemo, useState, type FC, type FormEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type FC, type FormEvent } from 'react';
 import {
     AlertTriangle,
     AlignLeft,
@@ -8,6 +8,7 @@ import {
     Video,
     X,
 } from 'lucide-react';
+import { getCurrentUiZoom } from '@/constants/layout';
 import {
     DYNAMIC_POOL_VMR_ID,
     generateDynamicVmrAlias,
@@ -59,27 +60,56 @@ interface QuickSchedulePopoverProps {
 }
 
 const POPOVER_W = 400;
-const POPOVER_H_EST = 360;
+const POPOVER_H_EST = 380;
 
-function computePopoverCoords(rect?: DOMRect | null): { left: number; top: number } {
+function computePopoverCoords(
+    rect?: DOMRect | null,
+    measuredSize?: { width: number; height: number }
+): { left: number; top: number } {
     if (typeof window === 'undefined') return { left: 200, top: 120 };
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const zoom = getCurrentUiZoom();
+    const vw = window.innerWidth / zoom;
+    const vh = window.innerHeight / zoom;
+    const margin = 12;
+    const w = Math.min(measuredSize?.width || POPOVER_W, Math.max(240, vw - margin * 2));
+    const h = Math.min(measuredSize?.height || POPOVER_H_EST, Math.max(220, vh - margin * 2));
+
     if (!rect) {
         return {
-            left: Math.max(12, Math.round((vw - POPOVER_W) / 2)),
-            top: Math.max(56, Math.round((vh - POPOVER_H_EST) / 2)),
+            left: Math.max(margin, Math.round((vw - w) / 2)),
+            top: Math.max(52, Math.round((vh - h) / 2)),
         };
     }
 
-    const gap = 10;
-    let left = rect.right + gap;
-    if (left + POPOVER_W > vw - 12) {
-        const tryLeft = rect.left - POPOVER_W - gap;
-        left = tryLeft >= 12 ? tryLeft : Math.max(12, vw - POPOVER_W - 12);
+    const rLeft = rect.left / zoom;
+    const rRight = rect.right / zoom;
+    const rTop = rect.top / zoom;
+    const rBottom = rect.bottom / zoom;
+    const gap = 8;
+
+    let left: number;
+    let top: number;
+
+    if (rRight + gap + w <= vw - margin) {
+        left = rRight + gap;
+        top = Math.max(margin, Math.min(vh - h - margin, rTop));
+    } else if (rLeft - w - gap >= margin) {
+        left = rLeft - w - gap;
+        top = Math.max(margin, Math.min(vh - h - margin, rTop));
+    } else {
+        // Wide single-day column or narrow viewport: keep anchored near the slot center without jumping away
+        const slotCenterX = (rLeft + rRight) / 2;
+        left = Math.max(margin, Math.min(vw - w - margin, Math.round(slotCenterX - w / 2)));
+        if (rBottom + gap + h <= vh - margin) {
+            top = rBottom + gap;
+        } else if (rTop - gap - h >= margin) {
+            top = rTop - gap - h;
+        } else {
+            top = Math.max(margin, Math.min(vh - h - margin, rTop));
+        }
     }
-    const top = Math.max(56, Math.min(vh - POPOVER_H_EST - 12, rect.top));
-    return { left, top };
+
+    return { left: Math.round(left), top: Math.round(top) };
 }
 
 export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
@@ -135,7 +165,29 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
         });
     }, [endpointIds, endAt, startAt, validateConflicts, vmrId, vmrMode]);
 
-    const coords = useMemo(() => computePopoverCoords(anchorRect), [anchorRect]);
+    const formRef = useRef<HTMLFormElement | null>(null);
+    const [popoverSize, setPopoverSize] = useState<{ width: number; height: number } | undefined>(
+        undefined
+    );
+
+    useLayoutEffect(() => {
+        const el = formRef.current;
+        if (!el) return;
+        const nextW = el.offsetWidth;
+        const nextH = el.offsetHeight;
+        if (nextW > 0 && nextH > 0) {
+            setPopoverSize((prev) =>
+                prev && prev.width === nextW && prev.height === nextH
+                    ? prev
+                    : { width: nextW, height: nextH }
+            );
+        }
+    }, [allDay, endpoints.length, error, conflicts.length]);
+
+    const coords = useMemo(
+        () => computePopoverCoords(anchorRect, popoverSize),
+        [anchorRect, popoverSize]
+    );
 
     const toggleEndpoint = (epId: string) => {
         setEndpointIds((prev) =>
@@ -204,10 +256,17 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
     return (
         <div className="fixed inset-0 z-50" onClick={onClose}>
             <form
+                ref={formRef}
                 onSubmit={handleSubmit}
                 onClick={(e) => e.stopPropagation()}
-                style={{ left: coords.left, top: coords.top, width: POPOVER_W }}
-                className="fixed max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto bg-[var(--cal-modal)] border border-[var(--cal-modal-border)] shadow-2xl flex flex-col text-xs"
+                style={{
+                    left: coords.left,
+                    top: coords.top,
+                    width: POPOVER_W,
+                    maxWidth: 'calc(100vw / var(--ui-zoom, 1) - 24px)',
+                    maxHeight: 'calc(100dvh / var(--ui-zoom, 1) - 24px)',
+                }}
+                className="fixed overflow-y-auto bg-[var(--cal-modal)] border border-[var(--cal-modal-border)] shadow-2xl flex flex-col text-xs"
             >
                 {/* Header */}
                 <div className="h-9 px-3 bg-[var(--cal-surface)] border-b border-[var(--cal-border)] flex items-center justify-between">

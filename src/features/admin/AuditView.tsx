@@ -37,9 +37,9 @@ export const AuditView: FC = () => {
                 q: q.trim() || undefined,
                 limit: 500,
             });
-            setEntries(res.entries);
-            setTotal(res.total);
-            setTruncated(Boolean(res.truncated));
+            setEntries(Array.isArray(res?.entries) ? res.entries : []);
+            setTotal(typeof res?.total === 'number' ? res.total : 0);
+            setTruncated(Boolean(res?.truncated));
         } catch (err) {
             setError(getErrorMessage(err));
         } finally {
@@ -53,9 +53,9 @@ export const AuditView: FC = () => {
             .queryAudit({ limit: 500 })
             .then((res) => {
                 if (!cancelled) {
-                    setEntries(res.entries);
-                    setTotal(res.total);
-                    setTruncated(Boolean(res.truncated));
+                    setEntries(Array.isArray(res?.entries) ? res.entries : []);
+                    setTotal(typeof res?.total === 'number' ? res.total : 0);
+                    setTruncated(Boolean(res?.truncated));
                     setError(null);
                 }
             })

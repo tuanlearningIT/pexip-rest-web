@@ -85,7 +85,7 @@ export const RecordingsView: FC = () => {
                 opsApi.listRecordings(),
                 opsApi.getRecordingHealth().catch(() => null),
             ]);
-            setItems(list);
+            setItems(Array.isArray(list) ? list : []);
             if (health) {
                 setDiskFreePct(health.freePercent);
                 if (health.transcription) setEngineInfo(health.transcription);
@@ -105,7 +105,7 @@ export const RecordingsView: FC = () => {
         ])
             .then(([list, health]) => {
                 if (cancelled) return;
-                setItems(list);
+                setItems(Array.isArray(list) ? list : []);
                 if (health) {
                     setDiskFreePct(health.freePercent);
                     if (health.transcription) setEngineInfo(health.transcription);

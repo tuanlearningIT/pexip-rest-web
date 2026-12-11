@@ -219,6 +219,13 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
     );
 
     useEffect(() => {
+        window.dispatchEvent(new CustomEvent('ops:layout-rails-changed'));
+        return () => {
+            window.dispatchEvent(new CustomEvent('ops:layout-rails-changed'));
+        };
+    }, [isActive, rightOpen]);
+
+    useEffect(() => {
         return () => {
             stageResizeCleanupRef.current?.();
             stageResizeCleanupRef.current = null;
@@ -715,16 +722,16 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         const waitForDisconnect =
             (sseConnected && isConnectedRef.current) || (backendOnline && isRoomActiveOnCluster)
                 ? new Promise<void>((resolve) => {
-                    const timer = window.setTimeout(() => {
-                        endDisconnectResolverRef.current = null;
-                        resolve();
-                    }, 15000);
-                    endDisconnectResolverRef.current = () => {
-                        window.clearTimeout(timer);
-                        endDisconnectResolverRef.current = null;
-                        resolve();
-                    };
-                })
+                      const timer = window.setTimeout(() => {
+                          endDisconnectResolverRef.current = null;
+                          resolve();
+                      }, 15000);
+                      endDisconnectResolverRef.current = () => {
+                          window.clearTimeout(timer);
+                          endDisconnectResolverRef.current = null;
+                          resolve();
+                      };
+                  })
                 : Promise.resolve();
         try {
             if (backendOnline) {
@@ -1338,8 +1345,9 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                     </div>
 
                                     <div
-                                        className={`px-2 py-1.5 flex-1 min-h-0 flex flex-col ${workbenchTab === 'participants' ? 'overflow-hidden' : 'overflow-y-auto'
-                                            }`}
+                                        className={`px-2 py-1.5 flex-1 min-h-0 flex flex-col ${
+                                            workbenchTab === 'participants' ? 'overflow-hidden' : 'overflow-y-auto'
+                                        }`}
                                     >
                                         {workbenchTab === 'participants' && (
                                             <ParticipantGroupPanel

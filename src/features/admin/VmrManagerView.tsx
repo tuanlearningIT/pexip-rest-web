@@ -53,8 +53,8 @@ export const VmrManagerView: FC = () => {
                 opsApi.listVmrs(),
                 opsApi.listIvrThemes().catch(() => []),
             ]);
-            setVmrs(vList);
-            setThemes(tList);
+            setVmrs(Array.isArray(vList) ? vList : []);
+            setThemes(Array.isArray(tList) ? tList : []);
         } catch (err) {
             setError(getErrorMessage(err));
         } finally {
@@ -67,8 +67,8 @@ export const VmrManagerView: FC = () => {
         void Promise.all([opsApi.listVmrs(), opsApi.listIvrThemes().catch(() => [])])
             .then(([vList, tList]) => {
                 if (!cancelled) {
-                    setVmrs(vList);
-                    setThemes(tList);
+                    setVmrs(Array.isArray(vList) ? vList : []);
+                    setThemes(Array.isArray(tList) ? tList : []);
                     setError(null);
                 }
             })

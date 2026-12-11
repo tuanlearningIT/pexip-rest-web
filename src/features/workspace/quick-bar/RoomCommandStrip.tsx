@@ -136,16 +136,16 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
 
     return (
         <div
-            className="ops-cmd-strip relative flex items-center justify-between gap-x-2 gap-y-1 px-2.5 py-1 min-h-[var(--cmdbar-h)] border-b border-[var(--border-subtle)] bg-[var(--surface-panel)] shrink-0 flex-wrap"
+            className="ops-cmd-strip relative flex items-end justify-between gap-x-2 gap-y-1 px-2 pt-1 pb-0 min-h-[var(--cmdbar-h)] border-b border-[var(--border-subtle)] bg-[var(--surface-panel)] shrink-0 flex-wrap"
             style={{ zIndex: Z_INDEX.bar }}
         >
             {/* Trái: Tab phòng họp */}
-            <div className="relative flex items-center gap-1.5 min-w-0 flex-[1_1_200px]">
+            <div className="relative flex items-end min-w-0 flex-[1_1_200px]">
                 {leftTabsSlot}
             </div>
 
             {/* Phải: Hành động cốt lõi & Bố cục */}
-            <div className="flex items-center gap-1 ml-auto shrink-0 flex-nowrap">
+            <div className="flex items-center gap-1 ml-auto shrink-0 flex-nowrap pb-1">
                 {!isEnding && !isConnected && isStandby && onStartRoom && (
                     <>
                         {!isRoomActiveOnCluster ? (

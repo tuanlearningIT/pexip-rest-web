@@ -194,9 +194,17 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
                     const colEl = gridRef.current?.children[current.dayIdx];
                     if (colEl instanceof HTMLElement) {
                         const cr = colEl.getBoundingClientRect();
+                        const scrollRect = scrollRef.current?.getBoundingClientRect();
+                        const headerBottom =
+                            stickyHeaderRef.current?.getBoundingClientRect().bottom ?? scrollRect?.top ?? 0;
+                        const visibleTop = Math.max(headerBottom, scrollRect?.top ?? headerBottom);
+                        const visibleBottom = scrollRect?.bottom ?? cr.bottom;
                         const topOffset = (lo / MINUTES_PER_DAY) * cr.height;
                         const boxHeight = Math.max(24, ((finalEnd - lo) / MINUTES_PER_DAY) * cr.height);
-                        anchorRect = new DOMRect(cr.left, cr.top + topOffset, cr.width, boxHeight);
+                        const rawTop = cr.top + topOffset;
+                        const clampedTop = Math.max(visibleTop, Math.min(visibleBottom - 24, rawTop));
+                        const clampedHeight = Math.max(24, Math.min(boxHeight, visibleBottom - clampedTop));
+                        anchorRect = new DOMRect(cr.left, clampedTop, cr.width, clampedHeight);
                     }
                     onSelectTimeRange(
                         dayStart + lo * MS_PER_MINUTE,
@@ -294,7 +302,7 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
             {/* Single Scrollable Container so Sticky Headers & 24h Grid Share Exact Column Widths */}
             <div ref={scrollRef} className="flex-1 min-h-0 overflow-auto relative">
                 <div className={dates.length > 3 ? 'min-w-[640px]' : 'min-w-0'}>
-                <div ref={stickyHeaderRef} className="sticky top-0 z-30 bg-[var(--cal-surface)]">
+                <div ref={stickyHeaderRef} className="sticky top-0 z-40 bg-[var(--cal-surface)]">
                     {/* Day Column Headers */}
                     <div className="shrink-0 flex border-b border-[var(--cal-border)] bg-[var(--cal-surface)]">
                         <div
@@ -394,7 +402,7 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
                 </div>
 
                 {/* 24-Hour Grid */}
-                <div className="flex" style={{ height: 24 * HOUR_HEIGHT }}>
+                <div className="flex relative z-0 overflow-hidden" style={{ height: 24 * HOUR_HEIGHT }}>
                     {/* Left Hour Gutter */}
                     <div
                         className={`${gutterWidthClass} shrink-0 border-r border-[var(--cal-border)] bg-[var(--cal-surface)] relative`}

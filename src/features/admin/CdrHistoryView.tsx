@@ -36,7 +36,7 @@ export const CdrHistoryView: FC = () => {
                 to: toDate ? `${toDate}T23:59:59` : undefined,
                 limit: 200,
             });
-            setConfs(list);
+            setConfs(Array.isArray(list) ? list : []);
         } catch (err) {
             setError(getErrorMessage(err));
         } finally {
@@ -50,7 +50,7 @@ export const CdrHistoryView: FC = () => {
             .queryCdrConferences({ limit: 200 })
             .then((list) => {
                 if (!cancelled) {
-                    setConfs(list);
+                    setConfs(Array.isArray(list) ? list : []);
                     setError(null);
                 }
             })
@@ -73,7 +73,7 @@ export const CdrHistoryView: FC = () => {
         setError(null);
         try {
             const list = await opsApi.queryCdrParticipants({ conferenceName: confName, limit: 200 });
-            if (detailReqSeqRef.current === reqSeq) setParts(list);
+            if (detailReqSeqRef.current === reqSeq) setParts(Array.isArray(list) ? list : []);
         } catch (err) {
             if (detailReqSeqRef.current === reqSeq) setError(getErrorMessage(err));
         }

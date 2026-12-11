@@ -190,14 +190,16 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
                                         key={m.key}
                                         type="button"
                                         onClick={() => onSelectModule?.(m.key)}
-                                        className={`ops-menu-item flex items-center gap-2 px-2.5 py-2 border text-xs cursor-pointer text-left w-full ${isSelected
+                                        className={`ops-menu-item flex items-center gap-2 px-2.5 py-2 border text-xs cursor-pointer text-left w-full ${
+                                            isSelected
                                                 ? 'bg-[var(--surface-tab-active)] border-[var(--badge-sky-border)] text-[var(--text-primary)] font-bold'
                                                 : 'bg-transparent border-transparent text-[var(--text-muted)] font-medium'
-                                            }`}
+                                        }`}
                                     >
                                         <span
-                                            className={`inline-flex ${isSelected ? 'text-[var(--text-accent)]' : 'text-[var(--text-dim)]'
-                                                }`}
+                                            className={`inline-flex ${
+                                                isSelected ? 'text-[var(--text-accent)]' : 'text-[var(--text-dim)]'
+                                            }`}
                                         >
                                             {m.icon}
                                         </span>
@@ -228,9 +230,9 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
                                         onOpenCalendar={
                                             onOpenCalendar
                                                 ? () => {
-                                                    onClose();
-                                                    onOpenCalendar();
-                                                }
+                                                      onClose();
+                                                      onOpenCalendar();
+                                                  }
                                                 : undefined
                                         }
                                     />
