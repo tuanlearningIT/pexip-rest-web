@@ -7,7 +7,8 @@ import { buildZipArchive } from '../server/src/infra/zip/buildZip.ts';
 import { extractCustomLayoutsFromZip, isZipBuffer } from '../server/src/infra/zip/extractCustomLayouts.ts';
 import { DiskBrandingLogoStore } from '../server/src/infra/storage/brandingStorage.ts';
 import { wrapBannerLinesForPexip } from '../src/features/ops-toolbar/useBannerTicker.ts';
-import { RecorderSession } from '../recorder/src/domain/recorderSession.ts';
+
+process.env.RECORDER_API_TOKEN ||= 'test-recorder-token-12345';
 
 test('buildZipArchive produces valid PKZIP readable by extractCustomLayoutsFromZip', () => {
   const layoutJson = JSON.stringify({
@@ -61,6 +62,7 @@ test('wrapBannerLinesForPexip splits long announcements cleanly by word boundary
 });
 
 test('RecorderSession.finalize invokes composite builder and deduplicates totalSize', async () => {
+  const { RecorderSession } = await import('../recorder/src/domain/recorderSession.ts');
   const sessionId = `test-comp-${Date.now()}`;
   const session = new RecorderSession(
     {

@@ -17,6 +17,8 @@ import type {
     PexipIvrTheme,
     Role,
     ScheduledMeeting,
+    SystemConfigSummary,
+    SystemPreflightResult,
     VmrConfigItem,
 } from '@contracts/cluster';
 import type {
@@ -327,4 +329,7 @@ export const opsApi = {
     updateBranding: (
         patch: Partial<BrandingConfig> & { logoDataUrl?: string; backgroundDataUrl?: string }
     ) => req<BrandingConfig>('PATCH', '/api/branding', patch),
+
+    getSystemConfig: () => req<SystemConfigSummary>('GET', '/api/admin/system-config'),
+    runSystemPreflightCheck: () => req<SystemPreflightResult>('POST', '/api/admin/system-check', {}),
 };

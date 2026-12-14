@@ -392,3 +392,74 @@ export interface LiveTranscriptSnapshot {
     serverSkewMs: number;
     captions: LiveCaptionState;
 }
+
+export interface SystemConfigAdvisory {
+    id: string;
+    level: 'info' | 'warning' | 'error';
+    title: string;
+    detail: string;
+}
+
+export interface SystemConfigSummary {
+    generatedAt: number;
+    network: {
+        host: string;
+        port: number;
+        backendPortEnv: string | null;
+        portsAligned: boolean;
+        trustProxy: boolean;
+        allowedOriginsCount: number;
+    };
+    pexip: {
+        host: string;
+        scheme: 'https' | 'http';
+        name: string;
+        authMode: 'basic' | 'oauth2';
+        username: string;
+        credentialsConfigured: boolean;
+        verifyTls: boolean;
+        caFileConfigured: boolean;
+        nodeTlsMax: 'TLSv1.2' | 'TLSv1.3';
+        nodeHttpClient: 'auto' | 'curl' | 'node';
+        pollMs: number;
+        fallbackNodes: string[];
+        eventSinkAutoSync: boolean;
+        eventSinkAuthConfigured: boolean;
+    };
+    recorder: {
+        enabled: boolean;
+        url: string;
+        port: number;
+        tokenConfigured: boolean;
+        tokenLength: number;
+        maxRedials: number;
+        maxMinutes: number;
+        wowzaEnabled: boolean;
+    };
+    securityAndAi: {
+        authDisabled: boolean;
+        cookieSecure: boolean;
+        sessionIdleHours: number;
+        allowExternalAi: boolean;
+        transcribeEngine: string;
+        transcribeLanguage: string;
+        liveTranscribe: string;
+        summaryProvider: string;
+        summaryModel: string;
+    };
+    advisories: SystemConfigAdvisory[];
+}
+
+export interface SystemPreflightCheckItem {
+    id: string;
+    label: string;
+    status: 'ok' | 'warning' | 'error' | 'skipped';
+    detail: string;
+    latencyMs?: number;
+}
+
+export interface SystemPreflightResult {
+    checkedAt: number;
+    items: SystemPreflightCheckItem[];
+}
+

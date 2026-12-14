@@ -12,6 +12,11 @@ import {
   resolveRepoRoot,
 } from '../../shared/node/env.ts';
 import { detectLocalIpv4 } from '../../shared/node/net.ts';
+import {
+  resolveBackendPort,
+  resolveRecorderAssetPath as resolveAssetWithRoot,
+  resolveTranscribeEngine,
+} from './configHelpers.ts';
 
 const repoRoot = resolveRepoRoot(import.meta.url);
 
@@ -26,12 +31,10 @@ function resolveRecorderDataDir(raw: string): string {
   return resolve(repoRoot, trimmed);
 }
 
-function resolveRecorderAssetPath(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed || existsSync(trimmed)) return trimmed;
-  const underRecorder = resolve(repoRoot, 'recorder', trimmed);
-  if (existsSync(underRecorder)) return underRecorder;
-  return trimmed;
+export { resolveBackendPort, resolveTranscribeEngine };
+
+export function resolveRecorderAssetPath(raw: string, rootDir = repoRoot): string {
+  return resolveAssetWithRoot(raw, rootDir);
 }
 
 const env = (name: string, fallback?: string): string => readEnv(name, fallback, '.env.example');
@@ -43,7 +46,7 @@ const resolvedPublicIp =
     ? detectLocalIpv4(allowedSipSources)
     : rawPublicIp;
 
-const backendPort = Number(env('BACKEND_PORT', '4000'));
+const backendPort = resolveBackendPort(env('BACKEND_PORT', ''), env('PORT', ''), 3000);
 const rawEventsUrl = env('BACKEND_EVENTS_URL', 'auto').trim();
 const resolvedEventsUrl =
   rawEventsUrl.toLowerCase() === 'auto'
@@ -189,7 +192,7 @@ export const config = {
   transcribe: {
     /** none | whisper-cpp (chạy trên máy này) | openai (API tương thích OpenAI: OpenAI, Groq, speaches/faster-whisper-server…) */
     /** auto = dùng whisper.cpp nếu tìm thấy model trên máy này. */
-    engine: (rawEngine === 'auto' ? (whisper.model ? 'whisper-cpp' : 'none') : rawEngine) as 'none' | 'whisper-cpp' | 'openai',
+    engine: resolveTranscribeEngine(rawEngine, whisper.model),
     /** Tự chạy khi bản ghi vừa chốt xong. */
     auto: envBool('TRANSCRIBE_AUTO', true),
     language: env('TRANSCRIBE_LANGUAGE', 'vi').trim(),

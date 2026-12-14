@@ -1,5 +1,8 @@
 import { useMemo, type FC } from 'react';
-import { ExternalLink, Radio, Users } from 'lucide-react';
+import { Calendar, CalendarPlus, ExternalLink, Radio, Users } from 'lucide-react';
+import { ContextMenu } from '@/components/context-menu/ContextMenu';
+import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
+import { useContextMenu } from '@/components/context-menu/useContextMenu';
 import type { CalendarSettings, PexipMeetingEvent } from '@/types/pexipCalendar';
 import {
     DAY_NAMES_SHORT_SUN,
@@ -15,6 +18,9 @@ interface ScheduleViewProps {
     settings: CalendarSettings;
     onSelectEvent: (ev: PexipMeetingEvent, rect: DOMRect) => void;
     onContextMenuEvent?: (ev: PexipMeetingEvent, x: number, y: number) => void;
+    onCreateOnDate?: (date: Date) => void;
+    onScheduleNew?: () => void;
+    onJumpToDay?: (date: Date) => void;
     onOpenOpsConsole?: (vmrAlias: string) => void;
 }
 
@@ -31,8 +37,62 @@ export const ScheduleView: FC<ScheduleViewProps> = ({
     settings,
     onSelectEvent,
     onContextMenuEvent,
+    onCreateOnDate,
+    onScheduleNew,
+    onJumpToDay,
     onOpenOpsConsole,
 }) => {
+    const {
+        menu: areaMenu,
+        menuDomRef: areaMenuRef,
+        openMenu: openAreaMenu,
+        closeMenu: closeAreaMenu,
+    } = useContextMenu<Date | null>();
+
+    const areaMenuItems = useMemo<ContextMenuEntry[]>(() => {
+        if (!areaMenu) return [];
+        const date = areaMenu.target;
+        if (!date) {
+            return [
+                {
+                    id: 'sched-new-meeting',
+                    label: 'Đặt lịch họp mới',
+                    icon: <CalendarPlus size={13} />,
+                    disabled: !onScheduleNew,
+                    onSelect: () => onScheduleNew?.(),
+                },
+            ];
+        }
+        const label = date.toLocaleDateString('vi-VN', {
+            weekday: 'short',
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+        });
+        return [
+            { kind: 'header', id: 'hdr-sched-day', label },
+            ...(onCreateOnDate
+                ? [
+                      {
+                          id: 'sched-create-on-date',
+                          label: 'Đặt lịch họp ngày này',
+                          icon: <CalendarPlus size={13} />,
+                          onSelect: () => onCreateOnDate(date),
+                      } satisfies ContextMenuEntry,
+                  ]
+                : []),
+            ...(onJumpToDay
+                ? [
+                      {
+                          id: 'sched-jump-day',
+                          label: 'Mở chế độ xem Ngày (Day)',
+                          icon: <Calendar size={13} />,
+                          onSelect: () => onJumpToDay(date),
+                      } satisfies ContextMenuEntry,
+                  ]
+                : []),
+        ];
+    }, [areaMenu, onCreateOnDate, onJumpToDay, onScheduleNew]);
     const grouped = useMemo(() => {
         const map = new Map<string, { date: Date; items: PexipMeetingEvent[] }>();
         const sorted = [...events].sort((a, b) => {
@@ -53,14 +113,30 @@ export const ScheduleView: FC<ScheduleViewProps> = ({
 
     if (grouped.length === 0) {
         return (
-            <div className="flex-1 flex items-center justify-center text-sm text-[var(--cal-text-muted)] bg-[var(--cal-cell)]">
+            <div
+                onContextMenu={(e) => openAreaMenu(e, null)}
+                className="flex-1 flex items-center justify-center text-sm text-[var(--cal-text-muted)] bg-[var(--cal-cell)]"
+            >
                 Không có lịch họp nào khớp bộ lọc trong khoảng thời gian này.
+                {areaMenu && (
+                    <ContextMenu
+                        x={areaMenu.x}
+                        y={areaMenu.y}
+                        items={areaMenuItems}
+                        menuRef={areaMenuRef}
+                        onClose={closeAreaMenu}
+                        ariaLabel="Menu ngữ cảnh lịch trình"
+                    />
+                )}
             </div>
         );
     }
 
     return (
-        <div className="flex-1 min-h-0 overflow-y-auto bg-[var(--cal-cell)]">
+        <div
+            onContextMenu={(e) => openAreaMenu(e, null)}
+            className="flex-1 min-h-0 overflow-y-auto bg-[var(--cal-cell)]"
+        >
             <div className="divide-y divide-[var(--cal-border)]">
                 {grouped.map(([dateKey, bucket]) => {
                     const todayFlag = isToday(bucket.date);
@@ -70,6 +146,7 @@ export const ScheduleView: FC<ScheduleViewProps> = ({
                     return (
                         <div
                             key={dateKey}
+                            onContextMenu={(e) => openAreaMenu(e, bucket.date)}
                             className="flex items-start px-3 py-1 hover:bg-[var(--cal-hover)]/20"
                         >
                             {/* Left Date Column (Google Calendar Agenda Style) */}
@@ -175,6 +252,16 @@ export const ScheduleView: FC<ScheduleViewProps> = ({
                     );
                 })}
             </div>
+            {areaMenu && (
+                <ContextMenu
+                    x={areaMenu.x}
+                    y={areaMenu.y}
+                    items={areaMenuItems}
+                    menuRef={areaMenuRef}
+                    onClose={closeAreaMenu}
+                    ariaLabel="Menu ngữ cảnh lịch trình"
+                />
+            )}
         </div>
     );
 };

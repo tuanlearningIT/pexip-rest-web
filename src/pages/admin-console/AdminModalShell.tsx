@@ -10,6 +10,7 @@ import {
     Server,
     Settings,
     Shield,
+    SlidersHorizontal,
     X,
 } from 'lucide-react';
 import { useOpsAuth } from '@/context/OpsBackendContext';
@@ -46,6 +47,9 @@ const LazyVmrManagerView = lazy(() =>
 );
 const LazyRecordingsView = lazy(() =>
     import('@/features/recordings').then((m) => ({ default: m.RecordingsView }))
+);
+const LazySystemConfigView = lazy(() =>
+    import('@/features/admin/SystemConfigView').then((m) => ({ default: m.SystemConfigView }))
 );
 
 interface NavModuleDef {
@@ -115,6 +119,13 @@ const NAV_MODULES: ReadonlyArray<NavModuleDef> = [
         label: 'Nhận diện thương hiệu',
         title: 'Nhận diện Thương hiệu Khách hàng (Branding)',
         icon: <Palette size={14} />,
+        perm: 'admin',
+    },
+    {
+        key: 'system',
+        label: 'Cấu hình hệ thống',
+        title: 'Cấu hình Môi trường & Chẩn đoán Hạ tầng (.env)',
+        icon: <SlidersHorizontal size={14} />,
         perm: 'admin',
     },
 ];
@@ -247,6 +258,14 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
                                                   }
                                                 : undefined
                                         }
+                                        onOpenOpsConsole={
+                                            onOpenOpsConsole
+                                                ? (alias) => {
+                                                      onClose();
+                                                      onOpenOpsConsole(alias);
+                                                  }
+                                                : undefined
+                                        }
                                     />
                                 )}
                                 {activeKey === 'addressbook' && <LazyAddressBookAdminView />}
@@ -264,6 +283,7 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
                                 )}
                                 {activeKey === 'cdr' && <LazyCdrHistoryView />}
                                 {activeKey === 'branding' && <LazyBrandingSettingsView />}
+                                {activeKey === 'system' && <LazySystemConfigView />}
                             </Suspense>
                         </div>
                     </div>

@@ -97,7 +97,7 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
         };
     }, []);
 
-    const resetForm = () => {
+    const resetForm = useCallback(() => {
         setEditingId(null);
         setName('');
         setAliasesText('');
@@ -107,9 +107,9 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
         setAllowGuests(true);
         setHostView('one_main_seven_pips');
         setIvrTheme(defaultIvrThemeUri);
-    };
+    }, [defaultIvrThemeUri]);
 
-    const startEdit = (v: VmrConfigItem) => {
+    const startEdit = useCallback((v: VmrConfigItem) => {
         setEditingId(v.id);
         setName(v.name);
         setAliasesText(v.aliases.join(', '));
@@ -119,7 +119,7 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
         setAllowGuests(v.allow_guests);
         setHostView(v.host_view || 'one_main_seven_pips');
         setIvrTheme(v.ivr_theme || '');
-    };
+    }, []);
 
     const handleSave = async () => {
         if (!name.trim()) {
@@ -167,9 +167,9 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
         }
     };
 
-    const handleDelete = (v: VmrConfigItem) => {
+    const handleDelete = useCallback((v: VmrConfigItem) => {
         setDeleteTarget(v);
-    };
+    }, []);
 
     const vmrMenuItems = useMemo<ContextMenuEntry[]>(() => {
         if (!vmrMenu) return [];
@@ -231,7 +231,7 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
                 onSelect: () => handleDelete(v),
             },
         ];
-    }, [vmrMenu, onStartRoom]);
+    }, [handleDelete, onStartRoom, resetForm, startEdit, vmrMenu]);
 
     return (
         <div className="flex flex-col gap-3 flex-1 min-h-0">

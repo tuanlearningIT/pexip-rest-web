@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FC, type MouseEvent as ReactMouseEvent } from 'react';
-import { Radio, Repeat } from 'lucide-react';
+import { CalendarPlus, Clock, Radio, Repeat } from 'lucide-react';
+import { ContextMenu } from '@/components/context-menu/ContextMenu';
+import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
+import { useContextMenu } from '@/components/context-menu/useContextMenu';
 import type { CalendarSettings, PexipMeetingEvent } from '@/types/pexipCalendar';
 import {
     DAY_NAMES_SHORT_SUN,
@@ -93,6 +96,12 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
     const cardDragCleanupRef = useRef<(() => void) | null>(null);
     const [interaction, setInteraction] = useState<InteractionState | null>(null);
     const interactionRef = useRef<InteractionState | null>(null);
+    const {
+        menu: slotMenu,
+        menuDomRef: slotMenuRef,
+        openMenu: openSlotMenu,
+        closeMenu: closeSlotMenu,
+    } = useContextMenu<{ day: Date; startMin: number }>();
 
     const updateInteraction = (
         next: InteractionState | null | ((prev: InteractionState | null) => InteractionState | null)
@@ -291,6 +300,42 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
         updateInteraction({ kind: 'create', dayIdx, startMin, currentMin: startMin + 15 });
     };
 
+    const handleSlotContextMenu = (e: ReactMouseEvent<HTMLDivElement>, day: Date) => {
+        const pos = computeGridPos(gridRef.current, e.clientX, e.clientY, dates.length);
+        const startMin = pos ? floor15(pos.minutes) : 9 * 60;
+        openSlotMenu(e, { day, startMin });
+    };
+
+    const slotMenuItems = useMemo<ContextMenuEntry[]>(() => {
+        if (!slotMenu) return [];
+        const { day, startMin } = slotMenu.target;
+        const dayStart = startOfDay(day).getTime();
+        const slotStart = dayStart + startMin * MS_PER_MINUTE;
+        const slotEnd60 = dayStart + Math.min(MINUTES_PER_DAY - 1, startMin + 60) * MS_PER_MINUTE;
+        const slotEnd30 = dayStart + Math.min(MINUTES_PER_DAY - 1, startMin + 30) * MS_PER_MINUTE;
+        const dateLabel = day.toLocaleDateString('vi-VN', {
+            weekday: 'short',
+            day: '2-digit',
+            month: '2-digit',
+        });
+        const startLabel = formatTimeLabel(slotStart, settings.use24Hour);
+        return [
+            { kind: 'header', id: 'hdr-slot', label: `${dateLabel} · ${startLabel}` },
+            {
+                id: 'create-slot-60',
+                label: `Đặt lịch họp lúc ${startLabel} (60 phút)`,
+                icon: <CalendarPlus size={13} />,
+                onSelect: () => onSelectTimeRange(slotStart, slotEnd60),
+            },
+            {
+                id: 'create-slot-30',
+                label: `Đặt lịch họp nhanh lúc ${startLabel} (30 phút)`,
+                icon: <Clock size={13} />,
+                onSelect: () => onSelectTimeRange(slotStart, slotEnd30),
+            },
+        ];
+    }, [onSelectTimeRange, settings.use24Hour, slotMenu]);
+
     const nowDate = new Date(nowMs);
     const nowMinutes = nowDate.getHours() * 60 + nowDate.getMinutes();
     const nowTopPx = (nowMinutes / 60) * HOUR_HEIGHT;
@@ -439,6 +484,7 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
                                 <div
                                     key={dk}
                                     onMouseDown={(e) => handleSlotMouseDown(e, dayIdx)}
+                                    onContextMenu={(e) => handleSlotContextMenu(e, d)}
                                     className="relative border-r border-[var(--cal-border)] last:border-r-0 cursor-crosshair"
                                     style={{ height: 24 * HOUR_HEIGHT }}
                                 >
@@ -698,6 +744,16 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
                 </div>
                 </div>
             </div>
+            {slotMenu && (
+                <ContextMenu
+                    x={slotMenu.x}
+                    y={slotMenu.y}
+                    items={slotMenuItems}
+                    menuRef={slotMenuRef}
+                    onClose={closeSlotMenu}
+                    ariaLabel="Menu ngữ cảnh khung giờ lịch họp"
+                />
+            )}
         </div>
     );
 };

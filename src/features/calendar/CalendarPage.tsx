@@ -430,6 +430,7 @@ export const CalendarPage: FC<CalendarPageProps> = ({
                     onSoloVmr={soloVmr}
                     onChangeVmrColor={handleChangeVmrColor}
                     onConfigureVmr={setConfigVmr}
+                    onOpenOpsConsole={onOpenOpsConsole}
                     onToggleEndpoint={toggleEndpointVisibility}
                     onToggleHolidays={toggleHolidays}
                 />
@@ -455,6 +456,7 @@ export const CalendarPage: FC<CalendarPageProps> = ({
                             settings={settings}
                             onCreateOnDate={handleCreateOnDate}
                             onCreateRange={handleCreateRange}
+                            onJumpToDay={handleJumpToDay}
                             onSelectEvent={handleSelectEvent}
                             onContextMenuEvent={handleContextMenuEvent}
                             onMoveEvent={moveOrResizeMeeting}
@@ -468,7 +470,9 @@ export const CalendarPage: FC<CalendarPageProps> = ({
                                 events={visibleEvents}
                                 settings={settings}
                                 onJumpToDay={handleJumpToDay}
+                                onCreateOnDate={handleCreateOnDate}
                                 onSelectEvent={handleSelectEvent}
+                                onContextMenuEvent={handleContextMenuEvent}
                             />
                         </Suspense>
                     )}
@@ -479,6 +483,9 @@ export const CalendarPage: FC<CalendarPageProps> = ({
                                 settings={settings}
                                 onSelectEvent={handleSelectEvent}
                                 onContextMenuEvent={handleContextMenuEvent}
+                                onCreateOnDate={handleCreateOnDate}
+                                onScheduleNew={() => openCreateModal()}
+                                onJumpToDay={handleJumpToDay}
                                 onOpenOpsConsole={onOpenOpsConsole}
                             />
                         </Suspense>
@@ -492,6 +499,10 @@ export const CalendarPage: FC<CalendarPageProps> = ({
                     x={contextMenu.x}
                     y={contextMenu.y}
                     defaultColor={vmrs.find((v) => v.id === contextMenu.event.vmrId)?.color}
+                    onOpenRoomNow={openRoomNow}
+                    onOpenOpsConsole={onOpenOpsConsole}
+                    onExtend15m={extendMeeting}
+                    onDuplicate={duplicateMeeting}
                     onSelectColor={updateMeetingColor}
                     onEdit={handleEditEvent}
                     onDelete={handleDeleteRequest}

@@ -21,6 +21,7 @@ import {
     Server,
     Settings,
     Shield,
+    SlidersHorizontal,
     Sun,
     ZoomIn,
 } from 'lucide-react';
@@ -354,6 +355,13 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                                                     className={DROP_ITEM_CLASS}
                                                 >
                                                     <Palette size={13} /> Nhận diện thương hiệu (Branding)
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openMod('system')}
+                                                    className={DROP_ITEM_CLASS}
+                                                >
+                                                    <SlidersHorizontal size={13} /> Cấu hình hệ thống (.env)
                                                 </button>
                                             </>
                                         )}

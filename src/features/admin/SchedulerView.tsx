@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type FC } from 'react';
 import {
     CalendarDays,
     Clock,
+    Copy,
+    ExternalLink,
     Play,
     RefreshCw,
     Search,
@@ -10,6 +12,10 @@ import {
     Video,
 } from 'lucide-react';
 import type { ScheduledMeeting } from '@contracts/cluster';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ContextMenu } from '@/components/context-menu/ContextMenu';
+import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
+import { useContextMenu } from '@/components/context-menu/useContextMenu';
 import { opsApi } from '@/services';
 import { getErrorMessage } from '@/utils/formatters';
 
@@ -65,15 +71,23 @@ function formatRelativeStart(s: ScheduledMeeting, nowMs: number): string | null 
 
 export interface SchedulerViewProps {
     onOpenCalendar?: () => void;
+    onOpenOpsConsole?: (vmrAlias: string) => void;
 }
 
-export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar }) => {
+export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar, onOpenOpsConsole }) => {
     const [items, setItems] = useState<ScheduledMeeting[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [searchText, setSearchText] = useState('');
     const [statusFilter, setStatusFilter] = useState<'all' | ScheduledMeeting['status']>('all');
     const [nowMs, setNowMs] = useState(() => Date.now());
+    const [deleteTarget, setDeleteTarget] = useState<ScheduledMeeting | null>(null);
+    const {
+        menu: scheduleMenu,
+        menuDomRef: scheduleMenuRef,
+        openMenu: openScheduleMenu,
+        closeMenu: closeScheduleMenu,
+    } = useContextMenu<ScheduledMeeting | null>();
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -132,23 +146,100 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar }) => {
             .sort((a, b) => b.startAt - a.startAt);
     }, [items, searchText, statusFilter]);
 
-    const handleRunNow = async (s: ScheduledMeeting) => {
-        try {
-            await opsApi.runScheduleNow(s.id);
-            await load();
-        } catch (err) {
-            setError(getErrorMessage(err));
-        }
-    };
+    const handleRunNow = useCallback(
+        async (s: ScheduledMeeting) => {
+            try {
+                await opsApi.runScheduleNow(s.id);
+                await load();
+            } catch (err) {
+                setError(getErrorMessage(err));
+            }
+        },
+        [load]
+    );
 
-    const handleDelete = async (s: ScheduledMeeting) => {
-        try {
-            await opsApi.deleteSchedule(s.id);
-            await load();
-        } catch (err) {
-            setError(getErrorMessage(err));
+    const handleDelete = useCallback(
+        async (s: ScheduledMeeting) => {
+            try {
+                await opsApi.deleteSchedule(s.id);
+                await load();
+            } catch (err) {
+                setError(getErrorMessage(err));
+            }
+        },
+        [load]
+    );
+
+    const scheduleMenuItems = useMemo<ContextMenuEntry[]>(() => {
+        if (!scheduleMenu) return [];
+        const s = scheduleMenu.target;
+        if (!s) {
+            return [
+                ...(onOpenCalendar
+                    ? [
+                          {
+                              id: 'open-cal-empty',
+                              label: 'Mở Lịch họp (Calendar) để đặt lịch mới',
+                              icon: <CalendarDays size={13} />,
+                              onSelect: onOpenCalendar,
+                          } satisfies ContextMenuEntry,
+                      ]
+                    : []),
+                {
+                    id: 'refresh-schedules',
+                    label: 'Làm mới danh sách lịch họp',
+                    icon: <RefreshCw size={13} />,
+                    onSelect: () => void load(),
+                },
+            ];
         }
-    };
+
+        return [
+            { kind: 'header', id: 'hdr-sched', label: `${s.title} (${s.vmrAlias})` },
+            {
+                id: 'run-sched',
+                label: 'Chạy mở phòng ngay bây giờ',
+                icon: <Play size={13} />,
+                disabled: s.status === 'active',
+                onSelect: () => void handleRunNow(s),
+            },
+            ...(onOpenOpsConsole
+                ? [
+                      {
+                          id: 'open-ops-sched',
+                          label: 'Mở trên Bảng điều hành (Ops Console)',
+                          icon: <ExternalLink size={13} />,
+                          onSelect: () => onOpenOpsConsole(s.vmrAlias),
+                      } satisfies ContextMenuEntry,
+                  ]
+                : []),
+            ...(onOpenCalendar
+                ? [
+                      {
+                          id: 'open-cal-sched',
+                          label: 'Xem / Chỉnh sửa trên Lịch họp (Calendar)',
+                          icon: <CalendarDays size={13} />,
+                          onSelect: onOpenCalendar,
+                      } satisfies ContextMenuEntry,
+                  ]
+                : []),
+            {
+                id: 'copy-vmr-sched',
+                label: 'Sao chép VMR Alias',
+                icon: <Copy size={13} />,
+                hint: s.vmrAlias,
+                onSelect: () => void navigator.clipboard?.writeText(s.vmrAlias),
+            },
+            { kind: 'divider', id: 'div-sched-del' },
+            {
+                id: 'del-sched',
+                label: 'Xóa lịch họp',
+                icon: <Trash2 size={13} />,
+                danger: true,
+                onSelect: () => setDeleteTarget(s),
+            },
+        ];
+    }, [handleRunNow, load, onOpenCalendar, onOpenOpsConsole, scheduleMenu]);
 
     return (
         <div className="flex flex-col gap-3 flex-1 min-h-0">
@@ -214,7 +305,10 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar }) => {
             )}
 
             {/* Schedules Table */}
-            <div className="rmx-table-wrap flex-1 min-h-[260px]">
+            <div
+                className="rmx-table-wrap flex-1 min-h-[260px]"
+                onContextMenu={(e) => openScheduleMenu(e, null)}
+            >
                 <table className="rmx-table">
                     <thead>
                         <tr>
@@ -244,7 +338,11 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar }) => {
                             filteredItems.map((s) => {
                                 const relLabel = formatRelativeStart(s, nowMs);
                                 return (
-                                    <tr key={s.id} className="hover:bg-[var(--surface-sub)]/60">
+                                    <tr
+                                        key={s.id}
+                                        className="hover:bg-[var(--surface-sub)]/60"
+                                        onContextMenu={(e) => openScheduleMenu(e, s)}
+                                    >
                                         {/* Tên cuộc họp */}
                                         <td className={`${TD_CLASS} max-w-[230px]`}>
                                             <div
@@ -422,6 +520,30 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar }) => {
                     </tbody>
                 </table>
             </div>
+            {scheduleMenu && (
+                <ContextMenu
+                    x={scheduleMenu.x}
+                    y={scheduleMenu.y}
+                    items={scheduleMenuItems}
+                    menuRef={scheduleMenuRef}
+                    onClose={closeScheduleMenu}
+                    ariaLabel="Menu ngữ cảnh lịch họp tự động"
+                />
+            )}
+            {deleteTarget && (
+                <ConfirmDialog
+                    title="Xóa lịch họp tự động"
+                    message={`Xác nhận xóa lịch họp "${deleteTarget.title}" (${deleteTarget.vmrAlias})?`}
+                    confirmLabel="Xóa lịch"
+                    danger
+                    onCancel={() => setDeleteTarget(null)}
+                    onConfirm={() => {
+                        const target = deleteTarget;
+                        setDeleteTarget(null);
+                        void handleDelete(target);
+                    }}
+                />
+            )}
         </div>
     );
 };

@@ -3,9 +3,28 @@
 import { audit, readAudit } from '../../application/auditService.ts';
 import type { Auth } from '../../application/auth/authService.ts';
 import type { OpsState } from '../../application/opsState.ts';
+import {
+  buildSystemConfigSummary,
+  runSystemPreflightCheck,
+} from '../../application/systemDiagnosticsService.ts';
 import type { ApiRouter } from '../router.ts';
 
 export function registerAdminRoutes(router: ApiRouter, auth: Auth, state: OpsState) {
+  // --- Chẩn đoán cấu hình hệ thống (chỉ đọc, đã lọc bí mật) ---
+  router.route('GET', '/api/admin/system-config', 'admin', () => buildSystemConfigSummary());
+  router.route('POST', '/api/admin/system-check', 'admin', async (c) => {
+    const result = await runSystemPreflightCheck();
+    const okCount = result.items.filter((i) => i.status === 'ok').length;
+    audit({
+      user: c.user!.username,
+      action: 'system.preflight_check',
+      target: 'system-config',
+      detail: `${okCount}/${result.items.length} mục đạt`,
+      ip: c.ip,
+    });
+    return result;
+  });
+
   // --- Người dùng ---
   router.route('GET', '/api/users', 'admin', () => auth.list());
   router.route('POST', '/api/users', 'admin', async (c) => {

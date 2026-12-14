@@ -1,3 +1,6 @@
+import { PEXIP_DEVICES_GROUP_ID } from '@contracts/constants';
+import type { AddressEntry } from '@contracts/cluster';
+import type { RoomLifecycleStatus } from '@/types/pexipCalendar';
 import type { PexipParticipant } from '@/types/layout';
 
 export interface ParticipantSelectionFlags {
@@ -91,4 +94,37 @@ export function resolveRightClickSelection(
         return Array.from(currentSelected);
     }
     return [rightClickedUuid];
+}
+
+export interface CalendarEventMenuFlags {
+    isCompleted: boolean;
+    canOpenNow: boolean;
+    canExtend: boolean;
+    canOpenOpsConsole: boolean;
+}
+
+/**
+ * Tính trạng thái bật/tắt đồng nhất cho menu ngữ cảnh sự kiện Lịch họp Pexip.
+ */
+export function resolveCalendarEventMenuFlags(
+    status: RoomLifecycleStatus,
+    vmrAlias?: string
+): CalendarEventMenuFlags {
+    const isCompleted = status === 'ended' || status === 'cancelled';
+    return {
+        isCompleted,
+        canOpenNow: !isCompleted && status !== 'live',
+        canExtend: !isCompleted,
+        canOpenOpsConsole: Boolean(vmrAlias?.trim()) && status !== 'cancelled',
+    };
+}
+
+/**
+ * Xác định mục danh bạ chỉ đọc (đồng bộ từ Pexip Management Node) để đồng bộ
+ * trạng thái khóa Sửa/Xóa giữa thanh công cụ dòng và Context Menu.
+ */
+export function isReadOnlyAddressEntry(
+    entry: Pick<AddressEntry, 'source' | 'groupId'>
+): boolean {
+    return entry.source === 'pexip' || entry.groupId === PEXIP_DEVICES_GROUP_ID;
 }

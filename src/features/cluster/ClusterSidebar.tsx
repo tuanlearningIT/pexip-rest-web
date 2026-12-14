@@ -23,7 +23,9 @@ import {
     useOpsAuth,
     useOpsDirectory,
     useOpsInfra,
+    useOpsRoomStore,
 } from '@/context/OpsBackendContext';
+import { findConfInList } from '@/context/opsRoomSelectors';
 import { PaneRowResizer } from '@/components/PaneRowResizer';
 import { useResizablePaneHeight } from '@/hooks/useResizablePaneHeight';
 import { opsApi } from '@/services';
@@ -82,6 +84,7 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
     const { backendOnline, authDisabled, recorderEnabled, hasPerm } = useOpsAuth();
     const { addressEntries } = useOpsDirectory();
     const { platforms } = useOpsInfra();
+    const roomStore = useOpsRoomStore();
     const canConsole = authDisabled || hasPerm('console');
     const canAdmin = authDisabled || hasPerm('admin');
     const [showCreds, setShowCreds] = useState(false);
@@ -262,16 +265,29 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                 disabled: !backendOnline || !canAdmin,
                 tooltip: !canAdmin ? 'Chỉ Quản trị hệ thống mới được lưu Bản mẫu dùng chung' : undefined,
                 onSelect: () => {
-                    const summary = tabSummaries?.[room.primaryAlias.trim().toLowerCase()];
-                    const matchedIds = summary?.connectedAliases
-                        ? addressEntries
-                              .filter((entry) =>
-                                  summary.connectedAliases.some((a) =>
-                                      isSameEndpointAlias(a, entry.alias)
-                                  )
+                    const conf = findConfInList(roomStore.getConferences(), room.primaryAlias);
+                    const connectedAliases = conf
+                        ? roomStore
+                              .getParticipants()
+                              .filter(
+                                  (p) =>
+                                      p.conferenceId === conf.id &&
+                                      !p.isControlSession &&
+                                      p.state === 'connected'
                               )
-                              .map((entry) => entry.id)
+                              .map((p) => p.alias)
+                              .filter(Boolean)
                         : [];
+                    const matchedIds =
+                        connectedAliases.length > 0
+                            ? addressEntries
+                                  .filter((entry) =>
+                                      connectedAliases.some((a) =>
+                                          isSameEndpointAlias(a, entry.alias)
+                                      )
+                                  )
+                                  .map((entry) => entry.id)
+                            : [];
                     void runRoomOp(
                         () =>
                             opsApi.saveTemplate({
@@ -312,8 +328,8 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
         onOpenRoom,
         recorderEnabled,
         roomMenu,
+        roomStore,
         runRoomOp,
-        tabSummaries,
     ]);
 
     if (collapsed) {

@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react';
-import { Radio, X } from 'lucide-react';
+import { Calendar, CalendarPlus, Radio, X } from 'lucide-react';
+import { ContextMenu } from '@/components/context-menu/ContextMenu';
+import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
+import { useContextMenu } from '@/components/context-menu/useContextMenu';
 import type { CalendarSettings, PexipMeetingEvent } from '@/types/pexipCalendar';
 import {
     DAY_NAMES_SHORT_MON,
@@ -18,6 +21,7 @@ interface MonthViewProps {
     settings: CalendarSettings;
     onCreateOnDate: (date: Date, anchorRect?: DOMRect) => void;
     onCreateRange: (startDate: Date, endDate: Date, anchorRect?: DOMRect) => void;
+    onJumpToDay?: (date: Date) => void;
     onSelectEvent: (ev: PexipMeetingEvent, rect: DOMRect) => void;
     onContextMenuEvent?: (ev: PexipMeetingEvent, x: number, y: number) => void;
     onMoveEvent: (ev: PexipMeetingEvent, nextStartAt: number, nextEndAt: number) => boolean;
@@ -43,6 +47,7 @@ export const MonthView: FC<MonthViewProps> = ({
     settings,
     onCreateOnDate,
     onCreateRange,
+    onJumpToDay,
     onSelectEvent,
     onContextMenuEvent,
     onMoveEvent,
@@ -51,6 +56,42 @@ export const MonthView: FC<MonthViewProps> = ({
     const [overflowDay, setOverflowDay] = useState<{ dateKey: string; label: string; events: PexipMeetingEvent[] } | null>(null);
     const [drag, setDrag] = useState<MonthDragState | null>(null);
     const dragRef = useRef<MonthDragState | null>(null);
+    const {
+        menu: cellMenu,
+        menuDomRef: cellMenuRef,
+        openMenu: openCellMenu,
+        closeMenu: closeCellMenu,
+    } = useContextMenu<{ date: Date; rect: DOMRect }>();
+
+    const cellMenuItems = useMemo<ContextMenuEntry[]>(() => {
+        if (!cellMenu) return [];
+        const { date, rect } = cellMenu.target;
+        const label = date.toLocaleDateString('vi-VN', {
+            weekday: 'short',
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+        });
+        return [
+            { kind: 'header', id: 'hdr-month-day', label },
+            {
+                id: 'month-create-day',
+                label: 'Đặt lịch họp ngày này',
+                icon: <CalendarPlus size={13} />,
+                onSelect: () => onCreateOnDate(date, rect),
+            },
+            ...(onJumpToDay
+                ? [
+                      {
+                          id: 'month-jump-day',
+                          label: 'Mở chế độ xem Ngày (Day)',
+                          icon: <Calendar size={13} />,
+                          onSelect: () => onJumpToDay(date),
+                      } satisfies ContextMenuEntry,
+                  ]
+                : []),
+        ];
+    }, [cellMenu, onCreateOnDate, onJumpToDay]);
 
     const updateDrag = useCallback((next: MonthDragState | null) => {
         dragRef.current = next;
@@ -216,6 +257,12 @@ export const MonthView: FC<MonthViewProps> = ({
                                     rect: e.currentTarget.getBoundingClientRect(),
                                 });
                             }}
+                            onContextMenu={(e) =>
+                                openCellMenu(e, {
+                                    date: cell.date,
+                                    rect: e.currentTarget.getBoundingClientRect(),
+                                })
+                            }
                             onMouseEnter={() => handleCellEnter(idx)}
                             style={
                                 isMoveTarget
@@ -362,29 +409,50 @@ export const MonthView: FC<MonthViewProps> = ({
                             </button>
                         </div>
                         <div className="max-h-72 overflow-y-auto flex flex-col gap-1">
-                            {overflowDay.events.map((ev) => (
-                                <button
-                                    key={ev.id}
-                                    type="button"
-                                    onClick={(e) => {
-                                        const rect = e.currentTarget.getBoundingClientRect();
-                                        setOverflowDay(null);
-                                        onSelectEvent(ev, rect);
-                                    }}
-                                    className="w-full px-2 py-1.5 text-left text-xs text-white border-0 cursor-pointer flex items-center justify-between gap-2"
-                                    style={{ backgroundColor: ev.color }}
-                                >
-                                    <span className="truncate font-semibold">{ev.title}</span>
-                                    <span className="text-[10px] opacity-90 tabular-nums shrink-0">
-                                        {ev.allDay
-                                            ? 'All-day'
-                                            : formatTimeLabel(ev.startAt, settings.use24Hour)}
-                                    </span>
-                                </button>
-                            ))}
+                            {overflowDay.events.map((ev) => {
+                                const holiday = isHolidayEvent(ev);
+                                return (
+                                    <button
+                                        key={ev.id}
+                                        type="button"
+                                        onClick={(e) => {
+                                            const rect = e.currentTarget.getBoundingClientRect();
+                                            setOverflowDay(null);
+                                            onSelectEvent(ev, rect);
+                                        }}
+                                        onContextMenu={(e) => {
+                                            if (holiday) return;
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            setOverflowDay(null);
+                                            onContextMenuEvent?.(ev, e.clientX, e.clientY);
+                                        }}
+                                        className="w-full px-2 py-1.5 text-left text-xs text-white border-0 cursor-pointer flex items-center justify-between gap-2"
+                                        style={{ backgroundColor: ev.color }}
+                                    >
+                                        <span className="truncate font-semibold">{ev.title}</span>
+                                        <span className="text-[10px] opacity-90 tabular-nums shrink-0">
+                                            {ev.allDay
+                                                ? 'All-day'
+                                                : formatTimeLabel(ev.startAt, settings.use24Hour)}
+                                        </span>
+                                    </button>
+                                );
+                            })}
                         </div>
                     </div>
                 </div>
+            )}
+
+            {cellMenu && (
+                <ContextMenu
+                    x={cellMenu.x}
+                    y={cellMenu.y}
+                    items={cellMenuItems}
+                    menuRef={cellMenuRef}
+                    onClose={closeCellMenu}
+                    ariaLabel="Menu ngữ cảnh ô ngày lịch tháng"
+                />
             )}
         </div>
     );

@@ -25,6 +25,7 @@ import {
     X,
 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { isReadOnlyAddressEntry } from '@/components/context-menu/contextMenuActions';
 import { ContextMenu } from '@/components/context-menu/ContextMenu';
 import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
 import { useContextMenu } from '@/components/context-menu/useContextMenu';
@@ -90,6 +91,7 @@ function toDialTarget(entry: AddressEntry): DialTarget {
 }
 
 type AddressDrawerMenuTarget =
+    | { kind: 'root' }
     | { kind: 'group'; group: AddressGroup; dialableTargets: DialTarget[]; totalCount: number }
     | { kind: 'entry'; entry: AddressEntry; status: EntryRoomStatus }
     | { kind: 'template'; template: ConferenceTemplate; allJoined: boolean };
@@ -240,6 +242,24 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
         if (!abMenu) return [];
         const canDialInRoom = canControl && Boolean(activeConferenceAlias);
 
+        if (abMenu.target.kind === 'root') {
+            return [
+                { kind: 'header', id: 'hdr-root', label: `Tất cả Danh bạ (${addressEntries.length})` },
+                {
+                    id: 'root-show-all',
+                    label: 'Xem tất cả điểm cầu (Main)',
+                    icon: <FolderOpen size={13} />,
+                    onSelect: () => setSelectedGroupId(ALL_GROUPS_ID),
+                },
+                {
+                    id: 'root-hide-tree',
+                    label: 'Ẩn cây thư mục Hierarchy',
+                    icon: <ChevronsLeft size={13} />,
+                    onSelect: () => setShowHierarchy(false),
+                },
+            ];
+        }
+
         if (abMenu.target.kind === 'group') {
             const { group, dialableTargets, totalCount } = abMenu.target;
             return [
@@ -289,8 +309,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
         }
 
         const { entry, status } = abMenu.target;
-        const isReadOnlyPexip =
-            entry.source === 'pexip' || entry.groupId === PEXIP_DEVICES_GROUP_ID;
+        const isReadOnlyPexip = isReadOnlyAddressEntry(entry);
         const isConnected = status === 'connected';
         const isDialing = status === 'dialing';
         const moveGroupChildren: ContextMenuEntry[] = editableGroups
@@ -378,6 +397,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
     }, [
         abMenu,
         activeConferenceAlias,
+        addressEntries.length,
         busy,
         canControl,
         editBusy,
@@ -631,6 +651,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                         <button
                             type="button"
                             onClick={() => setSelectedGroupId(ALL_GROUPS_ID)}
+                            onContextMenu={(e) => openAbMenu(e, { kind: 'root' })}
                             className={`w-full flex items-center gap-1 px-1.5 py-[3px] border-0 text-left cursor-pointer ${
                                 selectedGroupId === ALL_GROUPS_ID
                                     ? 'bg-[var(--table-row-selected)] text-[var(--table-body-fg)] font-semibold'
@@ -868,26 +889,34 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                                 )}
                                                 <button
                                                     type="button"
-                                                    disabled={editBusy}
+                                                    disabled={editBusy || isReadOnlyAddressEntry(entry)}
                                                     onClick={(e) => {
                                                         e.stopPropagation();
                                                         handleStartEdit(entry);
                                                     }}
-                                                    className="ops-icon-btn w-[18px] h-[18px] border-0 shrink-0"
-                                                    title={`Sửa "${entry.name}"`}
+                                                    className="ops-icon-btn w-[18px] h-[18px] border-0 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                                                    title={
+                                                        isReadOnlyAddressEntry(entry)
+                                                            ? 'Danh bạ đồng bộ từ Pexip (chỉ đọc)'
+                                                            : `Sửa "${entry.name}"`
+                                                    }
                                                     aria-label={`Sửa ${entry.name}`}
                                                 >
                                                     <Pencil size={10} />
                                                 </button>
                                                 <button
                                                     type="button"
-                                                    disabled={editBusy}
+                                                    disabled={editBusy || isReadOnlyAddressEntry(entry)}
                                                     onClick={(e) => {
                                                         e.stopPropagation();
-                                                        void handleDeleteEntry(entry);
+                                                        setConfirmDeleteEntry(entry);
                                                     }}
-                                                    className="ops-icon-btn w-[18px] h-[18px] border-0 text-[var(--status-danger)] shrink-0"
-                                                    title={`Xóa "${entry.name}"`}
+                                                    className="ops-icon-btn w-[18px] h-[18px] border-0 text-[var(--status-danger)] shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                                                    title={
+                                                        isReadOnlyAddressEntry(entry)
+                                                            ? 'Danh bạ đồng bộ từ Pexip (chỉ đọc)'
+                                                            : `Xóa "${entry.name}"`
+                                                    }
                                                     aria-label={`Xóa ${entry.name}`}
                                                 >
                                                     <Trash2 size={10} />

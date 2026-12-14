@@ -77,7 +77,7 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
         });
     };
 
-    const resetForm = () => {
+    const resetForm = useCallback(() => {
         setEditingId(null);
         setName('');
         setVmrAlias('');
@@ -85,24 +85,27 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
         setBannerText('');
         setRecord(false);
         setSelectedIds(new Set());
-    };
+    }, []);
 
-    const startEdit = (t: ConferenceTemplate) => {
-        setEditingId(t.id);
-        setName(t.name);
-        setVmrAlias(t.vmrAlias);
-        setLayout(t.layout || '1:7');
-        setBannerText(t.bannerText ?? '');
-        setRecord(Boolean(t.record));
-        setSelectedIds(
-            new Set(
-                addressEntries.length > 0
-                    ? t.participantIds.filter((id) => validAddressIds.has(id))
-                    : t.participantIds
-            )
-        );
-        setError(null);
-    };
+    const startEdit = useCallback(
+        (t: ConferenceTemplate) => {
+            setEditingId(t.id);
+            setName(t.name);
+            setVmrAlias(t.vmrAlias);
+            setLayout(t.layout || '1:7');
+            setBannerText(t.bannerText ?? '');
+            setRecord(Boolean(t.record));
+            setSelectedIds(
+                new Set(
+                    addressEntries.length > 0
+                        ? t.participantIds.filter((id) => validAddressIds.has(id))
+                        : t.participantIds
+                )
+            );
+            setError(null);
+        },
+        [addressEntries.length, validAddressIds]
+    );
 
     const handleSave = async () => {
         if (!name.trim() || !vmrAlias.trim()) {
@@ -136,7 +139,7 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
         }
     };
 
-    const handleStart = async (id: string) => {
+    const handleStart = useCallback(async (id: string) => {
         setBusy(true);
         setError(null);
         try {
@@ -146,7 +149,7 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
         } finally {
             setBusy(false);
         }
-    };
+    }, []);
 
     const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
@@ -163,9 +166,9 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
         }
     };
 
-    const handleDelete = (id: string) => {
+    const handleDelete = useCallback((id: string) => {
         setDeleteTargetId(id);
-    };
+    }, []);
 
     const exportTemplatesJson = useCallback((items: ConferenceTemplate[], fileName: string) => {
         const blob = new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' });
@@ -308,7 +311,17 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
                 onSelect: () => handleDelete(t.id),
             },
         ];
-    }, [busy, exportTemplatesJson, onOpenCalendar, templates, tplMenu]);
+    }, [
+        busy,
+        exportTemplatesJson,
+        handleDelete,
+        handleStart,
+        onOpenCalendar,
+        resetForm,
+        startEdit,
+        templates,
+        tplMenu,
+    ]);
 
     return (
         <div className="flex flex-col gap-3 flex-1 min-h-0">

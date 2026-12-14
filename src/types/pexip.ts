@@ -282,4 +282,5 @@ export type AdminModuleKey =
     | 'addressbook'
     | 'templates'
     | 'cdr'
-    | 'branding';
+    | 'branding'
+    | 'system';

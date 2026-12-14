@@ -1,5 +1,8 @@
 import { useMemo, useState, type FC } from 'react';
-import { Calendar, X } from 'lucide-react';
+import { Calendar, CalendarPlus, Eye, X } from 'lucide-react';
+import { ContextMenu } from '@/components/context-menu/ContextMenu';
+import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
+import { useContextMenu } from '@/components/context-menu/useContextMenu';
 import type { CalendarSettings, PexipMeetingEvent } from '@/types/pexipCalendar';
 import {
     DAY_NAMES_MINI_MON,
@@ -11,13 +14,16 @@ import {
     startOfDay,
     toDateKey,
 } from '@/utils/dateGrid';
+import { isHolidayEvent } from '@/utils/vietnamHolidays';
 
 interface YearViewProps {
     year: number;
     events: PexipMeetingEvent[];
     settings: CalendarSettings;
     onJumpToDay: (date: Date) => void;
+    onCreateOnDate?: (date: Date) => void;
     onSelectEvent: (ev: PexipMeetingEvent, rect: DOMRect) => void;
+    onContextMenuEvent?: (ev: PexipMeetingEvent, x: number, y: number) => void;
 }
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => i);
@@ -27,9 +33,53 @@ export const YearView: FC<YearViewProps> = ({
     events,
     settings,
     onJumpToDay,
+    onCreateOnDate,
     onSelectEvent,
+    onContextMenuEvent,
 }) => {
     const [previewDate, setPreviewDate] = useState<Date | null>(null);
+    const {
+        menu: dayMenu,
+        menuDomRef: dayMenuRef,
+        openMenu: openDayMenu,
+        closeMenu: closeDayMenu,
+    } = useContextMenu<Date>();
+
+    const dayMenuItems = useMemo<ContextMenuEntry[]>(() => {
+        if (!dayMenu) return [];
+        const d = dayMenu.target;
+        const label = d.toLocaleDateString('vi-VN', {
+            weekday: 'short',
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+        });
+        return [
+            { kind: 'header', id: 'hdr-year-day', label },
+            ...(onCreateOnDate
+                ? [
+                      {
+                          id: 'year-create-day',
+                          label: 'Đặt lịch họp ngày này',
+                          icon: <CalendarPlus size={13} />,
+                          onSelect: () => onCreateOnDate(d),
+                      } satisfies ContextMenuEntry,
+                  ]
+                : []),
+            {
+                id: 'year-preview-day',
+                label: 'Xem nhanh danh sách họp',
+                icon: <Eye size={13} />,
+                onSelect: () => setPreviewDate(d),
+            },
+            {
+                id: 'year-jump-day',
+                label: 'Mở chế độ xem Ngày (Day)',
+                icon: <Calendar size={13} />,
+                onSelect: () => onJumpToDay(d),
+            },
+        ];
+    }, [dayMenu, onCreateOnDate, onJumpToDay]);
 
     const eventCountByDate = useMemo(() => {
         const map = new Map<string, number>();
@@ -83,6 +133,7 @@ export const YearView: FC<YearViewProps> = ({
                                             type="button"
                                             onClick={() => setPreviewDate(cell.date)}
                                             onDoubleClick={() => onJumpToDay(cell.date)}
+                                            onContextMenu={(e) => openDayMenu(e, cell.date)}
                                             className={`h-6 w-full flex flex-col items-center justify-center border-0 cursor-pointer text-[11px] tabular-nums relative ${
                                                 cell.isToday
                                                     ? 'bg-[var(--cal-accent-bg)] text-[var(--cal-accent-fg)] font-bold cal-round'
@@ -137,26 +188,36 @@ export const YearView: FC<YearViewProps> = ({
                             </div>
                         ) : (
                             <div className="max-h-60 overflow-y-auto flex flex-col gap-1">
-                                {previewEvents.map((ev) => (
-                                    <button
-                                        key={ev.id}
-                                        type="button"
-                                        onClick={(e) => {
-                                            const rect = e.currentTarget.getBoundingClientRect();
-                                            setPreviewDate(null);
-                                            onSelectEvent(ev, rect);
-                                        }}
-                                        className="w-full px-2 py-1.5 text-left text-xs text-white border-0 cursor-pointer flex items-center justify-between gap-2"
-                                        style={{ backgroundColor: ev.color }}
-                                    >
-                                        <span className="truncate font-semibold">{ev.title}</span>
-                                        <span className="text-[10px] opacity-90 tabular-nums shrink-0">
-                                            {ev.allDay
-                                                ? 'All-day'
-                                                : formatTimeLabel(ev.startAt, settings.use24Hour)}
-                                        </span>
-                                    </button>
-                                ))}
+                                {previewEvents.map((ev) => {
+                                    const holiday = isHolidayEvent(ev);
+                                    return (
+                                        <button
+                                            key={ev.id}
+                                            type="button"
+                                            onClick={(e) => {
+                                                const rect = e.currentTarget.getBoundingClientRect();
+                                                setPreviewDate(null);
+                                                onSelectEvent(ev, rect);
+                                            }}
+                                            onContextMenu={(e) => {
+                                                if (holiday) return;
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                setPreviewDate(null);
+                                                onContextMenuEvent?.(ev, e.clientX, e.clientY);
+                                            }}
+                                            className="w-full px-2 py-1.5 text-left text-xs text-white border-0 cursor-pointer flex items-center justify-between gap-2"
+                                            style={{ backgroundColor: ev.color }}
+                                        >
+                                            <span className="truncate font-semibold">{ev.title}</span>
+                                            <span className="text-[10px] opacity-90 tabular-nums shrink-0">
+                                                {ev.allDay
+                                                    ? 'All-day'
+                                                    : formatTimeLabel(ev.startAt, settings.use24Hour)}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
                             </div>
                         )}
 
@@ -175,6 +236,17 @@ export const YearView: FC<YearViewProps> = ({
                         </div>
                     </div>
                 </div>
+            )}
+
+            {dayMenu && (
+                <ContextMenu
+                    x={dayMenu.x}
+                    y={dayMenu.y}
+                    items={dayMenuItems}
+                    menuRef={dayMenuRef}
+                    onClose={closeDayMenu}
+                    ariaLabel="Menu ngữ cảnh ngày lịch năm"
+                />
             )}
         </div>
     );

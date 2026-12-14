@@ -286,12 +286,13 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
 
     const ctxMenuItems = useMemo(() => {
         if (!ctxMenu) return [];
+        const liveClickedUuid = ctxMenu.target.kind === 'live' ? ctxMenu.target.clickedUuid : null;
         const targetParticipants =
-            ctxMenu.target.kind === 'live'
+            liveClickedUuid !== null
                 ? selectedParticipants.length > 0 &&
-                  selectedParticipants.some((p) => p.uuid === ctxMenu.target.clickedUuid)
+                  selectedParticipants.some((p) => p.uuid === liveClickedUuid)
                     ? selectedParticipants
-                    : [participantByUuid.get(ctxMenu.target.clickedUuid)].filter(
+                    : [participantByUuid.get(liveClickedUuid)].filter(
                           (p): p is PexipParticipant => Boolean(p)
                       )
                 : [];

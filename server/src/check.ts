@@ -1,5 +1,6 @@
 // Kiểm tra kết nối tới Pexip & Recorder theo từng bước: npm run check
 
+import { buildSystemConfigSummary } from './application/systemDiagnosticsService.ts';
 import { config } from './config.ts';
 import { recorder } from './infra/gateways/recorderClient.ts';
 import { rawRequest } from './infra/pexip/https.ts';
@@ -7,6 +8,7 @@ import { loadPrivateKey } from './infra/pexip/key.ts';
 import { mgmt } from './infra/pexip/mgmt.ts';
 
 const ok = (s: string) => console.log(`  [OK]   ${s}`);
+const warn = (s: string) => console.log(`  [CẢNH BÁO] ${s}`);
 const bad = (s: string) => console.log(`  [LỖI]  ${s}`);
 const info = (s: string) => console.log(`         ${s}`);
 let failed = false;
@@ -31,7 +33,7 @@ async function step(name: string, fn: () => Promise<string | void>) {
   }
 }
 
-console.log(`Pexip: ${config.pexip.scheme}://${config.pexip.host || '(chưa đặt)'}  (auth: ${config.pexip.authMode}, verify TLS: ${config.pexip.verifyTls})`);
+console.log(`Pexip: ${config.pexip.scheme}://${config.pexip.host || '(chưa đặt)'}  (auth: ${config.pexip.authMode}, verify TLS: ${config.pexip.verifyTls}, PORT: ${config.port})`);
 console.log(`Thư mục chạy: ${process.cwd()}\n`);
 
 if (!config.pexip.host) {
@@ -86,6 +88,17 @@ if (recorder.enabled()) {
   });
 } else {
   info(`6. Chưa cấu hình đủ RECORDER_URL ("${config.recorder.url}") / RECORDER_API_TOKEN (dài ${config.recorder.token.length} ký tự).`);
+}
+
+const summary = buildSystemConfigSummary();
+const nonInfoAdvisories = summary.advisories.filter((a) => a.level !== 'info');
+if (nonInfoAdvisories.length > 0) {
+  console.log('\nLưu ý cấu hình môi trường:');
+  for (const adv of nonInfoAdvisories) {
+    (adv.level === 'error' ? bad : warn)(`${adv.title} — ${adv.detail}`);
+  }
+} else {
+  ok(`7. Đồng bộ cổng (${summary.network.port}) & chính sách AI nội bộ (${summary.securityAndAi.allowExternalAi ? 'mở ngoài' : 'chỉ nội bộ'})`);
 }
 
 console.log(failed ? '\nCòn lỗi — sửa theo gợi ý rồi chạy lại "npm run check".' : '\nMọi bước đều OK — chạy "npm start".');

@@ -3,12 +3,22 @@ import {
     Calendar,
     ChevronDown,
     ChevronRight,
+    Copy,
     Cpu,
+    ExternalLink,
+    Eye,
+    EyeOff,
+    Focus,
     Layers,
     MoreVertical,
+    Palette,
     Plus,
+    Settings,
     Video,
 } from 'lucide-react';
+import { ContextMenu } from '@/components/context-menu/ContextMenu';
+import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
+import { useContextMenu } from '@/components/context-menu/useContextMenu';
 import { VMR_COLOR_PALETTE } from '@/services/pexipSchedulerApi';
 import type { EndpointResource, VmrResource } from '@/types/pexipCalendar';
 import { HOLIDAY_CALENDAR_COLOR } from '@/utils/vietnamHolidays';
@@ -33,9 +43,14 @@ interface CalendarSidebarProps {
     onSoloVmr: (vmrId: string) => void;
     onChangeVmrColor: (vmrId: string, color: string) => void;
     onConfigureVmr: (vmr: VmrResource) => void;
+    onOpenOpsConsole?: (vmrAlias: string) => void;
     onToggleEndpoint: (epId: string) => void;
     onToggleHolidays: () => void;
 }
+
+type SidebarMenuTarget =
+    | { kind: 'vmr'; vmr: VmrResource }
+    | { kind: 'endpoint'; endpoint: EndpointResource };
 
 export const CalendarSidebar: FC<CalendarSidebarProps> = ({
     open,
@@ -56,6 +71,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
     onSoloVmr,
     onChangeVmrColor,
     onConfigureVmr,
+    onOpenOpsConsole,
     onToggleEndpoint,
     onToggleHolidays,
 }) => {
@@ -65,11 +81,116 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
     const [otherCalOpen, setOtherCalOpen] = useState(true);
     const [menuVmrId, setMenuVmrId] = useState<string | null>(null);
     const menuRef = useRef<HTMLDivElement | null>(null);
+    const {
+        menu: resourceMenu,
+        menuDomRef: resourceMenuRef,
+        openMenu: openResourceMenu,
+        closeMenu: closeResourceMenu,
+    } = useContextMenu<SidebarMenuTarget>();
 
     const staticVmrs = useMemo(() => vmrs.filter((v) => v.type === 'static'), [vmrs]);
     const poolVmrs = useMemo(() => vmrs.filter((v) => v.type === 'dynamic_pool'), [vmrs]);
     const vmrVisibleSet = useMemo(() => new Set(visibleVmrIds), [visibleVmrIds]);
     const epVisibleSet = useMemo(() => new Set(visibleEndpointIds), [visibleEndpointIds]);
+
+    const resourceMenuItems = useMemo<ContextMenuEntry[]>(() => {
+        if (!resourceMenu) return [];
+        if (resourceMenu.target.kind === 'endpoint') {
+            const ep = resourceMenu.target.endpoint;
+            const visible = epVisibleSet.has(ep.id);
+            return [
+                { kind: 'header', id: 'hdr-ep', label: `${ep.name} (${ep.protocol.toUpperCase()})` },
+                {
+                    id: 'toggle-ep',
+                    label: visible ? 'Ẩn lịch điểm cầu này' : 'Hiện lịch điểm cầu này',
+                    icon: visible ? <EyeOff size={13} /> : <Eye size={13} />,
+                    onSelect: () => onToggleEndpoint(ep.id),
+                },
+                {
+                    id: 'copy-ep-addr',
+                    label: 'Sao chép địa chỉ điểm cầu',
+                    icon: <Copy size={13} />,
+                    hint: ep.address,
+                    onSelect: () => void navigator.clipboard?.writeText(ep.address),
+                },
+            ];
+        }
+
+        const vmr = resourceMenu.target.vmr;
+        const visible = vmrVisibleSet.has(vmr.id);
+        const isStatic = vmr.type === 'static';
+        const colorChildren: ContextMenuEntry[] = VMR_COLOR_PALETTE.map((c) => ({
+            id: `vmr-color-${c}`,
+            label: vmr.color.toLowerCase() === c.toLowerCase() ? `${c} (Đang dùng)` : c,
+            icon: (
+                <span
+                    className="w-3 h-3 inline-block border border-black/20"
+                    style={{ backgroundColor: c }}
+                />
+            ),
+            onSelect: () => onChangeVmrColor(vmr.id, c),
+        }));
+
+        return [
+            { kind: 'header', id: 'hdr-vmr', label: `${vmr.name} · ${vmr.alias}` },
+            {
+                id: 'solo-vmr',
+                label: 'Chỉ xem lịch phòng này',
+                icon: <Focus size={13} />,
+                onSelect: () => onSoloVmr(vmr.id),
+            },
+            {
+                id: 'toggle-vmr',
+                label: visible ? 'Ẩn phòng này khỏi lịch' : 'Hiện phòng này trên lịch',
+                icon: visible ? <EyeOff size={13} /> : <Eye size={13} />,
+                onSelect: () => onToggleVmr(vmr.id),
+            },
+            ...(isStatic && onOpenOpsConsole
+                ? [
+                      {
+                          id: 'open-vmr-ops',
+                          label: 'Mở trên Ops Console',
+                          icon: <ExternalLink size={13} />,
+                          onSelect: () => onOpenOpsConsole(vmr.alias),
+                      } satisfies ContextMenuEntry,
+                  ]
+                : []),
+            {
+                id: 'copy-vmr-alias',
+                label: 'Sao chép Alias VMR',
+                icon: <Copy size={13} />,
+                hint: vmr.alias,
+                onSelect: () => void navigator.clipboard?.writeText(vmr.alias),
+            },
+            { kind: 'divider', id: 'div-vmr-cfg' },
+            {
+                id: 'vmr-color-sub',
+                label: 'Đổi màu hiển thị',
+                icon: <Palette size={13} />,
+                children: colorChildren,
+            },
+            ...(isStatic
+                ? [
+                      {
+                          id: 'cfg-vmr',
+                          label: 'Cấu hình phòng VMR...',
+                          icon: <Settings size={13} />,
+                          onSelect: () => onConfigureVmr(vmr),
+                      } satisfies ContextMenuEntry,
+                  ]
+                : []),
+        ];
+    }, [
+        epVisibleSet,
+        onChangeVmrColor,
+        onConfigureVmr,
+        onOpenOpsConsole,
+        onSoloVmr,
+        onToggleEndpoint,
+        onToggleVmr,
+        resourceMenu,
+        vmrVisibleSet,
+    ]);
 
     useEffect(() => {
         if (!menuVmrId) return;
@@ -143,6 +264,10 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                                     return (
                                         <div
                                             key={vmr.id}
+                                            onContextMenu={(e) => {
+                                                setMenuVmrId(null);
+                                                openResourceMenu(e, { kind: 'vmr', vmr });
+                                            }}
                                             className="group relative flex items-center gap-2 px-1.5 py-1 hover:bg-[var(--cal-hover)]"
                                         >
                                             <label className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer">
@@ -218,6 +343,18 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                                                     >
                                                         Chỉ xem lịch phòng này
                                                     </button>
+                                                    {onOpenOpsConsole && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                onOpenOpsConsole(vmr.alias);
+                                                                setMenuVmrId(null);
+                                                            }}
+                                                            className="px-2.5 py-1.5 text-left text-xs text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] bg-transparent border-0 cursor-pointer"
+                                                        >
+                                                            Mở trên Ops Console
+                                                        </button>
+                                                    )}
                                                     <button
                                                         type="button"
                                                         onClick={() => {
@@ -280,6 +417,10 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                                 {poolVmrs.map((vmr) => (
                                     <label
                                         key={vmr.id}
+                                        onContextMenu={(e) => {
+                                            setMenuVmrId(null);
+                                            openResourceMenu(e, { kind: 'vmr', vmr });
+                                        }}
                                         className="flex items-center gap-2 px-1.5 py-1 hover:bg-[var(--cal-hover)] cursor-pointer"
                                     >
                                         <input
@@ -321,6 +462,10 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                                 {endpoints.map((ep) => (
                                     <label
                                         key={ep.id}
+                                        onContextMenu={(e) => {
+                                            setMenuVmrId(null);
+                                            openResourceMenu(e, { kind: 'endpoint', endpoint: ep });
+                                        }}
                                         className="flex items-center gap-2 px-1.5 py-1 hover:bg-[var(--cal-hover)] cursor-pointer"
                                     >
                                         <input
@@ -384,6 +529,17 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                     <span className="truncate">Pexip Auto-Provisioning Engine</span>
                 </div>
             </div>
+
+            {resourceMenu && (
+                <ContextMenu
+                    x={resourceMenu.x}
+                    y={resourceMenu.y}
+                    items={resourceMenuItems}
+                    menuRef={resourceMenuRef}
+                    onClose={closeResourceMenu}
+                    ariaLabel="Menu ngữ cảnh tài nguyên lịch họp"
+                />
+            )}
         </aside>
     );
 };

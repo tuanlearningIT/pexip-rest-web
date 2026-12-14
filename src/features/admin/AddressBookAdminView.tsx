@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type FC } from 'react';
 import { Copy, FolderInput, FolderPlus, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
 import { GUEST_GROUP_ID, PEXIP_DEVICES_GROUP_ID } from '@contracts/constants';
-import type { AddressEntry, Protocol, Role } from '@contracts/cluster';
+import type { AddressEntry, AddressGroup, Protocol, Role } from '@contracts/cluster';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ContextMenu } from '@/components/context-menu/ContextMenu';
 import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
@@ -20,13 +20,18 @@ export const AddressBookAdminView: FC = () => {
     const [editingGroupName, setEditingGroupName] = useState('');
     const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
     const [deleteEntryTarget, setDeleteEntryTarget] = useState<AddressEntry | null>(null);
+    const [deleteGroupTarget, setDeleteGroupTarget] = useState<AddressGroup | null>(null);
     const nameInputRef = useRef<HTMLInputElement | null>(null);
     const {
         menu: entryMenu,
         menuDomRef: entryMenuRef,
         openMenu: openEntryMenu,
         closeMenu: closeEntryMenu,
-    } = useContextMenu<AddressEntry | null>();
+    } = useContextMenu<
+        | { kind: 'empty' }
+        | { kind: 'entry'; entry: AddressEntry }
+        | { kind: 'group'; group: AddressGroup }
+    >();
     const [name, setName] = useState('');
     const [alias, setAlias] = useState('');
     const [groupId, setGroupId] = useState(GUEST_GROUP_ID);
@@ -127,8 +132,7 @@ export const AddressBookAdminView: FC = () => {
 
     const entryMenuItems = useMemo<ContextMenuEntry[]>(() => {
         if (!entryMenu) return [];
-        const entry = entryMenu.target;
-        if (!entry) {
+        if (entryMenu.target.kind === 'empty') {
             return [
                 {
                     id: 'new-entry',
@@ -141,6 +145,34 @@ export const AddressBookAdminView: FC = () => {
                 },
             ];
         }
+        if (entryMenu.target.kind === 'group') {
+            const grp = entryMenu.target.group;
+            const isGuest = grp.id === GUEST_GROUP_ID;
+            return [
+                { kind: 'header', id: 'hdr-grp-admin', label: `Nhóm: ${grp.name}` },
+                {
+                    id: 'rename-grp',
+                    label: 'Đổi tên nhóm',
+                    icon: <Pencil size={13} />,
+                    disabled: isGuest,
+                    tooltip: isGuest ? 'Nhóm hệ thống mặc định không thể đổi tên' : undefined,
+                    onSelect: () => {
+                        setEditingGroupId(grp.id);
+                        setEditingGroupName(grp.name);
+                    },
+                },
+                {
+                    id: 'del-grp',
+                    label: 'Xóa nhóm danh bạ',
+                    icon: <Trash2 size={13} />,
+                    danger: true,
+                    disabled: isGuest,
+                    tooltip: isGuest ? 'Nhóm hệ thống mặc định không thể xóa' : undefined,
+                    onSelect: () => setDeleteGroupTarget(grp),
+                },
+            ];
+        }
+        const entry = entryMenu.target.entry;
         const moveChildren: ContextMenuEntry[] = editableGroups
             .filter((g) => g.id !== entry.groupId)
             .map((g) => ({
@@ -252,7 +284,11 @@ export const AddressBookAdminView: FC = () => {
                                 </button>
                             </span>
                         ) : (
-                            <span key={g.id} className="ops-badge inline-flex items-center gap-[5px]">
+                            <span
+                                key={g.id}
+                                className="ops-badge inline-flex items-center gap-[5px]"
+                                onContextMenu={(ev) => openEntryMenu(ev, { kind: 'group', group: g })}
+                            >
                                 {g.name}
                                 {g.id !== GUEST_GROUP_ID && (
                                     <>
@@ -328,7 +364,7 @@ export const AddressBookAdminView: FC = () => {
 
             <div
                 className="rmx-table-wrap flex-1 min-h-[240px]"
-                onContextMenu={(e) => openEntryMenu(e, null)}
+                onContextMenu={(e) => openEntryMenu(e, { kind: 'empty' })}
             >
                 <table className="rmx-table">
                     <thead>
@@ -353,7 +389,7 @@ export const AddressBookAdminView: FC = () => {
                                 <tr
                                     key={e.id}
                                     className={editingEntryId === e.id ? 'rmx-row--selected' : undefined}
-                                    onContextMenu={(ev) => openEntryMenu(ev, e)}
+                                    onContextMenu={(ev) => openEntryMenu(ev, { kind: 'entry', entry: e })}
                                 >
                                     <td className={TD_CLASS}><strong>{e.name}</strong></td>
                                     <td className={`${TD_CLASS} ops-mono`}>{e.alias}</td>
@@ -397,6 +433,20 @@ export const AddressBookAdminView: FC = () => {
                         const id = deleteEntryTarget.id;
                         setDeleteEntryTarget(null);
                         void handleDeleteEntry(id);
+                    }}
+                />
+            )}
+            {deleteGroupTarget && (
+                <ConfirmDialog
+                    title="Xóa nhóm Danh bạ"
+                    message={`Xác nhận xóa nhóm "${deleteGroupTarget.name}"? Các đầu cuối trong nhóm sẽ được chuyển về nhóm Khách mời.`}
+                    confirmLabel="Xóa nhóm"
+                    danger
+                    onCancel={() => setDeleteGroupTarget(null)}
+                    onConfirm={() => {
+                        const id = deleteGroupTarget.id;
+                        setDeleteGroupTarget(null);
+                        void handleDeleteGroup(id);
                     }}
                 />
             )}
