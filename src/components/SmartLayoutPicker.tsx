@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, LayoutGrid, Sparkles } from 'lucide-react';
+import { getCurrentUiZoom } from '@/constants/layout';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { LayoutGeometry } from '@/types/layout';
 import { getLayoutAliasNames, resolveLayoutGeometry } from '@/utils/layout';
@@ -117,19 +118,24 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
     const updatePosition = useCallback(() => {
         const el = wrapRef.current;
         if (!el) return;
+        const zoom = getCurrentUiZoom();
         const rect = el.getBoundingClientRect();
+        const rLeft = rect.left / zoom;
+        const rRight = rect.right / zoom;
+        const rTop = rect.top / zoom;
+        const rBottom = rect.bottom / zoom;
         const popW = 342;
         const popMaxH = 340;
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-        let left = align === 'left' ? rect.left : rect.right - popW;
+        const vw = window.innerWidth / zoom;
+        const vh = window.innerHeight / zoom;
+        let left = align === 'left' ? rLeft : rRight - popW;
         left = Math.max(12, Math.min(vw - popW - 12, left));
-        const spaceBelow = vh - rect.bottom - 10;
-        const spaceAbove = rect.top - 10;
+        const spaceBelow = vh - rBottom - 10;
+        const spaceAbove = rTop - 10;
         if (spaceBelow < popMaxH && spaceAbove > spaceBelow) {
-            setPopoverPos({ left, bottom: vh - rect.top + 5 });
+            setPopoverPos({ left, bottom: vh - rTop + 5 });
         } else {
-            setPopoverPos({ left, top: rect.bottom + 5 });
+            setPopoverPos({ left, top: rBottom + 5 });
         }
     }, [align]);
 
@@ -147,13 +153,13 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
         };
         document.addEventListener('mousedown', onDocClick);
         window.addEventListener('keydown', onKey);
-        window.addEventListener('resize', updatePosition);
-        window.addEventListener('scroll', updatePosition, true);
+        window.addEventListener('resize', updatePosition, { passive: true });
+        window.addEventListener('scroll', updatePosition, { capture: true, passive: true });
         return () => {
             document.removeEventListener('mousedown', onDocClick);
             window.removeEventListener('keydown', onKey);
             window.removeEventListener('resize', updatePosition);
-            window.removeEventListener('scroll', updatePosition, true);
+            window.removeEventListener('scroll', updatePosition, { capture: true });
         };
     }, [open, updatePosition]);
 

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type FC } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FC } from 'react';
 import { Save, Server, X } from 'lucide-react';
 import { SmartLayoutPicker } from '@/components/SmartLayoutPicker';
+import { useModalA11y } from '@/hooks/useModalA11y';
 import type {
     PexipDefaultLayout,
     PexipSystemLocation,
@@ -46,18 +47,26 @@ export const VmrConfigModal: FC<VmrConfigModalProps> = ({ vmr, systemLocations, 
         return getSelectableLayoutOptions(defaultLayout);
     }, [customLayoutsVersion, defaultLayout]);
 
+    const dialogRef = useRef<HTMLDivElement>(null);
+    useModalA11y(dialogRef, onClose, true);
+
     return (
         <div
-            className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+            className="fixed inset-0 z-[var(--z-modal)] bg-[var(--surface-overlay)] flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Cấu hình VMR ${vmr.alias}`}
             onClick={onClose}
         >
             <div
+                ref={dialogRef}
+                tabIndex={-1}
                 className="w-full max-w-md bg-[var(--cal-modal)] border border-[var(--cal-modal-border)] shadow-2xl flex flex-col"
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="px-4 py-3 border-b border-[var(--cal-border)] flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                        <Server size={14} className="text-[var(--cal-accent-bg)]" />
+                        <Server size={14} className="text-[var(--cal-accent-bg)]" aria-hidden="true" />
                         <strong className="text-sm text-[var(--cal-text)]">
                             Cấu hình VMR · {vmr.alias}
                         </strong>
@@ -65,9 +74,10 @@ export const VmrConfigModal: FC<VmrConfigModalProps> = ({ vmr, systemLocations, 
                     <button
                         type="button"
                         onClick={onClose}
+                        aria-label="Đóng cấu hình VMR"
                         className="w-7 h-7 p-0 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-muted)] cursor-pointer"
                     >
-                        <X size={13} />
+                        <X size={13} aria-hidden="true" />
                     </button>
                 </div>
 

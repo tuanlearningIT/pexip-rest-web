@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import type http from 'node:http';
 import test from 'node:test';
 import { SESSION_COOKIE } from '../server/src/application/auth/cookie.ts';
-import { normalizeVmrCreatePayload, normalizeVmrUpdatePayload } from '../server/src/application/vmrCdrService.ts';
+import { normalizeVmrCreatePayload, normalizeVmrUpdatePayload, VmrCdrService } from '../server/src/application/vmrCdrService.ts';
+import { ClusterRuntimeStore } from '../server/src/domain/clusterStore.ts';
 import { assertSafeOrigin, isAllowedOrigin } from '../server/src/http/originPolicy.ts';
 import { validateLogoBuffer } from '../server/src/infra/storage/brandingStorage.ts';
 import { extractCustomLayoutsFromZip } from '../server/src/infra/zip/extractCustomLayouts.ts';
@@ -134,4 +135,17 @@ test('extractCustomLayoutsFromZip rejects ZIP64 sentinel headers explicitly', ()
   buf.writeUInt16LE(0xffff, eocdOffset + 10); // ZIP64 totalEntries sentinel
 
   assert.throws(() => extractCustomLayoutsFromZip(buf), /ZIP64/i);
+});
+
+test('VmrCdrService rejects non-numeric VMR IDs on update and delete', async () => {
+  const store = new ClusterRuntimeStore({
+    platformName: 'Pexip',
+    managementNode: '',
+    fallbackNodes: [],
+    dialLocation: '',
+  });
+  const svc = new VmrCdrService(store, () => {});
+  await assert.rejects(() => svc.updateVmr('../admin', { name: 'x' }), /ID VMR không hợp lệ/);
+  await assert.rejects(() => svc.deleteVmr('../admin'), /ID VMR không hợp lệ/);
+  await assert.rejects(() => svc.deleteVmr('abc123'), /ID VMR không hợp lệ/);
 });

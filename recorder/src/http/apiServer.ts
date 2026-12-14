@@ -109,6 +109,8 @@ export function startApi(store: SessionManager, transcripts: TranscriptService, 
         if (typeof b.sessionId !== 'string' || typeof b.conferenceName !== 'string') {
           throw new HttpError(400, 'Thiếu sessionId / conferenceName');
         }
+        const rawMax = typeof b.maxMinutes === 'number' && Number.isFinite(b.maxMinutes) ? b.maxMinutes : undefined;
+        const maxMinutes = rawMax !== undefined ? Math.min(1440, Math.max(1, Math.round(rawMax))) : undefined;
         let s;
         try {
           s = store.create({
@@ -116,7 +118,7 @@ export function startApi(store: SessionManager, transcripts: TranscriptService, 
             conferenceName: b.conferenceName,
             title: typeof b.title === 'string' ? b.title : undefined,
             startedBy: typeof b.startedBy === 'string' ? b.startedBy : null,
-            maxMinutes: typeof b.maxMinutes === 'number' ? b.maxMinutes : undefined,
+            maxMinutes,
           });
         } catch (e) {
           throw new HttpError(409, (e as Error).message);

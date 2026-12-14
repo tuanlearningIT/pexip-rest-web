@@ -70,7 +70,7 @@ export function isAllowedOrigin(req: http.IncomingMessage, opts: OriginCheckOpti
       ? req.headers['x-forwarded-host'][0]
       : req.headers['x-forwarded-host'],
   );
-  if (fwdHost && (trustProxy || Boolean(req.headers['x-forwarded-proto']))) {
+  if (fwdHost && trustProxy) {
     expectedHosts.add(fwdHost);
   }
 

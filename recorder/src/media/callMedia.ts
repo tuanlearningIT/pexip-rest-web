@@ -1,7 +1,8 @@
 // Điều phối luồng media của một cuộc gọi SIP: SDP negotiation + RtpRelay + BfcpClient + FFmpeg Capture.
 
-import { appendFileSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import type { RecordingSegment } from '../../../shared/recording.ts';
 import { config } from '../config.ts';
 import type { MediaCallHandle, RecorderEventEmitter } from '../domain/ports.ts';
@@ -239,14 +240,16 @@ export class CallMedia implements MediaCallHandle {
     return this.stopPromise;
   }
 
-  private mergeMainParts() {
+  private async mergeMainParts() {
     if (this.mainPartPaths.length <= 1) return;
     const baseOut = this.file('main', 'ts');
     for (const part of this.mainPartPaths.slice(1)) {
       if (!existsSync(part)) continue;
       try {
         const size = statSync(part).size;
-        if (size > 0) appendFileSync(baseOut, readFileSync(part));
+        if (size > 0) {
+          await pipeline(createReadStream(part), createWriteStream(baseOut, { flags: 'a' }));
+        }
       } catch (e) {
         log(`[${this.sessionId}] lỗi ghép đoạn re-INVITE ${part}: ${(e as Error).message}`);
       } finally {
@@ -268,7 +271,7 @@ export class CallMedia implements MediaCallHandle {
     for (const r of this.relays.values()) r.close();
     this.relays.clear();
     await Promise.all(this.captures.map((c) => c.stop()));
-    this.mergeMainParts();
+    await this.mergeMainParts();
     for (const p of this.localPorts.values()) ports.free(p);
     this.localPorts.clear();
     for (const p of this.ffmpegPorts) ports.free(p);

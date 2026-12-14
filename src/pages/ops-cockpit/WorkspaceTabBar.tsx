@@ -65,9 +65,7 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
             return (
                 <div
                     key={tab.id}
-                    role="tab"
-                    aria-selected={isActive}
-                    className={`ops-tab-item inline-flex items-center gap-1.5 pl-2 pr-1.5 border cursor-pointer shrink-0 select-none ${
+                    className={`ops-tab-item inline-flex items-center gap-1 pl-2 pr-1 border shrink-0 select-none ${
                         embedded
                             ? 'h-[var(--ctrl-sm)] max-w-[240px]'
                             : 'h-[25px] border-t-2 -mb-px max-w-[215px]'
@@ -85,30 +83,54 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
                             ? { boxShadow: 'inset 0 2px 0 var(--accent-primary)' }
                             : undefined
                     }
-                    onClick={() => onSelectRoomTab(tab.id)}
-                    title={`${displayTitle}${displayAlias !== displayTitle ? ` (${displayAlias})` : ''}${raisedHandsCount > 0 ? ` — ${raisedHandsCount} điểm cầu đang giơ tay phát biểu` : ''}`}
                 >
-                    <span aria-hidden="true" className={tabDotClass} />
-                    <span className="text-[11.5px] font-semibold truncate">{displayTitle}</span>
-                    {raisedHandsCount > 0 && (
-                        <span
-                            className="ops-badge ops-badge--amber ops-tabular px-1.5 py-px text-[10px] leading-tight gap-[3px] shrink-0"
-                            title={`Có ${raisedHandsCount} điểm cầu đang giơ tay xin phát biểu`}
-                        >
-                            <Hand size={10} /> {raisedHandsCount}
-                        </span>
-                    )}
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        tabIndex={isActive ? 0 : -1}
+                        onClick={() => onSelectRoomTab(tab.id)}
+                        onKeyDown={(e) => {
+                            if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+                            const idx = tabs.findIndex((t) => t.id === tab.id);
+                            if (idx < 0 || tabs.length <= 1) return;
+                            e.preventDefault();
+                            const nextIdx =
+                                e.key === 'ArrowRight'
+                                    ? (idx + 1) % tabs.length
+                                    : (idx - 1 + tabs.length) % tabs.length;
+                            onSelectRoomTab(tabs[nextIdx].id);
+                        }}
+                        className="inline-flex items-center gap-1.5 min-w-0 flex-1 border-0 bg-transparent p-0 text-inherit cursor-pointer text-left"
+                        title={`${displayTitle}${displayAlias !== displayTitle ? ` (${displayAlias})` : ''}${raisedHandsCount > 0 ? ` — ${raisedHandsCount} điểm cầu đang giơ tay phát biểu` : ''}`}
+                    >
+                        <span aria-hidden="true" className={tabDotClass} />
+                        <span className="text-[11.5px] font-semibold truncate">{displayTitle}</span>
+                        {raisedHandsCount > 0 && (
+                            <span
+                                className="ops-badge ops-badge--amber ops-tabular px-1.5 py-px text-[10px] leading-tight gap-[3px] shrink-0"
+                                title={`Có ${raisedHandsCount} điểm cầu đang giơ tay xin phát biểu`}
+                            >
+                                <Hand size={10} aria-hidden="true" /> {raisedHandsCount}
+                            </span>
+                        )}
+                    </button>
                     <button
                         type="button"
                         disabled={isClosing}
                         title={summary?.connected ? 'Ẩn tab (giữ phòng chạy nền)' : 'Đóng tab'}
+                        aria-label={
+                            summary?.connected
+                                ? `Ẩn tab ${displayTitle} (giữ phòng chạy nền)`
+                                : `Đóng tab ${displayTitle}`
+                        }
                         onClick={(e) => {
                             e.stopPropagation();
                             onCloseRoomTab(tab.id);
                         }}
-                        className="border-0 bg-transparent text-[var(--text-dim)] p-0.5 inline-flex items-center justify-center cursor-pointer"
+                        className="border-0 bg-transparent text-[var(--text-dim)] hover:text-[var(--text-primary)] w-5 h-5 p-0 inline-flex items-center justify-center cursor-pointer shrink-0"
                     >
-                        <X size={11} />
+                        <X size={11} aria-hidden="true" />
                     </button>
                 </div>
             );

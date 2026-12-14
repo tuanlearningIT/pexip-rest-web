@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type FC, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FC, type FormEvent } from 'react';
 import {
     AlertTriangle,
     CalendarClock,
@@ -13,6 +13,7 @@ import {
     X,
 } from 'lucide-react';
 import { SmartLayoutPicker } from '@/components/SmartLayoutPicker';
+import { useModalA11y } from '@/hooks/useModalA11y';
 import {
     DYNAMIC_POOL_VMR_ID,
     generateDynamicVmrAlias,
@@ -321,12 +322,20 @@ export const ScheduleMeetingModal: FC<ScheduleMeetingModalProps> = ({
         });
     };
 
+    const dialogRef = useRef<HTMLFormElement>(null);
+    useModalA11y(dialogRef, onClose, true);
+
     return (
         <div
-            className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-3 sm:p-5"
+            className="fixed inset-0 z-[var(--z-modal)] bg-[var(--surface-overlay)] flex items-center justify-center p-3 sm:p-5"
+            role="dialog"
+            aria-modal="true"
+            aria-label={initialEvent ? 'Chỉnh sửa Lịch họp Pexip' : 'Tạo Lịch họp Pexip'}
             onClick={onClose}
         >
             <form
+                ref={dialogRef}
+                tabIndex={-1}
                 onSubmit={handleSubmit}
                 onClick={(e) => e.stopPropagation()}
                 className="w-full max-w-[780px] max-h-[92vh] bg-[var(--cal-modal)] border border-[var(--cal-modal-border)] shadow-2xl flex flex-col overflow-hidden"

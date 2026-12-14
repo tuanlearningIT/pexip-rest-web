@@ -23,7 +23,10 @@ export class RecorderSession {
     this.info = info;
     mkdirSync(this.dir, { recursive: true });
     this.save();
-    this.maxTimer = setTimeout(() => this.onMaxReached?.(), maxMinutes * 60_000);
+    const safeMaxMinutes = Number.isFinite(maxMinutes) ? Math.min(1440, Math.max(1, maxMinutes)) : 480;
+    this.maxMinutes = safeMaxMinutes;
+    this.maxTimer = setTimeout(() => this.onMaxReached?.(), safeMaxMinutes * 60_000);
+    this.maxTimer.unref();
   }
 
   get id() { return this.info.id; }

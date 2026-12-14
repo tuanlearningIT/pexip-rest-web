@@ -126,12 +126,12 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
             if (e.key === 'Escape') close();
         };
         window.addEventListener('mousedown', onMouseDown);
-        window.addEventListener('scroll', onScroll, true);
-        window.addEventListener('resize', close);
+        window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+        window.addEventListener('resize', close, { passive: true });
         window.addEventListener('keydown', onKey);
         return () => {
             window.removeEventListener('mousedown', onMouseDown);
-            window.removeEventListener('scroll', onScroll, true);
+            window.removeEventListener('scroll', onScroll, { capture: true });
             window.removeEventListener('resize', close);
             window.removeEventListener('keydown', onKey);
         };

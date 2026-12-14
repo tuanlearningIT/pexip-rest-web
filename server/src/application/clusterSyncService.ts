@@ -3,9 +3,11 @@
 import type { Conference, OpsParticipant, ServerEvent, Snapshot } from '../../../shared/cluster.ts';
 import {
   addAliasToIndex,
+  CONTROL_CALL_TAG,
   createAliasIndex,
   isInternalCallTag,
   matchesAliasIndex,
+  PEXIP_OPS_CALL_TAG,
   type AliasIndex,
 } from '../../../shared/constants.ts';
 import { config, detectLocalIpv4 } from '../config.ts';
@@ -203,7 +205,7 @@ export class ClusterSyncService {
       mgmt.list<PexConference>('/api/admin/status/v1/conference/'),
       mgmt.list<PexParticipant>('/api/admin/status/v1/participant/'),
       mgmt.list<PexWorker>('/api/admin/status/v1/worker_vm/'),
-      mgmt.list<Record<string, unknown>>('/api/admin/status/v1/licensing/').catch(() => []),
+      mgmt.list<Record<string, unknown>>('/api/admin/status/v1/licensing/').catch(() => null),
       mgmt.list<PexRegistration>('/api/admin/status/v1/registration_alias/').catch(() => []),
       slow ? mgmt.list<Record<string, unknown>>('/api/admin/status/v1/management_vm/').catch(() => []) : Promise.resolve(null),
       slow ? mgmt.list<{ name: string; address?: string }>('/api/admin/configuration/v1/worker_vm/').catch(() => []) : Promise.resolve(null),
@@ -333,6 +335,42 @@ export class ClusterSyncService {
         this.endParticipant(p);
       }
     }
+    const prevOperatorsByConf = new Set<string>();
+    for (const prevP of this.store.livePex.values()) {
+      if (prevP.call_tag?.trim().toLowerCase() === PEXIP_OPS_CALL_TAG) {
+        const conf = this.store.confByName.get(prevP.conference);
+        if (conf) prevOperatorsByConf.add(conf.id);
+      }
+    }
+    const nextOperatorsByConf = new Set<string>();
+    for (const nextP of nextPex.values()) {
+      if (nextP.call_tag?.trim().toLowerCase() === PEXIP_OPS_CALL_TAG) {
+        const conf = this.store.confByName.get(nextP.conference);
+        if (conf) nextOperatorsByConf.add(conf.id);
+      }
+    }
+    for (const confId of prevOperatorsByConf) {
+      if (!nextOperatorsByConf.has(confId)) {
+        const conf = nextConfs.get(confId);
+        if (conf) {
+          void (async () => {
+            const dropped = await Promise.all([
+              this.sessions.drop(conf.id),
+              this.sessions.dropByAlias(conf.alias),
+              this.sessions.dropByAlias(conf.name),
+            ]);
+            if (!dropped.some(Boolean)) {
+              for (const nextP of nextPex.values()) {
+                if (nextP.conference === conf.name && nextP.call_tag?.trim().toLowerCase() === CONTROL_CALL_TAG) {
+                  await mgmt.command('participant/disconnect', { participant_id: nextP.id }).catch(() => {});
+                }
+              }
+            }
+          })();
+        }
+      }
+    }
+
     this.store.live = nextLive;
     this.store.livePex = nextPex;
     for (const id of [...this.store.operatorDisconnected]) {
@@ -446,8 +484,10 @@ export class ClusterSyncService {
       for (const d of next) this.emitter.sendDiff({ type: 'address_upsert', entry: d }, `a:${d.id}`, d);
       this.store.devices = next;
     }
-    this.store.license = mapLicense(lic[0]);
-    this.emitter.sendDiff({ type: 'license', license: this.store.license }, 'license', this.store.license);
+    if (lic && lic[0]) {
+      this.store.license = mapLicense(lic[0]);
+      this.emitter.sendDiff({ type: 'license', license: this.store.license }, 'license', this.store.license);
+    }
   }
 
   /** Tự tạo/cập nhật Event Sink động theo IP LAN của máy hiện tại trên Pexip Management Node. */

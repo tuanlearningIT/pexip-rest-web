@@ -9,7 +9,7 @@ import { useRoomTabs } from '@/hooks/useRoomTabs';
 import { useThemeMode } from '@/hooks/useThemeMode';
 import { AppHeader, ClusterOverviewHome, RoomWorkspace } from '@/pages/ops-cockpit';
 import { checkPexipNodesHealthApi } from '@/services';
-import type { AdminModuleKey, ClusterRoomOverview, NodeHealthResult, RoomTabSummary } from '@/types/pexip';
+import type { AdminModuleKey, ClusterRoomOverview, NodeHealthResult, RoomTabItem, RoomTabSummary } from '@/types/pexip';
 import { getErrorMessage } from '@/utils/formatters';
 
 const EMPTY_TAB_SUMMARIES: Record<string, RoomTabSummary> = {};
@@ -49,6 +49,9 @@ function isCalendarUrlInitial(): boolean {
 }
 
 const LEFT_RAIL_STORAGE_KEY = 'pexip_ops_left_collapsed_v1';
+const EMPTY_VISIBLE_TABS: RoomTabItem[] = [];
+const EMPTY_CLOSING_TAB_IDS = new Set<string>();
+const EMPTY_CLUSTER_ROOMS: ClusterRoomOverview[] = [];
 
 function loadLeftCollapsed(): boolean {
     try {
@@ -102,6 +105,7 @@ interface CockpitShellProps {
 
 function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps) {
     const roomStore = useOpsRoomStore();
+    const { registerBeforeLogout } = useOpsAuth();
 
     const [mgmtNode, setMgmtNode] = useState<string>(ENV_CONFIG.mgmtIp);
     const [mgmtUser, setMgmtUser] = useState<string>(ENV_CONFIG.mgmtUser);
@@ -137,7 +141,13 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
         handleAddManualTab,
         handleOpenRoomFromDashboard,
         handleCloseTab,
+        disconnectAllTabs,
     } = useRoomTabs(storageScope);
+
+    useEffect(
+        () => registerBeforeLogout(disconnectAllTabs),
+        [disconnectAllTabs, registerBeforeLogout]
+    );
 
     const handleToggleLeft = useCallback(() => {
         setLeftCollapsed((prev) => {
@@ -363,16 +373,16 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                                 mgmtPass={mgmtPass}
                                 nodeHealthResults={nodeHealthResults}
                                 checkingHealth={checkingHealth}
-                                availableRooms={clusterRooms}
+                                availableRooms={tabIsActive ? clusterRooms : EMPTY_CLUSTER_ROOMS}
                                 onCheckHealth={handleCheckHealthClick}
                                 onSummaryChange={handleSummaryChange}
                                 onResizeRightStart={startResizeRight}
                                 onResetRightWidth={resetRightWidth}
-                                allTabs={visibleTabs}
-                                activeTabId={effectiveActiveTabId}
+                                allTabs={tabIsActive ? visibleTabs : EMPTY_VISIBLE_TABS}
+                                activeTabId={tabIsActive ? effectiveActiveTabId : ''}
                                 tabSummaries={tabIsActive ? tabSummaries : EMPTY_TAB_SUMMARIES}
-                                closingTabIds={closingTabIds}
-                                liveSseCount={globalStats.sseCount}
+                                closingTabIds={tabIsActive ? closingTabIds : EMPTY_CLOSING_TAB_IDS}
+                                liveSseCount={tabIsActive ? globalStats.sseCount : 0}
                                 onSelectRoomTab={setActiveTabId}
                                 onAddRoomTab={handleAddManualTab}
                                 onCloseRoomTab={handleCloseTabClick}

@@ -1,5 +1,6 @@
-import { useState, type FC } from 'react';
+import { useRef, useState, type FC } from 'react';
 import { Repeat, X } from 'lucide-react';
+import { useModalA11y } from '@/hooks/useModalA11y';
 import type { RecurrenceEditScope } from '@/types/pexipCalendar';
 
 interface RecurrenceScopeDialogProps {
@@ -16,19 +17,26 @@ export const RecurrenceScopeDialog: FC<RecurrenceScopeDialogProps> = ({
     onCancel,
 }) => {
     const [scope, setScope] = useState<RecurrenceEditScope>('this');
+    const dialogRef = useRef<HTMLDivElement>(null);
+    useModalA11y(dialogRef, onCancel, true);
 
     return (
         <div
-            className="fixed inset-0 z-[60] bg-black/55 flex items-center justify-center p-4"
+            className="fixed inset-0 z-[var(--z-dialog)] bg-[var(--surface-overlay)] flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${actionLabel} sự kiện lặp lại`}
             onClick={onCancel}
         >
             <div
+                ref={dialogRef}
+                tabIndex={-1}
                 className="w-full max-w-sm bg-[var(--cal-modal)] border border-[var(--cal-modal-border)] shadow-2xl p-4 flex flex-col gap-3"
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                        <Repeat size={14} className="text-[var(--cal-accent-bg)]" />
+                        <Repeat size={14} className="text-[var(--cal-accent-bg)]" aria-hidden="true" />
                         <strong className="text-sm text-[var(--cal-text)]">
                             {actionLabel} sự kiện lặp lại
                         </strong>
@@ -36,9 +44,10 @@ export const RecurrenceScopeDialog: FC<RecurrenceScopeDialogProps> = ({
                     <button
                         type="button"
                         onClick={onCancel}
-                        className="w-6 h-6 p-0 inline-flex items-center justify-center border-0 bg-transparent text-[var(--cal-text-muted)] cursor-pointer"
+                        aria-label="Đóng"
+                        className="w-7 h-7 p-0 inline-flex items-center justify-center border-0 bg-transparent text-[var(--cal-text-muted)] cursor-pointer"
                     >
-                        <X size={13} />
+                        <X size={13} aria-hidden="true" />
                     </button>
                 </div>
 

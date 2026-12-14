@@ -430,8 +430,9 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                     className={`ops-icon-btn ${rightPanelOpen ? 'ops-icon-btn--active' : ''}`}
                     style={{ position: 'relative' }}
                     title={rightPanelOpen ? 'Ẩn màn hình Giám sát & Danh bạ' : 'Mở màn hình Giám sát & Danh bạ'}
+                    aria-label={rightPanelOpen ? 'Ẩn màn hình Giám sát & Danh bạ' : 'Mở màn hình Giám sát & Danh bạ'}
                 >
-                    <PanelRight size={14} />
+                    <PanelRight size={14} aria-hidden="true" />
                     {isConnected && liveMonitorStatus !== 'idle' && (
                         <span
                             aria-hidden="true"

@@ -1,6 +1,6 @@
 import { memo, type FC, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Clock, GripVertical, Radio, Trash2, Tv, X } from 'lucide-react';
+import { Clock, GripVertical, Loader2, Radio, Trash2, Tv, X } from 'lucide-react';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { RoomSlotsSnapshot } from '@/types/layout';
 import type { StageNotice } from '@/types/pexip';
@@ -74,7 +74,9 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
                     )
                 )}
                 {isSyncing && (
-                    <span className="ops-badge ops-badge--sky">⟳ Đang đồng bộ MCU...</span>
+                    <span className="ops-badge ops-badge--sky">
+                        <Loader2 size={10} className="ops-spin" aria-hidden="true" /> Đang đồng bộ MCU...
+                    </span>
                 )}
             </div>
 

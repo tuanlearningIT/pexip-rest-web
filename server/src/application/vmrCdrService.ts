@@ -168,8 +168,8 @@ export class VmrCdrService {
   }
 
   async updateVmr(id: string, payload: Record<string, unknown>) {
-    if (!mgmt.configured()) throw new OpsError('Chưa cấu hình PEXIP_HOST trong server/.env');
     if (!/^\d+$/.test(id)) throw new OpsError('ID VMR không hợp lệ');
+    if (!mgmt.configured()) throw new OpsError('Chưa cấu hình PEXIP_HOST trong server/.env');
     const body = normalizeVmrUpdatePayload(payload);
     await mgmt.request('PATCH', `/api/admin/configuration/v1/conference/${encodeURIComponent(id)}/`, body);
     this.store.configAt = 0;
@@ -178,6 +178,7 @@ export class VmrCdrService {
   }
 
   async deleteVmr(id: string) {
+    if (!/^\d+$/.test(id)) throw new OpsError('ID VMR không hợp lệ');
     if (!mgmt.configured()) throw new OpsError('Chưa cấu hình PEXIP_HOST trong server/.env');
     await mgmt.request('DELETE', `/api/admin/configuration/v1/conference/${encodeURIComponent(id)}/`);
     this.store.configAt = 0;

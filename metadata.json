@@ -1,0 +1,5 @@
+{
+  "name": "Pexip Ops Console",
+  "description": "Pexip Infinity operations console for multi-stream conference control, layout pinning, live monitoring, scheduling, and recording.",
+  "requestFramePermissions": []
+}

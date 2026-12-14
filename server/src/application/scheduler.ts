@@ -188,8 +188,25 @@ export class MeetingScheduler {
         continue;
       }
 
-      // 2. Tự động kết thúc cuộc họp khi hết giờ (nếu bật autoEnd)
+      // 2. Tự động kết thúc cuộc họp khi hết giờ (nếu bật autoEnd và không giữ phòng khi còn người)
       if (item.status === 'active' && item.autoEnd && now >= effectiveEndAt) {
+        if (item.lifecycle?.keepOpenWhileActive) {
+          const activeConf = this.state.findConference(item.vmrAlias);
+          if (activeConf) {
+            const hasLiveParticipants = this.state
+              .snapshot()
+              .participants.some(
+                (p) =>
+                  p.conferenceId === activeConf.id &&
+                  p.state === 'connected' &&
+                  !p.isControlSession &&
+                  !p.isStreaming,
+              );
+            if (hasLiveParticipants) {
+              continue;
+            }
+          }
+        }
         void this.endMeeting(item);
         continue;
       }
@@ -277,6 +294,9 @@ export class MeetingScheduler {
             .control(active)
             .post('set_message_text', { text: effectiveBanner })
             .catch(() => {});
+        }
+        if (item.lifecycle?.lobbyEnabled && !active.locked) {
+          await this.state.setLocked(active.id, true).catch(() => {});
         }
         if (item.autoRecord && !active.recording) {
           await this.state.startRecording(active.id, `Lịch họp (${item.createdBy})`, effectiveLayout || undefined).catch((e) => {

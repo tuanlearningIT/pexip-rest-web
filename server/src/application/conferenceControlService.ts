@@ -1,7 +1,7 @@
 // Dịch vụ điều khiển cuộc họp & điểm cầu: Dial, Invite, Disconnect, Reconnect, Transfer, Mute, Role, Lock, End, Template.
 
 import type { Conference, DialTarget, OpsParticipant, Role } from '../../../shared/cluster.ts';
-import { GUEST_GROUP_ID, isSameEndpointAlias } from '../../../shared/constants.ts';
+import { CONTROL_CALL_TAG, GUEST_GROUP_ID, isSameEndpointAlias, PEXIP_OPS_CALL_TAG } from '../../../shared/constants.ts';
 import type { ClusterRuntimeStore } from '../domain/clusterStore.ts';
 import type { DiffEmitter } from '../domain/diffEmitter.ts';
 import { OpsError } from '../domain/errors.ts';
@@ -16,9 +16,12 @@ export interface ConferenceControlDeps {
   endParticipant: (p: OpsParticipant) => void;
   startRecording: (idOrAlias: string, by: string, currentLayout?: string) => Promise<void>;
   stopRecording: (idOrAlias: string, currentLayout?: string) => Promise<void>;
+  onConferenceEnded?: (conferenceId: string) => void;
 }
 
 export class ConferenceControlService {
+  private operatorSessions = new Map<string, { alias: string; participantUuid: string; createdAt: number }>();
+
   constructor(
     private readonly repo: OpsRepository,
     private readonly store: ClusterRuntimeStore,
@@ -30,6 +33,106 @@ export class ConferenceControlService {
   control(c: Conference) {
     const cfg = this.store.configCache.get(c.name);
     return this.sessions.get(c.id, this.store.nodeForConference(c), c.alias, cfg?.pin || null);
+  }
+
+  private isSameConferenceAlias(aliasA: string, aliasB: string): boolean {
+    const a = aliasA.trim().toLowerCase();
+    const b = aliasB.trim().toLowerCase();
+    if (!a || !b) return false;
+    if (a === b) return true;
+    const confA = this.store.findConference(aliasA);
+    const confB = this.store.findConference(aliasB);
+    return Boolean(confA && confB && confA.id === confB.id);
+  }
+
+  private pruneStaleOperatorSessions(now = Date.now()) {
+    const hasLiveSnapshot = this.store.platform.connected && this.store.livePex.size > 0;
+    for (const [tok, entry] of this.operatorSessions) {
+      if (now - entry.createdAt > 12 * 3600_000) {
+        this.operatorSessions.delete(tok);
+        continue;
+      }
+      if (hasLiveSnapshot && now - entry.createdAt > 15_000 && entry.participantUuid && !this.store.livePex.has(entry.participantUuid)) {
+        this.operatorSessions.delete(tok);
+      }
+    }
+    if (this.operatorSessions.size > 500) {
+      for (const tok of this.operatorSessions.keys()) {
+        this.operatorSessions.delete(tok);
+        if (this.operatorSessions.size <= 400) break;
+      }
+    }
+  }
+
+  noteOperatorSessionOpened(confAlias: string, token: string, participantUuid: string) {
+    if (!token || !confAlias.trim()) return;
+    this.pruneStaleOperatorSessions();
+    this.operatorSessions.set(token, { alias: confAlias.trim(), participantUuid, createdAt: Date.now() });
+  }
+
+  noteOperatorSessionRefreshed(confAlias: string, oldToken: string, newToken: string) {
+    if (!newToken) return;
+    const prev = oldToken ? this.operatorSessions.get(oldToken) : undefined;
+    if (oldToken) this.operatorSessions.delete(oldToken);
+    this.operatorSessions.set(newToken, {
+      alias: prev?.alias || confAlias.trim(),
+      participantUuid: prev?.participantUuid || '',
+      createdAt: Date.now(),
+    });
+  }
+
+  async dropControlForConference(idOrAlias: string): Promise<void> {
+    const c = this.store.findConference(idOrAlias);
+    const drops: Array<Promise<boolean>> = [this.sessions.dropByAlias(idOrAlias)];
+    if (c) {
+      drops.push(
+        this.sessions.drop(c.id),
+        this.sessions.dropByAlias(c.alias),
+        this.sessions.dropByAlias(c.name),
+      );
+    }
+    const results = await Promise.all(drops);
+    if (!results.some(Boolean) && c) {
+      let disconnectedAny = false;
+      for (const p of this.store.livePex.values()) {
+        if (p.conference === c.name && p.call_tag?.trim().toLowerCase() === CONTROL_CALL_TAG) {
+          await mgmt.command('participant/disconnect', { participant_id: p.id }).catch(() => {});
+          disconnectedAny = true;
+        }
+      }
+      if (disconnectedAny) this.deps.refreshSoon(300);
+    }
+  }
+
+  async noteOperatorSessionReleased(confAlias: string, releasedToken?: string): Promise<void> {
+    this.pruneStaleOperatorSessions();
+    const released = releasedToken ? this.operatorSessions.get(releasedToken) : undefined;
+    if (releasedToken) {
+      this.operatorSessions.delete(releasedToken);
+    }
+
+    for (const entry of this.operatorSessions.values()) {
+      if (this.isSameConferenceAlias(entry.alias, confAlias)) {
+        return;
+      }
+    }
+
+    const c = this.store.findConference(confAlias);
+    if (c) {
+      let otherOperatorsInPex = 0;
+      for (const p of this.store.livePex.values()) {
+        if (p.conference === c.name && p.call_tag?.trim().toLowerCase() === PEXIP_OPS_CALL_TAG) {
+          if (!released?.participantUuid || p.id !== released.participantUuid) {
+            otherOperatorsInPex += 1;
+          }
+        }
+      }
+      if (released ? otherOperatorsInPex > 0 : otherOperatorsInPex > 1) {
+        return;
+      }
+    }
+
+    await this.dropControlForConference(confAlias);
   }
 
   /** Cập nhật cache layout hiện tại khi frontend pexip-rest-web đổi layout qua proxy để REC không bao giờ ghi đè nhầm. */
@@ -300,6 +403,11 @@ export class ConferenceControlService {
   async endConference(idOrAlias: string) {
     const c = this.store.requireConference(idOrAlias);
     if (c.recording) await this.deps.stopRecording(c.id).catch(() => { });
+    for (const [tok, entry] of this.operatorSessions) {
+      if (this.isSameConferenceAlias(entry.alias, c.alias) || this.isSameConferenceAlias(entry.alias, c.name)) {
+        this.operatorSessions.delete(tok);
+      }
+    }
     await Promise.all([
       this.sessions.dropByAlias(c.alias),
       this.sessions.dropByAlias(c.name),
@@ -325,6 +433,7 @@ export class ConferenceControlService {
       }
     }
     this.emitter.sendDiff({ type: 'conference_remove', id: c.id }, `c:${c.id}`, null);
+    this.deps.onConferenceEnded?.(c.id);
     this.deps.refreshSoon(3000);
   }
 

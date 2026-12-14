@@ -39,12 +39,24 @@ export function createOpsWsConnection({
 
     const connect = () => {
         if (disposed) return;
+        if (retryTimer !== null) {
+            window.clearTimeout(retryTimer);
+            retryTimer = null;
+        }
         clearHeartbeat();
         const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
         const socket = new WebSocket(`${proto}://${window.location.host}/ws`);
         ws = socket;
 
         socket.onopen = () => {
+            if (disposed || ws !== socket) {
+                try {
+                    socket.close();
+                } catch {
+                    // ignore
+                }
+                return;
+            }
             retryAttempt = 0;
             lastActivityAt = Date.now();
             clearHeartbeat();
@@ -53,6 +65,7 @@ export function createOpsWsConnection({
                     clearHeartbeat();
                     return;
                 }
+                if (document.visibilityState === 'hidden') return;
                 if (Date.now() - lastActivityAt > HEARTBEAT_TIMEOUT_MS) {
                     clearHeartbeat();
                     try {
@@ -66,7 +79,7 @@ export function createOpsWsConnection({
         };
 
         socket.onmessage = (ev) => {
-            if (disposed) return;
+            if (disposed || ws !== socket) return;
             lastActivityAt = Date.now();
             let msg: ServerEvent;
             try {
@@ -88,8 +101,8 @@ export function createOpsWsConnection({
         };
 
         socket.onclose = (ev) => {
+            if (disposed || ws !== socket) return;
             clearHeartbeat();
-            if (disposed) return;
             onClose();
             if (ev.code === 4001) {
                 onUnauthorized();
@@ -102,11 +115,26 @@ export function createOpsWsConnection({
         };
     };
 
+    const onVisibilityChange = () => {
+        if (disposed || document.visibilityState !== 'visible') return;
+        lastActivityAt = Date.now();
+        if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
+            if (retryTimer !== null) {
+                window.clearTimeout(retryTimer);
+                retryTimer = null;
+            }
+            retryAttempt = 0;
+            connect();
+        }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     connect();
 
     return {
         close: () => {
             disposed = true;
+            document.removeEventListener('visibilitychange', onVisibilityChange);
             clearHeartbeat();
             if (retryTimer !== null) {
                 window.clearTimeout(retryTimer);

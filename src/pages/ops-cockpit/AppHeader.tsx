@@ -484,11 +484,16 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                             ? 'Chuyển sang Giao diện Sáng'
                             : 'Chuyển sang Giao diện Tối (Studio)'
                     }
+                    aria-label={
+                        theme === 'dark'
+                            ? 'Chuyển sang Giao diện Sáng'
+                            : 'Chuyển sang Giao diện Tối (Studio)'
+                    }
                 >
                     {theme === 'dark' ? (
-                        <Sun size={16} className="text-[var(--icon-sun)] shrink-0" />
+                        <Sun size={16} className="text-[var(--icon-sun)] shrink-0" aria-hidden="true" />
                     ) : (
-                        <Moon size={16} className="text-[var(--icon-moon)] shrink-0" />
+                        <Moon size={16} className="text-[var(--icon-moon)] shrink-0" aria-hidden="true" />
                     )}
                 </button>
 
@@ -497,6 +502,8 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                         <button
                             type="button"
                             onClick={() => toggleMenu('user')}
+                            aria-haspopup="menu"
+                            aria-expanded={openMenu === 'user'}
                             className="inline-flex items-center gap-1.5 h-8 pl-1.5 pr-2 border border-[var(--rmx-brandbar-btn-border)] bg-[var(--rmx-brandbar-btn-bg)] text-[var(--rmx-brandbar-fg)] cursor-pointer"
                             title={`${user.displayName} (${ROLE_LABELS[user.role]})`}
                         >

@@ -135,7 +135,9 @@ export const recorder = {
       if (!res.writableEnded) res.end();
     });
     res.on('error', () => up.destroy());
-    req.on('close', () => up.destroy());
+    res.on('close', () => {
+      if (!res.writableEnded) up.destroy();
+    });
     up.pipe(res);
   },
 

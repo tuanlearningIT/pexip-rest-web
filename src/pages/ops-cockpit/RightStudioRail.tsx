@@ -1,12 +1,17 @@
-import { memo, useState, type FC } from 'react';
+import { lazy, memo, Suspense, useState, type FC } from 'react';
 import { Captions, Monitor, X } from 'lucide-react';
 import type { DialTarget } from '@contracts/cluster';
 import { PaneRowResizer } from '@/components/PaneRowResizer';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
 import { AddressBookDrawer } from '@/features/addressbook/AddressBookDrawer';
 import { LiveMonitorPanel } from '@/features/monitor/LiveMonitorPanel';
-import { LiveTranscriptPanel } from '@/features/monitor/LiveTranscriptPanel';
 import type { LiveMonitorStatus } from '@/hooks/usePexipLiveMonitor';
+
+const LazyLiveTranscriptPanel = lazy(() =>
+    import('@/features/monitor/LiveTranscriptPanel').then((m) => ({
+        default: m.LiveTranscriptPanel,
+    }))
+);
 import { useResizablePaneHeight } from '@/hooks/useResizablePaneHeight';
 import type { PexipParticipant } from '@/types/layout';
 import type { ActivePresenterInfo } from '@/types/pexip';
@@ -143,20 +148,21 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                 />
             </div>
 
-            {backendOnline && (
+            {backendOnline && showTranscript && (
                 <div
-                    ref={showTranscript ? topPaneRef : undefined}
+                    ref={topPaneRef}
                     style={topPaneStyle}
-                    className={`shrink-0 overflow-hidden bg-[var(--surface-panel)] ${showTranscript ? 'flex flex-col' : 'hidden'
-                        }`}
+                    className="shrink-0 overflow-hidden bg-[var(--surface-panel)] flex flex-col"
                 >
-                    <LiveTranscriptPanel
-                        conferenceAlias={conferenceAlias}
-                        participants={participants}
-                        recorderEnabled={recorderEnabled}
-                        canControl={canControl}
-                        fillHeight={topPaneHeight !== null}
-                    />
+                    <Suspense fallback={null}>
+                        <LazyLiveTranscriptPanel
+                            conferenceAlias={conferenceAlias}
+                            participants={participants}
+                            recorderEnabled={recorderEnabled}
+                            canControl={canControl}
+                            fillHeight={topPaneHeight !== null}
+                        />
+                    </Suspense>
                 </div>
             )}
 

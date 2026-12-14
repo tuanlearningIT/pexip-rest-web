@@ -200,7 +200,7 @@ export function useRoomCommands({
             method: HttpMethod,
             rawPath: string,
             rawBody?: string,
-            options?: { trackLoading?: boolean }
+            options?: { trackLoading?: boolean; skipLayoutReflow?: boolean }
         ): Promise<{ ok: boolean; status: number; data?: unknown; error?: string }> => {
             const ctx = ctxRef.current;
             const trackLoading = Boolean(options?.trackLoading);
@@ -253,7 +253,9 @@ export function useRoomCommands({
                                 const nextLayout = parsed.transforms.layout;
                                 lastKnownLayoutRef.current = nextLayout;
                                 applyLayoutUpdate(nextLayout, 'local_api');
-                                await syncReflowPinningForLayout(nextLayout, 'local');
+                                if (!options?.skipLayoutReflow) {
+                                    await syncReflowPinningForLayout(nextLayout, 'local');
+                                }
                             }
                         } catch {
                             // Bỏ qua nếu body không phải JSON hợp lệ
@@ -756,6 +758,9 @@ export function useRoomCommands({
                 Boolean(ctxRef.current.token) &&
                 ctxRef.current.conferenceAlias === initialAlias;
             if (!canContinue()) return;
+            const hasExplicitPins = Boolean(
+                preset.pinnedSlotMap && Object.keys(preset.pinnedSlotMap).length > 0
+            );
             if (preset.layout) {
                 await runEndpoint(
                     'POST',
@@ -764,11 +769,12 @@ export function useRoomCommands({
                         { transforms: { layout: preset.layout, enable_overlay_text: true } },
                         null,
                         2
-                    )
+                    ),
+                    { skipLayoutReflow: hasExplicitPins }
                 );
             }
             if (!canContinue()) return;
-            if (preset.pinnedSlotMap && Object.keys(preset.pinnedSlotMap).length > 0) {
+            if (hasExplicitPins && preset.pinnedSlotMap) {
                 const presentSet = new Set(participantsRef.current.map((p) => p.uuid));
                 const matchedPins: Record<number, string> = {};
                 for (const [idxStr, uuid] of Object.entries(preset.pinnedSlotMap)) {
@@ -782,35 +788,49 @@ export function useRoomCommands({
                 }
             }
             if (!canContinue()) return;
+            const parallelTasks: Promise<unknown>[] = [];
             if (preset.bannerText) {
-                await runEndpoint(
-                    'POST',
-                    'set_message_text',
-                    JSON.stringify({ text: preset.bannerText }, null, 2)
+                parallelTasks.push(
+                    runEndpoint(
+                        'POST',
+                        'set_message_text',
+                        JSON.stringify({ text: preset.bannerText }, null, 2)
+                    )
                 );
             }
-            if (!canContinue()) return;
             if (preset.clockPayload) {
-                await runEndpoint('POST', 'set_clock', JSON.stringify(preset.clockPayload, null, 2));
+                parallelTasks.push(
+                    runEndpoint('POST', 'set_clock', JSON.stringify(preset.clockPayload, null, 2))
+                );
             }
             if (dialContacts && preset.dialContacts.length > 0) {
-                for (const contact of preset.dialContacts) {
-                    if (!canContinue()) return;
-                    await runEndpoint(
-                        'POST',
-                        'dial',
-                        JSON.stringify(
-                            {
-                                role: contact.role,
-                                destination: contact.destination,
-                                protocol: contact.protocol,
-                                source_display_name: contact.name,
-                            },
-                            null,
-                            2
-                        )
-                    );
-                }
+                parallelTasks.push(
+                    runWithConcurrency(
+                        preset.dialContacts,
+                        4,
+                        async (contact) => {
+                            const res = await runEndpoint(
+                                'POST',
+                                'dial',
+                                JSON.stringify(
+                                    {
+                                        role: contact.role,
+                                        destination: contact.destination,
+                                        protocol: contact.protocol,
+                                        source_display_name: contact.name,
+                                    },
+                                    null,
+                                    2
+                                )
+                            );
+                            return { ok: res.ok, result: res };
+                        },
+                        { shouldAbort: () => !canContinue() }
+                    )
+                );
+            }
+            if (parallelTasks.length > 0) {
+                await Promise.all(parallelTasks);
             }
         },
         [participantsRef, pinnedSlotMapRef, runEndpoint, setPinnedSlotMap]

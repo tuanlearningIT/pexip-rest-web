@@ -54,7 +54,6 @@ import { useRoomQosPolling } from '@/features/workspace/hooks/useRoomQosPolling'
 import { useRoomShortcuts } from '@/features/workspace/hooks/useRoomShortcuts';
 import { RoomCommandStrip } from '@/features/workspace/quick-bar/RoomCommandStrip';
 import { SmartLayoutPicker } from '@/components/SmartLayoutPicker';
-import { DevStudioModal } from './DevStudioModal';
 import { RightStudioRail } from './RightStudioRail';
 import {
     RoomConnectionEditorBanner,
@@ -62,6 +61,10 @@ import {
 } from './RoomWorkspaceConnectionEditor';
 import { useRoomDialingState } from './useRoomDialingState';
 import { WorkspaceTabBar } from './WorkspaceTabBar';
+
+const LazyDevStudioModal = lazy(() =>
+    import('./DevStudioModal').then((m) => ({ default: m.DevStudioModal }))
+);
 
 const LazyInviteDialog = lazy(() =>
     import('@/features/operations/InviteDialog').then((m) => ({ default: m.InviteDialog }))
@@ -372,17 +375,10 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         syncLayoutOnce,
     } = liveMonitor;
     const { resetQos } = qos;
-
-    useEffect(() => {
-        if (!showDevStudio) return;
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setShowDevStudio(false);
-        };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [showDevStudio]);
+    const handleCloseDevStudio = useCallback(() => setShowDevStudio(false), []);
 
     const handleRequestTokenRef = useRef<() => Promise<void>>(async () => undefined);
+    const disconnectAndReleaseRef = useRef<() => Promise<void>>(async () => undefined);
     const isConnectedRef = useRef(isConnected);
     const loadingRef = useRef(loading);
     useEffect(() => {
@@ -394,8 +390,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         if (!onRegisterHandle) return;
         onRegisterHandle(tabId, {
             disconnectAndRelease: async () => {
-                await stopAllMedia();
-                await releaseToken();
+                await disconnectAndReleaseRef.current();
             },
             stopMonitorOnly: async () => {
                 await stopAllMedia();
@@ -409,7 +404,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             openDevStudio: () => setShowDevStudio(true),
         });
         return () => onRegisterHandle(tabId, null);
-    }, [onRegisterHandle, releaseToken, stopAllMedia, tabId]);
+    }, [onRegisterHandle, stopAllMedia, tabId]);
 
     const syncCalledEndpoint = useCallback(
         (method: HttpMethod, calledPath: string, calledBody?: string) => {
@@ -644,6 +639,15 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         await releaseToken();
         setLastResponse('// Token released.');
     }, [releaseToken, resetQos, stopAllMedia, syncCalledEndpoint]);
+
+    useEffect(() => {
+        disconnectAndReleaseRef.current = async () => {
+            manualDisconnectRef.current = true;
+            suppressAutoReconnect();
+            await stopAllMedia();
+            await releaseToken();
+        };
+    }, [releaseToken, stopAllMedia, suppressAutoReconnect]);
 
     const handleRequestTokenClick = useCallback(() => {
         void handleRequestToken();
@@ -1162,13 +1166,13 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             >
                 {isEndingConference && (
                     <div
-                        className="absolute inset-0 z-[950] flex items-center justify-center bg-slate-900/45"
+                        className="absolute inset-0 z-[var(--z-modal)] flex items-center justify-center bg-[var(--surface-overlay)]"
                         role="status"
                         aria-live="polite"
                         aria-busy="true"
                     >
                         <div className="flex items-center gap-2.5 px-4 py-2.5 bg-[var(--surface-panel)] border border-[var(--border-strong)] shadow-[var(--shadow-popover)] text-[var(--text-primary)] text-[12.5px] font-semibold">
-                            <Loader2 size={15} className="animate-spin text-[var(--accent-danger)]" />
+                            <Loader2 size={15} className="ops-spin text-[var(--status-danger)]" aria-hidden="true" />
                             <span>Đang kết thúc phòng họp {roomLabel || conferenceAlias}...</span>
                         </div>
                     </div>
@@ -1466,30 +1470,32 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
             )}
 
             {showDevStudio && (
-                <DevStudioModal
-                    roomTitle={roomLabel || conferenceAlias || 'Phiên hiện tại'}
-                    participants={participants}
-                    selectedUuid={selectedUuid}
-                    setSelectedUuid={setSelectedUuid}
-                    breakoutUuid={breakoutUuid}
-                    setBreakoutUuid={setBreakoutUuid}
-                    selectedApi={selectedApi}
-                    onSelectEndpoint={handleSelectEndpoint}
-                    customMethod={customMethod}
-                    setCustomMethod={setCustomMethod}
-                    customPath={customPath}
-                    setCustomPath={setCustomPath}
-                    requestBody={requestBody}
-                    setRequestBody={setRequestBody}
-                    lastResponse={lastResponse}
-                    loading={loading}
-                    mgmtNode={mgmtNode}
-                    subscribeSseEvents={subscribeSseEvents}
-                    getSseEventsSnapshot={getSseEventsSnapshot}
-                    onExecuteEndpoint={handleExecuteEndpoint}
-                    onClearSseEvents={clearSseEvents}
-                    onClose={() => setShowDevStudio(false)}
-                />
+                <Suspense fallback={null}>
+                    <LazyDevStudioModal
+                        roomTitle={roomLabel || conferenceAlias || 'Phiên hiện tại'}
+                        participants={participants}
+                        selectedUuid={selectedUuid}
+                        setSelectedUuid={setSelectedUuid}
+                        breakoutUuid={breakoutUuid}
+                        setBreakoutUuid={setBreakoutUuid}
+                        selectedApi={selectedApi}
+                        onSelectEndpoint={handleSelectEndpoint}
+                        customMethod={customMethod}
+                        setCustomMethod={setCustomMethod}
+                        customPath={customPath}
+                        setCustomPath={setCustomPath}
+                        requestBody={requestBody}
+                        setRequestBody={setRequestBody}
+                        lastResponse={lastResponse}
+                        loading={loading}
+                        mgmtNode={mgmtNode}
+                        subscribeSseEvents={subscribeSseEvents}
+                        getSseEventsSnapshot={getSseEventsSnapshot}
+                        onExecuteEndpoint={handleExecuteEndpoint}
+                        onClearSseEvents={clearSseEvents}
+                        onClose={handleCloseDevStudio}
+                    />
+                </Suspense>
             )}
         </div>
     );

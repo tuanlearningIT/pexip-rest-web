@@ -86,10 +86,11 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
                                     type="button"
                                     disabled={busy}
                                     onClick={() => onLowerHand(p.uuid)}
-                                    className="ops-btn ops-btn--xs w-6 p-0"
+                                    className="ops-btn ops-btn--xs min-w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
                                     title="Hạ tay (clearbuzz)"
+                                    aria-label={`Hạ tay ${p.overlay_text || p.display_name || 'điểm cầu'}`}
                                 >
-                                    <X size={12} />
+                                    <X size={12} aria-hidden="true" />
                                 </button>
                             </div>
                         )}

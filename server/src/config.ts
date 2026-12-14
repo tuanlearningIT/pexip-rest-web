@@ -102,9 +102,9 @@ const defaultAuthDisabled =
   !adminInitialPassword &&
   process.env.NODE_ENV !== 'production';
 const authDisabled =
-  defaultAuthDisabled && process.env.AUTH_DISABLED?.toLowerCase() !== 'true'
-    ? true
-    : envBool('AUTH_DISABLED', defaultAuthDisabled);
+  process.env.AUTH_DISABLED !== undefined && process.env.AUTH_DISABLED.trim() !== ''
+    ? envBool('AUTH_DISABLED', false)
+    : defaultAuthDisabled;
 
 function resolveServerDataDir(raw: string): string {
   const trimmed = raw.trim();

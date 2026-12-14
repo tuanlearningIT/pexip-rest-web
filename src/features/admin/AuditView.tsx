@@ -4,8 +4,15 @@ import type { AuditEntry } from '@contracts/recording';
 import { opsApi } from '@/services';
 import { getErrorMessage } from '@/utils/formatters';
 
-const TH_CLASS = '';
-const TD_CLASS = '';
+const AUDIT_TIME_FORMATTER = new Intl.DateTimeFormat('vi-VN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+});
 
 function csvCell(val: unknown): string {
     const s = String(val ?? '');
@@ -171,38 +178,38 @@ export const AuditView: FC = () => {
                 <table className="rmx-table">
                     <thead>
                         <tr>
-                            <th className={TH_CLASS}>Thời gian</th>
-                            <th className={TH_CLASS}>Tài khoản</th>
-                            <th className={TH_CLASS}>Hành động</th>
-                            <th className={TH_CLASS}>Đối tượng</th>
-                            <th className={TH_CLASS}>Chi tiết</th>
-                            <th className={TH_CLASS}>IP</th>
+                            <th>Thời gian</th>
+                            <th>Tài khoản</th>
+                            <th>Hành động</th>
+                            <th>Đối tượng</th>
+                            <th>Chi tiết</th>
+                            <th>IP</th>
                         </tr>
                     </thead>
                     <tbody>
                         {entries.length === 0 ? (
                             <tr>
-                                <td colSpan={6} className={`${TD_CLASS} text-center text-[var(--text-muted)] p-[18px]`}>
+                                <td colSpan={6} className="text-center text-[var(--text-muted)] p-[18px]">
                                     {loading ? 'Đang đọc nhật ký...' : 'Không có dòng nhật ký nào khớp bộ lọc.'}
                                 </td>
                             </tr>
                         ) : (
                             entries.map((e, i) => (
-                                <tr key={`${e.time}-${i}`}>
-                                    <td className={`${TD_CLASS} ops-tabular`}>
-                                        {new Date(e.time).toLocaleString('vi-VN', { hour12: false })}
+                                <tr key={`${e.time}-${i}`} className="ops-virtual-row">
+                                    <td className="ops-tabular">
+                                        {AUDIT_TIME_FORMATTER.format(new Date(e.time))}
                                     </td>
-                                    <td className={TD_CLASS}>
+                                    <td>
                                         <span className="ops-badge">{e.user}</span>
                                     </td>
-                                    <td className={`${TD_CLASS} ops-mono`}>
+                                    <td className="ops-mono">
                                         {e.action}
                                     </td>
-                                    <td className={TD_CLASS}>{e.target || '—'}</td>
-                                    <td className={`${TD_CLASS} max-w-[320px] break-words text-[var(--text-secondary)]`}>
+                                    <td>{e.target || '—'}</td>
+                                    <td className="max-w-[320px] break-words text-[var(--text-secondary)]">
                                         {e.detail || '—'}
                                     </td>
-                                    <td className={`${TD_CLASS} ops-mono`}>
+                                    <td className="ops-mono">
                                         {e.ip || '—'}
                                     </td>
                                 </tr>

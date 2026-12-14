@@ -71,9 +71,12 @@ const AlertsIconTriggerComponent: FC<AlertsIconTriggerProps> = ({
                 aria-label="Cảnh báo hệ thống"
                 aria-expanded={showAlerts}
             >
-                <Bell size={16} className="shrink-0" />
+                <Bell size={16} className="shrink-0" aria-hidden="true" />
                 {unreadAlerts > 0 && (
-                    <span className="ops-tabular absolute -top-[3px] -right-[3px] min-w-[14px] h-[14px] px-[3px] bg-[var(--status-danger)] text-[var(--status-fg)] text-[9px] font-extrabold leading-[14px] text-center">
+                    <span
+                        aria-live="polite"
+                        className="ops-tabular absolute -top-[3px] -right-[3px] min-w-[14px] h-[14px] px-[3px] bg-[var(--status-danger)] text-[var(--status-fg)] text-[9px] font-extrabold leading-[14px] text-center"
+                    >
                         {unreadAlerts > 9 ? '9+' : unreadAlerts}
                     </span>
                 )}
@@ -118,28 +121,40 @@ const AlertsIconTriggerComponent: FC<AlertsIconTriggerProps> = ({
                                 Chưa có cảnh báo nào.
                             </div>
                         ) : (
-                            alerts.map((a) => (
-                                <div
-                                    key={a.id}
-                                    onClick={() => {
-                                        if (a.conferenceId && onJumpToConference) {
-                                            onJumpToConference(a.conferenceId);
+                            alerts.map((a) =>
+                                a.conferenceId && onJumpToConference ? (
+                                    <button
+                                        key={a.id}
+                                        type="button"
+                                        onClick={() => {
+                                            if (a.conferenceId) onJumpToConference(a.conferenceId);
                                             setShowAlerts(false);
-                                        }
-                                    }}
-                                    className={`flex items-center gap-2 px-2 py-1.5 bg-[var(--surface-sub)] border-l-[3px] ${
-                                        a.conferenceId ? 'cursor-pointer' : 'cursor-default'
-                                    }`}
-                                    style={{ borderLeftColor: getAlertBorderColor(a.level) }}
-                                >
-                                    <span className="ops-mono ops-tabular text-[10.5px] text-[var(--text-dim)] shrink-0">
-                                        {formatTimeVi(new Date(a.time))}
-                                    </span>
-                                    <span className="text-[11.5px] text-[var(--text-primary)]">
-                                        {a.text}
-                                    </span>
-                                </div>
-                            ))
+                                        }}
+                                        className="w-full text-left flex items-center gap-2 px-2 py-1.5 bg-[var(--surface-sub)] border-0 border-l-[3px] cursor-pointer"
+                                        style={{ borderLeftColor: getAlertBorderColor(a.level) }}
+                                    >
+                                        <span className="ops-mono ops-tabular text-[10.5px] text-[var(--text-dim)] shrink-0">
+                                            {formatTimeVi(new Date(a.time))}
+                                        </span>
+                                        <span className="text-[11.5px] text-[var(--text-primary)]">
+                                            {a.text}
+                                        </span>
+                                    </button>
+                                ) : (
+                                    <div
+                                        key={a.id}
+                                        className="flex items-center gap-2 px-2 py-1.5 bg-[var(--surface-sub)] border-l-[3px] cursor-default"
+                                        style={{ borderLeftColor: getAlertBorderColor(a.level) }}
+                                    >
+                                        <span className="ops-mono ops-tabular text-[10.5px] text-[var(--text-dim)] shrink-0">
+                                            {formatTimeVi(new Date(a.time))}
+                                        </span>
+                                        <span className="text-[11.5px] text-[var(--text-primary)]">
+                                            {a.text}
+                                        </span>
+                                    </div>
+                                )
+                            )
                         )}
                     </div>
                 </div>
@@ -195,23 +210,25 @@ const BottomStatusBarComponent: FC = () => {
             className="h-6 px-2 bg-[var(--surface-sub)] border-t border-[var(--border-default)] flex items-center justify-end gap-3 text-[11px] text-[var(--text-primary)] shrink-0 select-none overflow-x-auto"
             aria-label="Thanh trạng thái hệ thống"
         >
-            {license.portsTotal > 0 && (
-                <div
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap"
-                    title={`Giấy phép sử dụng: ${license.portsUsed}/${license.portsTotal} cổng (${licPct}%)`}
-                >
-                    <span className="text-[var(--text-muted)]">Cổng:</span>
-                    <div className="relative w-20 h-[16px] bg-[var(--surface-panel)] border border-[var(--border-default)] flex items-center justify-center overflow-hidden">
-                        <div
-                            className="absolute left-0 top-0 bottom-0 transition-[width] duration-200 opacity-30"
-                            style={{ width: `${licPct}%`, backgroundColor: barColor }}
-                        />
-                        <span className="ops-tabular relative z-[1] text-[10.5px] font-bold text-[var(--text-primary)]">
-                            {license.portsUsed} / {license.portsTotal}
-                        </span>
-                    </div>
+            <div
+                className="inline-flex items-center gap-1.5 whitespace-nowrap"
+                title={
+                    license.portsTotal > 0
+                        ? `Giấy phép sử dụng: ${license.portsUsed}/${license.portsTotal} cổng (${licPct}%)`
+                        : 'Chưa đồng bộ được thông số cổng giấy phép từ Pexip Management Node'
+                }
+            >
+                <span className="text-[var(--text-muted)]">Cổng:</span>
+                <div className="relative w-20 h-[16px] bg-[var(--surface-panel)] border border-[var(--border-default)] flex items-center justify-center overflow-hidden">
+                    <div
+                        className="absolute left-0 top-0 bottom-0 transition-[width] duration-200 opacity-30"
+                        style={{ width: `${licPct}%`, backgroundColor: barColor }}
+                    />
+                    <span className="ops-tabular relative z-[1] text-[10.5px] font-bold text-[var(--text-primary)]">
+                        {license.portsUsed} / {license.portsTotal}
+                    </span>
                 </div>
-            )}
+            </div>
 
             <div
                 className="inline-flex items-center gap-1 whitespace-nowrap"

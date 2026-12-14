@@ -48,7 +48,6 @@ export {
     useNodeParticipantCounts,
     useOpsAlerts,
     useOpsAuth,
-    useOpsBackend,
     useOpsDirectory,
     useOpsInfra,
     useOpsRoomStore,
@@ -84,6 +83,7 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
     const [unreadAlerts, setUnreadAlerts] = useState(0);
 
     const wsConnRef = useRef<OpsWsConnection | null>(null);
+    const beforeLogoutListenersRef = useRef<Set<() => Promise<void> | void>>(new Set());
 
     const roomDataRef = useRef<{
         conferences: Conference[];
@@ -141,7 +141,7 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
     useEffect(() => {
         if (branding.appName) document.title = branding.appName;
         const raw = branding.accentColor?.trim() ?? '';
-        if (raw && /^#[0-9a-fA-F]{6}$/.test(raw) && raw.toUpperCase() !== '#38BDF8') {
+        if (raw && /^#[0-9a-fA-F]{6}$/.test(raw) && raw.toUpperCase() !== DEFAULT_BRANDING.accentColor.toUpperCase()) {
             document.documentElement.style.setProperty('--brand-accent', raw);
         } else {
             document.documentElement.style.removeProperty('--brand-accent');
@@ -360,7 +360,21 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
         setPermissions(res.permissions);
     }, []);
 
+    const registerBeforeLogout = useCallback((fn: () => Promise<void> | void) => {
+        beforeLogoutListenersRef.current.add(fn);
+        return () => {
+            beforeLogoutListenersRef.current.delete(fn);
+        };
+    }, []);
+
     const logout = useCallback(async () => {
+        const hooks = Array.from(beforeLogoutListenersRef.current);
+        if (hooks.length > 0) {
+            await Promise.race([
+                Promise.allSettled(hooks.map((fn) => Promise.resolve().then(() => fn()))),
+                new Promise<void>((resolve) => window.setTimeout(resolve, 2500)),
+            ]);
+        }
         clearRoomTabsForScope(user?.id ?? null);
         await opsApi.logout().catch(() => undefined);
         wsConnRef.current?.close();
@@ -396,6 +410,7 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
             settings,
             login,
             logout,
+            registerBeforeLogout,
             setBrandingLocal: setBranding,
         }),
         [
@@ -408,6 +423,7 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
             logout,
             permissions,
             recorderEnabled,
+            registerBeforeLogout,
             settings,
             user,
         ]

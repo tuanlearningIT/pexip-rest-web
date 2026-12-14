@@ -472,7 +472,10 @@ function toBackendSchedulePayload(
     };
 }
 
-function saveEventMeta(id: string, ev: Omit<PexipMeetingEvent, 'id' | 'status' | 'liveParticipantCount'> & { id?: string }): void {
+function saveEventMeta(
+    id: string,
+    ev: Omit<PexipMeetingEvent, 'id' | 'status' | 'liveParticipantCount'> & { id?: string }
+): Record<string, EventUiMeta> {
     const map = readJson<Record<string, EventUiMeta>>(STORAGE_EVENT_META_KEY) ?? {};
     map[id] = {
         allDay: ev.allDay,
@@ -493,6 +496,7 @@ function saveEventMeta(id: string, ev: Omit<PexipMeetingEvent, 'id' | 'status' |
         maxBandwidthKbps: ev.vmrConfig.maxBandwidthKbps,
     };
     writeJson(STORAGE_EVENT_META_KEY, map);
+    return map;
 }
 
 export interface PexipSchedulerSnapshot {
@@ -541,6 +545,15 @@ export const pexipSchedulerApi = {
         const defaultLocation = systemLocations[0] ?? 'Default';
         const vmrs = buildRealVmrs(adminVmrs, roomsResp, vmrPrefs, defaultLocation);
         const metaMap = readJson<Record<string, EventUiMeta>>(STORAGE_EVENT_META_KEY) ?? {};
+        const liveIds = new Set(schedules.map((s) => s.id));
+        let pruned = false;
+        for (const id of Object.keys(metaMap)) {
+            if (!liveIds.has(id)) {
+                delete metaMap[id];
+                pruned = true;
+            }
+        }
+        if (pruned) writeJson(STORAGE_EVENT_META_KEY, metaMap);
         const events = schedules.map((s) => mapScheduledToEvent(s, vmrs, endpoints, metaMap, defaultLocation));
 
         return { events, vmrs, endpoints, systemLocations };
@@ -555,8 +568,7 @@ export const pexipSchedulerApi = {
         const saved = await opsApi.saveSchedule(
             toBackendSchedulePayload(draft, endpoints, existingId)
         );
-        saveEventMeta(saved.id, draft);
-        const metaMap = readJson<Record<string, EventUiMeta>>(STORAGE_EVENT_META_KEY) ?? {};
+        const metaMap = saveEventMeta(saved.id, draft);
         return mapScheduledToEvent(saved, vmrs, endpoints, metaMap, draft.vmrConfig.systemLocation || 'Default');
     },
 

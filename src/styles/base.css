@@ -36,6 +36,8 @@ textarea {
 }
 
 button:focus-visible,
+a:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible,
 input:not(.ops-bare-input):focus-visible,
 select:focus-visible,
 textarea:focus-visible {
@@ -272,6 +274,17 @@ textarea::placeholder {
 .ops-contact-row:hover .ops-contact-hover-actions,
 .ops-contact-row:focus-within .ops-contact-hover-actions {
   display: inline-flex;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .ops-contact-row .ops-contact-hover-actions {
+    display: inline-flex;
+  }
+}
+
+.ops-virtual-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 32px;
 }
 
 .cockpit-right-scroll {
@@ -631,6 +644,14 @@ textarea::placeholder {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 
   .slot-speaking,
   .ops-live-dot,

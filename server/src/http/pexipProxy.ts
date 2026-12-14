@@ -3,6 +3,7 @@
 
 import type http from 'node:http';
 import path from 'node:path';
+import { PEXIP_OPS_CALL_TAG } from '../../../shared/constants.ts';
 import { readBodyBuffer, sendJson } from '../../../shared/node/http.ts';
 import { can, type UserInfo } from '../../../shared/recording.ts';
 import { audit } from '../application/auditService.ts';
@@ -103,8 +104,8 @@ export async function handlePexipProxy(
     return sendJson(res, 502, { message: `Backend không gọi được Pexip Node ${node}: ${hint}` });
   }
 
-  // Đồng bộ layout hiện tại sang state để REC indicator không ghi đè layout của pexip-rest-web
-  if (r.status >= 200 && r.status < 300 && method === 'POST' && isClientApi) {
+  // Đồng bộ layout hiện tại sang state & tự động thu hồi Ops Control khi Meeting_Operator ngắt phiên
+  if (method === 'POST' && isClientApi) {
     const confMatch = pathOnly.match(/^\/api\/client\/v2\/conferences\/([^/]+)(\/.*)$/);
     if (confMatch) {
       let confAlias = confMatch[1];
@@ -114,22 +115,54 @@ export async function handlePexipProxy(
         /* giữ nguyên chuỗi gốc nếu percent-encoding không chuẩn */
       }
       const actionPath = confMatch[2];
-      if (actionPath === '/transform_layout' && body) {
-        try {
-          const parsed = JSON.parse(body.toString('utf8')) as { transforms?: { layout?: string } };
-          if (parsed.transforms?.layout) state.noteProxyLayoutChange(confAlias, parsed.transforms.layout);
-        } catch { /* ignore */ }
+      if (r.status >= 200 && r.status < 300) {
+        if (actionPath === '/transform_layout' && body) {
+          try {
+            const parsed = JSON.parse(body.toString('utf8')) as { transforms?: { layout?: string } };
+            if (parsed.transforms?.layout) state.noteProxyLayoutChange(confAlias, parsed.transforms.layout);
+          } catch { /* ignore */ }
+        } else if (actionPath === '/request_token' && body) {
+          try {
+            const reqJson = JSON.parse(body.toString('utf8')) as { call_tag?: string };
+            if (reqJson.call_tag?.trim().toLowerCase() === PEXIP_OPS_CALL_TAG) {
+              const resJson = JSON.parse(r.body.toString('utf8')) as {
+                status?: string;
+                result?: { token?: string; participant_uuid?: string };
+              };
+              if (resJson.status === 'success' && resJson.result?.token) {
+                state.noteOperatorSessionOpened(
+                  confAlias,
+                  resJson.result.token,
+                  resJson.result.participant_uuid ?? '',
+                );
+              }
+            }
+          } catch { /* ignore */ }
+        } else if (actionPath === '/refresh_token' && fwd['token']) {
+          try {
+            const resJson = JSON.parse(r.body.toString('utf8')) as {
+              status?: string;
+              result?: { token?: string };
+            };
+            if (resJson.status === 'success' && resJson.result?.token) {
+              state.noteOperatorSessionRefreshed(confAlias, fwd['token'], resJson.result.token);
+            }
+          } catch { /* ignore */ }
+        }
+        if (shouldAuditProxyAction(actionPath)) {
+          const cleanAction = actionPath.replace(/\/participants\/[^/]+/, '/participant').replace(/^\//, '').replace(/\//g, '.');
+          const detail = body && body.length > 0 && body.length <= 500 ? body.toString('utf8') : undefined;
+          audit({
+            user: user.username,
+            action: `console.${cleanAction}`,
+            target: confAlias,
+            detail: detail === '{}' ? undefined : detail,
+            ip,
+          });
+        }
       }
-      if (shouldAuditProxyAction(actionPath)) {
-        const cleanAction = actionPath.replace(/\/participants\/[^/]+/, '/participant').replace(/^\//, '').replace(/\//g, '.');
-        const detail = body && body.length > 0 && body.length <= 500 ? body.toString('utf8') : undefined;
-        audit({
-          user: user.username,
-          action: `console.${cleanAction}`,
-          target: confAlias,
-          detail: detail === '{}' ? undefined : detail,
-          ip,
-        });
+      if (actionPath === '/release_token' && r.status < 500) {
+        await state.noteOperatorSessionReleased(confAlias, fwd['token']).catch(() => {});
       }
     }
   }

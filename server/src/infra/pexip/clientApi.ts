@@ -15,6 +15,8 @@ class ControlSession {
   private timer: ReturnType<typeof setInterval> | undefined;
   private ready: Promise<void> | null = null;
   private reloginInFlight: Promise<void> | null = null;
+  private closed = false;
+  private releasedOnClose = false;
 
   constructor(
     public readonly node: string,
@@ -48,6 +50,14 @@ class ControlSession {
       { display_name: 'Ops Control', call_tag: CONTROL_CALL_TAG },
       { pin: this.pin ?? 'none' },
     );
+    if (this.closed) {
+      if (tok.token) {
+        await this.raw('release_token', {}, { token: tok.token })
+          .then(() => { this.releasedOnClose = true; })
+          .catch(() => {});
+      }
+      return;
+    }
     if (tok.role !== 'HOST') {
       if (tok.token) {
         await this.raw('release_token', {}, { token: tok.token }).catch(() => {});
@@ -66,6 +76,7 @@ class ControlSession {
   }
 
   ensure() {
+    if (this.closed) return Promise.reject(new HttpError(499, 'Control session đã đóng'));
     if (!this.ready) this.ready = this.connect().catch((e) => { this.ready = null; throw e; });
     return this.ready;
   }
@@ -102,12 +113,27 @@ class ControlSession {
     return this.withRelogin(() => this.raw<T>(path, {}, {}, 'GET'));
   }
 
-  async close() {
+  async close(): Promise<boolean> {
+    this.closed = true;
     clearInterval(this.timer);
-    if (this.token) await this.raw('release_token').catch(() => {});
+    const inFlight = this.ready;
+    if (inFlight && !this.token) {
+      await inFlight.catch(() => {});
+    }
+    const hadToken = Boolean(this.token);
+    let released = this.releasedOnClose;
+    if (this.token) {
+      try {
+        await this.raw('release_token');
+        released = true;
+      } catch {
+        released = false;
+      }
+    }
     this.token = '';
     this.ready = null;
     this.reloginInFlight = null;
+    return (hadToken || this.releasedOnClose) && released;
   }
 }
 
@@ -127,15 +153,15 @@ export class ControlSessions {
     return s;
   }
 
-  async drop(conferenceId: string) {
+  async drop(conferenceId: string): Promise<boolean> {
     const s = this.sessions.get(conferenceId);
     this.sessions.delete(conferenceId);
-    await s?.close();
+    return s ? s.close() : false;
   }
 
-  async dropByAlias(alias: string) {
+  async dropByAlias(alias: string): Promise<boolean> {
     const norm = alias.trim().toLowerCase();
-    if (!norm) return;
+    if (!norm) return false;
     const toClose: ControlSession[] = [];
     for (const [key, s] of this.sessions) {
       if (s.alias.trim().toLowerCase() === norm) {
@@ -143,7 +169,9 @@ export class ControlSessions {
         toClose.push(s);
       }
     }
-    await Promise.all(toClose.map((s) => s.close()));
+    if (toClose.length === 0) return false;
+    const results = await Promise.all(toClose.map((s) => s.close()));
+    return results.some(Boolean);
   }
 
   async closeAll() {

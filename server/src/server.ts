@@ -4,6 +4,7 @@
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { clientIp, sendJson } from '../../shared/node/http.ts';
+import { flushAudit } from './application/auditService.ts';
 import { Auth } from './application/auth/authService.ts';
 import { sessionToken } from './application/auth/cookie.ts';
 import { OpsState } from './application/opsState.ts';
@@ -52,6 +53,7 @@ let viteDevServer: {
 } | null = null;
 
 if (!isProd) {
+  process.env.PEXIP_UNIFIED_BACKEND = '1';
   const { createServer: createViteServer } = await import('vite');
   viteDevServer = await createViteServer({
     root: repoRoot,
@@ -119,6 +121,11 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (path === '/pexip-health' || path === '/pexip-proxy' || path.startsWith('/pexip-proxy/')) {
+      sendJson(res, 404, { message: 'Not found' });
+      return;
+    }
+
     if (viteDevServer) {
       viteDevServer.middlewares(req, res, () => {
         if (!res.writableEnded) {
@@ -155,7 +162,7 @@ const shutdown = async () => {
   console.log('Đang dừng backend…');
   scheduler.stop();
   await state.stop();
-  await Promise.allSettled([auth.flush(), repo.waitForPendingWrites()]);
+  await Promise.allSettled([auth.flush(), repo.waitForPendingWrites(), flushAudit()]);
   wsHub.close();
   if (viteDevServer) {
     await viteDevServer.close().catch(() => {});

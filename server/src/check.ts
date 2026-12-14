@@ -79,7 +79,7 @@ if (reach) {
 
 if (recorder.enabled()) {
   const tok = config.recorder.token;
-  info(`   Recorder URL = ${config.recorder.url} | Token dài ${tok.length} ký tự (${tok.slice(0, 4)}…${tok.slice(-4)})`);
+  info(`   Recorder URL = ${config.recorder.url} | API Token: đã cấu hình (${tok.length} ký tự)`);
   await step('6. Kết nối máy chủ Dual-Stream Recorder', async () => {
     const h = await recorder.health();
     return `OK (trống ${h.freePercent}% đĩa, ${h.activeSessions.length} phiên đang ghi)`;

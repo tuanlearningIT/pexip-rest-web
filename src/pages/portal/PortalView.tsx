@@ -93,11 +93,12 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
                         onClick={toggleTheme}
                         className="ops-icon-btn"
                         title={theme === 'dark' ? 'Giao diện Sáng' : 'Giao diện Tối'}
+                        aria-label={theme === 'dark' ? 'Chuyển sang Giao diện Sáng' : 'Chuyển sang Giao diện Tối'}
                     >
                         {theme === 'dark' ? (
-                            <Sun size={14} color="var(--icon-sun)" />
+                            <Sun size={14} color="var(--icon-sun)" aria-hidden="true" />
                         ) : (
-                            <Moon size={14} color="var(--icon-moon)" />
+                            <Moon size={14} color="var(--icon-moon)" aria-hidden="true" />
                         )}
                     </button>
 

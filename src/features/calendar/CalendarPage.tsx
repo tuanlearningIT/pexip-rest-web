@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type FC } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useRef, useState, type FC } from 'react';
 import { CheckCircle2, Info, X, AlertTriangle } from 'lucide-react';
 import { useViewportTier } from '@/hooks/useViewportTier';
 import type {
@@ -23,16 +23,26 @@ import { CalendarHeader } from './components/CalendarHeader';
 import { CalendarSidebar } from './components/CalendarSidebar';
 import { TimeGridView } from './components/TimeGridView';
 import { MonthView } from './components/MonthView';
-import { YearView } from './components/YearView';
-import { ScheduleView } from './components/ScheduleView';
 import { EventContextMenu } from './components/EventContextMenu';
 import { EventDetailPopover } from './components/EventDetailPopover';
 import { QuickSchedulePopover } from './components/QuickSchedulePopover';
-import { ScheduleMeetingModal, type QuickDraftSeed } from './components/ScheduleMeetingModal';
-import { CalendarSettingsModal } from './components/CalendarSettingsModal';
-import { VmrConfigModal } from './components/VmrConfigModal';
-import { RecurrenceScopeDialog } from './components/RecurrenceScopeDialog';
+import type { QuickDraftSeed } from './components/ScheduleMeetingModal';
 import './calendar.css';
+
+const YearView = lazy(() => import('./components/YearView').then((m) => ({ default: m.YearView })));
+const ScheduleView = lazy(() => import('./components/ScheduleView').then((m) => ({ default: m.ScheduleView })));
+const ScheduleMeetingModal = lazy(() =>
+    import('./components/ScheduleMeetingModal').then((m) => ({ default: m.ScheduleMeetingModal }))
+);
+const CalendarSettingsModal = lazy(() =>
+    import('./components/CalendarSettingsModal').then((m) => ({ default: m.CalendarSettingsModal }))
+);
+const VmrConfigModal = lazy(() =>
+    import('./components/VmrConfigModal').then((m) => ({ default: m.VmrConfigModal }))
+);
+const RecurrenceScopeDialog = lazy(() =>
+    import('./components/RecurrenceScopeDialog').then((m) => ({ default: m.RecurrenceScopeDialog }))
+);
 
 export interface CalendarPageProps {
     theme?: 'light' | 'dark';
@@ -452,22 +462,26 @@ export const CalendarPage: FC<CalendarPageProps> = ({
                         />
                     )}
                     {viewMode === 'year' && (
-                        <YearView
-                            year={anchorDate.getFullYear()}
-                            events={visibleEvents}
-                            settings={settings}
-                            onJumpToDay={handleJumpToDay}
-                            onSelectEvent={handleSelectEvent}
-                        />
+                        <Suspense fallback={null}>
+                            <YearView
+                                year={anchorDate.getFullYear()}
+                                events={visibleEvents}
+                                settings={settings}
+                                onJumpToDay={handleJumpToDay}
+                                onSelectEvent={handleSelectEvent}
+                            />
+                        </Suspense>
                     )}
                     {viewMode === 'schedule' && (
-                        <ScheduleView
-                            events={scheduleEvents}
-                            settings={settings}
-                            onSelectEvent={handleSelectEvent}
-                            onContextMenuEvent={handleContextMenuEvent}
-                            onOpenOpsConsole={onOpenOpsConsole}
-                        />
+                        <Suspense fallback={null}>
+                            <ScheduleView
+                                events={scheduleEvents}
+                                settings={settings}
+                                onSelectEvent={handleSelectEvent}
+                                onContextMenuEvent={handleContextMenuEvent}
+                                onOpenOpsConsole={onOpenOpsConsole}
+                            />
+                        </Suspense>
                     )}
                 </main>
             </div>
@@ -537,67 +551,71 @@ export const CalendarPage: FC<CalendarPageProps> = ({
                 />
             )}
 
-            {modalState && modalState.mode !== 'quick' && (
-                <ScheduleMeetingModal
-                    initialEvent={modalState.mode === 'edit' ? modalState.event : null}
-                    initialStartAt={defaultCreateRange.startAt}
-                    initialEndAt={defaultCreateRange.endAt}
-                    initialAllDay={modalState.mode === 'create' ? modalState.allDay : undefined}
-                    initialDraft={modalState.mode === 'create' ? modalState.initialDraft : undefined}
-                    events={expandedEvents}
-                    vmrs={vmrs}
-                    endpoints={endpoints}
-                    systemLocations={systemLocations}
-                    settings={settings}
-                    validateConflicts={validateConflicts}
-                    onSave={handleSaveModal}
-                    onClose={() => setModalState(null)}
-                />
-            )}
+            <Suspense fallback={null}>
+                {modalState && modalState.mode !== 'quick' && (
+                    <ScheduleMeetingModal
+                        initialEvent={modalState.mode === 'edit' ? modalState.event : null}
+                        initialStartAt={defaultCreateRange.startAt}
+                        initialEndAt={defaultCreateRange.endAt}
+                        initialAllDay={modalState.mode === 'create' ? modalState.allDay : undefined}
+                        initialDraft={modalState.mode === 'create' ? modalState.initialDraft : undefined}
+                        events={expandedEvents}
+                        vmrs={vmrs}
+                        endpoints={endpoints}
+                        systemLocations={systemLocations}
+                        settings={settings}
+                        validateConflicts={validateConflicts}
+                        onSave={handleSaveModal}
+                        onClose={() => setModalState(null)}
+                    />
+                )}
 
-            {settingsOpen && (
-                <CalendarSettingsModal
-                    settings={settings}
-                    onSave={updateSettings}
-                    onClose={() => setSettingsOpen(false)}
-                />
-            )}
+                {settingsOpen && (
+                    <CalendarSettingsModal
+                        settings={settings}
+                        onSave={updateSettings}
+                        onClose={() => setSettingsOpen(false)}
+                    />
+                )}
 
-            {configVmr && (
-                <VmrConfigModal
-                    vmr={configVmr}
-                    systemLocations={systemLocations}
-                    onSave={updateVmrResource}
-                    onClose={() => setConfigVmr(null)}
-                />
-            )}
+                {configVmr && (
+                    <VmrConfigModal
+                        vmr={configVmr}
+                        systemLocations={systemLocations}
+                        onSave={updateVmrResource}
+                        onClose={() => setConfigVmr(null)}
+                    />
+                )}
 
-            {pendingRecurrence && (
-                <RecurrenceScopeDialog
-                    actionLabel={pendingRecurrence.kind === 'edit' ? 'Sửa' : 'Xóa'}
-                    eventTitle={pendingRecurrence.event.title}
-                    onConfirm={handleConfirmRecurrenceScope}
-                    onCancel={() => setPendingRecurrence(null)}
-                />
-            )}
+                {pendingRecurrence && (
+                    <RecurrenceScopeDialog
+                        actionLabel={pendingRecurrence.kind === 'edit' ? 'Sửa' : 'Xóa'}
+                        eventTitle={pendingRecurrence.event.title}
+                        onConfirm={handleConfirmRecurrenceScope}
+                        onCancel={() => setPendingRecurrence(null)}
+                    />
+                )}
+            </Suspense>
 
             {toast && (
                 <div
-                    role="status"
-                    className={`fixed bottom-4 right-4 z-[70] max-w-md px-3.5 py-2.5 bg-[var(--cal-modal)] border border-[var(--cal-modal-border)] border-l-4 text-[var(--cal-text)] shadow-2xl flex items-center gap-2.5 text-xs ${
+                    role={toast.tone === 'error' ? 'alert' : 'status'}
+                    aria-live={toast.tone === 'error' ? 'assertive' : 'polite'}
+                    aria-atomic="true"
+                    className={`fixed bottom-4 right-4 z-[var(--z-toast)] max-w-md px-3.5 py-2.5 bg-[var(--cal-modal)] border border-[var(--cal-modal-border)] border-l-4 text-[var(--cal-text)] shadow-2xl flex items-center gap-2.5 text-xs ${
                         toast.tone === 'error'
-                            ? 'border-l-rose-500'
+                            ? 'border-l-[var(--status-danger)]'
                             : toast.tone === 'success'
-                              ? 'border-l-emerald-500'
-                              : 'border-l-sky-500'
+                              ? 'border-l-[var(--status-success)]'
+                              : 'border-l-[var(--status-info)]'
                     }`}
                 >
                     {toast.tone === 'error' ? (
-                        <AlertTriangle size={15} className="shrink-0 text-rose-500" />
+                        <AlertTriangle size={15} className="shrink-0 text-[var(--status-danger)]" aria-hidden="true" />
                     ) : toast.tone === 'success' ? (
-                        <CheckCircle2 size={15} className="shrink-0 text-emerald-500" />
+                        <CheckCircle2 size={15} className="shrink-0 text-[var(--status-success)]" aria-hidden="true" />
                     ) : (
-                        <Info size={15} className="shrink-0 text-sky-500" />
+                        <Info size={15} className="shrink-0 text-[var(--status-info)]" aria-hidden="true" />
                     )}
                     <span className="flex-1 font-medium leading-snug">{toast.text}</span>
                     <button

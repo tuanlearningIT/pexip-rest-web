@@ -1,6 +1,7 @@
-import { useEffect, type FC } from 'react';
+import { useRef, type FC } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, X } from 'lucide-react';
+import { useModalA11y } from '@/hooks/useModalA11y';
 import { Z_INDEX } from '@/styles/zIndex';
 
 export interface ConfirmDialogProps {
@@ -20,13 +21,8 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = ({
     onConfirm,
     onCancel,
 }) => {
-    useEffect(() => {
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onCancel();
-        };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [onCancel]);
+    const dialogRef = useRef<HTMLDivElement>(null);
+    useModalA11y(dialogRef, onCancel, true);
 
     return createPortal(
         <div
@@ -38,6 +34,8 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = ({
             onClick={onCancel}
         >
             <div
+                ref={dialogRef}
+                tabIndex={-1}
                 className="ops-panel w-[400px] max-w-[94vw] overflow-hidden"
                 onClick={(e) => e.stopPropagation()}
             >

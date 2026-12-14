@@ -236,7 +236,14 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                                     return (
                                         <tr
                                             key={room.key}
+                                            tabIndex={0}
                                             onClick={() => onOpenRoom(room)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter' || e.key === ' ') {
+                                                    e.preventDefault();
+                                                    onOpenRoom(room);
+                                                }
+                                            }}
                                             className={isSelected ? 'rmx-row--selected' : undefined}
                                             title={`Mở phòng ${room.name} (${room.primaryAlias})`}
                                         >

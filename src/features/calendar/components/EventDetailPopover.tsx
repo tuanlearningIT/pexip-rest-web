@@ -15,6 +15,7 @@ import {
     Users,
     X,
 } from 'lucide-react';
+import { useModalA11y } from '@/hooks/useModalA11y';
 import { buildConnectionDetails } from '@/services/pexipSchedulerApi';
 import type { CalendarSettings, EndpointResource, PexipMeetingEvent } from '@/types/pexipCalendar';
 import { formatTimeLabel } from '@/utils/dateGrid';
@@ -48,6 +49,8 @@ export const EventDetailPopover: FC<EventDetailPopoverProps> = ({
 }) => {
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
     const copyTimerRef = useRef<number | null>(null);
+    const dialogRef = useRef<HTMLDivElement>(null);
+    useModalA11y(dialogRef, onClose, true);
     const holiday = isHolidayEvent(event);
     const conn = buildConnectionDetails(event);
     const bookedEndpoints = endpoints.filter((e) => event.endpointIds.includes(e.id));
@@ -74,14 +77,14 @@ export const EventDetailPopover: FC<EventDetailPopoverProps> = ({
 
     const statusBadge =
         event.status === 'live'
-            ? { text: `LIVE (${event.liveParticipantCount} participants)`, cls: 'bg-rose-600 text-white' }
+            ? { text: `ĐANG DIỄN RA (${event.liveParticipantCount})`, cls: 'ops-badge ops-badge--red' }
             : event.status === 'ready'
-                ? { text: 'Auto-Opened (Ready)', cls: 'bg-amber-500 text-slate-950' }
+                ? { text: 'Đã mở sẵn (Ready)', cls: 'ops-badge ops-badge--amber' }
                 : event.status === 'ended'
-                    ? { text: 'Closed', cls: 'bg-zinc-600 text-zinc-100' }
+                    ? { text: 'Đã kết thúc', cls: 'ops-badge' }
                     : event.status === 'cancelled'
-                        ? { text: 'Cancelled', cls: 'bg-rose-500/20 text-rose-400' }
-                        : { text: 'Scheduled', cls: 'bg-sky-600/20 text-sky-400 border border-sky-500/40' };
+                        ? { text: 'Đã hủy', cls: 'ops-badge ops-badge--red' }
+                        : { text: 'Đã lên lịch', cls: 'ops-badge ops-badge--sky' };
 
     const dateStr = new Date(event.startAt).toLocaleDateString('vi-VN', {
         weekday: 'long',
@@ -101,10 +104,15 @@ export const EventDetailPopover: FC<EventDetailPopoverProps> = ({
     if (holiday) {
         return (
             <div
-                className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+                className="fixed inset-0 z-[var(--z-modal)] bg-[var(--surface-overlay)] flex items-center justify-center p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-label={event.title}
                 onClick={onClose}
             >
                 <div
+                    ref={dialogRef}
+                    tabIndex={-1}
                     className="w-full max-w-[380px] bg-[var(--cal-modal)] border border-[var(--cal-modal-border)] shadow-2xl flex flex-col overflow-hidden"
                     onClick={(e) => e.stopPropagation()}
                 >
@@ -112,7 +120,7 @@ export const EventDetailPopover: FC<EventDetailPopoverProps> = ({
                     <div className="p-4 flex flex-col gap-2.5 text-xs">
                         <div className="flex items-start justify-between gap-2">
                             <div>
-                                <span className="inline-block px-1.5 py-0.5 text-[10px] font-bold bg-emerald-600/20 text-emerald-500 border border-emerald-500/40 mb-1">
+                                <span className="ops-badge ops-badge--emerald mb-1">
                                     Ngày lễ Việt Nam
                                 </span>
                                 <h3 className="m-0 text-base font-bold text-[var(--cal-text)]">
@@ -122,9 +130,10 @@ export const EventDetailPopover: FC<EventDetailPopoverProps> = ({
                             <button
                                 type="button"
                                 onClick={onClose}
+                                aria-label="Đóng chi tiết ngày lễ"
                                 className="w-7 h-7 p-0 inline-flex items-center justify-center border-0 bg-transparent text-[var(--cal-text-muted)] hover:bg-[var(--cal-hover)] cursor-pointer"
                             >
-                                <X size={15} />
+                                <X size={15} aria-hidden="true" />
                             </button>
                         </div>
                         <div className="flex items-center gap-2 text-[var(--cal-text-secondary)]">
@@ -144,10 +153,15 @@ export const EventDetailPopover: FC<EventDetailPopoverProps> = ({
 
     return (
         <div
-            className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+            className="fixed inset-0 z-[var(--z-modal)] bg-[var(--surface-overlay)] flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={event.title}
             onClick={onClose}
         >
             <div
+                ref={dialogRef}
+                tabIndex={-1}
                 className="w-full max-w-[490px] bg-[var(--cal-modal)] border border-[var(--cal-modal-border)] shadow-2xl flex flex-col overflow-hidden"
                 onClick={(e) => e.stopPropagation()}
             >

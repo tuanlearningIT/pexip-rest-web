@@ -6,14 +6,17 @@ import { audit } from '../../application/auditService.ts';
 import type { Auth } from '../../application/auth/authService.ts';
 import { sessionCookie } from '../../application/auth/cookie.ts';
 import type { OpsState } from '../../application/opsState.ts';
+import { config } from '../../config.ts';
 import { recorder } from '../../infra/gateways/recorderClient.ts';
 import type { ApiRouter } from '../router.ts';
 
 function isHttpsRequest(req: http.IncomingMessage): boolean {
-  const proto = req.headers['x-forwarded-proto'];
-  const first = Array.isArray(proto) ? proto[0] : proto;
-  if (typeof first === 'string' && first.split(',')[0].trim().toLowerCase() === 'https') {
-    return true;
+  if (config.security.trustProxy) {
+    const proto = req.headers['x-forwarded-proto'];
+    const first = Array.isArray(proto) ? proto[0] : proto;
+    if (typeof first === 'string' && first.split(',')[0].trim().toLowerCase() === 'https') {
+      return true;
+    }
   }
   return Boolean((req.socket as { encrypted?: boolean } | undefined)?.encrypted);
 }

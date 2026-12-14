@@ -39,20 +39,32 @@ export function readBodyBuffer(req: http.IncomingMessage, limit = 4_000_000, too
   });
 }
 
+export async function readJsonPayload(
+  req: http.IncomingMessage,
+  limit = 4_000_000,
+  tooLargeMessage = 'Dữ liệu gửi lên quá lớn',
+): Promise<unknown> {
+  const buf = await readBodyBuffer(req, limit, tooLargeMessage);
+  if (!buf.length) return {};
+  try {
+    const v = JSON.parse(buf.toString('utf8')) as unknown;
+    if (typeof v !== 'object' || v === null) throw new Error();
+    return v;
+  } catch {
+    throw new HttpBodyError(400, 'JSON không hợp lệ');
+  }
+}
+
 export async function readJsonBody(
   req: http.IncomingMessage,
   limit = 4_000_000,
   tooLargeMessage = 'Dữ liệu gửi lên quá lớn',
 ): Promise<Record<string, unknown>> {
-  const buf = await readBodyBuffer(req, limit, tooLargeMessage);
-  if (!buf.length) return {};
-  try {
-    const v = JSON.parse(buf.toString('utf8')) as unknown;
-    if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new Error();
-    return v as Record<string, unknown>;
-  } catch {
+  const v = await readJsonPayload(req, limit, tooLargeMessage);
+  if (Array.isArray(v)) {
     throw new HttpBodyError(400, 'JSON không hợp lệ');
   }
+  return v as Record<string, unknown>;
 }
 
 export function sendJson(res: http.ServerResponse, status: number, body?: unknown): void {

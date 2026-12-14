@@ -166,6 +166,10 @@ export class Auth {
 
   private fail(key: string) {
     const now = Date.now();
+    if (!this.failures.has(key) && this.failures.size >= 10_000) {
+      const oldestKey = this.failures.keys().next().value;
+      if (oldestKey !== undefined) this.failures.delete(oldestKey);
+    }
     const f = this.failures.get(key) ?? { count: 0, until: 0, lastFailedAt: now };
     f.count++;
     f.lastFailedAt = now;

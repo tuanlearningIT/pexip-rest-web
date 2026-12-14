@@ -2,7 +2,6 @@ import {
     createContext,
     useCallback,
     useContext,
-    useMemo,
     useRef,
     useSyncExternalStore,
 } from 'react';
@@ -58,6 +57,7 @@ export interface OpsAuthContextValue {
     settings: OpsSettings;
     login: (username: string, password: string) => Promise<void>;
     logout: () => Promise<void>;
+    registerBeforeLogout: (fn: () => Promise<void> | void) => () => void;
     setBrandingLocal: (b: BrandingConfig) => void;
 }
 
@@ -221,51 +221,4 @@ export function useNodeParticipantCounts(enabled = true): NodeParticipantCounts 
     }, [enabled, store]);
 
     return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
-}
-
-/** Composite hook tương thích ngược cho các view Admin / Portal. */
-export function useOpsBackend(): OpsBackendContextValue {
-    const auth = useOpsAuth();
-    const infra = useOpsInfra();
-    const alerts = useOpsAlerts();
-    const dir = useOpsDirectory();
-    const store = useOpsRoomStore();
-    const conferences = useSyncExternalStore(
-        store.subscribe,
-        store.getConferences,
-        store.getConferences
-    );
-    const participants = useSyncExternalStore(
-        store.subscribe,
-        store.getParticipants,
-        store.getParticipants
-    );
-
-    const findConferenceByAlias = useCallback(
-        (alias: string) => findConfInList(conferences, alias),
-        [conferences]
-    );
-
-    const getParticipantsForConference = useCallback(
-        (aliasOrId: string) => {
-            const conf = findConfInList(conferences, aliasOrId);
-            if (!conf) return EMPTY_OPS_PARTICIPANTS;
-            return participants.filter((p) => p.conferenceId === conf.id && !p.isControlSession);
-        },
-        [conferences, participants]
-    );
-
-    return useMemo<OpsBackendContextValue>(
-        () => ({
-            ...auth,
-            ...infra,
-            ...alerts,
-            ...dir,
-            conferences,
-            participants,
-            findConferenceByAlias,
-            getParticipantsForConference,
-        }),
-        [alerts, auth, conferences, dir, findConferenceByAlias, getParticipantsForConference, infra, participants]
-    );
 }

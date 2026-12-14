@@ -12,7 +12,7 @@
     "start": "node dist/recorder/src/main.js"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "typescript": "^5.9.0"
+    "@types/node": "^24.19.2",
+    "typescript": "~6.0.3"
   }
 }

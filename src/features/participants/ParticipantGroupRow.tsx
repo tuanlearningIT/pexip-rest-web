@@ -1,4 +1,4 @@
-import { memo, useRef, type FC } from 'react';
+import { memo, useRef, useState, type FC } from 'react';
 import {
     AudioLines,
     Check,
@@ -18,6 +18,7 @@ import {
     VideoOff,
 } from 'lucide-react';
 import type { Role } from '@contracts/cluster';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { QOS_BADGE_STYLES } from '@/constants/qos';
 import { setActiveSlotDrag, SLOT_DRAG_MIME } from '@/constants/dnd';
 import { useSharedSecondClock } from '@/hooks/useSharedSecondClock';
@@ -55,7 +56,7 @@ const QUALITY_DOT_COLORS: Readonly<Record<QosQualityLevel, string>> = {
     terrible: 'var(--status-danger)',
 };
 
-const ICON_ACTION_CLASS = 'ops-btn ops-btn--xs w-[23px] h-[23px] p-0';
+const ICON_ACTION_CLASS = 'ops-btn ops-btn--xs min-w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0';
 
 const DurationCell: FC<{ startTime?: number; paused: boolean }> = memo(({ startTime, paused }) => {
     const nowSec = useSharedSecondClock(!startTime || paused);
@@ -156,6 +157,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                     : 'Đang kết nối (chưa bật đo QoS chi tiết)';
 
         const displayName = p.overlay_text || p.display_name || p.uri || 'Điểm cầu';
+        const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
         const rowClass = isChecked
             ? 'rmx-row--selected'
@@ -326,12 +328,17 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                     : 'ops-btn ops-btn--xs ops-btn--ghost cursor-pointer px-1 py-0 h-5 text-[10px]'
                             }
                             title="Ghim nhanh vào ô trên sân khấu"
+                            aria-label={
+                                slotItem
+                                    ? `Đổi ô ghim cho ${displayName} (hiện tại #${slotItem.slot + 1})`
+                                    : `Ghim ${displayName} vào ô trên sân khấu`
+                            }
                             onClick={(e) => {
                                 e.stopPropagation();
                                 onOpenPinMenu(p.uuid, displayName, e.currentTarget.getBoundingClientRect());
                             }}
                         >
-                            {slotItem ? `#${slotItem.slot + 1}` : <Pin size={10} />}
+                            {slotItem ? `#${slotItem.slot + 1}` : <Pin size={10} aria-hidden="true" />}
                         </button>
                     ) : slotItem ? (
                         <span className="ops-badge ops-badge--sky ops-tabular">
@@ -367,8 +374,9 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                             : ''
                                     }`}
                                     title={isSpotlighted ? 'Bỏ Spotlight' : 'Bật Spotlight'}
+                                    aria-label={isSpotlighted ? `Bỏ Spotlight ${displayName}` : `Bật Spotlight ${displayName}`}
                                 >
-                                    <Star size={11} />
+                                    <Star size={11} aria-hidden="true" />
                                 </button>
                             )}
                             <button
@@ -381,8 +389,9 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                         : ''
                                 }`}
                                 title={isMuted ? 'Đang tắt tiếng — bấm để mở tiếng' : 'Tắt tiếng'}
+                                aria-label={isMuted ? `Mở tiếng ${displayName}` : `Tắt tiếng ${displayName}`}
                             >
-                                {isMuted ? <MicOff size={11} /> : <Mic size={11} />}
+                                {isMuted ? <MicOff size={11} aria-hidden="true" /> : <Mic size={11} aria-hidden="true" />}
                             </button>
                             <button
                                 type="button"
@@ -399,8 +408,9 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                         : ''
                                 }`}
                                 title={isVideoMuted ? 'Đang tắt hình — bấm để mở hình' : 'Tắt hình'}
+                                aria-label={isVideoMuted ? `Mở hình ${displayName}` : `Tắt hình ${displayName}`}
                             >
-                                {isVideoMuted ? <VideoOff size={11} /> : <Video size={11} />}
+                                {isVideoMuted ? <VideoOff size={11} aria-hidden="true" /> : <Video size={11} aria-hidden="true" />}
                             </button>
                             {onToggleRole && (
                                 <button
@@ -411,8 +421,9 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                         isHost ? 'text-[var(--text-accent)]' : 'text-[var(--text-muted)]'
                                     }`}
                                     title={isHost ? 'Chuyển thành Guest' : 'Nâng lên Host'}
+                                    aria-label={isHost ? `Chuyển ${displayName} thành Guest` : `Nâng ${displayName} lên Host`}
                                 >
-                                    <ShieldCheck size={11} />
+                                    <ShieldCheck size={11} aria-hidden="true" />
                                 </button>
                             )}
                             {onCopyUuid && (
@@ -421,24 +432,39 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                     onClick={() => onCopyUuid(p.uuid)}
                                     className={ICON_ACTION_CLASS}
                                     title={isCopied ? 'Đã sao chép UUID' : `Sao chép UUID: ${p.uuid}`}
+                                    aria-label={`Sao chép UUID của ${displayName}`}
                                 >
                                     {isCopied ? (
-                                        <Check size={11} className="text-[var(--badge-emerald-text)]" />
+                                        <Check size={11} className="text-[var(--badge-emerald-text)]" aria-hidden="true" />
                                     ) : (
-                                        <Copy size={11} />
+                                        <Copy size={11} aria-hidden="true" />
                                     )}
                                 </button>
                             )}
                             <button
                                 type="button"
                                 disabled={busy}
-                                onClick={() => onSingleAction([p.uuid], 'disconnect')}
+                                onClick={() => setConfirmDisconnect(true)}
                                 className={`${ICON_ACTION_CLASS} ops-btn--red-soft`}
                                 title="Ngắt kết nối điểm cầu"
+                                aria-label={`Ngắt kết nối ${displayName}`}
                             >
-                                <PhoneOff size={11} />
+                                <PhoneOff size={11} aria-hidden="true" />
                             </button>
                         </div>
+                        {confirmDisconnect && (
+                            <ConfirmDialog
+                                title="Ngắt kết nối điểm cầu"
+                                message={`Bạn có chắc muốn ngắt kết nối "${displayName}" khỏi phòng họp?`}
+                                confirmLabel="Ngắt kết nối"
+                                danger
+                                onConfirm={() => {
+                                    setConfirmDisconnect(false);
+                                    onSingleAction([p.uuid], 'disconnect');
+                                }}
+                                onCancel={() => setConfirmDisconnect(false)}
+                            />
+                        )}
                     </td>
                 )}
             </tr>

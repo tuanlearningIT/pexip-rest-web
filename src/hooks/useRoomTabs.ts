@@ -378,6 +378,12 @@ export function useRoomTabs(storageScope: string | null) {
         }
     }, []);
 
+    const disconnectAllTabs = useCallback(async () => {
+        const handles = Array.from(workspaceRefs.current.values());
+        if (handles.length === 0) return;
+        await Promise.allSettled(handles.map((handle) => handle.disconnectAndRelease()));
+    }, []);
+
     return {
         tabs,
         visibleTabs,
@@ -394,5 +400,6 @@ export function useRoomTabs(storageScope: string | null) {
         handleAddManualTab,
         handleOpenRoomFromDashboard,
         handleCloseTab,
+        disconnectAllTabs,
     };
 }

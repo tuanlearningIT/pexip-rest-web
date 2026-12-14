@@ -41,7 +41,7 @@ transcripts.recover();
 await ua.listen();
 const server = startApi(store, transcripts, live);
 console.log(
-  `[recorder] Sẵn sàng — Public IP: ${config.publicIp}:${config.sipPort} | Token dài ${config.apiToken.length} ký tự (${config.apiToken.slice(0, 4)}…${config.apiToken.slice(-4)})`,
+  `[recorder] Sẵn sàng — Public IP: ${config.publicIp}:${config.sipPort} | API Token: đã cấu hình (${config.apiToken.length} ký tự)`,
 );
 
 let shuttingDown = false;

@@ -43,12 +43,15 @@ export function createWsHub(server: http.Server, auth: Auth, state: OpsState): W
 
   wss.on('connection', (ws, req) => {
     let isAlive = true;
-    ws.on('pong', () => {
+    let missedPings = 0;
+    const markAlive = () => {
       isAlive = true;
-    });
+      missedPings = 0;
+    };
+    ws.on('pong', markAlive);
     ws.on('message', (raw) => {
       const txt = typeof raw === 'string' ? raw : raw.toString('utf8');
-      if (txt === 'pong' || txt.includes('"pong"')) isAlive = true;
+      if (txt === 'pong' || txt.includes('"pong"')) markAlive();
     });
     ws.on('error', () => ws.terminate());
     ws.send(JSON.stringify({ type: 'snapshot', data: state.snapshot() } satisfies ServerEvent));
@@ -60,8 +63,13 @@ export function createWsHub(server: http.Server, auth: Auth, state: OpsState): W
         return;
       }
       if (!isAlive) {
-        ws.terminate();
-        return;
+        missedPings += 1;
+        if (missedPings >= 2) {
+          ws.terminate();
+          return;
+        }
+      } else {
+        missedPings = 0;
       }
       isAlive = false;
       if (ws.readyState === WebSocket.OPEN) {

@@ -1,6 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -159,6 +160,23 @@ async function readRequestBody(req: IncomingMessage, maxBytes = 2 * 1024 * 1024)
     return Buffer.concat(chunks);
 }
 
+function isSafeDevOrigin(req: IncomingMessage): boolean {
+    const method = (req.method || 'GET').toUpperCase();
+    if (method === 'GET' || method === 'HEAD') return true;
+    const hostHeader = (req.headers.host ?? '').toLowerCase();
+    const fetchSite = String(req.headers['sec-fetch-site'] ?? '').toLowerCase();
+    if (fetchSite === 'cross-site') return false;
+    const source = String(req.headers.origin ?? req.headers.referer ?? '').trim();
+    if (!source) return true;
+    if (source.toLowerCase() === 'null') return false;
+    try {
+        const parsed = new URL(source);
+        return Boolean(hostHeader && parsed.host.toLowerCase() === hostHeader);
+    } catch {
+        return false;
+    }
+}
+
 function pexipDevProxyPlugin(): Plugin {
     // Scoped agent chỉ áp dụng cho proxy Pexip nội bộ (không tắt TLS toàn tiến trình Node)
     const pexipDevAgent = new https.Agent({ rejectUnauthorized: false, keepAlive: true });
@@ -166,12 +184,12 @@ function pexipDevProxyPlugin(): Plugin {
     return {
         name: 'pexip-dev-proxy',
         configureServer(server) {
-            // Endpoint kiểm tra nhanh TCP port 443 tới cụm node Pexip (timeout 2.5s song song)
+            // Endpoint kiểm tra nhanh TCP port 443/8443/80 tới cụm node Pexip (timeout 2.5s song song)
             server.middlewares.use('/pexip-health', (req, res) => {
                 const parsedUrl = new URL(req.url ?? '/', 'http://localhost');
                 const hostsParam = parsedUrl.searchParams.get('hosts') ?? '';
                 const portParam = parseInt(parsedUrl.searchParams.get('port') ?? '443', 10);
-                const port = Number.isFinite(portParam) && portParam > 0 && portParam <= 65535 ? portParam : 443;
+                const port = ALLOWED_DEV_PROXY_PORTS.has(String(portParam)) ? portParam : 443;
                 const hosts = Array.from(
                     new Set(
                         hostsParam
@@ -179,7 +197,7 @@ function pexipDevProxyPlugin(): Plugin {
                             .map((h) => h.trim())
                             .filter((h) => /^[a-zA-Z0-9._-]+$/.test(h) && isAllowedDevProxyHost(h))
                     )
-                );
+                ).slice(0, 32);
 
                 void (async () => {
                     const results = await Promise.all(hosts.map((host) => probeTcpPort(host, port, 2500)));
@@ -196,6 +214,12 @@ function pexipDevProxyPlugin(): Plugin {
             });
 
             server.middlewares.use('/pexip-proxy', (req, res, next) => {
+                if (!isSafeDevOrigin(req)) {
+                    res.statusCode = 403;
+                    res.setHeader('Content-Type', 'application/json');
+                    res.end(JSON.stringify({ status: 'error', message: 'Origin không được phép' }));
+                    return;
+                }
                 const match = (req.url ?? '').match(/^\/([^/]+)(\/.*)$/);
                 if (!match) {
                     next();
@@ -219,7 +243,25 @@ function pexipDevProxyPlugin(): Plugin {
                     return;
                 }
 
-                const targetPath = match[2];
+                const rawTarget = match[2];
+                const qIdx = rawTarget.indexOf('?');
+                const rawPath = qIdx >= 0 ? rawTarget.slice(0, qIdx) : rawTarget;
+                const queryPart = qIdx >= 0 ? rawTarget.slice(qIdx) : '';
+                if (rawPath.includes('\\') || /%2e|%2f|%5c/i.test(rawPath) || rawPath.split('/').includes('..')) {
+                    res.statusCode = 400;
+                    res.setHeader('Content-Type', 'application/json');
+                    res.end(JSON.stringify({ status: 'error', message: 'Đường dẫn proxy không hợp lệ' }));
+                    return;
+                }
+                const normalizedPath = path.posix.normalize(rawPath);
+                if (!normalizedPath.startsWith('/api/client/v2/') && !normalizedPath.startsWith('/api/admin/')) {
+                    res.statusCode = 403;
+                    res.setHeader('Content-Type', 'application/json');
+                    res.end(JSON.stringify({ status: 'error', message: 'Chỉ cho phép chuyển tiếp Pexip Client API v2 hoặc Admin API' }));
+                    return;
+                }
+
+                const targetPath = `${normalizedPath}${queryPart}`;
                 const targetUrl = `https://${decodedHost}${targetPath}`;
                 const method = (req.method || 'GET').toUpperCase();
                 const isSseRequest =
@@ -372,10 +414,11 @@ function pexipDevProxyPlugin(): Plugin {
 }
 
 const BACKEND_TARGET = process.env.VITE_BACKEND_URL || 'http://127.0.0.1:4000';
+const IS_UNIFIED_BACKEND = process.env.PEXIP_UNIFIED_BACKEND === '1';
 
 // https://vite.dev/config/
 export default defineConfig({
-    plugins: [tailwindcss(), react(), pexipDevProxyPlugin()],
+    plugins: IS_UNIFIED_BACKEND ? [tailwindcss(), react()] : [tailwindcss(), react(), pexipDevProxyPlugin()],
     resolve: {
         alias: {
             '@': fileURLToPath(new URL('./src', import.meta.url)),

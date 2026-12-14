@@ -58,6 +58,10 @@ export function audit(e: Omit<AuditEntry, 'time'>) {
     });
 }
 
+export function flushAudit(): Promise<void> {
+  return writeQueue;
+}
+
 export interface AuditQuery {
   from?: number;
   to?: number;

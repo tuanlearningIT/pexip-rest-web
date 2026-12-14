@@ -406,7 +406,11 @@ export const RecordingsView: FC = () => {
             </div>
 
             {error && (
-                <div className="px-3 py-2 bg-[var(--badge-red-bg)] border border-[var(--badge-red-border)] text-[var(--badge-red-text)] text-[length:var(--text-sm)]">
+                <div
+                    role="alert"
+                    aria-live="assertive"
+                    className="px-3 py-2 bg-[var(--badge-red-bg)] border border-[var(--badge-red-border)] text-[var(--badge-red-text)] text-[length:var(--text-sm)]"
+                >
                     {error}
                 </div>
             )}
@@ -650,8 +654,9 @@ export const RecordingsView: FC = () => {
                                                     onClick={() => void handleDelete(rec)}
                                                     className="ops-btn ops-btn--xs ops-btn--red-soft"
                                                     title="Xóa bản ghi"
+                                                    aria-label={`Xóa bản ghi ${rec.title || rec.conferenceName || rec.id}`}
                                                 >
-                                                    <Trash2 size={11} />
+                                                    <Trash2 size={11} aria-hidden="true" />
                                                 </button>
                                             )}
                                         </div>

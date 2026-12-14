@@ -154,6 +154,7 @@ export class RecordingOrchestrator {
       ctl.watchdog = setTimeout(() => {
         if (!ctl.connected && !ctl.stopping) this.recorderDropped(ctl, 'Pexip không kết nối được tới máy chủ Recording');
       }, 45_000);
+      ctl.watchdog.unref();
     }
   }
 
@@ -179,6 +180,7 @@ export class RecordingOrchestrator {
     ctl.redialTimer = setTimeout(() => {
       this.dialRecorder(ctl).catch((e) => this.recorderDropped(ctl, (e as Error).message));
     }, 5000);
+    ctl.redialTimer.unref();
   }
 
   async finishRecorder(sessionId: string, reason: string, currentLayout?: string) {
@@ -200,7 +202,7 @@ export class RecordingOrchestrator {
     if (samples?.length) {
       await recorder.saveSpeakers(sessionId, samples).catch(() => {});
     }
-    void recorder.stopSession(sessionId).catch((e) => this.emitter.alert('error', `Recorder: ${(e as Error).message}`));
+    await recorder.stopSession(sessionId).catch((e) => this.emitter.alert('error', `Recorder: ${(e as Error).message}`));
     if (c && rec?.participantId && this.store.live.has(rec.participantId)) {
       const pid = rec.participantId;
       const t = setTimeout(() => {

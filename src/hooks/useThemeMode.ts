@@ -21,7 +21,10 @@ export function useThemeMode() {
         document.documentElement.setAttribute('data-theme', theme);
         const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
         if (metaTheme) {
-            metaTheme.content = theme === 'dark' ? '#080c14' : '#eef2f6';
+            const surfaceBase = getComputedStyle(document.documentElement)
+                .getPropertyValue('--surface-base')
+                .trim();
+            if (surfaceBase) metaTheme.content = surfaceBase;
         }
         try {
             window.localStorage.setItem(THEME_STORAGE_KEY, theme);

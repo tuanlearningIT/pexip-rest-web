@@ -105,6 +105,10 @@ export class OpsState {
       endParticipant: (p) => this.sync.endParticipant(p),
       startRecording: (id, by, layout) => this.recording.startRecording(id, by, layout),
       stopRecording: (id, layout) => this.recording.stopRecording(id, layout),
+      onConferenceEnded: (conferenceId) => {
+        this.captions.cleanupConference(conferenceId);
+        this.recording.cleanupConference(conferenceId);
+      },
     });
 
     this.query = new ClusterQueryService(repo, this.store, () => this.sync.refresh());
@@ -130,6 +134,15 @@ export class OpsState {
   nodeForConference(c?: Conference) { return this.store.nodeForConference(c); }
   control(c: Conference) { return this.controlSvc.control(c); }
   noteProxyLayoutChange(alias: string, layout: string) { return this.controlSvc.noteProxyLayoutChange(alias, layout); }
+  noteOperatorSessionOpened(confAlias: string, token: string, participantUuid: string) {
+    return this.controlSvc.noteOperatorSessionOpened(confAlias, token, participantUuid);
+  }
+  noteOperatorSessionRefreshed(confAlias: string, oldToken: string, newToken: string) {
+    return this.controlSvc.noteOperatorSessionRefreshed(confAlias, oldToken, newToken);
+  }
+  noteOperatorSessionReleased(confAlias: string, releasedToken?: string) {
+    return this.controlSvc.noteOperatorSessionReleased(confAlias, releasedToken);
+  }
   isAllowedProxyNode(host: string, allowFallback = true): boolean {
     return isAllowedProxyNode({
       host,

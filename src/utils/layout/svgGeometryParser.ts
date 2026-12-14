@@ -17,6 +17,10 @@ interface AffineMatrix {
 }
 
 const IDENTITY_MATRIX: AffineMatrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+const RECT_X_RE = /\sx=['"]([^'"]+)['"]/;
+const RECT_Y_RE = /\sy=['"]([^'"]+)['"]/;
+const RECT_W_RE = /\swidth=['"]([^'"]+)['"]/;
+const RECT_H_RE = /\sheight=['"]([^'"]+)['"]/;
 
 // Thứ tự slot chuẩn của Pexip MCU cho layout 1:33 (7 cột x 6 hàng, ô chính ở r=0..2, c=2..4)
 const PEXIP_1_33_GRID_ORDER: ReadonlyArray<readonly [number, number]> = [
@@ -349,15 +353,15 @@ export function parseSvgGeometry(svgXml?: string, layoutName?: string): LayoutGe
     let match: RegExpExecArray | null;
     while ((match = rectRegex.exec(svgXml)) !== null) {
         const attrs = ` ${match[1] ?? ''}`;
-        const getAttr = (name: string): number => {
-            const m = attrs.match(new RegExp(`\\s${name}=['"]([^'"]+)['"]`));
-            return m?.[1] ? parseFloat(m[1]) : 0;
-        };
+        const rx = RECT_X_RE.exec(attrs);
+        const ry = RECT_Y_RE.exec(attrs);
+        const rw = RECT_W_RE.exec(attrs);
+        const rh = RECT_H_RE.exec(attrs);
         rawRects.push({
-            x: getAttr('x'),
-            y: getAttr('y'),
-            width: getAttr('width'),
-            height: getAttr('height'),
+            x: rx?.[1] ? parseFloat(rx[1]) : 0,
+            y: ry?.[1] ? parseFloat(ry[1]) : 0,
+            width: rw?.[1] ? parseFloat(rw[1]) : 0,
+            height: rh?.[1] ? parseFloat(rh[1]) : 0,
         });
     }
 

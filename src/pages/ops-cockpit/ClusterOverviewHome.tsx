@@ -180,7 +180,7 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                             <span className="text-[22px] font-bold leading-tight text-[var(--text-primary)]">
                                 {liveParticipants}
                             </span>
-                            {licenseMax > 0 && (
+                            {backendOnline && (
                                 <span className="text-xs font-medium text-[var(--text-dim)]">
                                     / {licenseMax} cổng
                                 </span>

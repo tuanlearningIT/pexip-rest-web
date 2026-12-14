@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type FC, type ReactNode } from 'react';
+import { lazy, Suspense, useRef, type FC, type ReactNode } from 'react';
 import {
     BookUser,
     CalendarClock,
@@ -13,6 +13,7 @@ import {
     X,
 } from 'lucide-react';
 import { useOpsAuth } from '@/context/OpsBackendContext';
+import { useModalA11y } from '@/hooks/useModalA11y';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { AdminModuleKey } from '@/types/pexip';
 
@@ -132,14 +133,8 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
     onClose,
 }) => {
     const { hasPerm } = useOpsAuth();
-
-    useEffect(() => {
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onClose();
-        };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [onClose]);
+    const dialogRef = useRef<HTMLDivElement>(null);
+    useModalA11y(dialogRef, onClose, moduleKey !== 'settings');
 
     if (moduleKey === 'settings') {
         return (
@@ -157,9 +152,14 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
         <div
             className="ops-modal-overlay"
             style={{ zIndex: Z_INDEX.modal }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Trung tâm Quản trị"
             onClick={onClose}
         >
             <div
+                ref={dialogRef}
+                tabIndex={-1}
                 className="ops-panel ops-admin-window shadow-[var(--shadow-popover)]"
                 data-testid="admin-modal"
                 onClick={(e) => e.stopPropagation()}
