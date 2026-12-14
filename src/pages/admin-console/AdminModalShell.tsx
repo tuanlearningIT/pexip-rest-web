@@ -155,7 +155,6 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Trung tâm Quản trị"
-            onClick={onClose}
         >
             <div
                 ref={dialogRef}

@@ -58,7 +58,6 @@ export const ChangePasswordModal: FC<ChangePasswordModalProps> = ({ onClose }) =
             role="dialog"
             aria-modal="true"
             aria-label="Đổi mật khẩu"
-            onClick={onClose}
         >
             <form
                 onSubmit={(e) => void handleSubmit(e)}

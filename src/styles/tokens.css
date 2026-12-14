@@ -83,7 +83,7 @@
   --surface-video: #000000;
   --text-on-media: #e2e8f0;
   --text-on-media-muted: #94a3b8;
-  --surface-overlay: rgba(2, 6, 23, 0.72);
+  --surface-overlay: transparent;
   --login-scrim-inner: rgba(8, 12, 20, 0.34);
   --login-scrim-outer: rgba(8, 12, 20, 0.68);
   --status-fg: #ffffff;
@@ -384,8 +384,10 @@
   --scrollbar-thumb-hover: rgba(100, 116, 139, 0.55);
 }
 
-/* --- Operations Cockpit: Crisp Square 0px Geometry (LoginScreen keeps soft radii) --- */
-.ops-cockpit-shell {
+/* --- Operations Cockpit, Modals & Popovers: Crisp Square 0px Geometry (LoginScreen keeps soft radii) --- */
+.ops-cockpit-shell,
+.ops-modal-overlay,
+.ops-popover {
   --radius-xs: 0px;
   --radius-sm: 0px;
   --radius-md: 0px;

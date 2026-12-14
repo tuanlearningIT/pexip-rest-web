@@ -51,7 +51,6 @@ const DevStudioModalComponent: FC<DevStudioModalProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={`Dev Studio — ${roomTitle}`}
-            onClick={onClose}
         >
             <div
                 className="ops-panel w-full max-w-[1280px] flex flex-col overflow-hidden shadow-[var(--shadow-popover)]"

@@ -34,7 +34,6 @@ export const CalendarSettingsModal: FC<CalendarSettingsModalProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Cấu hình Pexip Calendar"
-            onClick={onClose}
         >
             <div
                 ref={dialogRef}

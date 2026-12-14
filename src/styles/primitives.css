@@ -474,6 +474,10 @@
   padding: var(--space-4);
 }
 
+.ops-modal-overlay > .ops-panel {
+  box-shadow: var(--shadow-popover);
+}
+
 .ops-error-box {
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);

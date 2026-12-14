@@ -48,7 +48,6 @@ export const SettingsModal: FC<SettingsModalProps> = ({ onClose }) => {
             role="dialog"
             aria-modal="true"
             aria-label="Cài đặt Vận hành"
-            onClick={onClose}
         >
             <div
                 className="ops-panel w-full max-w-[440px] overflow-y-auto p-4 flex flex-col gap-3"

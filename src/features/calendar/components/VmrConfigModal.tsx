@@ -56,7 +56,6 @@ export const VmrConfigModal: FC<VmrConfigModalProps> = ({ vmr, systemLocations, 
             role="dialog"
             aria-modal="true"
             aria-label={`Cấu hình VMR ${vmr.alias}`}
-            onClick={onClose}
         >
             <div
                 ref={dialogRef}

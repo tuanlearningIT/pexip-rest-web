@@ -257,7 +257,6 @@ export const ScheduleMeetingModal: FC<ScheduleMeetingModalProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={initialEvent ? 'Chỉnh sửa Lịch họp Pexip' : 'Tạo Lịch họp Pexip'}
-            onClick={onClose}
         >
             <form
                 ref={dialogRef}

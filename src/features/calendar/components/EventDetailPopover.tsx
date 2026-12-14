@@ -108,7 +108,6 @@ export const EventDetailPopover: FC<EventDetailPopoverProps> = ({
                 role="dialog"
                 aria-modal="true"
                 aria-label={event.title}
-                onClick={onClose}
             >
                 <div
                     ref={dialogRef}
@@ -157,7 +156,6 @@ export const EventDetailPopover: FC<EventDetailPopoverProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={event.title}
-            onClick={onClose}
         >
             <div
                 ref={dialogRef}

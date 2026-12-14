@@ -362,7 +362,6 @@ export const UsersView: FC = () => {
                         role="dialog"
                         aria-modal="true"
                         aria-label="Đặt lại mật khẩu"
-                        onClick={() => !resetBusy && setResetTarget(null)}
                     >
                         <div
                             className="ops-panel w-[380px] max-w-[94vw] overflow-hidden"

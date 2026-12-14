@@ -96,7 +96,7 @@ export const ConnectionForm: FC<ConnectionFormProps> = memo(
                         disabled={loading}
                     >
                         <LogIn size={13} />
-                        {loading ? 'Đang kết nối...' : '1. Kết nối (request_token)'}
+                        {loading ? 'Đang kết nối...' : 'Kết nối'}
                     </button>
                 ) : (
                     <>

@@ -164,7 +164,6 @@ export const InviteDialog: FC<InviteDialogProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={`Mời điểm cầu vào phòng ${conferenceAlias}`}
-            onClick={onClose}
         >
             <div
                 className="ops-panel w-full max-w-[740px] overflow-y-auto p-4 flex flex-col gap-3"

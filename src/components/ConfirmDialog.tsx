@@ -31,7 +31,6 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={title}
-            onClick={onCancel}
         >
             <div
                 ref={dialogRef}
