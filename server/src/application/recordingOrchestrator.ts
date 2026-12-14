@@ -12,6 +12,10 @@ import { mgmt } from '../infra/pexip/mgmt.ts';
 import { recorder } from '../infra/gateways/recorderClient.ts';
 import { wowza } from '../infra/gateways/wowzaClient.ts';
 import { audit } from './auditService.ts';
+import {
+  notifyFinalizedRecording,
+  notifyTranscriptStateEvent,
+} from './recordingEventNotifier.ts';
 
 interface RecCtl {
   sessionId: string;
@@ -349,45 +353,13 @@ export class RecordingOrchestrator {
       case 'call_ended':
         if (ctl && !ctl.stopping) this.recorderDropped(ctl, e.reason);
         break;
-      case 'finalized': {
+      case 'finalized':
         if (ctl) void this.finishRecorder(e.sessionId, 'recorder tự dừng');
-        const r = e.recording;
-        const mins = Math.round(r.durationSec / 60);
-        this.emitter.alert(
-          r.state === 'error' ? 'error' : 'info',
-          `Đã lưu bản ghi "${r.title}" (${mins} phút${r.hasSlides ? ', có trình chiếu riêng' : ''})${r.error ? ` — ${r.error}` : ''}`,
-        );
-        audit({ user: 'system', action: 'recording.saved', target: r.id, detail: `${r.conferenceName}, ${r.durationSec}s, ${r.segments.length} đoạn` });
+        notifyFinalizedRecording(this.emitter, e);
         break;
-      }
-      case 'transcript_state': {
-        // Chỉ báo khi xong / lỗi — tiến độ được giao diện đọc trực tiếp từ danh sách bản ghi.
-        const t = e.transcript;
-        const s = e.summary;
-        const key = `${e.sessionId}:${t.state}:${s?.state ?? ''}`;
-        if (this.lastTranscriptNotice.get(e.sessionId) === key) break;
-        this.lastTranscriptNotice.set(e.sessionId, key);
-        if (t.state === 'error') {
-          this.emitter.alert('error', `Không tạo được transcript "${e.title}": ${t.error ?? ''}`);
-          audit({ user: 'system', action: 'recording.transcript_failed', target: e.sessionId, detail: t.error ?? '' });
-        } else if (t.state === 'done' && (!s || s.state === 'pending' || s.state === 'running')) {
-          if (t.progress === 100 && s?.state !== 'running') {
-            this.emitter.alert('info', `Đã có transcript "${e.title}" (${t.cues ?? 0} câu)${s?.state === 'pending' ? ' — đang tóm tắt…' : ''}`);
-            audit({ user: 'system', action: 'recording.transcribed', target: e.sessionId, detail: `${t.cues ?? 0} câu, ${t.engine ?? ''}` });
-          }
-        } else if (t.state === 'done' && s?.state === 'done') {
-          this.emitter.alert('info', `Đã tóm tắt cuộc họp "${e.title}"`);
-          audit({ user: 'system', action: 'recording.summarized', target: e.sessionId, detail: s.engine ?? '' });
-        } else if (t.state === 'done' && s?.state === 'error') {
-          this.emitter.alert('warning', `Không tóm tắt được "${e.title}": ${s.error ?? ''}`);
-          audit({ user: 'system', action: 'recording.summary_failed', target: e.sessionId, detail: s.error ?? '' });
-        } else if (t.state === 'done' && (!s || s.state === 'disabled')) {
-          this.emitter.alert('info', `Đã có transcript "${e.title}" (${t.cues ?? 0} câu)`);
-          audit({ user: 'system', action: 'recording.transcribed', target: e.sessionId, detail: `${t.cues ?? 0} câu, ${t.engine ?? ''}` });
-        }
-        if (this.lastTranscriptNotice.size > 500) this.lastTranscriptNotice.clear();
+      case 'transcript_state':
+        notifyTranscriptStateEvent(this.emitter, this.lastTranscriptNotice, e);
         break;
-      }
       case 'error':
         this.emitter.alert('error', `Recorder: ${e.message}`, c ? { conferenceId: c.id } : {});
         break;

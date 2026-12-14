@@ -1,7 +1,7 @@
 // Dịch vụ điều khiển cuộc họp & điểm cầu: Dial, Invite, Disconnect, Reconnect, Transfer, Mute, Role, Lock, End, Template.
 
 import type { Conference, DialTarget, OpsParticipant, Role } from '../../../shared/cluster.ts';
-import { CONTROL_CALL_TAG, GUEST_GROUP_ID, isSameEndpointAlias, PEXIP_OPS_CALL_TAG } from '../../../shared/constants.ts';
+import { GUEST_GROUP_ID, isSameEndpointAlias, PEXIP_OPS_CALL_TAG } from '../../../shared/constants.ts';
 import type { ClusterRuntimeStore } from '../domain/clusterStore.ts';
 import type { DiffEmitter } from '../domain/diffEmitter.ts';
 import { OpsError } from '../domain/errors.ts';
@@ -9,6 +9,7 @@ import type { OpsRepository } from '../domain/ports.ts';
 import type { ControlSessions } from '../infra/pexip/clientApi.ts';
 import { HttpError } from '../infra/pexip/https.ts';
 import { mgmt } from '../infra/pexip/mgmt.ts';
+import { dropControlSessionForConference } from './controlSessionHelper.ts';
 
 export interface ConferenceControlDeps {
   refresh: () => Promise<void>;
@@ -83,25 +84,17 @@ export class ConferenceControlService {
 
   async dropControlForConference(idOrAlias: string): Promise<void> {
     const c = this.store.findConference(idOrAlias);
-    const drops: Array<Promise<boolean>> = [this.sessions.dropByAlias(idOrAlias)];
-    if (c) {
-      drops.push(
-        this.sessions.drop(c.id),
-        this.sessions.dropByAlias(c.alias),
-        this.sessions.dropByAlias(c.name),
-      );
+    if (!c) {
+      await this.sessions.dropByAlias(idOrAlias);
+      return;
     }
-    const results = await Promise.all(drops);
-    if (!results.some(Boolean) && c) {
-      let disconnectedAny = false;
-      for (const p of this.store.livePex.values()) {
-        if (p.conference === c.name && p.call_tag?.trim().toLowerCase() === CONTROL_CALL_TAG) {
-          await mgmt.command('participant/disconnect', { participant_id: p.id }).catch(() => {});
-          disconnectedAny = true;
-        }
-      }
-      if (disconnectedAny) this.deps.refreshSoon(300);
-    }
+    const disconnectedAny = await dropControlSessionForConference(
+      this.sessions,
+      this.store.livePex.values(),
+      c,
+      idOrAlias,
+    );
+    if (disconnectedAny) this.deps.refreshSoon(300);
   }
 
   async noteOperatorSessionReleased(confAlias: string, releasedToken?: string): Promise<void> {

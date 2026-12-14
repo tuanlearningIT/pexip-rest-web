@@ -2,52 +2,18 @@
 // Hỗ trợ RECORDER_PUBLIC_IP=auto (tự nhận diện IPv4 LAN thật của từng máy)
 // và BACKEND_EVENTS_URL=auto (tự trỏ về http://127.0.0.1:<BACKEND_PORT>/api/recorder/events).
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { availableParallelism } from 'node:os';
-import { fileURLToPath } from 'node:url';
-import { env as readEnv, envBool } from '../../shared/node/env.ts';
+import {
+  env as readEnv,
+  envBool,
+  loadEnvFileIfExists,
+  resolveRepoRoot,
+} from '../../shared/node/env.ts';
 import { detectLocalIpv4 } from '../../shared/node/net.ts';
 
-function resolveRepoRoot(): string {
-  let dir = dirname(fileURLToPath(import.meta.url));
-  for (let i = 0; i < 6; i++) {
-    if (existsSync(resolve(dir, 'index.html')) && existsSync(resolve(dir, 'package.json'))) {
-      return dir;
-    }
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  return process.cwd();
-}
-
-const repoRoot = resolveRepoRoot();
-
-function loadEnvFileIfExists(filePath: string): void {
-  if (!existsSync(filePath)) return;
-  try {
-    const content = readFileSync(filePath, 'utf8');
-    for (const rawLine of content.split(/\r?\n/)) {
-      const line = rawLine.trim();
-      if (!line || line.startsWith('#')) continue;
-      const eq = line.indexOf('=');
-      if (eq <= 0) continue;
-      const key = line.slice(0, eq).trim().replace(/^export\s+/, '');
-      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
-      if (process.env[key] !== undefined && process.env[key] !== '') continue;
-      let val = line.slice(eq + 1).trim();
-      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-        val = val.slice(1, -1);
-      } else {
-        val = val.replace(/\s+#.*$/, '').trim();
-      }
-      if (val !== '') process.env[key] = val;
-    }
-  } catch {
-    // Bỏ qua lỗi đọc tệp .env cục bộ
-  }
-}
+const repoRoot = resolveRepoRoot(import.meta.url);
 
 loadEnvFileIfExists(resolve(repoRoot, 'recorder/.env'));
 loadEnvFileIfExists(resolve(repoRoot, '.env'));

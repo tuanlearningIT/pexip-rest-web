@@ -3,7 +3,6 @@
 import type { Conference, OpsParticipant, ServerEvent, Snapshot } from '../../../shared/cluster.ts';
 import {
   addAliasToIndex,
-  CONTROL_CALL_TAG,
   createAliasIndex,
   isInternalCallTag,
   matchesAliasIndex,
@@ -13,6 +12,7 @@ import {
 import { config, detectLocalIpv4 } from '../config.ts';
 import { DEVICES_GROUP, PLATFORM_ID, type ClusterRuntimeStore } from '../domain/clusterStore.ts';
 import type { DiffEmitter } from '../domain/diffEmitter.ts';
+import { dropControlSessionForConference } from './controlSessionHelper.ts';
 import {
   layoutFromHostView,
   mapDevice,
@@ -353,20 +353,7 @@ export class ClusterSyncService {
       if (!nextOperatorsByConf.has(confId)) {
         const conf = nextConfs.get(confId);
         if (conf) {
-          void (async () => {
-            const dropped = await Promise.all([
-              this.sessions.drop(conf.id),
-              this.sessions.dropByAlias(conf.alias),
-              this.sessions.dropByAlias(conf.name),
-            ]);
-            if (!dropped.some(Boolean)) {
-              for (const nextP of nextPex.values()) {
-                if (nextP.conference === conf.name && nextP.call_tag?.trim().toLowerCase() === CONTROL_CALL_TAG) {
-                  await mgmt.command('participant/disconnect', { participant_id: nextP.id }).catch(() => {});
-                }
-              }
-            }
-          })();
+          void dropControlSessionForConference(this.sessions, nextPex.values(), conf);
         }
       }
     }

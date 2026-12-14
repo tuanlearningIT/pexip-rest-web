@@ -1,3 +1,4 @@
+import type { RecordingInfo } from '@contracts/recording';
 import { formatDuration as baseFormatDuration } from '@/utils/formatters';
 
 export function formatBytes(bytes: number): string {
@@ -9,4 +10,13 @@ export function formatBytes(bytes: number): string {
 
 export function formatDuration(sec: number): string {
     return baseFormatDuration(sec, { round: true, padHours: false });
+}
+
+export function isRecordingWorking(r: RecordingInfo): boolean {
+    return (
+        r.transcript?.state === 'pending' ||
+        r.transcript?.state === 'running' ||
+        r.summary?.state === 'pending' ||
+        r.summary?.state === 'running'
+    );
 }

@@ -1,56 +1,17 @@
 // Cấu hình backend đọc từ biến môi trường (node --env-file=.env).
 // Hỗ trợ RECORDER_URL=auto (127.0.0.1) hoặc RECORDER_URL=auto-lan (tự nhận diện IP LAN của máy hiện tại).
 
-import { existsSync, readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { env as readEnv, envBool } from '../../shared/node/env.ts';
+import { resolve } from 'node:path';
+import {
+  env as readEnv,
+  envBool,
+  loadEnvFileIfExists,
+  resolveRepoRoot,
+} from '../../shared/node/env.ts';
 import { detectLocalIpv4 } from '../../shared/node/net.ts';
 
-function resolveRepoRoot(): string {
-  let dir = dirname(fileURLToPath(import.meta.url));
-  for (let i = 0; i < 6; i++) {
-    if (existsSync(resolve(dir, 'index.html')) && existsSync(resolve(dir, 'package.json'))) {
-      return dir;
-    }
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  return process.cwd();
-}
-
-const repoRoot = resolveRepoRoot();
-
-/** Nạp tệp .env nếu tồn tại mà KHÔNG ghi đè các biến môi trường đã đặt sẵn (như PORT). */
-function loadEnvFileIfExists(filePath: string): void {
-  if (!existsSync(filePath)) return;
-  try {
-    const content = readFileSync(filePath, 'utf8');
-    for (const rawLine of content.split(/\r?\n/)) {
-      const line = rawLine.trim();
-      if (!line || line.startsWith('#')) continue;
-      const eq = line.indexOf('=');
-      if (eq <= 0) continue;
-      const key = line.slice(0, eq).trim().replace(/^export\s+/, '');
-      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
-      if (process.env[key] !== undefined && process.env[key] !== '') continue;
-      let val = line.slice(eq + 1).trim();
-      if (
-        (val.startsWith('"') && val.endsWith('"')) ||
-        (val.startsWith("'") && val.endsWith("'"))
-      ) {
-        val = val.slice(1, -1);
-      } else {
-        val = val.replace(/\s+#.*$/, '').trim();
-      }
-      if (val !== '') process.env[key] = val;
-    }
-  } catch {
-    // Bỏ qua lỗi đọc tệp .env cục bộ
-  }
-}
+const repoRoot = resolveRepoRoot(import.meta.url);
 
 loadEnvFileIfExists(resolve(repoRoot, 'server/.env'));
 loadEnvFileIfExists(resolve(repoRoot, '.env'));
