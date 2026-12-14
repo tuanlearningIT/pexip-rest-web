@@ -1,6 +1,7 @@
 import { memo, type FC, type RefObject } from 'react';
 import { Loader2, RotateCw, Search, X } from 'lucide-react';
 import type { OpsParticipant, Role } from '@contracts/cluster';
+import type { ParticipantSelectionFlags } from '@/components/context-menu/contextMenuActions';
 import type {
     BatchParticipantAction,
     BatchProgressState,
@@ -19,6 +20,7 @@ interface ParticipantTableToolbarProps {
     canControl: boolean;
     busy: boolean;
     validSelectedUuids: string[];
+    selectionFlags?: ParticipantSelectionFlags;
     hasSelection: boolean;
     quickStats: ParticipantQuickStats;
     counts: ParticipantCounts;
@@ -42,6 +44,7 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
     canControl,
     busy,
     validSelectedUuids,
+    selectionFlags,
     hasSelection,
     quickStats,
     counts,
@@ -82,6 +85,7 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
                     <BatchActionsBar
                         busy={busy}
                         selectedUuids={validSelectedUuids}
+                        selectionFlags={selectionFlags}
                         filteredCount={quickStats.filteredCount}
                         guestCount={quickStats.guests}
                         hostCount={quickStats.hosts}

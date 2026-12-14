@@ -530,6 +530,8 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                             onReconnectParticipants: dialing.handleReconnectParticipants,
                             onRemoveKeptParticipants: dialing.handleRemoveKeptParticipants,
                             onSetRoleParticipants: dialing.handleSetRoleParticipants,
+                            onOpenInvite: handleOpenInvite,
+                            onGrantFloor: commands.handleGrantFloor,
                             onSetBanner: commands.handleSetBanner,
                             onSetClock: commands.handleSetClock,
                             onGetClock: commands.handleGetClock,

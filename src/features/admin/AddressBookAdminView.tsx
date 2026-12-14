@@ -1,7 +1,11 @@
-import { useState, type FC } from 'react';
-import { FolderPlus, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useMemo, useRef, useState, type FC } from 'react';
+import { Copy, FolderInput, FolderPlus, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
 import { GUEST_GROUP_ID, PEXIP_DEVICES_GROUP_ID } from '@contracts/constants';
-import type { Protocol, Role } from '@contracts/cluster';
+import type { AddressEntry, Protocol, Role } from '@contracts/cluster';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ContextMenu } from '@/components/context-menu/ContextMenu';
+import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
+import { useContextMenu } from '@/components/context-menu/useContextMenu';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
 import { opsApi } from '@/services';
 import { formatRoleLabel, getErrorMessage } from '@/utils/formatters';
@@ -14,6 +18,15 @@ export const AddressBookAdminView: FC = () => {
     const [groupName, setGroupName] = useState('');
     const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
     const [editingGroupName, setEditingGroupName] = useState('');
+    const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
+    const [deleteEntryTarget, setDeleteEntryTarget] = useState<AddressEntry | null>(null);
+    const nameInputRef = useRef<HTMLInputElement | null>(null);
+    const {
+        menu: entryMenu,
+        menuDomRef: entryMenuRef,
+        openMenu: openEntryMenu,
+        closeMenu: closeEntryMenu,
+    } = useContextMenu<AddressEntry | null>();
     const [name, setName] = useState('');
     const [alias, setAlias] = useState('');
     const [groupId, setGroupId] = useState(GUEST_GROUP_ID);
@@ -58,6 +71,27 @@ export const AddressBookAdminView: FC = () => {
         }
     };
 
+    const resetEntryForm = () => {
+        setEditingEntryId(null);
+        setName('');
+        setAlias('');
+        setDtmf('');
+        setProtocol('sip');
+        setDefaultRole('guest');
+    };
+
+    const startEditEntry = (entry: AddressEntry) => {
+        setEditingEntryId(entry.id);
+        setName(entry.name);
+        setAlias(entry.alias);
+        setGroupId(entry.groupId ?? GUEST_GROUP_ID);
+        setProtocol(entry.protocol);
+        setDefaultRole(entry.defaultRole);
+        setDtmf(entry.dtmf ?? '');
+        setError(null);
+        nameInputRef.current?.focus();
+    };
+
     const handleAddEntry = async () => {
         if (!name.trim() || !alias.trim()) {
             setError('Nhập tên hiển thị và địa chỉ đầu cuối.');
@@ -66,6 +100,7 @@ export const AddressBookAdminView: FC = () => {
         setError(null);
         try {
             await opsApi.saveAddressEntry({
+                ...(editingEntryId ? { id: editingEntryId } : {}),
                 name: name.trim(),
                 alias: alias.trim(),
                 groupId,
@@ -74,9 +109,7 @@ export const AddressBookAdminView: FC = () => {
                 dtmf: dtmf.trim() || undefined,
                 source: groupId === GUEST_GROUP_ID ? 'guest' : 'local',
             });
-            setName('');
-            setAlias('');
-            setDtmf('');
+            resetEntryForm();
         } catch (err) {
             setError(getErrorMessage(err));
         }
@@ -86,10 +119,93 @@ export const AddressBookAdminView: FC = () => {
         setError(null);
         try {
             await opsApi.deleteAddressEntry(id);
+            if (editingEntryId === id) resetEntryForm();
         } catch (err) {
             setError(getErrorMessage(err));
         }
     };
+
+    const entryMenuItems = useMemo<ContextMenuEntry[]>(() => {
+        if (!entryMenu) return [];
+        const entry = entryMenu.target;
+        if (!entry) {
+            return [
+                {
+                    id: 'new-entry',
+                    label: 'Thêm Đầu cuối mới (New Address Entry)',
+                    icon: <Plus size={13} />,
+                    onSelect: () => {
+                        resetEntryForm();
+                        nameInputRef.current?.focus();
+                    },
+                },
+            ];
+        }
+        const moveChildren: ContextMenuEntry[] = editableGroups
+            .filter((g) => g.id !== entry.groupId)
+            .map((g) => ({
+                id: `mv-${g.id}`,
+                label: g.name,
+                onSelect: () => {
+                    void opsApi
+                        .saveAddressEntry({
+                            ...entry,
+                            groupId: g.id,
+                            source: g.id === GUEST_GROUP_ID ? 'guest' : 'local',
+                        })
+                        .catch((err) => setError(getErrorMessage(err)));
+                },
+            }));
+
+        return [
+            { kind: 'header', id: 'hdr-ab', label: `${entry.name} (${entry.alias})` },
+            {
+                id: 'edit-ab',
+                label: 'Chỉnh sửa (Modify)',
+                icon: <Pencil size={13} />,
+                onSelect: () => startEditEntry(entry),
+            },
+            {
+                id: 'copy-ab',
+                label: 'Nhân bản Mục (Copy Entry)',
+                icon: <Copy size={13} />,
+                onSelect: () => {
+                    void opsApi
+                        .saveAddressEntry({
+                            name: `${entry.name} (Bản sao)`,
+                            alias: entry.alias,
+                            groupId: entry.groupId,
+                            protocol: entry.protocol,
+                            defaultRole: entry.defaultRole,
+                            dtmf: entry.dtmf,
+                            source: entry.groupId === GUEST_GROUP_ID ? 'guest' : 'local',
+                        })
+                        .catch((err) => setError(getErrorMessage(err)));
+                },
+            },
+            {
+                id: 'move-ab',
+                label: 'Chuyển sang Nhóm (Move)',
+                icon: <FolderInput size={13} />,
+                disabled: moveChildren.length === 0,
+                children: moveChildren.length > 0 ? moveChildren : undefined,
+            },
+            {
+                id: 'copy-alias-ab',
+                label: 'Sao chép Alias / IP',
+                icon: <Copy size={13} />,
+                onSelect: () => void navigator.clipboard?.writeText(entry.alias),
+            },
+            { kind: 'divider', id: 'div-ab-del' },
+            {
+                id: 'del-ab',
+                label: 'Xóa mục Danh bạ (Delete)',
+                icon: <Trash2 size={13} />,
+                danger: true,
+                onSelect: () => setDeleteEntryTarget(entry),
+            },
+        ];
+    }, [editableGroups, entryMenu]);
 
     return (
         <div className="flex flex-col gap-3 flex-1 min-h-0">
@@ -168,9 +284,18 @@ export const AddressBookAdminView: FC = () => {
             </div>
 
             <div className="ops-subpanel p-3 flex flex-col gap-2 shrink-0">
-                <strong className="text-[12.5px] text-[var(--text-primary)]">Thêm Đầu cuối vào Danh bạ</strong>
+                <div className="flex items-center justify-between">
+                    <strong className="text-[12.5px] text-[var(--text-primary)]">
+                        {editingEntryId ? 'Chỉnh sửa Đầu cuối trong Danh bạ' : 'Thêm Đầu cuối vào Danh bạ'}
+                    </strong>
+                    {editingEntryId && (
+                        <button type="button" onClick={resetEntryForm} className="ops-btn ops-btn--xs">
+                            <X size={11} /> Hủy sửa
+                        </button>
+                    )}
+                </div>
                 <div className="flex gap-2 flex-wrap">
-                    <input className="ops-input ops-input--sm w-[165px]" value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên đầu cuối" />
+                    <input ref={nameInputRef} className="ops-input ops-input--sm w-[165px]" value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên đầu cuối" />
                     <input className="ops-input ops-input--sm flex-[1_1_180px]" value={alias} onChange={(e) => setAlias(e.target.value)} placeholder="Alias / IP (VD: 192.168.1.50)" />
                     <select className="ops-select ops-select--sm" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
                         {editableGroups.map((g) => (
@@ -189,7 +314,8 @@ export const AddressBookAdminView: FC = () => {
                     </select>
                     <input className="ops-input ops-input--sm w-[78px]" value={dtmf} onChange={(e) => setDtmf(e.target.value)} placeholder="DTMF" />
                     <button type="button" onClick={() => void handleAddEntry()} className="ops-btn ops-btn--sm ops-btn--success">
-                        <Plus size={12} /> Lưu
+                        {editingEntryId ? <Save size={12} /> : <Plus size={12} />}
+                        {editingEntryId ? 'Cập nhật' : 'Lưu'}
                     </button>
                 </div>
             </div>
@@ -200,7 +326,10 @@ export const AddressBookAdminView: FC = () => {
                 </div>
             )}
 
-            <div className="rmx-table-wrap flex-1 min-h-[240px]">
+            <div
+                className="rmx-table-wrap flex-1 min-h-[240px]"
+                onContextMenu={(e) => openEntryMenu(e, null)}
+            >
                 <table className="rmx-table">
                     <thead>
                         <tr>
@@ -209,7 +338,7 @@ export const AddressBookAdminView: FC = () => {
                             <th className={TH_CLASS}>Nhóm</th>
                             <th className={TH_CLASS}>Giao thức</th>
                             <th className={TH_CLASS}>Vai trò</th>
-                            <th className={TH_CLASS}>Xóa</th>
+                            <th className={TH_CLASS}>Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -221,16 +350,25 @@ export const AddressBookAdminView: FC = () => {
                             </tr>
                         ) : (
                             editableEntries.map((e) => (
-                                <tr key={e.id}>
+                                <tr
+                                    key={e.id}
+                                    className={editingEntryId === e.id ? 'rmx-row--selected' : undefined}
+                                    onContextMenu={(ev) => openEntryMenu(ev, e)}
+                                >
                                     <td className={TD_CLASS}><strong>{e.name}</strong></td>
                                     <td className={`${TD_CLASS} ops-mono`}>{e.alias}</td>
                                     <td className={TD_CLASS}>{addressGroups.find((g) => g.id === e.groupId)?.name ?? 'Khách mời'}</td>
                                     <td className={TD_CLASS}>{e.protocol.toUpperCase()}</td>
                                     <td className={TD_CLASS}>{formatRoleLabel(e.defaultRole)}</td>
                                     <td className={TD_CLASS}>
-                                        <button type="button" onClick={() => void handleDeleteEntry(e.id)} className="ops-btn ops-btn--xs ops-btn--red-soft">
-                                            <Trash2 size={11} />
-                                        </button>
+                                        <div className="flex gap-1">
+                                            <button type="button" onClick={() => startEditEntry(e)} className="ops-btn ops-btn--xs" title="Sửa đầu cuối">
+                                                <Pencil size={11} />
+                                            </button>
+                                            <button type="button" onClick={() => setDeleteEntryTarget(e)} className="ops-btn ops-btn--xs ops-btn--red-soft" title="Xóa đầu cuối">
+                                                <Trash2 size={11} />
+                                            </button>
+                                        </div>
                                     </td>
                                 </tr>
                             ))
@@ -238,6 +376,30 @@ export const AddressBookAdminView: FC = () => {
                     </tbody>
                 </table>
             </div>
+            {entryMenu && (
+                <ContextMenu
+                    x={entryMenu.x}
+                    y={entryMenu.y}
+                    items={entryMenuItems}
+                    menuRef={entryMenuRef}
+                    onClose={closeEntryMenu}
+                    ariaLabel="Menu ngữ cảnh danh bạ quản trị"
+                />
+            )}
+            {deleteEntryTarget && (
+                <ConfirmDialog
+                    title="Xóa mục Danh bạ"
+                    message={`Xác nhận xóa đầu cuối "${deleteEntryTarget.name}" (${deleteEntryTarget.alias}) khỏi danh bạ dùng chung?`}
+                    confirmLabel="Xóa"
+                    danger
+                    onCancel={() => setDeleteEntryTarget(null)}
+                    onConfirm={() => {
+                        const id = deleteEntryTarget.id;
+                        setDeleteEntryTarget(null);
+                        void handleDeleteEntry(id);
+                    }}
+                />
+            )}
         </div>
     );
 };

@@ -1,10 +1,39 @@
 import { memo, useCallback, useMemo, useState, type FC } from 'react';
-import { Lock, Plus } from 'lucide-react';
-import { useNodeParticipantCounts, useOpsAuth, useOpsInfra } from '@/context/OpsBackendContext';
+import {
+    BookmarkPlus,
+    Copy,
+    Disc,
+    ExternalLink,
+    Info,
+    Lock,
+    MessageSquare,
+    Pause,
+    PhoneOff,
+    Plus,
+    Square,
+    Unlock,
+} from 'lucide-react';
+import { DEFAULT_LAYOUT, isSameEndpointAlias } from '@contracts/constants';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ContextMenu } from '@/components/context-menu/ContextMenu';
+import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
+import { useContextMenu } from '@/components/context-menu/useContextMenu';
+import {
+    useNodeParticipantCounts,
+    useOpsAuth,
+    useOpsDirectory,
+    useOpsInfra,
+} from '@/context/OpsBackendContext';
 import { PaneRowResizer } from '@/components/PaneRowResizer';
 import { useResizablePaneHeight } from '@/hooks/useResizablePaneHeight';
+import { opsApi } from '@/services';
 import type { ClusterRoomOverview, RoomTabSummary } from '@/types/pexip';
+import { getErrorMessage } from '@/utils/formatters';
 import { ClusterMcuPane } from './ClusterMcuPane';
+import {
+    ConferenceBannerModal,
+    ConferencePropertiesModal,
+} from './ConferenceContextMenuModals';
 import { PaneSearchInput } from '@/components/PaneSearchInput';
 import { useClusterRooms } from './useClusterRooms';
 
@@ -50,9 +79,21 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
     onRoomsLoaded,
     onLogResponse,
 }) => {
-    const { backendOnline } = useOpsAuth();
+    const { backendOnline, authDisabled, recorderEnabled, hasPerm } = useOpsAuth();
+    const { addressEntries } = useOpsDirectory();
     const { platforms } = useOpsInfra();
+    const canConsole = authDisabled || hasPerm('console');
+    const canAdmin = authDisabled || hasPerm('admin');
     const [showCreds, setShowCreds] = useState(false);
+    const [propsRoom, setPropsRoom] = useState<ClusterRoomOverview | null>(null);
+    const [bannerRoom, setBannerRoom] = useState<ClusterRoomOverview | null>(null);
+    const [terminateRoom, setTerminateRoom] = useState<ClusterRoomOverview | null>(null);
+    const {
+        menu: roomMenu,
+        menuDomRef: roomMenuRef,
+        openMenu: openRoomMenu,
+        closeMenu: closeRoomMenu,
+    } = useContextMenu<ClusterRoomOverview | null>();
     const {
         paneRef: mcuPaneRef,
         height: mcuHeight,
@@ -94,6 +135,186 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
     const handleToggleCreds = useCallback(() => {
         setShowCreds((v) => !v);
     }, []);
+
+    const runRoomOp = useCallback(
+        async (fn: () => Promise<unknown>, okMsg?: string) => {
+            try {
+                await fn();
+                if (okMsg) onLogResponse?.(okMsg);
+                void loadRooms(true);
+            } catch (err) {
+                onLogResponse?.(`Lỗi thao tác phòng họp: ${getErrorMessage(err)}`);
+            }
+        },
+        [loadRooms, onLogResponse]
+    );
+
+    const roomMenuItems = useMemo<ContextMenuEntry[]>(() => {
+        if (!roomMenu) return [];
+        const room = roomMenu.target;
+        if (!room) {
+            return [
+                {
+                    id: 'new-conf',
+                    label: 'Mở Tab Phòng họp mới (New Conference)',
+                    icon: <Plus size={13} />,
+                    disabled: !onAddTab,
+                    onSelect: () => onAddTab?.(),
+                },
+            ];
+        }
+
+        const isOnline = room.isActive;
+        const canMutateActive = backendOnline && canConsole && isOnline;
+
+        return [
+            { kind: 'header', id: 'hdr', label: `${room.name} (${room.primaryAlias})` },
+            {
+                id: 'open-room',
+                label: 'Vào Bàn điều hành phòng',
+                icon: <ExternalLink size={13} />,
+                onSelect: () => onOpenRoom(room),
+            },
+            ...(onAddTab
+                ? [
+                      {
+                          id: 'new-tab',
+                          label: 'Mở Tab Phòng họp mới (New Conference)',
+                          icon: <Plus size={13} />,
+                          onSelect: () => onAddTab(),
+                      } satisfies ContextMenuEntry,
+                  ]
+                : []),
+            {
+                id: 'copy-alias',
+                label: 'Sao chép Alias phòng',
+                icon: <Copy size={13} />,
+                hint: room.primaryAlias,
+                onSelect: () => {
+                    void navigator.clipboard?.writeText(room.primaryAlias);
+                },
+            },
+            { kind: 'divider', id: 'div-ctrl' },
+            {
+                id: 'toggle-lock',
+                label: room.isLocked ? 'Mở khóa phòng (Unlock)' : 'Khóa phòng họp (Lock)',
+                icon: room.isLocked ? <Unlock size={13} /> : <Lock size={13} />,
+                disabled: !canMutateActive,
+                tooltip: !isOnline
+                    ? 'Phòng họp hiện chưa có cuộc gọi đang diễn ra'
+                    : !canConsole
+                      ? 'Cần quyền Vận hành (console)'
+                      : undefined,
+                onSelect: () =>
+                    void runRoomOp(
+                        () => opsApi.setConferenceLock(room.primaryAlias, !room.isLocked),
+                        `${room.isLocked ? 'Đã mở khóa' : 'Đã khóa'} phòng ${room.name}`
+                    ),
+            },
+            {
+                id: 'send-banner',
+                label: 'Gửi Tin nhắn / Banner Overlay...',
+                icon: <MessageSquare size={13} />,
+                disabled: !canMutateActive,
+                tooltip: !isOnline ? 'Phòng họp chưa hoạt động' : undefined,
+                onSelect: () => setBannerRoom(room),
+            },
+            room.isRecording
+                ? {
+                      id: 'rec-stop',
+                      label: 'Dừng Ghi hình (Stop Recording)',
+                      icon: <Square size={13} />,
+                      disabled: !canMutateActive,
+                      onSelect: () =>
+                          void runRoomOp(
+                              () => opsApi.stopRecording(room.primaryAlias),
+                              `Đã gửi lệnh dừng ghi hình phòng ${room.name}`
+                          ),
+                  }
+                : {
+                      id: 'rec-start',
+                      label: 'Bắt đầu Ghi hình (Start Recording)',
+                      icon: <Disc size={13} />,
+                      disabled: !canMutateActive || !recorderEnabled,
+                      tooltip: !recorderEnabled
+                          ? 'Chưa cấu hình máy chủ Recording trong server/.env'
+                          : !isOnline
+                            ? 'Phòng họp chưa hoạt động'
+                            : undefined,
+                      onSelect: () =>
+                          void runRoomOp(
+                              () => opsApi.startRecording(room.primaryAlias),
+                              `Đã bật ghi hình phòng ${room.name}`
+                          ),
+                  },
+            {
+                id: 'rec-pause',
+                label: 'Tạm dừng Ghi hình (Pause Recording)',
+                icon: <Pause size={13} />,
+                disabled: true,
+                tooltip: 'Máy chủ Recorder hiện chỉ hỗ trợ Bắt đầu / Dừng ghi hình',
+            },
+            { kind: 'divider', id: 'div-meta' },
+            {
+                id: 'save-template',
+                label: 'Lưu phòng thành Bản mẫu (Save as Template)',
+                icon: <BookmarkPlus size={13} />,
+                disabled: !backendOnline || !canAdmin,
+                tooltip: !canAdmin ? 'Chỉ Quản trị hệ thống mới được lưu Bản mẫu dùng chung' : undefined,
+                onSelect: () => {
+                    const summary = tabSummaries?.[room.primaryAlias.trim().toLowerCase()];
+                    const matchedIds = summary?.connectedAliases
+                        ? addressEntries
+                              .filter((entry) =>
+                                  summary.connectedAliases.some((a) =>
+                                      isSameEndpointAlias(a, entry.alias)
+                                  )
+                              )
+                              .map((entry) => entry.id)
+                        : [];
+                    void runRoomOp(
+                        () =>
+                            opsApi.saveTemplate({
+                                name: `Mẫu ${room.name}`,
+                                vmrAlias: room.primaryAlias,
+                                layout: DEFAULT_LAYOUT,
+                                bannerText: '',
+                                participantIds: matchedIds,
+                                record: Boolean(room.isRecording),
+                            }),
+                        `Đã lưu phòng "${room.name}" vào Bản mẫu cuộc họp`
+                    );
+                },
+            },
+            {
+                id: 'conf-props',
+                label: 'Thông tin Phòng họp (Conference Properties)',
+                icon: <Info size={13} />,
+                onSelect: () => setPropsRoom(room),
+            },
+            { kind: 'divider', id: 'div-end' },
+            {
+                id: 'terminate',
+                label: 'Kết thúc Cuộc họp (Terminate Conference)',
+                icon: <PhoneOff size={13} />,
+                danger: true,
+                disabled: !canMutateActive,
+                tooltip: !isOnline ? 'Phòng họp hiện chưa hoạt động' : undefined,
+                onSelect: () => setTerminateRoom(room),
+            },
+        ];
+    }, [
+        addressEntries,
+        backendOnline,
+        canAdmin,
+        canConsole,
+        onAddTab,
+        onOpenRoom,
+        recorderEnabled,
+        roomMenu,
+        runRoomOp,
+        tabSummaries,
+    ]);
 
     if (collapsed) {
         return null;
@@ -199,7 +420,10 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                 </div>
 
                 {/* Danh sách phòng họp */}
-                <div className="rmx-grid-wrap flex-1 min-h-0">
+                <div
+                    className="rmx-grid-wrap flex-1 min-h-0"
+                    onContextMenu={(e) => openRoomMenu(e, null)}
+                >
                     {!hasLoaded && busy ? (
                         <div className="px-2.5 py-3.5 text-center text-[11.5px] text-[var(--text-muted)]">
                             Đang tải danh sách VMR...
@@ -238,6 +462,7 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                                             key={room.key}
                                             tabIndex={0}
                                             onClick={() => onOpenRoom(room)}
+                                            onContextMenu={(e) => openRoomMenu(e, room)}
                                             onKeyDown={(e) => {
                                                 if (e.key === 'Enter' || e.key === ' ') {
                                                     e.preventDefault();
@@ -284,6 +509,51 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                     )}
                 </div>
             </section>
+
+            {roomMenu && (
+                <ContextMenu
+                    x={roomMenu.x}
+                    y={roomMenu.y}
+                    items={roomMenuItems}
+                    menuRef={roomMenuRef}
+                    onClose={closeRoomMenu}
+                    ariaLabel="Menu ngữ cảnh phòng họp"
+                />
+            )}
+
+            {propsRoom && (
+                <ConferencePropertiesModal
+                    room={propsRoom}
+                    onOpenRoom={onOpenRoom}
+                    onClose={() => setPropsRoom(null)}
+                />
+            )}
+
+            {bannerRoom && (
+                <ConferenceBannerModal
+                    room={bannerRoom}
+                    onClose={() => setBannerRoom(null)}
+                    onSuccess={(msg) => onLogResponse?.(msg)}
+                />
+            )}
+
+            {terminateRoom && (
+                <ConfirmDialog
+                    title="Kết thúc Cuộc họp (Terminate Conference)"
+                    message={`Xác nhận ngắt toàn bộ điểm cầu và kết thúc cuộc họp "${terminateRoom.name}" (${terminateRoom.primaryAlias})?`}
+                    confirmLabel="Kết thúc cuộc họp"
+                    danger
+                    onCancel={() => setTerminateRoom(null)}
+                    onConfirm={() => {
+                        const target = terminateRoom;
+                        setTerminateRoom(null);
+                        void runRoomOp(
+                            () => opsApi.endConference(target.primaryAlias),
+                            `Đã kết thúc cuộc họp ${target.name}`
+                        );
+                    }}
+                />
+            )}
         </aside>
     );
 };

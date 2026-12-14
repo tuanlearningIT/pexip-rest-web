@@ -393,6 +393,12 @@ export class ConferenceControlService {
     this.deps.refreshSoon(200);
   }
 
+  async setBannerMessage(idOrAlias: string, text: string) {
+    const c = this.store.requireConference(idOrAlias);
+    await this.control(c).post('set_message_text', { text: text.slice(0, 500) });
+    return { ok: true };
+  }
+
   async endConference(idOrAlias: string) {
     const c = this.store.requireConference(idOrAlias);
     if (c.recording) await this.deps.stopRecording(c.id).catch(() => { });

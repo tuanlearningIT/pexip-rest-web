@@ -400,6 +400,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                         moduleKey={activeModule}
                         onSelectModule={setActiveModule}
                         onOpenCalendar={handleOpenCalendar}
+                        onOpenOpsConsole={handleOpenOpsConsoleFromCalendar}
                         onClose={handleCloseAdminModule}
                     />
                 </Suspense>

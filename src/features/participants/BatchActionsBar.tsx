@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { Role } from '@contracts/cluster';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import type { ParticipantSelectionFlags } from '@/components/context-menu/contextMenuActions';
 import { getCurrentUiZoom, POPOVER_BOUNDS } from '@/constants/layout';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { BatchParticipantAction, QuickSelectMode } from '@/types/pexip';
@@ -25,6 +26,7 @@ const LARGE_BATCH_CONFIRM_THRESHOLD = 20;
 interface BatchActionsBarProps {
     busy: boolean;
     selectedUuids: string[];
+    selectionFlags?: ParticipantSelectionFlags;
     filteredCount: number;
     guestCount: number;
     hostCount: number;
@@ -41,6 +43,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
     ({
         busy,
         selectedUuids,
+        selectionFlags,
         filteredCount,
         guestCount,
         hostCount,
@@ -344,7 +347,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                         <span className="w-px h-3.5 bg-[var(--border-default)] mx-0.5" />
                         <button
                             type="button"
-                            disabled={busy}
+                            disabled={busy || (selectionFlags ? !selectionFlags.canMute : false)}
                             onClick={() => triggerAction('mute', 'Tắt tiếng nhóm')}
                             className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
                             title="Tắt tiếng nhóm"
@@ -354,7 +357,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                         </button>
                         <button
                             type="button"
-                            disabled={busy}
+                            disabled={busy || (selectionFlags ? !selectionFlags.canUnmute : false)}
                             onClick={() => triggerAction('unmute', 'Mở tiếng nhóm')}
                             className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
                             title="Mở tiếng nhóm"
@@ -364,7 +367,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                         </button>
                         <button
                             type="button"
-                            disabled={busy}
+                            disabled={busy || (selectionFlags ? !selectionFlags.canMuteVideo : false)}
                             onClick={() => triggerAction('video_muted', 'Tắt hình nhóm')}
                             className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
                             title="Tắt hình nhóm"
@@ -374,7 +377,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                         </button>
                         <button
                             type="button"
-                            disabled={busy}
+                            disabled={busy || (selectionFlags ? !selectionFlags.canUnmuteVideo : false)}
                             onClick={() => triggerAction('video_unmuted', 'Mở hình nhóm')}
                             className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
                             title="Mở hình nhóm"
@@ -387,7 +390,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
 
                         <button
                             type="button"
-                            disabled={busy}
+                            disabled={busy || (selectionFlags ? !selectionFlags.canAllowRxPresentation : false)}
                             onClick={() => triggerAction('allowrxpresentation', 'Cho phép nhóm nhận chia sẻ')}
                             className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
                             title="Cho phép nhóm nhận nội dung chia sẻ"
@@ -397,7 +400,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                         </button>
                         <button
                             type="button"
-                            disabled={busy}
+                            disabled={busy || (selectionFlags ? !selectionFlags.canDenyRxPresentation : false)}
                             onClick={() => triggerAction('denyrxpresentation', 'Chặn nhóm nhận chia sẻ')}
                             className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
                             title="Chặn nhóm nhận nội dung chia sẻ"
@@ -411,7 +414,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                                 <span className="w-px h-3.5 bg-[var(--border-default)] mx-0.5" />
                                 <button
                                     type="button"
-                                    disabled={busy}
+                                    disabled={busy || (selectionFlags ? !selectionFlags.canPromoteHost : false)}
                                     onClick={() => triggerRoleChange('chair', 'Nâng nhóm đã chọn lên Host')}
                                     className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
                                     title="Nâng nhóm đã chọn lên Host"
@@ -421,7 +424,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                                 </button>
                                 <button
                                     type="button"
-                                    disabled={busy}
+                                    disabled={busy || (selectionFlags ? !selectionFlags.canDemoteGuest : false)}
                                     onClick={() => triggerRoleChange('guest', 'Chuyển nhóm đã chọn thành Guest')}
                                     className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
                                     title="Chuyển nhóm đã chọn thành Guest"

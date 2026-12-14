@@ -1,4 +1,4 @@
-import { memo, type FC } from 'react';
+import { memo, type FC, type MouseEvent as ReactMouseEvent } from 'react';
 import { Loader2, RotateCw, Trash2, X } from 'lucide-react';
 import type { OpsParticipant } from '@contracts/cluster';
 import { VIRTUAL_ROW_HEIGHT } from './participantTableTypes';
@@ -7,11 +7,15 @@ interface ConnectingRowProps {
     row: OpsParticipant;
     canControl: boolean;
     onCancelDialing?: (alias: string) => void;
+    onRowContextMenu?: (e: ReactMouseEvent<HTMLTableRowElement>, row: OpsParticipant) => void;
 }
 
 export const ConnectingParticipantRow: FC<ConnectingRowProps> = memo(
-    ({ row: c, canControl, onCancelDialing }) => (
-        <tr style={{ height: VIRTUAL_ROW_HEIGHT }}>
+    ({ row: c, canControl, onCancelDialing, onRowContextMenu }) => (
+        <tr
+            style={{ height: VIRTUAL_ROW_HEIGHT }}
+            onContextMenu={onRowContextMenu ? (e) => onRowContextMenu(e, c) : undefined}
+        >
             {canControl && <td />}
             <td>
                 <strong className="text-[var(--text-primary)]">{c.displayName}</strong>
@@ -59,11 +63,16 @@ interface DisconnectedRowProps {
     busy: boolean;
     onReconnectParticipants?: (uuids: string[]) => void;
     onRemoveKeptParticipants?: (uuids: string[]) => void;
+    onRowContextMenu?: (e: ReactMouseEvent<HTMLTableRowElement>, row: OpsParticipant) => void;
 }
 
 export const DisconnectedParticipantRow: FC<DisconnectedRowProps> = memo(
-    ({ row: d, canControl, busy, onReconnectParticipants, onRemoveKeptParticipants }) => (
-        <tr className="rmx-row--disconnected" style={{ height: VIRTUAL_ROW_HEIGHT }}>
+    ({ row: d, canControl, busy, onReconnectParticipants, onRemoveKeptParticipants, onRowContextMenu }) => (
+        <tr
+            className="rmx-row--disconnected"
+            style={{ height: VIRTUAL_ROW_HEIGHT }}
+            onContextMenu={onRowContextMenu ? (e) => onRowContextMenu(e, d) : undefined}
+        >
             {canControl && <td />}
             <td>
                 <div className="flex items-center gap-[5px] min-w-0 max-w-[220px]">

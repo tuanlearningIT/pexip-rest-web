@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState, type FC } from 'react';
-import { Edit3, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react';
+import { Copy, Edit3, Play, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
 import type { PexipIvrTheme, VmrConfigItem } from '@contracts/cluster';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ContextMenu } from '@/components/context-menu/ContextMenu';
+import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
+import { useContextMenu } from '@/components/context-menu/useContextMenu';
 import { useOpsAuth } from '@/context/OpsBackendContext';
 import { opsApi } from '@/services';
 import { getErrorMessage } from '@/utils/formatters';
@@ -23,8 +26,19 @@ const TD_CLASS = '';
 
 const HOST_VIEW_LABEL_MAP = new Map<string, string>(HOST_VIEW_OPTIONS);
 
-export const VmrManagerView: FC = () => {
+interface VmrManagerViewProps {
+    onStartRoom?: (alias: string) => void;
+}
+
+export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
     const { branding } = useOpsAuth();
+    const nameInputRef = useRef<HTMLInputElement | null>(null);
+    const {
+        menu: vmrMenu,
+        menuDomRef: vmrMenuRef,
+        openMenu: openVmrMenu,
+        closeMenu: closeVmrMenu,
+    } = useContextMenu<VmrConfigItem | null>();
     const defaultIvrThemeUri = branding.defaultIvrThemeId
         ? `/api/admin/configuration/v1/ivr_theme/${branding.defaultIvrThemeId}/`
         : '';
@@ -157,6 +171,68 @@ export const VmrManagerView: FC = () => {
         setDeleteTarget(v);
     };
 
+    const vmrMenuItems = useMemo<ContextMenuEntry[]>(() => {
+        if (!vmrMenu) return [];
+        const v = vmrMenu.target;
+        if (!v) {
+            return [
+                {
+                    id: 'new-vmr',
+                    label: 'Tạo Phòng họp cố định mới (New Meeting Room)',
+                    icon: <Plus size={13} />,
+                    onSelect: () => {
+                        resetForm();
+                        nameInputRef.current?.focus();
+                    },
+                },
+            ];
+        }
+        const primaryAlias = v.aliases[0] || v.name;
+        return [
+            { kind: 'header', id: 'hdr-vmr', label: `${v.name} (${primaryAlias})` },
+            {
+                id: 'start-vmr',
+                label: 'Khởi động Phòng họp (Start Meeting Room)',
+                icon: <Play size={13} />,
+                disabled: !onStartRoom,
+                onSelect: () => onStartRoom?.(primaryAlias),
+            },
+            {
+                id: 'new-vmr-row',
+                label: 'Tạo Phòng họp mới (New Meeting Room)',
+                icon: <Plus size={13} />,
+                onSelect: () => {
+                    resetForm();
+                    nameInputRef.current?.focus();
+                },
+            },
+            {
+                id: 'copy-vmr-alias',
+                label: 'Sao chép Alias VMR',
+                icon: <Copy size={13} />,
+                hint: primaryAlias,
+                onSelect: () => void navigator.clipboard?.writeText(primaryAlias),
+            },
+            {
+                id: 'vmr-props',
+                label: 'Cấu hình Phòng họp (Meeting Room Properties)',
+                icon: <Edit3 size={13} />,
+                onSelect: () => {
+                    startEdit(v);
+                    nameInputRef.current?.focus();
+                },
+            },
+            { kind: 'divider', id: 'div-vmr-del' },
+            {
+                id: 'delete-vmr',
+                label: 'Xóa Phòng họp (Delete Meeting Room)',
+                icon: <Trash2 size={13} />,
+                danger: true,
+                onSelect: () => handleDelete(v),
+            },
+        ];
+    }, [vmrMenu, onStartRoom]);
+
     return (
         <div className="flex flex-col gap-3 flex-1 min-h-0">
             <div className="ops-subpanel p-3 flex flex-col gap-[9px] shrink-0">
@@ -176,7 +252,7 @@ export const VmrManagerView: FC = () => {
                     </div>
                 </div>
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-2 items-center">
-                    <input className="ops-input ops-input--sm" value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên VMR (VD: VMR_PhongHop1)" />
+                    <input ref={nameInputRef} className="ops-input ops-input--sm" value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên VMR (VD: VMR_PhongHop1)" />
                     <input className="ops-input ops-input--sm" value={aliasesText} onChange={(e) => setAliasesText(e.target.value)} placeholder="Aliases (phân tách dấu phẩy, VD: 20500200)" />
                     <input className="ops-input ops-input--sm" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Host PIN" />
                     <input className="ops-input ops-input--sm" value={guestPin} onChange={(e) => setGuestPin(e.target.value)} placeholder="Guest PIN (tùy chọn)" />
@@ -218,7 +294,10 @@ export const VmrManagerView: FC = () => {
                 </div>
             )}
 
-            <div className="rmx-table-wrap flex-1 min-h-[240px]">
+            <div
+                className="rmx-table-wrap flex-1 min-h-[240px]"
+                onContextMenu={(e) => openVmrMenu(e, null)}
+            >
                 <table className="rmx-table">
                     <thead>
                         <tr>
@@ -239,7 +318,11 @@ export const VmrManagerView: FC = () => {
                             </tr>
                         ) : (
                             vmrs.map((v) => (
-                                <tr key={v.id}>
+                                <tr
+                                    key={v.id}
+                                    className={editingId === v.id ? 'rmx-row--selected' : undefined}
+                                    onContextMenu={(e) => openVmrMenu(e, v)}
+                                >
                                     <td className={TD_CLASS}>
                                         <strong>{v.name}</strong>
                                         {v.description && (
@@ -258,6 +341,16 @@ export const VmrManagerView: FC = () => {
                                     <td className={TD_CLASS}>{HOST_VIEW_LABEL_MAP.get(v.host_view) ?? v.host_view}</td>
                                     <td className={TD_CLASS}>
                                         <div className="flex gap-[5px]">
+                                            {onStartRoom && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onStartRoom(v.aliases[0] || v.name)}
+                                                    className="ops-btn ops-btn--xs ops-btn--primary"
+                                                    title="Mở phòng họp VMR này trên bàn điều hành"
+                                                >
+                                                    <Play size={11} /> Mở
+                                                </button>
+                                            )}
                                             <button type="button" onClick={() => startEdit(v)} className="ops-btn ops-btn--xs">
                                                 <Edit3 size={11} /> Sửa
                                             </button>
@@ -272,6 +365,16 @@ export const VmrManagerView: FC = () => {
                     </tbody>
                 </table>
             </div>
+            {vmrMenu && (
+                <ContextMenu
+                    x={vmrMenu.x}
+                    y={vmrMenu.y}
+                    items={vmrMenuItems}
+                    menuRef={vmrMenuRef}
+                    onClose={closeVmrMenu}
+                    ariaLabel="Menu ngữ cảnh phòng họp cố định"
+                />
+            )}
             {deleteTarget && (
                 <ConfirmDialog
                     title="Xóa phòng họp VMR"

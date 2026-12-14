@@ -10,8 +10,10 @@ import {
     Check,
     ChevronsLeft,
     ChevronsRight,
+    Copy,
     FileText,
     Folder,
+    FolderInput,
     FolderOpen,
     Loader2,
     Monitor,
@@ -22,6 +24,10 @@ import {
     Trash2,
     X,
 } from 'lucide-react';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ContextMenu } from '@/components/context-menu/ContextMenu';
+import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
+import { useContextMenu } from '@/components/context-menu/useContextMenu';
 import { PaneSearchInput } from '@/components/PaneSearchInput';
 import { useResizablePaneWidth } from '@/hooks/useResizablePaneWidth';
 import { opsApi } from '@/services';
@@ -83,6 +89,11 @@ function toDialTarget(entry: AddressEntry): DialTarget {
     };
 }
 
+type AddressDrawerMenuTarget =
+    | { kind: 'group'; group: AddressGroup; dialableTargets: DialTarget[]; totalCount: number }
+    | { kind: 'entry'; entry: AddressEntry; status: EntryRoomStatus }
+    | { kind: 'template'; template: ConferenceTemplate; allJoined: boolean };
+
 const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
     embedded = false,
     canControl = true,
@@ -111,6 +122,13 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
     const [editProtocol, setEditProtocol] = useState<AddressEntry['protocol']>('sip');
     const [editBusy, setEditBusy] = useState(false);
     const [entryActionError, setEntryActionError] = useState<string | null>(null);
+    const [confirmDeleteEntry, setConfirmDeleteEntry] = useState<AddressEntry | null>(null);
+    const {
+        menu: abMenu,
+        menuDomRef: abMenuRef,
+        openMenu: openAbMenu,
+        closeMenu: closeAbMenu,
+    } = useContextMenu<AddressDrawerMenuTarget>();
     const {
         paneRef: hierarchyRef,
         width: hierarchyWidth,
@@ -171,6 +189,206 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
         },
         [editingEntry]
     );
+
+    const handleMoveEntryGroup = useCallback(async (entry: AddressEntry, nextGroupId: string) => {
+        setEditBusy(true);
+        setEntryActionError(null);
+        try {
+            await opsApi.saveAddressEntry({
+                id: entry.id,
+                groupId: nextGroupId,
+                name: entry.name,
+                alias: entry.alias,
+                protocol: entry.protocol,
+                defaultRole: entry.defaultRole,
+                dtmf: entry.dtmf,
+                source: nextGroupId === GUEST_GROUP_ID ? 'guest' : 'local',
+            });
+        } catch (err) {
+            setEntryActionError(err instanceof Error ? err.message : 'Lỗi chuyển nhóm danh bạ');
+        } finally {
+            setEditBusy(false);
+        }
+    }, []);
+
+    const handleCopyEntryToGroup = useCallback(async (entry: AddressEntry, targetGroupId: string) => {
+        setEditBusy(true);
+        setEntryActionError(null);
+        try {
+            await opsApi.saveAddressEntry({
+                groupId: targetGroupId,
+                name: `${entry.name} (Bản sao)`,
+                alias: entry.alias,
+                protocol: entry.protocol,
+                defaultRole: entry.defaultRole,
+                dtmf: entry.dtmf,
+                source: targetGroupId === GUEST_GROUP_ID ? 'guest' : 'local',
+            });
+        } catch (err) {
+            setEntryActionError(err instanceof Error ? err.message : 'Lỗi sao chép danh bạ');
+        } finally {
+            setEditBusy(false);
+        }
+    }, []);
+
+    const editableGroups = useMemo(
+        () => addressGroups.filter((g) => g.id !== PEXIP_DEVICES_GROUP_ID),
+        [addressGroups]
+    );
+
+    const abMenuItems = useMemo<ContextMenuEntry[]>(() => {
+        if (!abMenu) return [];
+        const canDialInRoom = canControl && Boolean(activeConferenceAlias);
+
+        if (abMenu.target.kind === 'group') {
+            const { group, dialableTargets, totalCount } = abMenu.target;
+            return [
+                { kind: 'header', id: 'hdr-grp', label: `${group.name} (${totalCount})` },
+                {
+                    id: 'dial-group',
+                    label: `Mời cả Nhóm vào phòng (${dialableTargets.length})`,
+                    icon: <PhoneOutgoing size={13} />,
+                    disabled: busy || !canDialInRoom || dialableTargets.length === 0,
+                    tooltip: !activeConferenceAlias
+                        ? 'Chọn và kết nối 1 cuộc họp đang chạy trước'
+                        : dialableTargets.length === 0
+                          ? 'Không có điểm cầu nào cần gọi thêm trong nhóm này'
+                          : undefined,
+                    onSelect: () => {
+                        for (const target of dialableTargets) onDialTarget(target);
+                    },
+                },
+                {
+                    id: 'open-group',
+                    label: 'Xem danh sách trong Nhóm',
+                    icon: <FolderOpen size={13} />,
+                    onSelect: () => setSelectedGroupId(group.id),
+                },
+            ];
+        }
+
+        if (abMenu.target.kind === 'template') {
+            const { template, allJoined } = abMenu.target;
+            return [
+                { kind: 'header', id: 'hdr-tpl', label: `${template.name} (${template.vmrAlias})` },
+                {
+                    id: 'run-tpl',
+                    label: 'Khởi chạy Cuộc họp từ Mẫu (Start Ongoing)',
+                    icon: <Play size={13} />,
+                    disabled: busy || allJoined,
+                    onSelect: () => onStartTemplate(template.id),
+                },
+                {
+                    id: 'copy-tpl-alias',
+                    label: 'Sao chép VMR Alias',
+                    icon: <Copy size={13} />,
+                    hint: template.vmrAlias,
+                    onSelect: () => void navigator.clipboard?.writeText(template.vmrAlias),
+                },
+            ];
+        }
+
+        const { entry, status } = abMenu.target;
+        const isReadOnlyPexip =
+            entry.source === 'pexip' || entry.groupId === PEXIP_DEVICES_GROUP_ID;
+        const isConnected = status === 'connected';
+        const isDialing = status === 'dialing';
+        const moveGroupChildren: ContextMenuEntry[] = editableGroups
+            .filter((g) => g.id !== entry.groupId)
+            .map((g) => ({
+                id: `mv-${g.id}`,
+                label: g.name,
+                onSelect: () => void handleMoveEntryGroup(entry, g.id),
+            }));
+
+        return [
+            { kind: 'header', id: 'hdr-ent', label: `${entry.name} (${entry.alias})` },
+            {
+                id: 'dial-entry',
+                label:
+                    status === 'dropped'
+                        ? `Gọi lại vào phòng ${activeConferenceAlias}`
+                        : 'Mời vào Cuộc họp hiện tại (Add to Conference)',
+                icon: <PhoneOutgoing size={13} />,
+                disabled: busy || !canDialInRoom || isConnected || isDialing,
+                tooltip: !activeConferenceAlias
+                    ? 'Chỉ sáng khi đang chọn & kết nối 1 cuộc họp đang chạy'
+                    : isConnected
+                      ? 'Điểm cầu đã có mặt trong phòng'
+                      : undefined,
+                onSelect: () => onDialTarget(toDialTarget(entry)),
+            },
+            ...(isDialing && onCancelDialing
+                ? [
+                      {
+                          id: 'cancel-dial-entry',
+                          label: 'Hủy cuộc gọi đang quay số',
+                          icon: <X size={13} />,
+                          danger: true,
+                          onSelect: () => onCancelDialing(entry.alias),
+                      } satisfies ContextMenuEntry,
+                  ]
+                : []),
+            {
+                id: 'copy-entry-alias',
+                label: 'Sao chép Alias / IP',
+                icon: <Copy size={13} />,
+                onSelect: () => void navigator.clipboard?.writeText(entry.alias),
+            },
+            { kind: 'divider', id: 'div-ab-edit' },
+            {
+                id: 'dup-entry',
+                label: 'Sao chép sang Danh bạ nội bộ (Copy)',
+                icon: <Copy size={13} />,
+                disabled: editBusy,
+                onSelect: () =>
+                    void handleCopyEntryToGroup(
+                        entry,
+                        isReadOnlyPexip
+                            ? editableGroups[0]?.id ?? GUEST_GROUP_ID
+                            : entry.groupId ?? GUEST_GROUP_ID
+                    ),
+            },
+            {
+                id: 'move-entry',
+                label: 'Chuyển sang Nhóm khác (Move)',
+                icon: <FolderInput size={13} />,
+                disabled: isReadOnlyPexip || editBusy || moveGroupChildren.length === 0,
+                tooltip: isReadOnlyPexip ? 'Danh bạ đồng bộ từ Pexip (chỉ đọc)' : undefined,
+                children: moveGroupChildren.length > 0 ? moveGroupChildren : undefined,
+            },
+            {
+                id: 'modify-entry',
+                label: 'Chỉnh sửa (Modify)',
+                icon: <Pencil size={13} />,
+                disabled: isReadOnlyPexip || editBusy,
+                tooltip: isReadOnlyPexip ? 'Danh bạ đồng bộ từ Pexip (chỉ đọc)' : undefined,
+                onSelect: () => handleStartEdit(entry),
+            },
+            {
+                id: 'delete-entry',
+                label: 'Xóa mục Danh bạ (Delete)',
+                icon: <Trash2 size={13} />,
+                danger: true,
+                disabled: isReadOnlyPexip || editBusy,
+                tooltip: isReadOnlyPexip ? 'Danh bạ đồng bộ từ Pexip (chỉ đọc)' : undefined,
+                onSelect: () => setConfirmDeleteEntry(entry),
+            },
+        ];
+    }, [
+        abMenu,
+        activeConferenceAlias,
+        busy,
+        canControl,
+        editBusy,
+        editableGroups,
+        handleCopyEntryToGroup,
+        handleMoveEntryGroup,
+        handleStartEdit,
+        onCancelDialing,
+        onDialTarget,
+        onStartTemplate,
+    ]);
 
     const registeredSet = useMemo(
         () => new Set(registrations.map((r) => r.alias.toLowerCase())),
@@ -455,6 +673,14 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                     }
                                     onDragEnd={() => setActiveDialDrag(null)}
                                     onClick={() => setSelectedGroupId(group.id)}
+                                    onContextMenu={(e) =>
+                                        openAbMenu(e, {
+                                            kind: 'group',
+                                            group,
+                                            dialableTargets,
+                                            totalCount: entries.length,
+                                        })
+                                    }
                                     className={`w-full flex items-center gap-1 pl-3 pr-1.5 py-[3px] border-0 text-left ${
                                         canDragGroup ? 'cursor-grab' : 'cursor-pointer'
                                     } ${
@@ -538,6 +764,13 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                             canDrag ? (e) => handleDragStart(e, dialPayload) : undefined
                                         }
                                         onDragEnd={() => setActiveDialDrag(null)}
+                                        onContextMenu={(e) =>
+                                            openAbMenu(e, {
+                                                kind: 'entry',
+                                                entry,
+                                                status: entryStatus,
+                                            })
+                                        }
                                         title={
                                             canDrag
                                                 ? `Kéo thả "${entry.name}" vào phòng họp hoặc bấm Gọi`
@@ -712,7 +945,16 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                                 activeInTpl >= tplEntries.length;
 
                             return (
-                                <tr key={tpl.id}>
+                                <tr
+                                    key={tpl.id}
+                                    onContextMenu={(e) =>
+                                        openAbMenu(e, {
+                                            kind: 'template',
+                                            template: tpl,
+                                            allJoined,
+                                        })
+                                    }
+                                >
                                     <td>
                                         <div className="rmx-cell-inner">
                                             <FileText
@@ -762,11 +1004,41 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
         </div>
     );
 
+    const menuOverlays = (
+        <>
+            {abMenu && (
+                <ContextMenu
+                    x={abMenu.x}
+                    y={abMenu.y}
+                    items={abMenuItems}
+                    menuRef={abMenuRef}
+                    onClose={closeAbMenu}
+                    ariaLabel="Menu ngữ cảnh danh bạ"
+                />
+            )}
+            {confirmDeleteEntry && (
+                <ConfirmDialog
+                    title="Xóa mục Danh bạ"
+                    message={`Xác nhận xóa điểm cầu "${confirmDeleteEntry.name}" (${confirmDeleteEntry.alias}) khỏi danh bạ?`}
+                    confirmLabel="Xóa"
+                    danger
+                    onCancel={() => setConfirmDeleteEntry(null)}
+                    onConfirm={() => {
+                        const target = confirmDeleteEntry;
+                        setConfirmDeleteEntry(null);
+                        void handleDeleteEntry(target);
+                    }}
+                />
+            )}
+        </>
+    );
+
     if (embedded) {
         return (
             <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
                 {topControls}
                 {tab === 'contacts' ? contactsView : templatesView}
+                {menuOverlays}
             </div>
         );
     }
@@ -775,6 +1047,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
         <section className="ops-panel px-3.5 py-2.5 mb-3 flex flex-col max-h-[520px]">
             {topControls}
             {tab === 'contacts' ? contactsView : templatesView}
+            {menuOverlays}
         </section>
     );
 };

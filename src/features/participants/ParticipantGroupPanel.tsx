@@ -1,6 +1,22 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react';
+import {
+    memo,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type FC,
+    type MouseEvent as ReactMouseEvent,
+} from 'react';
 import { ChevronDown, ChevronUp, Users } from 'lucide-react';
 import type { DialTarget, OpsParticipant, Role } from '@contracts/cluster';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ContextMenu } from '@/components/context-menu/ContextMenu';
+import {
+    resolveParticipantSelectionFlags,
+    resolveRightClickSelection,
+} from '@/components/context-menu/contextMenuActions';
+import { useContextMenu } from '@/components/context-menu/useContextMenu';
 import { getCurrentUiZoom, POPOVER_BOUNDS } from '@/constants/layout';
 import type { PexipParticipant, RoomSlotsSnapshot } from '@/types/layout';
 import type {
@@ -11,11 +27,16 @@ import type {
 } from '@/types/pexip';
 import { isAdaptiveLayout } from '@/utils/layout';
 import {
+    buildParticipantContextMenu,
+    type ParticipantMenuTarget,
+} from './buildParticipantContextMenu';
+import {
     ConnectingParticipantRow,
     DisconnectedParticipantRow,
 } from './ParticipantAuxiliaryRows';
 import { ParticipantGroupRow } from './ParticipantGroupRow';
 import { ParticipantPinMenu } from './ParticipantPinMenu';
+import { ParticipantPropertiesModal } from './ParticipantPropertiesModal';
 import { ParticipantTableToolbar } from './ParticipantTableToolbar';
 import {
     EMPTY_OPS_PARTICIPANTS,
@@ -48,6 +69,8 @@ interface ParticipantGroupPanelProps {
     onReconnectParticipants?: (uuids: string[]) => void;
     onRemoveKeptParticipants?: (uuids: string[]) => void;
     onSetRoleParticipants?: (uuids: string[], role: Role) => void;
+    onOpenInvite?: () => void;
+    onGrantFloor?: (uuid: string) => void;
 }
 
 const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
@@ -71,10 +94,20 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     onReconnectParticipants,
     onRemoveKeptParticipants,
     onSetRoleParticipants,
+    onOpenInvite,
+    onGrantFloor,
 }) => {
     const [expanded, setExpanded] = useState(false);
     const [selectedSet, setSelectedSet] = useState<Set<string>>(() => new Set());
     const [pinMenu, setPinMenu] = useState<PinMenuState | null>(null);
+    const [propsUuid, setPropsUuid] = useState<string | null>(null);
+    const [pendingDisconnectUuids, setPendingDisconnectUuids] = useState<string[] | null>(null);
+    const {
+        menu: ctxMenu,
+        menuDomRef: ctxMenuRef,
+        openMenu: openCtxMenu,
+        closeMenu: closeCtxMenu,
+    } = useContextMenu<ParticipantMenuTarget>();
     const [searchText, setSearchText] = useState('');
     const [filterChip, setFilterChip] = useState<FilterChip>('all');
     const [copiedUuid, setCopiedUuid] = useState<string | null>(null);
@@ -205,18 +238,138 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
         [availableRooms, currentAlias]
     );
 
+    const participantByUuid = useMemo(
+        () => new Map(participants.map((p) => [p.uuid, p])),
+        [participants]
+    );
+
+    const selectedParticipants = useMemo(
+        () =>
+            validSelectedUuids
+                .map((id) => participantByUuid.get(id))
+                .filter((p): p is PexipParticipant => Boolean(p)),
+        [participantByUuid, validSelectedUuids]
+    );
+
+    const selectionFlags = useMemo(
+        () => resolveParticipantSelectionFlags(selectedParticipants),
+        [selectedParticipants]
+    );
+
+    const handleLiveRowContextMenu = useCallback(
+        (e: ReactMouseEvent<HTMLTableRowElement>, uuid: string) => {
+            const nextIds = resolveRightClickSelection(selectedSet, uuid);
+            if (!selectedSet.has(uuid)) {
+                setSelectedSet(new Set(nextIds));
+            }
+            openCtxMenu(e, { kind: 'live', clickedUuid: uuid });
+        },
+        [openCtxMenu, selectedSet]
+    );
+
+    const handleConnectingRowContextMenu = useCallback(
+        (e: ReactMouseEvent<HTMLTableRowElement>, row: OpsParticipant) => {
+            openCtxMenu(e, { kind: 'connecting', row });
+        },
+        [openCtxMenu]
+    );
+
+    const handleDisconnectedRowContextMenu = useCallback(
+        (e: ReactMouseEvent<HTMLTableRowElement>, row: OpsParticipant) => {
+            openCtxMenu(e, { kind: 'disconnected', row });
+        },
+        [openCtxMenu]
+    );
+
+    const totalSlots = snapshot?.total_slots ?? 0;
+    const canDragToSlot = Boolean(canControl && !isAdaptive && onQuickPinSlot);
+
+    const ctxMenuItems = useMemo(() => {
+        if (!ctxMenu) return [];
+        const targetParticipants =
+            ctxMenu.target.kind === 'live'
+                ? selectedParticipants.length > 0 &&
+                  selectedParticipants.some((p) => p.uuid === ctxMenu.target.clickedUuid)
+                    ? selectedParticipants
+                    : [participantByUuid.get(ctxMenu.target.clickedUuid)].filter(
+                          (p): p is PexipParticipant => Boolean(p)
+                      )
+                : [];
+        const flags =
+            targetParticipants === selectedParticipants
+                ? selectionFlags
+                : resolveParticipantSelectionFlags(targetParticipants);
+        return buildParticipantContextMenu({
+            target: ctxMenu.target,
+            selectedParticipants: targetParticipants,
+            flags,
+            canControl,
+            canDragToSlot,
+            totalSlots,
+            busy,
+            otherRooms,
+            onOpenInvite,
+            onGrantFloor,
+            onBatchAction,
+            onRequestDisconnect: (uuids) => setPendingDisconnectUuids(uuids),
+            onBatchTransfer,
+            onSetRoleParticipants,
+            onToggleSpotlight,
+            onQuickPinSlot,
+            onCancelDialing,
+            onReconnectParticipants,
+            onRemoveKeptParticipants,
+            onOpenProperties: (p) => setPropsUuid(p.uuid),
+        });
+    }, [
+        busy,
+        canControl,
+        canDragToSlot,
+        ctxMenu,
+        onBatchAction,
+        onBatchTransfer,
+        onCancelDialing,
+        onGrantFloor,
+        onOpenInvite,
+        onQuickPinSlot,
+        onReconnectParticipants,
+        onRemoveKeptParticipants,
+        onSetRoleParticipants,
+        onToggleSpotlight,
+        otherRooms,
+        participantByUuid,
+        selectedParticipants,
+        selectionFlags,
+        totalSlots,
+    ]);
+
+    const propsParticipant = propsUuid ? participantByUuid.get(propsUuid) ?? null : null;
+
     if (participants.length === 0 && connectingRows.length === 0 && disconnectedRows.length === 0) {
         if (!embedded) return null;
         return (
-            <div className="px-3 py-[18px] text-center text-[12px] text-[var(--text-muted)]">
-                Chưa có điểm cầu nào trong phòng họp. Bấm <b>Mời (Ctrl+I)</b> hoặc kéo thả điểm cầu từ <b>Danh bạ</b> bên phải vào đây.
-            </div>
+            <>
+                <div
+                    onContextMenu={(e) => openCtxMenu(e, { kind: 'empty' })}
+                    className="px-3 py-[18px] text-center text-[12px] text-[var(--text-muted)]"
+                >
+                    Chưa có điểm cầu nào trong phòng họp. Bấm <b>Mời (Ctrl+I)</b>, click chuột phải hoặc kéo thả điểm cầu từ <b>Danh bạ</b> bên phải vào đây.
+                </div>
+                {ctxMenu && (
+                    <ContextMenu
+                        x={ctxMenu.x}
+                        y={ctxMenu.y}
+                        items={ctxMenuItems}
+                        menuRef={ctxMenuRef}
+                        onClose={closeCtxMenu}
+                        ariaLabel="Menu ngữ cảnh điểm cầu"
+                    />
+                )}
+            </>
         );
     }
 
     const totalColCount = canControl ? 10 : 8;
-    const totalSlots = snapshot?.total_slots ?? 0;
-    const canDragToSlot = Boolean(canControl && !isAdaptive && onQuickPinSlot);
 
     const bodyNode = (
         <div className={`flex flex-col gap-1.5 ${embedded ? 'flex-1 min-h-0 mt-0' : 'mt-2'}`}>
@@ -224,6 +377,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                 canControl={canControl}
                 busy={busy}
                 validSelectedUuids={validSelectedUuids}
+                selectionFlags={selectionFlags}
                 hasSelection={hasSelection}
                 quickStats={quickStats}
                 counts={counts}
@@ -246,6 +400,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
             <div
                 ref={tableWrapRef}
                 onScroll={isVirtualized ? handleTableScroll : undefined}
+                onContextMenu={(e) => openCtxMenu(e, { kind: 'empty' })}
                 className={`rmx-table-wrap overflow-y-auto ${embedded ? 'flex-1 min-h-0' : ''}`}
                 style={embedded ? undefined : { maxHeight: 'calc(50vh / var(--ui-zoom, 1))' }}
             >
@@ -310,6 +465,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                         onToggleSpotlight={onToggleSpotlight}
                                         onOpenPinMenu={onQuickPinSlot ? handleOpenPinMenu : undefined}
                                         onCopyUuid={handleCopyUuid}
+                                        onRowContextMenu={handleLiveRowContextMenu}
                                     />
                                 );
                             }
@@ -320,6 +476,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                         row={item.row}
                                         canControl={canControl}
                                         onCancelDialing={onCancelDialing}
+                                        onRowContextMenu={handleConnectingRowContextMenu}
                                     />
                                 );
                             }
@@ -331,6 +488,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                     busy={busy}
                                     onReconnectParticipants={onReconnectParticipants}
                                     onRemoveKeptParticipants={onRemoveKeptParticipants}
+                                    onRowContextMenu={handleDisconnectedRowContextMenu}
                                 />
                             );
                         })}
@@ -359,6 +517,53 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                     mainSlotCount={snapshot?.main_slot_count ?? 1}
                     onSelectSlot={onQuickPinSlot}
                     onClose={closePinMenu}
+                />
+            )}
+
+            {ctxMenu && (
+                <ContextMenu
+                    x={ctxMenu.x}
+                    y={ctxMenu.y}
+                    items={ctxMenuItems}
+                    menuRef={ctxMenuRef}
+                    onClose={closeCtxMenu}
+                    ariaLabel="Menu ngữ cảnh điểm cầu"
+                />
+            )}
+
+            {propsParticipant && (
+                <ParticipantPropertiesModal
+                    participant={propsParticipant}
+                    opsMeta={opsMetaById.get(propsParticipant.uuid)}
+                    qos={qosByUuid[propsParticipant.uuid]}
+                    slotItem={slotByUuid.get(propsParticipant.uuid)}
+                    totalSlots={totalSlots}
+                    canPinSlot={canDragToSlot}
+                    onPinSlot={onQuickPinSlot}
+                    onClose={() => setPropsUuid(null)}
+                />
+            )}
+
+            {pendingDisconnectUuids && pendingDisconnectUuids.length > 0 && (
+                <ConfirmDialog
+                    title="Ngắt kết nối điểm cầu"
+                    message={
+                        pendingDisconnectUuids.length === 1
+                            ? `Xác nhận ngắt kết nối điểm cầu "${
+                                  participantByUuid.get(pendingDisconnectUuids[0])?.overlay_text ||
+                                  participantByUuid.get(pendingDisconnectUuids[0])?.display_name ||
+                                  pendingDisconnectUuids[0]
+                              }"?`
+                            : `Xác nhận ngắt kết nối ${pendingDisconnectUuids.length} điểm cầu đang chọn?`
+                    }
+                    confirmLabel="Ngắt kết nối"
+                    danger
+                    onCancel={() => setPendingDisconnectUuids(null)}
+                    onConfirm={() => {
+                        const targets = pendingDisconnectUuids;
+                        setPendingDisconnectUuids(null);
+                        onBatchAction(targets, 'disconnect');
+                    }}
                 />
             )}
         </div>

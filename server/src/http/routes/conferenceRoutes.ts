@@ -11,6 +11,9 @@ export function registerConferenceRoutes(router: ApiRouter, state: OpsState) {
   router.postConsole('/api/conferences/:id/invite', (p, b) => state.invite(p.id, parseTargets(b.targets), b.saveToGuests === true));
   router.postConsole('/api/conferences/:id/lock', (p, b) => state.setLocked(p.id, parseBool(b.locked, 'locked')));
   router.postConsole('/api/conferences/:id/mute-guests', (p, b) => state.setGuestsMuted(p.id, parseBool(b.muted, 'muted')));
+  router.postConsole('/api/conferences/:id/message', (p, b) =>
+    state.setBannerMessage(p.id, typeof b.text === 'string' ? b.text : ''),
+  );
   router.postConsole('/api/conferences/:id/recording/start', (p, b, c) =>
     state.startRecording(
       p.id,

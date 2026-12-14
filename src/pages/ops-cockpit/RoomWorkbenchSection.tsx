@@ -57,6 +57,8 @@ export interface RoomWorkbenchSectionProps {
     onReconnectParticipants?: (uuids: string[]) => void;
     onRemoveKeptParticipants?: (uuids: string[]) => void;
     onSetRoleParticipants?: (uuids: string[], role: Role) => void;
+    onOpenInvite?: () => void;
+    onGrantFloor?: (uuid: string) => void;
     onSetBanner: OpsToolbarProps['onSetBanner'];
     onSetClock: OpsToolbarProps['onSetClock'];
     onGetClock: OpsToolbarProps['onGetClock'];
@@ -104,6 +106,8 @@ const RoomWorkbenchSectionComponent: FC<RoomWorkbenchSectionProps> = ({
     onReconnectParticipants,
     onRemoveKeptParticipants,
     onSetRoleParticipants,
+    onOpenInvite,
+    onGrantFloor,
     onSetBanner,
     onSetClock,
     onGetClock,
@@ -173,6 +177,8 @@ const RoomWorkbenchSectionComponent: FC<RoomWorkbenchSectionProps> = ({
                     onReconnectParticipants={backendOnline && canControlSlots ? onReconnectParticipants : undefined}
                     onRemoveKeptParticipants={backendOnline && canControlSlots ? onRemoveKeptParticipants : undefined}
                     onSetRoleParticipants={backendOnline ? onSetRoleParticipants : undefined}
+                    onOpenInvite={canControlSlots ? onOpenInvite : undefined}
+                    onGrantFloor={canControlSlots ? onGrantFloor : undefined}
                 />
             )}
 

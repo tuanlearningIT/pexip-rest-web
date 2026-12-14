@@ -1,4 +1,4 @@
-import { memo, useRef, useState, type FC } from 'react';
+import { memo, useRef, useState, type FC, type MouseEvent as ReactMouseEvent } from 'react';
 import {
     AudioLines,
     Check,
@@ -47,6 +47,7 @@ interface ParticipantGroupRowProps {
     onToggleSpotlight?: (uuid: string, enabled: boolean) => void;
     onOpenPinMenu?: (uuid: string, label: string, rect: DOMRect) => void;
     onCopyUuid?: (uuid: string) => void;
+    onRowContextMenu?: (e: ReactMouseEvent<HTMLTableRowElement>, uuid: string) => void;
 }
 
 const QUALITY_DOT_COLORS: Readonly<Record<QosQualityLevel, string>> = {
@@ -107,6 +108,7 @@ function areRowPropsEqual(
         prev.onToggleSpotlight === next.onToggleSpotlight &&
         prev.onOpenPinMenu === next.onOpenPinMenu &&
         prev.onCopyUuid === next.onCopyUuid &&
+        prev.onRowContextMenu === next.onRowContextMenu &&
         areSlotFieldsEqual(prev.slotItem, next.slotItem)
     );
 }
@@ -132,6 +134,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
         onToggleSpotlight,
         onOpenPinMenu,
         onCopyUuid,
+        onRowContextMenu,
     }) => {
         const lastShiftRef = useRef(false);
         const startTime = slotItem?.start_time ?? p.start_time;
@@ -168,7 +171,10 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                     : undefined;
 
         return (
-            <tr className={`h-[31px] ${rowClass ?? ''}`}>
+            <tr
+                className={`h-[31px] ${rowClass ?? ''}`}
+                onContextMenu={onRowContextMenu ? (e) => onRowContextMenu(e, p.uuid) : undefined}
+            >
                 {canControl && (
                     <td className="w-[30px] text-center">
                         <input

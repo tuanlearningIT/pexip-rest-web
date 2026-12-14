@@ -123,6 +123,7 @@ interface AdminModalShellProps {
     moduleKey: AdminModuleKey;
     onSelectModule?: (key: AdminModuleKey) => void;
     onOpenCalendar?: () => void;
+    onOpenOpsConsole?: (vmrAlias: string) => void;
     onClose: () => void;
 }
 
@@ -130,6 +131,7 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
     moduleKey,
     onSelectModule,
     onOpenCalendar,
+    onOpenOpsConsole,
     onClose,
 }) => {
     const { hasPerm } = useOpsAuth();
@@ -223,7 +225,18 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
                                 {activeKey === 'recordings' && <LazyRecordingsView />}
                                 {activeKey === 'audit' && <LazyAuditView />}
                                 {activeKey === 'users' && <LazyUsersView />}
-                                {activeKey === 'vmr' && <LazyVmrManagerView />}
+                                {activeKey === 'vmr' && (
+                                    <LazyVmrManagerView
+                                        onStartRoom={
+                                            onOpenOpsConsole
+                                                ? (alias) => {
+                                                      onClose();
+                                                      onOpenOpsConsole(alias);
+                                                  }
+                                                : undefined
+                                        }
+                                    />
+                                )}
                                 {activeKey === 'schedule' && (
                                     <LazySchedulerView
                                         onOpenCalendar={
@@ -237,7 +250,18 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
                                     />
                                 )}
                                 {activeKey === 'addressbook' && <LazyAddressBookAdminView />}
-                                {activeKey === 'templates' && <LazyTemplatesAdminView />}
+                                {activeKey === 'templates' && (
+                                    <LazyTemplatesAdminView
+                                        onOpenCalendar={
+                                            onOpenCalendar
+                                                ? () => {
+                                                      onClose();
+                                                      onOpenCalendar();
+                                                  }
+                                                : undefined
+                                        }
+                                    />
+                                )}
                                 {activeKey === 'cdr' && <LazyCdrHistoryView />}
                                 {activeKey === 'branding' && <LazyBrandingSettingsView />}
                             </Suspense>

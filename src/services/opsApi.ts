@@ -184,6 +184,10 @@ export const opsApi = {
         ),
     endConference: (conferenceIdOrAlias: string) =>
         req<{ status: string }>('POST', `/api/conferences/${encodeURIComponent(conferenceIdOrAlias)}/end`, {}),
+    setConferenceLock: (conferenceIdOrAlias: string, locked: boolean) =>
+        req<{ status: string }>('POST', `/api/conferences/${encodeURIComponent(conferenceIdOrAlias)}/lock`, { locked }),
+    setConferenceBanner: (conferenceIdOrAlias: string, text: string) =>
+        req<{ ok: boolean }>('POST', `/api/conferences/${encodeURIComponent(conferenceIdOrAlias)}/message`, { text }),
     inviteParticipants: (conferenceIdOrAlias: string, targets: DialTarget[], saveToGuests: boolean) =>
         req<{ status: string }>(
             'POST',

@@ -1,7 +1,19 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type FC } from 'react';
-import { Edit3, FileText, Play, Plus, Save, Trash2, X } from 'lucide-react';
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    useSyncExternalStore,
+    type ChangeEvent,
+    type FC,
+} from 'react';
+import { CalendarPlus, Download, Edit3, FileText, Play, Plus, Save, Trash2, Upload, X } from 'lucide-react';
 import type { ConferenceTemplate } from '@contracts/cluster';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ContextMenu } from '@/components/context-menu/ContextMenu';
+import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
+import { useContextMenu } from '@/components/context-menu/useContextMenu';
 import { SmartLayoutPicker } from '@/components/SmartLayoutPicker';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
 import { opsApi } from '@/services';
@@ -13,8 +25,20 @@ import {
     syncCustomLayoutsFromBackend,
 } from '@/utils/layout';
 
-export const TemplatesAdminView: FC = () => {
+interface TemplatesAdminViewProps {
+    onOpenCalendar?: () => void;
+}
+
+export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar }) => {
     const { templates, addressEntries } = useOpsDirectory();
+    const nameInputRef = useRef<HTMLInputElement | null>(null);
+    const importInputRef = useRef<HTMLInputElement | null>(null);
+    const {
+        menu: tplMenu,
+        menuDomRef: tplMenuRef,
+        openMenu: openTplMenu,
+        closeMenu: closeTplMenu,
+    } = useContextMenu<ConferenceTemplate | null>();
     const [editingId, setEditingId] = useState<string | null>(null);
     const [name, setName] = useState('');
     const [vmrAlias, setVmrAlias] = useState('');
@@ -143,6 +167,149 @@ export const TemplatesAdminView: FC = () => {
         setDeleteTargetId(id);
     };
 
+    const exportTemplatesJson = useCallback((items: ConferenceTemplate[], fileName: string) => {
+        const blob = new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.click();
+        URL.revokeObjectURL(url);
+    }, []);
+
+    const handleImportFile = async (e: ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        setBusy(true);
+        setError(null);
+        try {
+            const raw = JSON.parse(await file.text()) as unknown;
+            const arr = Array.isArray(raw) ? raw : [raw];
+            let imported = 0;
+            for (const item of arr) {
+                if (!item || typeof item !== 'object') continue;
+                const rec = item as Partial<ConferenceTemplate>;
+                if (typeof rec.name !== 'string' || !rec.name.trim()) continue;
+                if (typeof rec.vmrAlias !== 'string' || !rec.vmrAlias.trim()) continue;
+                await opsApi.saveTemplate({
+                    name: rec.name.trim(),
+                    vmrAlias: rec.vmrAlias.trim(),
+                    layout: typeof rec.layout === 'string' && rec.layout ? rec.layout : '1:7',
+                    bannerText: typeof rec.bannerText === 'string' ? rec.bannerText : '',
+                    participantIds: Array.isArray(rec.participantIds)
+                        ? rec.participantIds.filter((x): x is string => typeof x === 'string')
+                        : [],
+                    record: Boolean(rec.record),
+                    ...(rec.pinnedSlotMap ? { pinnedSlotMap: rec.pinnedSlotMap } : {}),
+                    ...(rec.clockPayload !== undefined ? { clockPayload: rec.clockPayload } : {}),
+                });
+                imported += 1;
+            }
+            if (imported === 0) setError('Tệp JSON không chứa mẫu cuộc họp hợp lệ.');
+        } catch (err) {
+            setError(`Lỗi nhập tệp JSON: ${getErrorMessage(err)}`);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const tplMenuItems = useMemo<ContextMenuEntry[]>(() => {
+        if (!tplMenu) return [];
+        const t = tplMenu.target;
+        if (!t) {
+            return [
+                {
+                    id: 'new-tpl',
+                    label: 'Tạo Bản mẫu mới (New Template)',
+                    icon: <Plus size={13} />,
+                    onSelect: () => {
+                        resetForm();
+                        nameInputRef.current?.focus();
+                    },
+                },
+                {
+                    id: 'import-tpls',
+                    label: 'Nhập Bản mẫu từ JSON (Import Templates)...',
+                    icon: <Upload size={13} />,
+                    disabled: busy,
+                    onSelect: () => importInputRef.current?.click(),
+                },
+                {
+                    id: 'export-all-tpls',
+                    label: 'Xuất tất cả Bản mẫu (Export All)...',
+                    icon: <Download size={13} />,
+                    disabled: templates.length === 0,
+                    onSelect: () => exportTemplatesJson(templates, 'conference-templates.json'),
+                },
+            ];
+        }
+        return [
+            { kind: 'header', id: 'hdr-tpl', label: `${t.name} (${t.vmrAlias})` },
+            {
+                id: 'start-tpl',
+                label: 'Khởi chạy Cuộc họp ngay (Start Ongoing Conference)',
+                icon: <Play size={13} />,
+                disabled: busy,
+                onSelect: () => void handleStart(t.id),
+            },
+            {
+                id: 'schedule-tpl',
+                label: 'Đặt lịch họp theo Mẫu (Schedule Reservation)',
+                icon: <CalendarPlus size={13} />,
+                disabled: !onOpenCalendar,
+                onSelect: () => onOpenCalendar?.(),
+            },
+            {
+                id: 'new-tpl-row',
+                label: 'Tạo Bản mẫu mới (New Template)',
+                icon: <Plus size={13} />,
+                onSelect: () => {
+                    resetForm();
+                    nameInputRef.current?.focus();
+                },
+            },
+            {
+                id: 'edit-tpl',
+                label: 'Cấu hình Bản mẫu (Template Properties)',
+                icon: <Edit3 size={13} />,
+                onSelect: () => {
+                    startEdit(t);
+                    nameInputRef.current?.focus();
+                },
+            },
+            { kind: 'divider', id: 'div-io' },
+            {
+                id: 'export-one-tpl',
+                label: 'Xuất Mẫu này ra JSON (Export Selected)',
+                icon: <Download size={13} />,
+                onSelect: () => exportTemplatesJson([t], `template-${t.vmrAlias}.json`),
+            },
+            {
+                id: 'export-all-tpl',
+                label: 'Xuất tất cả Bản mẫu (Export All)',
+                icon: <Download size={13} />,
+                onSelect: () => exportTemplatesJson(templates, 'conference-templates.json'),
+            },
+            {
+                id: 'import-tpl',
+                label: 'Nhập Bản mẫu từ JSON (Import)...',
+                icon: <Upload size={13} />,
+                disabled: busy,
+                onSelect: () => importInputRef.current?.click(),
+            },
+            { kind: 'divider', id: 'div-del-tpl' },
+            {
+                id: 'delete-tpl',
+                label: 'Xóa Bản mẫu (Delete Template)',
+                icon: <Trash2 size={13} />,
+                danger: true,
+                disabled: busy,
+                onSelect: () => handleDelete(t.id),
+            },
+        ];
+    }, [busy, exportTemplatesJson, onOpenCalendar, templates, tplMenu]);
+
     return (
         <div className="flex flex-col gap-3 flex-1 min-h-0">
             <div className="ops-subpanel p-3 flex flex-col gap-[9px] shrink-0">
@@ -157,7 +324,7 @@ export const TemplatesAdminView: FC = () => {
                     )}
                 </div>
                 <div className="flex gap-2 flex-wrap">
-                    <input className="ops-input ops-input--sm flex-[1_1_180px]" value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên mẫu (VD: Họp Ban Giám đốc)" />
+                    <input ref={nameInputRef} className="ops-input ops-input--sm flex-[1_1_180px]" value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên mẫu (VD: Họp Ban Giám đốc)" />
                     <input className="ops-input ops-input--sm w-[150px]" value={vmrAlias} onChange={(e) => setVmrAlias(e.target.value)} placeholder="VMR Alias" />
                     <SmartLayoutPicker
                         busy={busy}
@@ -205,11 +372,41 @@ export const TemplatesAdminView: FC = () => {
                 </div>
             )}
 
-            <div className="flex flex-col flex-1 min-h-[240px] bg-[var(--table-body-bg)] overflow-hidden">
+            <div
+                className="flex flex-col flex-1 min-h-[240px] bg-[var(--table-body-bg)] overflow-hidden"
+                onContextMenu={(e) => openTplMenu(e, null)}
+            >
                 <div className="rmx-pane-header">
                     <div className="flex items-center gap-1.5">
                         <FileText size={11} />
                         <span>Danh sách Mẫu cuộc họp ({templates.length})</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                        <input
+                            ref={importInputRef}
+                            type="file"
+                            accept="application/json,.json"
+                            onChange={(e) => void handleImportFile(e)}
+                            className="hidden"
+                        />
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => importInputRef.current?.click()}
+                            className="ops-btn ops-btn--xs"
+                            title="Nhập danh sách Mẫu từ tệp JSON"
+                        >
+                            <Upload size={11} /> Import
+                        </button>
+                        <button
+                            type="button"
+                            disabled={templates.length === 0}
+                            onClick={() => exportTemplatesJson(templates, 'conference-templates.json')}
+                            className="ops-btn ops-btn--xs"
+                            title="Xuất toàn bộ Mẫu ra tệp JSON"
+                        >
+                            <Download size={11} /> Export
+                        </button>
                     </div>
                 </div>
 
@@ -236,6 +433,7 @@ export const TemplatesAdminView: FC = () => {
                                     <tr
                                         key={t.id}
                                         className={editingId === t.id ? 'rmx-row--selected' : undefined}
+                                        onContextMenu={(e) => openTplMenu(e, t)}
                                     >
                                         <td>
                                             <strong className="text-[var(--text-primary)]">{t.name}</strong>
@@ -299,6 +497,16 @@ export const TemplatesAdminView: FC = () => {
                     </div>
                 )}
             </div>
+            {tplMenu && (
+                <ContextMenu
+                    x={tplMenu.x}
+                    y={tplMenu.y}
+                    items={tplMenuItems}
+                    menuRef={tplMenuRef}
+                    onClose={closeTplMenu}
+                    ariaLabel="Menu ngữ cảnh bản mẫu cuộc họp"
+                />
+            )}
             {deleteTargetId && (
                 <ConfirmDialog
                     title="Xóa mẫu cuộc họp"
