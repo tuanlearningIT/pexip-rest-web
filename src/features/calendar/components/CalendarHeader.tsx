@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FC, type RefObject } from 'react';
 import {
     ArrowLeft,
-    CalendarDays,
     ChevronDown,
     ChevronLeft,
     ChevronRight,
@@ -13,6 +12,7 @@ import {
     Sun,
     X,
 } from 'lucide-react';
+import { useOpsAuth } from '@/context/OpsBackendContext';
 import type {
     CalendarFilterState,
     CalendarSettings,
@@ -80,6 +80,7 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
     onToggleTheme,
     onExitCalendar,
 }) => {
+    const { branding } = useOpsAuth();
     const [viewMenuOpen, setViewMenuOpen] = useState(false);
     const [advFilterOpen, setAdvFilterOpen] = useState(false);
     const viewMenuRef = useRef<HTMLDivElement | null>(null);
@@ -124,21 +125,13 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                         type="button"
                         onClick={onExitCalendar}
                         className="h-8 px-2.5 inline-flex items-center gap-1.5 border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] text-xs font-medium cursor-pointer shrink-0"
-                        title="Quay lại Trung tâm Điều hành (Ops Console)"
+                        title={`Quay lại ${branding.appName || 'Trung tâm Điều hành'}`}
                     >
                         <ArrowLeft size={13} />
-                        <span className="hidden sm:inline">Ops Console</span>
+                        <span className="hidden sm:inline">Pexip Ops Console</span>
                     </button>
                 )}
 
-                <div className="hidden md:flex items-center gap-2 pr-2 border-r border-[var(--cal-border)] shrink-0">
-                    <div className="w-7 h-7 flex items-center justify-center bg-[var(--cal-accent-bg)] text-[var(--cal-accent-fg)]">
-                        <CalendarDays size={15} />
-                    </div>
-                    <span className="text-sm font-bold tracking-tight text-[var(--cal-text)]">
-                        Pexip Calendar
-                    </span>
-                </div>
 
                 <button
                     type="button"
@@ -206,11 +199,10 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                         <button
                             type="button"
                             onClick={() => setAdvFilterOpen((v) => !v)}
-                            className={`p-1 border-0 bg-transparent cursor-pointer inline-flex items-center gap-0.5 ${
-                                activeAdvFilterCount > 0 || advFilterOpen
-                                    ? 'text-[var(--cal-accent-bg)]'
-                                    : 'text-[var(--cal-text-muted)] hover:text-[var(--cal-text)]'
-                            }`}
+                            className={`p-1 border-0 bg-transparent cursor-pointer inline-flex items-center gap-0.5 ${activeAdvFilterCount > 0 || advFilterOpen
+                                ? 'text-[var(--cal-accent-bg)]'
+                                : 'text-[var(--cal-text-muted)] hover:text-[var(--cal-text)]'
+                                }`}
                             title="Bộ lọc nâng cao"
                             aria-label="Advanced filters"
                         >
@@ -352,11 +344,10 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                                         onChangeViewMode(opt.mode);
                                         setViewMenuOpen(false);
                                     }}
-                                    className={`w-full px-3 py-1.5 text-left text-xs flex items-center justify-between border-0 cursor-pointer ${
-                                        viewMode === opt.mode
-                                            ? 'bg-[var(--cal-selection-bg)] text-[var(--cal-text)] font-semibold'
-                                            : 'bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)]'
-                                    }`}
+                                    className={`w-full px-3 py-1.5 text-left text-xs flex items-center justify-between border-0 cursor-pointer ${viewMode === opt.mode
+                                        ? 'bg-[var(--cal-selection-bg)] text-[var(--cal-text)] font-semibold'
+                                        : 'bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)]'
+                                        }`}
                                 >
                                     <span>{opt.label}</span>
                                     <kbd className="text-[10px] font-mono text-[var(--cal-text-dim)]">

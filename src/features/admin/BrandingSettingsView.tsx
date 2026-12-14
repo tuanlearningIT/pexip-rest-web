@@ -1,7 +1,9 @@
 import { useEffect, useState, type ChangeEvent, type FC } from 'react';
-import { CloudUpload, ImagePlus, Palette, Save, Trash2, Upload } from 'lucide-react';
+import { CloudUpload, ImagePlus, Palette, RotateCcw, Save, Trash2, Upload } from 'lucide-react';
 import type { PexipIvrTheme } from '@contracts/cluster';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useOpsAuth } from '@/context/OpsBackendContext';
+import { DEFAULT_BRANDING } from '@/context/opsRoomSelectors';
 import { opsApi } from '@/services';
 import { getErrorMessage } from '@/utils/formatters';
 import { renderPexipThemeBackgroundJpeg } from './pexipThemeCanvas';
@@ -11,25 +13,41 @@ const LABEL_CLASS = 'text-[11.5px] font-semibold text-[var(--text-secondary)]';
 const MAX_LOGO_SIZE = 512 * 1024;
 const MAX_BG_SIZE = 2 * 1024 * 1024;
 
+interface BrandingFormOverrides {
+    appName?: string;
+    orgName?: string;
+    subtitle?: string;
+    accentColor?: string;
+    defaultIvrThemeId?: string;
+    logoDataUrl?: string;
+    previewUrl?: string;
+    clearLogo?: boolean;
+    backgroundDataUrl?: string;
+    bgPreviewUrl?: string;
+    clearBg?: boolean;
+}
+
 export const BrandingSettingsView: FC = () => {
     const { branding, setBrandingLocal } = useOpsAuth();
-    const [appName, setAppName] = useState(branding.appName);
-    const [orgName, setOrgName] = useState(branding.orgName);
-    const [subtitle, setSubtitle] = useState(branding.subtitle);
-    const [accentColor, setAccentColor] = useState(branding.accentColor || '#38BDF8');
-    const [logoDataUrl, setLogoDataUrl] = useState<string | undefined>(undefined);
-    const [previewUrl, setPreviewUrl] = useState(branding.logoUrl);
-    const [clearLogoRequested, setClearLogoRequested] = useState(false);
-    const [backgroundDataUrl, setBackgroundDataUrl] = useState<string | undefined>(undefined);
-    const [bgPreviewUrl, setBgPreviewUrl] = useState(branding.backgroundUrl ?? '');
-    const [clearBgRequested, setClearBgRequested] = useState(false);
+    const [overrides, setOverrides] = useState<BrandingFormOverrides>({});
+    const [confirmResetOpen, setConfirmResetOpen] = useState(false);
     const [themes, setThemes] = useState<PexipIvrTheme[]>([]);
-    const [defaultIvrThemeId, setDefaultIvrThemeId] = useState<string>(
-        branding.defaultIvrThemeId ? String(branding.defaultIvrThemeId) : ''
-    );
     const [saving, setSaving] = useState(false);
     const [publishingTheme, setPublishingTheme] = useState(false);
     const [notice, setNotice] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
+
+    const appName = overrides.appName ?? branding.appName;
+    const orgName = overrides.orgName ?? branding.orgName;
+    const subtitle = overrides.subtitle ?? branding.subtitle;
+    const accentColor = overrides.accentColor ?? (branding.accentColor || DEFAULT_BRANDING.accentColor);
+    const previewUrl = overrides.previewUrl !== undefined ? overrides.previewUrl : branding.logoUrl;
+    const bgPreviewUrl = overrides.bgPreviewUrl !== undefined ? overrides.bgPreviewUrl : (branding.backgroundUrl ?? '');
+    const defaultIvrThemeId =
+        overrides.defaultIvrThemeId !== undefined
+            ? overrides.defaultIvrThemeId
+            : branding.defaultIvrThemeId
+              ? String(branding.defaultIvrThemeId)
+              : '';
 
     useEffect(() => {
         let cancelled = false;
@@ -55,9 +73,7 @@ export const BrandingSettingsView: FC = () => {
         const reader = new FileReader();
         reader.onload = () => {
             const dataUrl = String(reader.result || '');
-            setLogoDataUrl(dataUrl);
-            setPreviewUrl(dataUrl);
-            setClearLogoRequested(false);
+            setOverrides((prev) => ({ ...prev, logoDataUrl: dataUrl, previewUrl: dataUrl, clearLogo: false }));
         };
         reader.readAsDataURL(file);
     };
@@ -73,9 +89,7 @@ export const BrandingSettingsView: FC = () => {
         const reader = new FileReader();
         reader.onload = () => {
             const dataUrl = String(reader.result || '');
-            setBackgroundDataUrl(dataUrl);
-            setBgPreviewUrl(dataUrl);
-            setClearBgRequested(false);
+            setOverrides((prev) => ({ ...prev, backgroundDataUrl: dataUrl, bgPreviewUrl: dataUrl, clearBg: false }));
         };
         reader.readAsDataURL(file);
     };
@@ -93,24 +107,19 @@ export const BrandingSettingsView: FC = () => {
             subtitle: subtitle.trim(),
             accentColor,
             defaultIvrThemeId: resolvedThemeId,
-            ...(logoDataUrl
-                ? { logoDataUrl }
-                : clearLogoRequested
+            ...(overrides.logoDataUrl
+                ? { logoDataUrl: overrides.logoDataUrl }
+                : overrides.clearLogo
                   ? { logoUrl: '' }
                   : {}),
-            ...(backgroundDataUrl
-                ? { backgroundDataUrl }
-                : clearBgRequested
+            ...(overrides.backgroundDataUrl
+                ? { backgroundDataUrl: overrides.backgroundDataUrl }
+                : overrides.clearBg
                   ? { backgroundUrl: '' }
                   : {}),
         });
         setBrandingLocal(saved);
-        setLogoDataUrl(undefined);
-        setBackgroundDataUrl(undefined);
-        setClearLogoRequested(false);
-        setClearBgRequested(false);
-        setPreviewUrl(saved.logoUrl);
-        setBgPreviewUrl(saved.backgroundUrl ?? '');
+        setOverrides({});
         return saved;
     };
 
@@ -120,6 +129,30 @@ export const BrandingSettingsView: FC = () => {
         try {
             await persistBranding();
             setNotice({ tone: 'info', text: 'Đã lưu nhận diện khách hàng (Logo, Màu sắc, Hình nền) thành công.' });
+        } catch (err) {
+            setNotice({ tone: 'error', text: getErrorMessage(err) });
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleResetDefaults = async () => {
+        setConfirmResetOpen(false);
+        setSaving(true);
+        setNotice(null);
+        try {
+            const saved = await opsApi.updateBranding({
+                appName: DEFAULT_BRANDING.appName,
+                orgName: DEFAULT_BRANDING.orgName,
+                subtitle: DEFAULT_BRANDING.subtitle,
+                accentColor: DEFAULT_BRANDING.accentColor,
+                logoUrl: '',
+                backgroundUrl: '',
+                defaultIvrThemeId: null,
+            });
+            setOverrides({});
+            setBrandingLocal(saved);
+            setNotice({ tone: 'info', text: 'Đã khôi phục toàn bộ nhận diện thương hiệu về mặc định hệ thống.' });
         } catch (err) {
             setNotice({ tone: 'error', text: getErrorMessage(err) });
         } finally {
@@ -145,7 +178,6 @@ export const BrandingSettingsView: FC = () => {
                 themeId: defaultIvrThemeId ? Number(defaultIvrThemeId) : null,
                 backgroundJpegBase64: jpegDataUrl,
             });
-            setDefaultIvrThemeId(String(published.id));
             setThemes((prev) =>
                 prev.some((t) => t.id === published.id) ? prev : [...prev, published]
             );
@@ -167,33 +199,33 @@ export const BrandingSettingsView: FC = () => {
                 <div className="flex items-center gap-2">
                     <Palette size={15} className="text-[var(--text-accent)]" />
                     <strong className="text-[13px] text-[var(--text-primary)]">
-                        Nhận diện Thương hiệu Khách hàng (Giao diện Cuộc họp, Console &amp; Login)
+                        Nhận diện Thương hiệu Khách hàng (Giao diện Cuộc họp, Console, Calendar &amp; Login)
                     </strong>
                 </div>
 
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3">
                     <div className={FIELD_CLASS}>
                         <label className={LABEL_CLASS}>Tên phần mềm / Hệ thống</label>
-                        <input className="ops-input ops-input--sm" value={appName} onChange={(e) => setAppName(e.target.value)} />
+                        <input className="ops-input ops-input--sm" value={appName} onChange={(e) => setOverrides((p) => ({ ...p, appName: e.target.value }))} />
                     </div>
                     <div className={FIELD_CLASS}>
                         <label className={LABEL_CLASS}>Tên Đơn vị / Khách hàng</label>
-                        <input className="ops-input ops-input--sm" value={orgName} onChange={(e) => setOrgName(e.target.value)} />
+                        <input className="ops-input ops-input--sm" value={orgName} onChange={(e) => setOverrides((p) => ({ ...p, orgName: e.target.value }))} />
                     </div>
                     <div className={FIELD_CLASS}>
                         <label className={LABEL_CLASS}>Dòng mô tả phụ</label>
-                        <input className="ops-input ops-input--sm" value={subtitle} onChange={(e) => setSubtitle(e.target.value)} />
+                        <input className="ops-input ops-input--sm" value={subtitle} onChange={(e) => setOverrides((p) => ({ ...p, subtitle: e.target.value }))} />
                     </div>
                     <div className={FIELD_CLASS}>
                         <label className={LABEL_CLASS}>Màu nhấn chủ đạo (Accent Color)</label>
                         <div className="flex gap-2 items-center">
-                            <input type="color" value={accentColor} onChange={(e) => setAccentColor(e.target.value)} className="w-[38px] h-[30px] border-0 bg-transparent" />
-                            <input className="ops-input ops-input--sm ops-mono w-[110px]" value={accentColor} onChange={(e) => setAccentColor(e.target.value)} />
+                            <input type="color" value={accentColor} onChange={(e) => setOverrides((p) => ({ ...p, accentColor: e.target.value }))} className="w-[38px] h-[30px] border-0 bg-transparent" />
+                            <input className="ops-input ops-input--sm ops-mono w-[110px]" value={accentColor} onChange={(e) => setOverrides((p) => ({ ...p, accentColor: e.target.value }))} />
                         </div>
                     </div>
                     <div className={FIELD_CLASS}>
                         <label className={LABEL_CLASS}>Pexip IVR Theme mặc định trên phòng họp</label>
-                        <select className="ops-select ops-select--sm" value={defaultIvrThemeId} onChange={(e) => setDefaultIvrThemeId(e.target.value)}>
+                        <select className="ops-select ops-select--sm" value={defaultIvrThemeId} onChange={(e) => setOverrides((p) => ({ ...p, defaultIvrThemeId: e.target.value }))}>
                             <option value="">Mặc định của Pexip</option>
                             {themes.map((t) => (
                                 <option key={t.id} value={String(t.id)}>{t.name}</option>
@@ -213,7 +245,7 @@ export const BrandingSettingsView: FC = () => {
                             {previewUrl && (
                                 <button
                                     type="button"
-                                    onClick={() => { setLogoDataUrl(undefined); setPreviewUrl(''); setClearLogoRequested(true); }}
+                                    onClick={() => setOverrides((p) => ({ ...p, logoDataUrl: undefined, previewUrl: '', clearLogo: true }))}
                                     className="ops-btn ops-btn--xs ops-btn--danger"
                                     title="Xóa logo tùy chỉnh"
                                 >
@@ -235,7 +267,7 @@ export const BrandingSettingsView: FC = () => {
                             {bgPreviewUrl && (
                                 <button
                                     type="button"
-                                    onClick={() => { setBackgroundDataUrl(undefined); setBgPreviewUrl(''); setClearBgRequested(true); }}
+                                    onClick={() => setOverrides((p) => ({ ...p, backgroundDataUrl: undefined, bgPreviewUrl: '', clearBg: true }))}
                                     className="ops-btn ops-btn--xs ops-btn--danger"
                                     title="Xóa hình nền tùy chỉnh"
                                 >
@@ -258,27 +290,49 @@ export const BrandingSettingsView: FC = () => {
                     </div>
                 )}
 
-                <div className="flex justify-end gap-2 flex-wrap">
+                <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
                     <button
                         type="button"
                         disabled={saving || publishingTheme}
-                        onClick={() => void handlePublishPexipTheme()}
+                        onClick={() => setConfirmResetOpen(true)}
                         className="ops-btn ops-btn--sm"
-                        title="Kết xuất ảnh nền 1920x1080 kèm Logo/Màu sắc thành gói ZIP theme_version 2 và tải lên Pexip MCU"
+                        title="Đặt lại tên, màu sắc, logo và hình nền về mặc định gốc của hệ thống"
                     >
-                        <CloudUpload size={13} />
-                        {publishingTheme ? 'Đang đẩy lên Pexip MCU...' : 'Đồng bộ lên Giao diện Cuộc họp Pexip'}
+                        <RotateCcw size={12} /> Khôi phục mặc định
                     </button>
-                    <button
-                        type="button"
-                        disabled={saving || publishingTheme}
-                        onClick={() => void handleSave()}
-                        className="ops-btn ops-btn--sm ops-btn--primary"
-                    >
-                        <Save size={13} /> {saving ? 'Đang lưu...' : 'Lưu nhận diện'}
-                    </button>
+                    <div className="flex gap-2 flex-wrap">
+                        <button
+                            type="button"
+                            disabled={saving || publishingTheme}
+                            onClick={() => void handlePublishPexipTheme()}
+                            className="ops-btn ops-btn--sm"
+                            title="Kết xuất ảnh nền 1920x1080 kèm Logo/Màu sắc thành gói ZIP theme_version 2 và tải lên Pexip MCU"
+                        >
+                            <CloudUpload size={13} />
+                            {publishingTheme ? 'Đang đẩy lên Pexip MCU...' : 'Đồng bộ lên Giao diện Cuộc họp Pexip'}
+                        </button>
+                        <button
+                            type="button"
+                            disabled={saving || publishingTheme}
+                            onClick={() => void handleSave()}
+                            className="ops-btn ops-btn--sm ops-btn--primary"
+                        >
+                            <Save size={13} /> {saving ? 'Đang lưu...' : 'Lưu nhận diện'}
+                        </button>
+                    </div>
                 </div>
             </div>
+
+            {confirmResetOpen && (
+                <ConfirmDialog
+                    title="Khôi phục nhận diện mặc định"
+                    message="Đặt lại toàn bộ Tên hệ thống, Màu nhấn chủ đạo, Logo, Hình nền và IVR Theme mặc định về giá trị gốc?"
+                    confirmLabel="Khôi phục mặc định"
+                    danger
+                    onCancel={() => setConfirmResetOpen(false)}
+                    onConfirm={() => void handleResetDefaults()}
+                />
+            )}
         </div>
     );
 };

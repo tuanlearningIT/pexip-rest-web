@@ -18,14 +18,16 @@ import type {
     Platform,
     Registration,
 } from '@contracts/cluster';
+import { DEFAULT_BRAND_ACCENT } from '@contracts/constants';
 import type { Permission, UserInfo } from '@contracts/recording';
 
 export const DEFAULT_BRANDING: BrandingConfig = {
     appName: 'Pexip Ops Console',
     orgName: 'Trung tâm Điều hành Hội nghị Truyền hình',
     subtitle: 'Điều hành phòng họp đa luồng · Layout Pinning · Live Monitor · Dual-Stream Recording',
-    accentColor: '#38BDF8',
+    accentColor: DEFAULT_BRAND_ACCENT,
     logoUrl: '',
+    backgroundUrl: '',
     defaultIvrThemeId: null,
 };
 

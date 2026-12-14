@@ -137,9 +137,33 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
         []
     );
 
-    // Áp dụng Branding lên tiêu đề & token --brand-accent (chỉ ghi đè khi khác mặc định để giữ WCAG AA ở cả Dark/Light)
+    // Áp dụng Branding lên tiêu đề, favicon & token --brand-accent (chỉ ghi đè khi khác mặc định để giữ WCAG AA ở cả Dark/Light)
     useEffect(() => {
         if (branding.appName) document.title = branding.appName;
+
+        let iconLink = document.querySelector<HTMLLinkElement>('link[rel*="icon"]');
+        if (!iconLink) {
+            iconLink = document.createElement('link');
+            iconLink.rel = 'icon';
+            document.head.appendChild(iconLink);
+        }
+        const customLogo = branding.logoUrl?.trim() ?? '';
+        if (customLogo) {
+            iconLink.href = customLogo;
+            if (customLogo.includes('.svg') || customLogo.startsWith('data:image/svg+xml')) {
+                iconLink.type = 'image/svg+xml';
+            } else if (customLogo.includes('.png') || customLogo.startsWith('data:image/png')) {
+                iconLink.type = 'image/png';
+            } else if (customLogo.includes('.webp') || customLogo.startsWith('data:image/webp')) {
+                iconLink.type = 'image/webp';
+            } else {
+                iconLink.removeAttribute('type');
+            }
+        } else {
+            iconLink.href = '/favicon.svg';
+            iconLink.type = 'image/svg+xml';
+        }
+
         const raw = branding.accentColor?.trim() ?? '';
         if (raw && /^#[0-9a-fA-F]{6}$/.test(raw) && raw.toUpperCase() !== DEFAULT_BRANDING.accentColor.toUpperCase()) {
             document.documentElement.style.setProperty('--brand-accent', raw);
