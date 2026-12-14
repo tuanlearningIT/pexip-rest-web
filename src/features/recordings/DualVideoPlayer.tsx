@@ -1,10 +1,10 @@
 import { memo, useEffect, useMemo, useRef, useState, type FC } from 'react';
-import { Captions, Columns2, Download, Monitor, Video } from 'lucide-react';
+import { Captions, Columns2, Download, Film, Monitor, Video } from 'lucide-react';
 import type { RecordingSegment, TranscriptCue } from '@contracts/recording';
 import { opsApi } from '@/services';
 import { formatBytes } from './recordingFormatters';
 
-type PlayerLayoutMode = 'side-by-side' | 'slides-focus' | 'main-only';
+type PlayerLayoutMode = 'combined' | 'side-by-side' | 'slides-focus' | 'main-only';
 
 interface DualVideoPlayerProps {
     recId: string;
@@ -68,7 +68,11 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment, cu
     }, [onTime]);
     const slidesRef = useRef<HTMLVideoElement | null>(null);
     const [syncEnabled, setSyncEnabled] = useState(true);
-    const [layoutMode, setLayoutMode] = useState<PlayerLayoutMode>('side-by-side');
+    const [layoutMode, setLayoutMode] = useState<PlayerLayoutMode>(() =>
+        segment.combined ? 'combined' : 'side-by-side'
+    );
+    const isCombinedMode = layoutMode === 'combined' && Boolean(segment.combined);
+    const activePrimaryFile = isCombinedMode && segment.combined ? segment.combined : segment.main;
 
     const offsetSec = useMemo(() => {
         if (segment.mainStartedAt && segment.slidesStartedAt) {
@@ -80,7 +84,7 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment, cu
     useEffect(() => {
         const main = mainRef.current;
         const slides = slidesRef.current;
-        if (!main || !slides || !segment.slides || !syncEnabled) return;
+        if (!main || !slides || !segment.slides || !syncEnabled || isCombinedMode) return;
 
         const align = (forceSeek = false) => {
             const target = main.currentTime - offsetSec;
@@ -123,10 +127,10 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment, cu
             main.removeEventListener('timeupdate', onTimeUpdate);
             main.removeEventListener('ratechange', onRateChange);
         };
-    }, [layoutMode, offsetSec, recId, segment.main, segment.slides, syncEnabled]);
+    }, [isCombinedMode, layoutMode, offsetSec, recId, segment.main, segment.slides, syncEnabled]);
 
     const gridClass =
-        !segment.slides || layoutMode === 'main-only'
+        !segment.slides || layoutMode === 'main-only' || isCombinedMode
             ? 'ops-dual-video-grid ops-dual-video-grid--single'
             : layoutMode === 'slides-focus'
                 ? 'ops-dual-video-grid ops-dual-video-grid--slides'
@@ -137,6 +141,15 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment, cu
             {segment.slides && (
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="ops-segmented">
+                        {segment.combined && (
+                            <button
+                                type="button"
+                                onClick={() => setLayoutMode('combined')}
+                                className={`ops-segmented__btn${isCombinedMode ? ' ops-segmented__btn--active' : ''}`}
+                            >
+                                <Film size={12} /> 01 File kết hợp
+                            </button>
+                        )}
                         <button
                             type="button"
                             onClick={() => setLayoutMode('side-by-side')}
@@ -159,25 +172,36 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment, cu
                             <Video size={12} /> Chỉ hình chính
                         </button>
                     </div>
-                    <label className="inline-flex items-center gap-1.5 text-[length:var(--text-sm)] text-[var(--text-secondary)] cursor-pointer">
-                        <input
-                            type="checkbox"
-                            checked={syncEnabled}
-                            onChange={(e) => setSyncEnabled(e.target.checked)}
-                        />
-                        Chạy đồng bộ Slide với hình chính (offset{' '}
-                        {offsetSec >= 0 ? `+${offsetSec.toFixed(1)}s` : `${offsetSec.toFixed(1)}s`})
-                    </label>
+                    {!isCombinedMode && (
+                        <label className="inline-flex items-center gap-1.5 text-[length:var(--text-sm)] text-[var(--text-secondary)] cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={syncEnabled}
+                                onChange={(e) => setSyncEnabled(e.target.checked)}
+                            />
+                            Chạy đồng bộ Slide với hình chính (offset{' '}
+                            {offsetSec >= 0 ? `+${offsetSec.toFixed(1)}s` : `${offsetSec.toFixed(1)}s`})
+                        </label>
+                    )}
                 </div>
             )}
 
             <div className={gridClass}>
-                {segment.main ? (
+                {activePrimaryFile ? (
                     <div className="overflow-hidden border border-[var(--border-default)] bg-[var(--surface-media)]">
                         <div className="flex items-center justify-between flex-wrap gap-1.5 px-2.5 py-1.5 bg-[var(--surface-sub)] border-b border-[var(--border-subtle)] text-[length:var(--text-sm)] text-[var(--text-secondary)]">
                             <span className="inline-flex items-center gap-1">
-                                <Video size={12} className="text-[var(--text-accent)]" /> Hình chính + Tiếng (
-                                {formatBytes(segment.main.size)})
+                                {isCombinedMode ? (
+                                    <>
+                                        <Film size={12} className="text-[var(--text-success)]" /> 01 File kết hợp: Người nói + Trình chiếu (
+                                        {formatBytes(activePrimaryFile.size)})
+                                    </>
+                                ) : (
+                                    <>
+                                        <Video size={12} className="text-[var(--text-accent)]" /> Hình chính + Tiếng (
+                                        {formatBytes(activePrimaryFile.size)})
+                                    </>
+                                )}
                             </span>
                             <span className="inline-flex gap-[5px]">
                                 {vttUrl && (
@@ -200,16 +224,16 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment, cu
                                     </a>
                                 )}
                                 <a
-                                    href={opsApi.recordingFileUrl(recId, segment.main.name, true)}
+                                    href={opsApi.recordingFileUrl(recId, activePrimaryFile.name, true)}
                                     className="ops-btn ops-btn--xs no-underline"
                                 >
-                                    <Download size={11} /> Tải MP4
+                                    <Download size={11} /> {isCombinedMode ? 'Tải File kết hợp' : 'Tải MP4'}
                                 </a>
                             </span>
                         </div>
                         <video
                             ref={mainRef}
-                            src={opsApi.recordingFileUrl(recId, segment.main.name)}
+                            src={opsApi.recordingFileUrl(recId, activePrimaryFile.name)}
                             controls
                             preload="metadata"
                             className="ops-dual-video-el"
@@ -223,7 +247,7 @@ const DualVideoPlayerComponent: FC<DualVideoPlayerProps> = ({ recId, segment, cu
                     </div>
                 )}
 
-                {segment.slides && layoutMode !== 'main-only' && (
+                {segment.slides && layoutMode !== 'main-only' && !isCombinedMode && (
                     <div className="overflow-hidden border border-[var(--border-default)] bg-[var(--surface-media)]">
                         <div className="flex items-center justify-between flex-wrap gap-1.5 px-2.5 py-1.5 bg-[var(--surface-sub)] border-b border-[var(--border-subtle)] text-[length:var(--text-sm)] text-[var(--text-secondary)]">
                             <span className="inline-flex items-center gap-1">

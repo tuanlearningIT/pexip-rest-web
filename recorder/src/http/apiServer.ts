@@ -208,7 +208,14 @@ export function startApi(store: SessionManager, transcripts: TranscriptService, 
       if (fileMatch && (req.method === 'GET' || req.method === 'HEAD')) {
         const info = store.read(fileMatch[1]);
         const allowed = info
-          ? [...info.segments.flatMap((s) => [s.main?.name, s.slides?.name, s.transcript?.name]).filter(Boolean), 'transcript.txt', 'summary.md']
+          ? [
+              ...info.segments
+                .flatMap((s) => [s.main?.name, s.slides?.name, s.combined?.name, s.transcript?.name])
+                .filter(Boolean),
+              ...(info.combinedFile?.name ? [info.combinedFile.name] : []),
+              'transcript.txt',
+              'summary.md',
+            ]
           : [];
         if (!info || !allowed.includes(fileMatch[2])) throw new HttpError(404, 'Không có file này');
         const path = join(recordingsDir(), fileMatch[1], fileMatch[2]);

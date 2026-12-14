@@ -295,10 +295,17 @@ export class MeetingScheduler {
             .post('set_message_text', { text: effectiveBanner })
             .catch(() => {});
         }
+        if (linkedTpl?.clockPayload && typeof linkedTpl.clockPayload === 'object') {
+          await this.state
+            .control(active)
+            .post('set_clock', linkedTpl.clockPayload)
+            .catch(() => {});
+        }
         if (item.lifecycle?.lobbyEnabled && !active.locked) {
           await this.state.setLocked(active.id, true).catch(() => {});
         }
-        if (item.autoRecord && !active.recording) {
+        const shouldRecord = Boolean(item.autoRecord || linkedTpl?.record);
+        if (shouldRecord && !active.recording) {
           await this.state.startRecording(active.id, `Lịch họp (${item.createdBy})`, effectiveLayout || undefined).catch((e) => {
             this.state.alert('warning', `Lịch họp "${item.title}": không bật được ghi hình — ${(e as Error).message}`);
           });

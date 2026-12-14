@@ -4,13 +4,16 @@ import {
     AlignLeft,
     Clock,
     Cpu,
+    FileText,
     SlidersHorizontal,
     Video,
     X,
 } from 'lucide-react';
 import { getCurrentUiZoom } from '@/constants/layout';
+import { useOpsDirectory } from '@/context/OpsBackendContext';
 import {
     DYNAMIC_POOL_VMR_ID,
+    extractCoreAlias,
     generateDynamicVmrAlias,
     VMR_COLOR_PALETTE,
 } from '@/services/pexipSchedulerApi';
@@ -55,6 +58,10 @@ interface QuickSchedulePopoverProps {
         vmrId: string;
         vmrAlias: string;
         endpointIds: string[];
+        templateId?: string;
+        defaultLayout?: string;
+        bannerText?: string;
+        autoRecord?: boolean;
     }) => void;
     onClose: () => void;
 }
@@ -125,9 +132,14 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
     onMoreOptions,
     onClose,
 }) => {
+    const { templates } = useOpsDirectory();
     const staticVmrs = useMemo(() => vmrs.filter((v) => v.type === 'static'), [vmrs]);
 
     const [title, setTitle] = useState('');
+    const [templateId, setTemplateId] = useState('');
+    const [templateLayout, setTemplateLayout] = useState<string | undefined>(undefined);
+    const [bannerText, setBannerText] = useState('');
+    const [autoRecord, setAutoRecord] = useState(false);
     const [allDay, setAllDay] = useState(initialAllDay);
     const [dateKey, setDateKey] = useState(() => toDateKey(new Date(initialStartAt)));
     const [endDateKey, setEndDateKey] = useState(() => toDateKey(new Date(initialEndAt)));
@@ -137,7 +149,7 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
         staticVmrs.length > 0 ? 'static' : 'dynamic'
     );
     const [vmrId, setVmrId] = useState<string>(staticVmrs[0]?.id ?? DYNAMIC_POOL_VMR_ID);
-    const [dynamicAlias] = useState<string>(() => generateDynamicVmrAlias());
+    const [dynamicAlias, setDynamicAlias] = useState<string>(() => generateDynamicVmrAlias());
     const [endpointIds, setEndpointIds] = useState<string[]>([]);
     const [description, setDescription] = useState('');
     const [error, setError] = useState<string | null>(null);
@@ -188,6 +200,35 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
         () => computePopoverCoords(anchorRect, popoverSize),
         [anchorRect, popoverSize]
     );
+
+    const handleApplyTemplate = (nextId: string) => {
+        setTemplateId(nextId);
+        if (!nextId) {
+            setTemplateLayout(undefined);
+            return;
+        }
+        const tpl = templates.find((t) => t.id === nextId);
+        if (!tpl) return;
+        setTitle(tpl.name);
+        const tplCore = extractCoreAlias(tpl.vmrAlias);
+        const matchedVmr = staticVmrs.find(
+            (v) =>
+                v.alias.toLowerCase() === tpl.vmrAlias.toLowerCase() ||
+                (tplCore && extractCoreAlias(v.alias) === tplCore)
+        );
+        if (matchedVmr) {
+            setVmrMode('static');
+            setVmrId(matchedVmr.id);
+        } else if (tpl.vmrAlias.trim()) {
+            setVmrMode('dynamic');
+            setDynamicAlias(tpl.vmrAlias.trim());
+        }
+        setTemplateLayout(tpl.layout || undefined);
+        setBannerText(tpl.bannerText ?? '');
+        setAutoRecord(Boolean(tpl.record));
+        setEndpointIds(tpl.participantIds.filter((id) => endpoints.some((ep) => ep.id === id)));
+        setError(null);
+    };
 
     const toggleEndpoint = (epId: string) => {
         setEndpointIds((prev) =>
@@ -244,12 +285,15 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
             vmrConfig: {
                 hostPin: '',
                 guestPin: '',
-                defaultLayout: resolvedVmr?.defaultLayout ?? '1:7',
+                defaultLayout: templateLayout ?? resolvedVmr?.defaultLayout ?? '1:7',
                 systemLocation: resolvedVmr?.systemLocation ?? 'Default',
                 maxBandwidthKbps: resolvedVmr?.maxBandwidthKbps ?? 2048,
                 autoDialoutTargets: [],
             },
             recurrence: { frequency: 'none', interval: 1 },
+            templateId: templateId || undefined,
+            bannerText: bannerText.trim() || undefined,
+            autoRecord,
         });
     };
 
@@ -350,6 +394,26 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
                             </div>
                         </div>
                     </div>
+
+                    {/* Template Picker */}
+                    {templates.length > 0 && (
+                        <div className="flex items-center gap-2.5">
+                            <FileText size={14} className="text-[var(--cal-text-muted)] shrink-0" />
+                            <select
+                                value={templateId}
+                                onChange={(e) => handleApplyTemplate(e.target.value)}
+                                className="flex-1 h-7 px-2 bg-[var(--cal-cell)] border border-[var(--cal-border)] text-[var(--cal-text)] text-xs"
+                                aria-label="Chọn mẫu cấu hình cuộc họp"
+                            >
+                                <option value="">-- Chọn từ mẫu cấu hình (tùy chọn) --</option>
+                                {templates.map((t) => (
+                                    <option key={t.id} value={t.id}>
+                                        {t.name} ({t.vmrAlias} · {t.participantIds.length} thành viên)
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
 
                     {/* VMR Picker */}
                     <div className="flex items-center gap-2.5">
@@ -452,6 +516,10 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
                                         ? dynamicAlias
                                         : resolvedVmr?.alias ?? '',
                                 endpointIds,
+                                templateId: templateId || undefined,
+                                defaultLayout: templateLayout,
+                                bannerText: bannerText.trim() || undefined,
+                                autoRecord,
                             });
                         }}
                         className="h-7 px-2.5 inline-flex items-center gap-1.5 border border-transparent bg-transparent hover:bg-[var(--cal-hover)] text-[var(--cal-text-secondary)] font-semibold cursor-pointer"

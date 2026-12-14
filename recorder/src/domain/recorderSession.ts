@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { atomicWriteJsonSync } from '../../../shared/node/fs.ts';
 import type { RecordingInfo, RecordingSegment } from '../../../shared/recording.ts';
 import { config } from '../config.ts';
-import type { MediaCallHandle, SegmentFinalizer } from './ports.ts';
+import type { MediaCallHandle, SegmentFinalizer, SessionCompositeBuilder } from './ports.ts';
 
 export const recordingsDir = () => join(config.dataDir, 'recordings');
 
@@ -79,7 +79,7 @@ export class RecorderSession {
     }
   }
 
-  async finalize(finalizeSegment: SegmentFinalizer) {
+  async finalize(finalizeSegment: SegmentFinalizer, buildComposite?: SessionCompositeBuilder) {
     clearTimeout(this.maxTimer);
     await this.endCall('kết thúc phiên ghi');
     this.info.state = 'finalizing';
@@ -100,12 +100,28 @@ export class RecorderSession {
         }
       }
     }
-    const files = this.info.segments.flatMap((s) => [s.main, s.slides]).filter((f) => !!f);
-    this.info.totalSize = files.reduce((a, f) => a + f!.size, 0);
+    const hasMain = this.info.segments.some((s) => Boolean(s.main));
+    if (!errors.length && hasMain && buildComposite) {
+      try {
+        await buildComposite(this.dir, this.info);
+      } catch (e) {
+        console.warn(`[recorder] Không tạo được file kết hợp cho phiên ${this.id}: ${(e as Error).message}`);
+      }
+    }
+    const uniqueFiles = new Map<string, number>();
+    for (const s of this.info.segments) {
+      if (s.main) uniqueFiles.set(s.main.name, s.main.size);
+      if (s.slides) uniqueFiles.set(s.slides.name, s.slides.size);
+      if (s.combined) uniqueFiles.set(s.combined.name, s.combined.size);
+    }
+    if (this.info.combinedFile) {
+      uniqueFiles.set(this.info.combinedFile.name, this.info.combinedFile.size);
+    }
+    this.info.totalSize = [...uniqueFiles.values()].reduce((a, b) => a + b, 0);
     this.info.durationSec = this.info.segments.reduce((a, s) => a + (s.main?.durationSec ?? 0), 0);
     this.info.hasSlides = this.info.segments.some((s) => !!s.slides);
     this.info.endedAt = Date.now();
-    this.info.state = errors.length || !this.info.segments.some((s) => s.main) ? 'error' : 'done';
+    this.info.state = errors.length || !hasMain ? 'error' : 'done';
     if (errors.length) this.info.error = errors.join('; ');
     else if (this.info.state === 'error') {
       this.info.error = this.info.segments.length

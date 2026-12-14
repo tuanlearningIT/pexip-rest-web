@@ -544,6 +544,10 @@ export const CalendarPage: FC<CalendarPageProps> = ({
                                 vmrId: partial.vmrId,
                                 vmrAlias: partial.vmrAlias,
                                 endpointIds: partial.endpointIds,
+                                templateId: partial.templateId,
+                                defaultLayout: partial.defaultLayout,
+                                bannerText: partial.bannerText,
+                                autoRecord: partial.autoRecord,
                             },
                         });
                     }}

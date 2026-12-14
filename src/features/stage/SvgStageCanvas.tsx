@@ -4,6 +4,7 @@ import {
     type DragEvent,
     type FC,
 } from 'react';
+import { useOpsAuth } from '@/context/OpsBackendContext';
 import type { ActiveSlotItem, LayoutGeometry, SvgSlotRect } from '@/types/layout';
 import { SvgSlotTile } from './SvgSlotTile';
 
@@ -144,6 +145,7 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
     onDropOnSlot,
     onUnpinSlot,
 }) => {
+    const { branding } = useOpsAuth();
     const layoutMetrics = useMemo(() => {
         if (!geometry.canvasWidth || !geometry.canvasHeight || geometry.rects.length === 0) {
             return null;
@@ -169,11 +171,18 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
         ? '100%'
         : Math.min(320, Math.max(205, Math.round(52 / Math.max(0.08, minHFrac))));
 
+    const stageBgStyle = branding.backgroundUrl
+        ? {
+              backgroundImage: `linear-gradient(rgba(5, 10, 22, 0.45), rgba(5, 10, 22, 0.45)), url(${branding.backgroundUrl})`,
+          }
+        : undefined;
+
     return (
         <div
-            className={`p-3 bg-[var(--surface-stage)] flex items-center justify-center ${
+            className={`p-3 bg-[var(--surface-stage)] bg-cover bg-center bg-no-repeat flex items-center justify-center ${
                 expanded ? 'flex-1 min-h-0 overflow-hidden' : ''
             }`}
+            style={stageBgStyle}
             data-testid="svg-stage-canvas"
         >
             <div

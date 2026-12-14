@@ -72,8 +72,8 @@ const server = http.createServer(async (req, res) => {
     path = url.pathname;
     if (await tryHandleSystemEndpoint(req, res, path, state)) return;
 
-    // Phục vụ logo Branding công khai (hiển thị cả trên trang Login)
-    const logoMatch = path.match(/^\/api\/branding\/logo\/(logo\.(?:png|jpg|webp|svg))$/);
+    // Phục vụ logo & hình nền Branding công khai (hiển thị cả trên trang Login)
+    const logoMatch = path.match(/^\/api\/branding\/logo\/((?:logo|background)\.(?:png|jpg|webp|svg))$/);
     if (logoMatch && (req.method === 'GET' || req.method === 'HEAD')) {
       serveBrandingLogo(logoMatch[1], state, res, req.method === 'HEAD');
       return;

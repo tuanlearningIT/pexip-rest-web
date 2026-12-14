@@ -1,5 +1,5 @@
 import type { FC } from 'react';
-import { Check, Clock, Dice5, PhoneOutgoing, Plus, Shield, Trash2, Video } from 'lucide-react';
+import { Check, Clock, Dice5, Disc, MessageSquare, PhoneOutgoing, Plus, Shield, Trash2, Video } from 'lucide-react';
 import { SmartLayoutPicker } from '@/components/SmartLayoutPicker';
 import { generateDynamicVmrAlias, generateRandomPin } from '@/services/pexipSchedulerApi';
 import type {
@@ -30,6 +30,10 @@ interface MeetingVmrConfigSectionProps {
     onKeepOpenWhileActiveChange: (val: boolean) => void;
     lobbyEnabled: boolean;
     onLobbyEnabledChange: (val: boolean) => void;
+    autoRecord: boolean;
+    onAutoRecordChange: (val: boolean) => void;
+    bannerText: string;
+    onBannerTextChange: (val: string) => void;
     hostPin: string;
     onHostPinChange: (val: string) => void;
     guestPin: string;
@@ -70,6 +74,10 @@ export const MeetingVmrConfigSection: FC<MeetingVmrConfigSectionProps> = ({
     onKeepOpenWhileActiveChange,
     lobbyEnabled,
     onLobbyEnabledChange,
+    autoRecord,
+    onAutoRecordChange,
+    bannerText,
+    onBannerTextChange,
     hostPin,
     onHostPinChange,
     guestPin,
@@ -247,6 +255,15 @@ export const MeetingVmrConfigSection: FC<MeetingVmrConfigSectionProps> = ({
                     <Shield size={12} aria-hidden="true" />
                     <span>Bật Lobby / Waiting Room (chờ Host vào)</span>
                 </label>
+                <label className="inline-flex items-center gap-1.5 text-[var(--cal-text-secondary)] cursor-pointer">
+                    <input
+                        type="checkbox"
+                        checked={autoRecord}
+                        onChange={(e) => onAutoRecordChange(e.target.checked)}
+                    />
+                    <Disc size={12} className="text-[var(--status-danger)]" aria-hidden="true" />
+                    <span>Tự động ghi hình khi mở phòng</span>
+                </label>
             </div>
         </div>
 
@@ -330,6 +347,19 @@ export const MeetingVmrConfigSection: FC<MeetingVmrConfigSectionProps> = ({
                         ))}
                     </select>
                 </label>
+            </div>
+
+            <div className="flex flex-col gap-1">
+                <span className="text-[11px] text-[var(--cal-text-muted)] inline-flex items-center gap-1">
+                    <MessageSquare size={11} aria-hidden="true" />
+                    Banner thông báo hiển thị trên Layout khi mở phòng (tùy chọn):
+                </span>
+                <input
+                    value={bannerText}
+                    onChange={(e) => onBannerTextChange(e.target.value)}
+                    placeholder="VD: Cuộc họp giao ban trực tuyến — Vui lòng tắt micro khi chưa phát biểu"
+                    className="h-7 px-2 bg-[var(--cal-cell)] border border-[var(--cal-border)] text-[var(--cal-text)]"
+                />
             </div>
 
             <div className="flex flex-col gap-1.5">

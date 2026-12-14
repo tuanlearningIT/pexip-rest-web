@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FC, type FormEvent } from 'react';
-import { AlertTriangle, CalendarClock, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, FileText, X } from 'lucide-react';
+import { useOpsDirectory } from '@/context/OpsBackendContext';
 import { useModalA11y } from '@/hooks/useModalA11y';
 import {
     DYNAMIC_POOL_VMR_ID,
+    extractCoreAlias,
     generateDynamicVmrAlias,
     generateRandomPin,
     VMR_COLOR_PALETTE,
@@ -44,6 +46,10 @@ export interface QuickDraftSeed {
     vmrId?: string;
     vmrAlias?: string;
     endpointIds?: string[];
+    templateId?: string;
+    defaultLayout?: string;
+    bannerText?: string;
+    autoRecord?: boolean;
 }
 
 interface ScheduleMeetingModalProps {
@@ -85,6 +91,7 @@ export const ScheduleMeetingModal: FC<ScheduleMeetingModalProps> = ({
     onSave,
     onClose,
 }) => {
+    const { templates } = useOpsDirectory();
     const staticVmrs = useMemo(() => vmrs.filter((v) => v.type === 'static'), [vmrs]);
     const [initialBounds] = useState(() => {
         const start = initialEvent?.startAt ?? initialStartAt ?? Date.now() + 30 * 60_000;
@@ -131,11 +138,20 @@ export const ScheduleMeetingModal: FC<ScheduleMeetingModalProps> = ({
         initialEvent?.lifecycle.keepOpenWhileActive ?? true
     );
     const [lobbyEnabled, setLobbyEnabled] = useState<boolean>(initialEvent?.lifecycle.lobbyEnabled ?? false);
+    const [templateId, setTemplateId] = useState<string>(
+        initialEvent?.templateId ?? initialDraft?.templateId ?? ''
+    );
+    const [bannerText, setBannerText] = useState<string>(
+        initialEvent?.bannerText ?? initialDraft?.bannerText ?? ''
+    );
+    const [autoRecord, setAutoRecord] = useState<boolean>(
+        initialEvent?.autoRecord ?? initialDraft?.autoRecord ?? false
+    );
 
     const [hostPin, setHostPin] = useState(initialEvent?.vmrConfig.hostPin ?? generateRandomPin(5));
     const [guestPin, setGuestPin] = useState(initialEvent?.vmrConfig.guestPin ?? '');
     const [defaultLayout, setDefaultLayout] = useState<PexipDefaultLayout>(
-        initialEvent?.vmrConfig.defaultLayout ?? '1:7'
+        initialEvent?.vmrConfig.defaultLayout ?? initialDraft?.defaultLayout ?? '1:7'
     );
     const customLayoutsVersion = useSyncExternalStore(
         subscribeCustomLayouts,
@@ -209,6 +225,37 @@ export const ScheduleMeetingModal: FC<ScheduleMeetingModalProps> = ({
         });
     }, [endpointIds, endAt, initialEvent?.id, initialEvent?.seriesId, startAt, validateConflicts, vmrId, vmrMode]);
 
+    const handleApplyTemplate = (nextId: string) => {
+        setTemplateId(nextId);
+        if (!nextId) return;
+        const tpl = templates.find((t) => t.id === nextId);
+        if (!tpl) return;
+        setTitle(tpl.name);
+        const tplCore = extractCoreAlias(tpl.vmrAlias);
+        const matchedVmr = staticVmrs.find(
+            (v) =>
+                v.alias.toLowerCase() === tpl.vmrAlias.toLowerCase() ||
+                (tplCore && extractCoreAlias(v.alias) === tplCore)
+        );
+        if (matchedVmr) {
+            setVmrMode('static');
+            setVmrId(matchedVmr.id);
+        } else if (tpl.vmrAlias.trim()) {
+            setVmrMode('dynamic');
+            setDynamicAlias(tpl.vmrAlias.trim());
+        }
+        if (tpl.layout) setDefaultLayout(tpl.layout);
+        setBannerText(tpl.bannerText ?? '');
+        setAutoRecord(Boolean(tpl.record));
+        const validEpIds = tpl.participantIds.filter((id) => endpoints.some((ep) => ep.id === id));
+        setEndpointIds(validEpIds);
+        const names = validEpIds
+            .map((id) => endpoints.find((ep) => ep.id === id)?.name)
+            .filter((n): n is string => Boolean(n));
+        setParticipantsText(names.join(', '));
+        setFormError(null);
+    };
+
     const handleSubmit = (e: FormEvent) => {
         e.preventDefault();
         if (!title.trim()) return setFormError('Vui lòng nhập tiêu đề cuộc họp.');
@@ -245,6 +292,9 @@ export const ScheduleMeetingModal: FC<ScheduleMeetingModalProps> = ({
             excludedDates: initialEvent?.excludedDates,
             manualOpenedAt: initialEvent?.manualOpenedAt,
             extendedMinutes: initialEvent?.extendedMinutes,
+            templateId: templateId || undefined,
+            bannerText: bannerText.trim() || undefined,
+            autoRecord,
         });
     };
 
@@ -354,6 +404,28 @@ export const ScheduleMeetingModal: FC<ScheduleMeetingModalProps> = ({
                         />
                     ) : (
                         <>
+                            {templates.length > 0 && (
+                                <div className="p-2.5 bg-[var(--cal-cell-muted)] border border-[var(--cal-border)] flex items-center justify-between gap-2.5 flex-wrap">
+                                    <span className="font-semibold text-[var(--cal-text)] inline-flex items-center gap-1.5">
+                                        <FileText size={13} className="text-[var(--cal-accent-bg)]" aria-hidden="true" />
+                                        Nạp từ Mẫu cấu hình cuộc họp:
+                                    </span>
+                                    <select
+                                        value={templateId}
+                                        onChange={(e) => handleApplyTemplate(e.target.value)}
+                                        aria-label="Chọn mẫu cấu hình cuộc họp"
+                                        className="flex-1 min-w-[220px] h-8 px-2 bg-[var(--cal-cell)] border border-[var(--cal-border)] text-[var(--cal-text)]"
+                                    >
+                                        <option value="">-- Tự thiết lập thủ công (không gắn mẫu) --</option>
+                                        {templates.map((t) => (
+                                            <option key={t.id} value={t.id}>
+                                                {t.name} — VMR {t.vmrAlias} · Layout {t.layout} ({t.participantIds.length} thành viên)
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
+
                             <MeetingBasicInfoSection
                                 title={title}
                                 onTitleChange={(v) => { setTitle(v); setFormError(null); }}
@@ -396,6 +468,10 @@ export const ScheduleMeetingModal: FC<ScheduleMeetingModalProps> = ({
                                 onKeepOpenWhileActiveChange={setKeepOpenWhileActive}
                                 lobbyEnabled={lobbyEnabled}
                                 onLobbyEnabledChange={setLobbyEnabled}
+                                autoRecord={autoRecord}
+                                onAutoRecordChange={setAutoRecord}
+                                bannerText={bannerText}
+                                onBannerTextChange={setBannerText}
                                 hostPin={hostPin}
                                 onHostPinChange={setHostPin}
                                 guestPin={guestPin}

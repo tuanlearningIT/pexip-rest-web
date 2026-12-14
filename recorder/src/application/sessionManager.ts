@@ -16,6 +16,7 @@ import type {
 } from '../domain/ports.ts';
 import { RecorderSession, recordingsDir } from '../domain/recorderSession.ts';
 import { CallMedia } from '../media/callMedia.ts';
+import { buildSessionComposite } from '../media/composite.ts';
 import { finalizeTs } from '../media/ffmpeg.ts';
 
 export { recordingsDir };
@@ -40,7 +41,7 @@ export class SessionManager implements SessionCallPort {
       if (info.state === 'waiting' || info.state === 'recording' || info.state === 'finalizing') {
         const s = new RecorderSession(info, 1);
         const task = s
-          .finalize(finalizeTs)
+          .finalize(finalizeTs, buildSessionComposite)
           .then(() => {
             this.emit({ type: 'finalized', sessionId: s.id, recording: s.info });
             this.afterFinalize(s.info);
@@ -169,7 +170,7 @@ export class SessionManager implements SessionCallPort {
       await this.hangupPort?.hangupSession(id);
       this.active.delete(id);
       try { this.liveEnd?.(id); } catch { /* không ảnh hưởng việc chốt bản ghi */ }
-      await s.finalize(finalizeTs);
+      await s.finalize(finalizeTs, buildSessionComposite);
       this.emit({ type: 'finalized', sessionId: id, recording: s.info });
       this.afterFinalize(s.info);
       return s.info;

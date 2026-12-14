@@ -63,12 +63,40 @@ export class LocalDirectoryService {
     if (typeof body.logoDataUrl === 'string' && body.logoDataUrl.startsWith('data:image/')) {
       logoUrl = this.logoStore.saveLogoDataUrl(body.logoDataUrl);
     }
+
+    let backgroundUrl = current.backgroundUrl ?? '';
+    if (typeof body.backgroundUrl === 'string') {
+      const trimmedBg = body.backgroundUrl.trim();
+      if (trimmedBg === '' || trimmedBg.startsWith('/api/branding/logo/')) {
+        backgroundUrl = trimmedBg;
+      } else {
+        let parsedBg: URL;
+        try {
+          parsedBg = new URL(trimmedBg);
+        } catch {
+          throw new OpsError('URL hình nền không hợp lệ');
+        }
+        if (parsedBg.protocol !== 'http:' && parsedBg.protocol !== 'https:') {
+          throw new OpsError('URL hình nền chỉ hỗ trợ http:// hoặc https://');
+        }
+        backgroundUrl = trimmedBg;
+      }
+    }
+    if (
+      typeof body.backgroundDataUrl === 'string' &&
+      body.backgroundDataUrl.startsWith('data:image/') &&
+      this.logoStore.saveBackgroundDataUrl
+    ) {
+      backgroundUrl = this.logoStore.saveBackgroundDataUrl(body.backgroundDataUrl);
+    }
+
     return this.saveBranding({
       appName: typeof body.appName === 'string' && body.appName.trim() ? body.appName.trim().slice(0, 80) : current.appName,
       orgName: typeof body.orgName === 'string' ? body.orgName.trim().slice(0, 100) : current.orgName,
       subtitle: typeof body.subtitle === 'string' ? body.subtitle.trim().slice(0, 160) : current.subtitle,
       accentColor: typeof body.accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(body.accentColor) ? body.accentColor : current.accentColor,
       logoUrl,
+      backgroundUrl,
       defaultIvrThemeId:
         body.defaultIvrThemeId !== undefined
           ? (body.defaultIvrThemeId ? Number(body.defaultIvrThemeId) : null)

@@ -18,6 +18,8 @@ export interface RecordingSegment {
     main: RecordingFile | null;
     /** Trình chiếu: file riêng (H.264), null nếu đoạn này không có trình chiếu. */
     slides: RecordingFile | null;
+    /** File MP4 kết hợp 01 file theo layout (hình người nói + trình chiếu) của đoạn. */
+    combined?: RecordingFile | null;
     /** Thời điểm nhận gói đầu tiên của từng luồng — để đồng bộ hai file khi phát. */
     mainStartedAt: number | null;
     slidesStartedAt: number | null;
@@ -103,6 +105,8 @@ export interface RecordingInfo {
     totalSize: number;
     durationSec: number;
     hasSlides: boolean;
+    /** 01 file MP4 kết hợp duy nhất của toàn bộ phiên họp (hình người nói + trình chiếu). */
+    combinedFile?: RecordingFile | null;
     transcript?: TranscriptStatus;
     summary?: SummaryStatus;
 }

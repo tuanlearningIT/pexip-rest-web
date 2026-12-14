@@ -29,7 +29,7 @@ export const LoginScreen: FC = () => {
     return (
         <div
             className="relative h-full min-h-full overflow-y-auto flex items-center justify-center p-4 bg-[var(--bg-canvas)] bg-cover bg-center bg-no-repeat"
-            style={{ backgroundImage: `url(${loginBgUrl})` }}
+            style={{ backgroundImage: `url(${branding.backgroundUrl || loginBgUrl})` }}
         >
             <div
                 aria-hidden="true"

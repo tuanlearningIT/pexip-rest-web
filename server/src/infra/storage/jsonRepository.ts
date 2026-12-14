@@ -26,6 +26,7 @@ const DEFAULT_BRANDING: BrandingConfig = {
   subtitle: 'Điều hành phòng họp đa luồng · Layout Pinning · Live Monitor · Dual-Stream Recording',
   accentColor: '#38BDF8',
   logoUrl: '',
+  backgroundUrl: '',
   defaultIvrThemeId: null,
 };
 

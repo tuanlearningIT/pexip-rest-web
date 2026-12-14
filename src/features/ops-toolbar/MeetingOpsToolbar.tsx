@@ -26,6 +26,7 @@ import {
 import { DialOutTab } from './DialOutTab';
 import { PresetsTab } from './PresetsTab';
 import { RoomControlsTab } from './RoomControlsTab';
+import { useBannerTicker } from './useBannerTicker';
 
 export interface MeetingOpsToolbarProps {
     embedded?: boolean;
@@ -86,6 +87,7 @@ const MeetingOpsToolbarComponent: FC<MeetingOpsToolbarProps> = ({
     const [expanded, setExpanded] = useState(true);
     const [activeTab, setActiveTab] = useState<OpsTabKey>('banner');
     const [bannerText, setBannerText] = useState('');
+    const bannerTicker = useBannerTicker(onSetBanner);
     const [lastClockPayload, setLastClockPayload] = useState<Record<string, unknown> | null>(null);
     const [clockDraft, setClockDraft] = useState<ClockDraftState>(DEFAULT_CLOCK_DRAFT);
     const [clockSyncedOnce, setClockSyncedOnce] = useState(false);
@@ -103,15 +105,17 @@ const MeetingOpsToolbarComponent: FC<MeetingOpsToolbarProps> = ({
 
     if (!canControl) return null;
 
+    const bannerLabel = bannerTicker.tickerActive ? 'Dòng chữ chạy ●' : 'Banner / Chữ chạy';
+
     const tabs: ReadonlyArray<{ id: OpsTabKey; label: string; icon: ReactNode }> = embedded
         ? [
-              { id: 'banner', label: 'Banner', icon: <MessageSquare size={12} /> },
+              { id: 'banner', label: bannerLabel, icon: <MessageSquare size={12} /> },
               { id: 'clock', label: 'Đồng hồ', icon: <Clock size={12} /> },
               { id: 'room', label: 'Chia sẻ & Quyền', icon: <Monitor size={12} /> },
               { id: 'preset', label: `Cấu hình mẫu (${presets.length})`, icon: <Bookmark size={12} /> },
           ]
         : [
-              { id: 'banner', label: 'Banner', icon: <MessageSquare size={12} /> },
+              { id: 'banner', label: bannerLabel, icon: <MessageSquare size={12} /> },
               { id: 'clock', label: 'Đồng hồ', icon: <Clock size={12} /> },
               { id: 'dial', label: 'Mời gọi (Dial Out)', icon: <PhoneOutgoing size={12} /> },
               { id: 'room', label: 'Phòng & Chia sẻ', icon: <Monitor size={12} /> },
@@ -191,8 +195,16 @@ const MeetingOpsToolbarComponent: FC<MeetingOpsToolbarProps> = ({
                         <BannerTab
                             busy={busy}
                             bannerText={bannerText}
+                            mode={bannerTicker.mode}
+                            speed={bannerTicker.speed}
+                            tickerActive={bannerTicker.tickerActive}
+                            tickerPreview={bannerTicker.tickerPreview}
                             onBannerTextChange={setBannerText}
-                            onSetBanner={onSetBanner}
+                            onModeChange={bannerTicker.setMode}
+                            onSpeedChange={bannerTicker.setSpeed}
+                            onPublishBanner={bannerTicker.publishBanner}
+                            onStopTicker={bannerTicker.stopTicker}
+                            onClearBanner={bannerTicker.clearBanner}
                         />
                     )}
                     {activeTab === 'clock' && (

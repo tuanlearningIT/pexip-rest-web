@@ -294,6 +294,11 @@ export const opsApi = {
         req<{ ok: boolean }>('PATCH', `/api/admin/vmrs/${id}`, payload),
     deleteVmr: (id: number) => req<{ ok: boolean }>('DELETE', `/api/admin/vmrs/${id}`),
     listIvrThemes: () => req<PexipIvrTheme[]>('GET', '/api/admin/ivr-themes'),
+    publishBrandingIvrTheme: (payload: {
+        name?: string;
+        themeId?: number | null;
+        backgroundJpegBase64: string;
+    }) => req<PexipIvrTheme>('POST', '/api/admin/ivr-themes/publish', payload),
 
     queryCdrConferences: (params: { from?: string; to?: string; q?: string; limit?: number }) => {
         const qs = new URLSearchParams();
@@ -315,6 +320,7 @@ export const opsApi = {
     },
 
     getBranding: () => req<BrandingConfig>('GET', '/api/branding'),
-    updateBranding: (patch: Partial<BrandingConfig> & { logoDataUrl?: string }) =>
-        req<BrandingConfig>('PATCH', '/api/branding', patch),
+    updateBranding: (
+        patch: Partial<BrandingConfig> & { logoDataUrl?: string; backgroundDataUrl?: string }
+    ) => req<BrandingConfig>('PATCH', '/api/branding', patch),
 };

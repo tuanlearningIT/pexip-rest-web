@@ -5,6 +5,7 @@ import type { ClusterRuntimeStore } from '../domain/clusterStore.ts';
 import { BadRequestError, OpsError } from '../domain/errors.ts';
 import { extractAliasStrings, type PexConferenceConfig } from '../domain/pexipMapping.ts';
 import { mgmt } from '../infra/pexip/mgmt.ts';
+import { publishBrandingIvrTheme } from './pexipThemePublisher.ts';
 
 function parseOptionalCallRate(raw: unknown, field: string): number | null | undefined {
   if (raw === undefined) return undefined;
@@ -190,6 +191,10 @@ export class VmrCdrService {
     if (!mgmt.configured()) return [];
     const list = await mgmt.list<{ id: number; name: string; uuid?: string }>('/api/admin/configuration/v1/ivr_theme/');
     return list.map((t) => ({ id: t.id, name: t.name, uuid: t.uuid }));
+  }
+
+  async publishIvrTheme(payload: Record<string, unknown>): Promise<PexipIvrTheme> {
+    return publishBrandingIvrTheme(payload, () => this.listIvrThemes());
   }
 
   async queryCdrConferences(params: { from?: string; to?: string; q?: string; limit?: number }): Promise<CdrConferenceRecord[]> {

@@ -3,7 +3,7 @@
 
 import { randomUUID, sign, type KeyObject } from 'node:crypto';
 import { config } from '../../config.ts';
-import { HttpError, parseJson, rawRequest } from './https.ts';
+import { HttpError, parseJson, rawRequest, type RawResponse } from './https.ts';
 import { loadPrivateKey } from './key.ts';
 
 const base = () => `${config.pexip.scheme}://${config.pexip.host}`;
@@ -98,7 +98,12 @@ export class PexipManagement {
     return this.window.filter((t) => now - t < 60_000).length;
   }
 
-  async request<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  async requestRaw(
+    method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+    path: string,
+    headers: Record<string, string> = {},
+    body?: string | Buffer,
+  ): Promise<RawResponse> {
     if (!config.pexip.host) throw new Error('Chưa cấu hình PEXIP_HOST trong server/.env');
     const [p, q] = path.split('?');
     const url = `${base()}${p.endsWith('/') ? p : `${p}/`}${q ? `?${q}` : ''}`;
@@ -110,9 +115,9 @@ export class PexipManagement {
         headers: {
           Authorization: authorization,
           Accept: 'application/json',
-          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...headers,
         },
-        body: body !== undefined ? JSON.stringify(body) : undefined,
+        body,
       });
       if (r.status === 401 && attempt === 0 && config.pexip.authMode === 'oauth2') {
         this.token = null;
@@ -122,8 +127,19 @@ export class PexipManagement {
         await new Promise((res) => setTimeout(res, 1000 * 2 ** attempt));
         continue;
       }
-      return parseJson<T>(r, `${method} ${p}`);
+      return r;
     }
+  }
+
+  async request<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+    const [p] = path.split('?');
+    const r = await this.requestRaw(
+      method,
+      path,
+      body !== undefined ? { 'Content-Type': 'application/json' } : {},
+      body !== undefined ? JSON.stringify(body) : undefined,
+    );
+    return parseJson<T>(r, `${method} ${p}`);
   }
 
   async list<T>(path: string, query: Record<string, string> = {}): Promise<T[]> {

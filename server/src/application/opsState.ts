@@ -225,6 +225,7 @@ export class OpsState {
   updateVmr(id: string, payload: Record<string, unknown>) { return this.vmrCdr.updateVmr(id, payload); }
   deleteVmr(id: string) { return this.vmrCdr.deleteVmr(id); }
   listIvrThemes() { return this.vmrCdr.listIvrThemes(); }
+  publishIvrTheme(payload: Record<string, unknown>) { return this.vmrCdr.publishIvrTheme(payload); }
   queryCdrConferences(params: { from?: string; to?: string; q?: string; limit?: number }) { return this.vmrCdr.queryCdrConferences(params); }
   queryCdrParticipants(params: { conferenceName?: string; from?: string; to?: string; limit?: number }) { return this.vmrCdr.queryCdrParticipants(params); }
 }

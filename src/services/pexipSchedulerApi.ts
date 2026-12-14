@@ -399,6 +399,9 @@ function mapScheduledToEvent(
         },
         recurrence: s.recurrence ?? meta?.recurrence ?? { frequency: 'none', interval: 1 },
         excludedDates: s.excludedDates ?? meta?.excludedDates,
+        templateId: s.templateId || undefined,
+        bannerText: s.bannerText || undefined,
+        autoRecord: Boolean(s.autoRecord),
     };
 
     const live = computeLiveRoomStatus(ev);
@@ -449,8 +452,10 @@ function toBackendSchedulePayload(
         startAt: draft.startAt,
         endAt: draft.endAt,
         layout: mapLayoutToBackend(draft.vmrConfig.defaultLayout),
+        bannerText: draft.bannerText ?? '',
+        templateId: draft.templateId || undefined,
         inviteTargets,
-        autoRecord: false,
+        autoRecord: Boolean(draft.autoRecord),
         autoEnd: !draft.lifecycle.keepOpenWhileActive && draft.lifecycle.autoCloseAfterMinutes > 0,
         status: draft.cancelled ? 'cancelled' : 'scheduled',
         allDay: draft.allDay,

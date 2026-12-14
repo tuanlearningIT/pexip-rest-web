@@ -1,9 +1,10 @@
 import type { FC } from 'react';
-import { Edit3, Film, Save, X } from 'lucide-react';
+import { Download, Edit3, Film, Save, X } from 'lucide-react';
 import type { RecordingInfo, RecordingTranscript } from '@contracts/recording';
+import { opsApi } from '@/services';
 import { DualVideoPlayer } from './DualVideoPlayer';
 import { TranscriptPanel } from './TranscriptPanel';
-import { formatDuration } from './recordingFormatters';
+import { formatBytes, formatDuration } from './recordingFormatters';
 
 interface RecordingPlayerDrawerProps {
     selected: RecordingInfo;
@@ -112,6 +113,11 @@ export const RecordingPlayerDrawer: FC<RecordingPlayerDrawerProps> = ({
                                 {selected.hasSlides && (
                                     <span className="ops-badge ops-badge--emerald">Dual-Stream (Hình + Slide)</span>
                                 )}
+                                {selected.combinedFile && (
+                                    <span className="ops-badge ops-badge--sky">
+                                        01 File kết hợp ({formatBytes(selected.combinedFile.size)})
+                                    </span>
+                                )}
                             </div>
                             {selected.description && (
                                 <p className="mt-[5px] mb-0 text-[12px] text-[var(--text-secondary)]">
@@ -121,7 +127,16 @@ export const RecordingPlayerDrawer: FC<RecordingPlayerDrawerProps> = ({
                         </>
                     )}
                 </div>
-                <div className="flex gap-1.5">
+                <div className="flex gap-1.5 flex-wrap items-center">
+                    {selected.combinedFile && (
+                        <a
+                            href={opsApi.recordingFileUrl(selected.id, selected.combinedFile.name, true)}
+                            className="ops-btn ops-btn--xs ops-btn--primary no-underline"
+                            title="Tải 01 file MP4 kết hợp toàn bộ cuộc họp (hình người nói + nội dung trình chiếu)"
+                        >
+                            <Download size={11} aria-hidden="true" /> Tải 01 File MP4 kết hợp
+                        </a>
+                    )}
                     {canEdit && !editing && (
                         <button
                             type="button"

@@ -6,15 +6,25 @@ import { config } from '../../config.ts';
 import { BadRequestError } from '../../domain/errors.ts';
 import type { BrandingLogoStore } from '../../domain/ports.ts';
 
-const ALLOWED_FILENAME_RE = /^logo\.(?:png|jpg|webp|svg)$/;
+const ALLOWED_FILENAME_RE = /^(?:logo|background)\.(?:png|jpg|webp|svg)$/;
 const DATA_URI_RE = /^data:image\/(png|jpeg|webp|svg\+xml);base64,(.+)$/;
 const MAX_LOGO_BYTES = 512 * 1024;
+const MAX_BACKGROUND_BYTES = 2 * 1024 * 1024;
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const SVG_FORBIDDEN_RE = /<script\b|<foreignobject\b|<iframe\b|<object\b|<embed\b|\bon[a-z]+\s*=|javascript\s*:|vbscript\s*:|data\s*:\s*text\/html/i;
 
-export function validateLogoBuffer(ext: 'png' | 'jpg' | 'webp' | 'svg', buf: Buffer): void {
-  if (buf.length === 0) throw new BadRequestError('File logo trống');
-  if (buf.length > MAX_LOGO_BYTES) throw new BadRequestError('Logo tối đa 512 KB');
+export function validateLogoBuffer(
+  ext: 'png' | 'jpg' | 'webp' | 'svg',
+  buf: Buffer,
+  maxBytes = MAX_LOGO_BYTES,
+): void {
+  if (buf.length === 0) throw new BadRequestError('File ảnh trống');
+  if (buf.length > maxBytes) {
+    const kb = Math.round(maxBytes / 1024);
+    throw new BadRequestError(
+      maxBytes === MAX_LOGO_BYTES ? 'Logo tối đa 512 KB' : `Dung lượng ảnh tối đa ${kb} KB`,
+    );
+  }
 
   if (ext === 'png') {
     if (buf.length < 8 || !buf.subarray(0, 8).equals(PNG_MAGIC)) {
@@ -54,14 +64,22 @@ export class DiskBrandingLogoStore implements BrandingLogoStore {
   constructor(private readonly dataDir = config.dataDir) {}
 
   saveLogoDataUrl(dataUrl: string): string {
+    return this.saveAssetDataUrl('logo', dataUrl, MAX_LOGO_BYTES);
+  }
+
+  saveBackgroundDataUrl(dataUrl: string): string {
+    return this.saveAssetDataUrl('background', dataUrl, MAX_BACKGROUND_BYTES);
+  }
+
+  private saveAssetDataUrl(prefix: 'logo' | 'background', dataUrl: string, maxBytes: number): string {
     const m = dataUrl.match(DATA_URI_RE);
-    if (!m) throw new BadRequestError('Định dạng ảnh logo không hợp lệ (chỉ hỗ trợ PNG, JPEG, WEBP, SVG)');
+    if (!m) throw new BadRequestError('Định dạng ảnh không hợp lệ (chỉ hỗ trợ PNG, JPEG, WEBP, SVG)');
     const ext: 'png' | 'jpg' | 'webp' | 'svg' = m[1] === 'svg+xml' ? 'svg' : m[1] === 'jpeg' ? 'jpg' : (m[1] as 'png' | 'webp');
     const buf = Buffer.from(m[2], 'base64');
-    validateLogoBuffer(ext, buf);
+    validateLogoBuffer(ext, buf, maxBytes);
     const dir = join(this.dataDir, 'branding');
     mkdirSync(dir, { recursive: true });
-    const filename = `logo.${ext}`;
+    const filename = `${prefix}.${ext}`;
     writeFileSync(join(dir, filename), buf);
     return `/api/branding/logo/${filename}?v=${Date.now()}`;
   }

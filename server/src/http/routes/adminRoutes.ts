@@ -54,6 +54,16 @@ export function registerAdminRoutes(router: ApiRouter, auth: Auth, state: OpsSta
     return r;
   });
   router.route('GET', '/api/admin/ivr-themes', 'admin', () => state.listIvrThemes());
+  router.route('POST', '/api/admin/ivr-themes/publish', 'admin', async (c) => {
+    const theme = await state.publishIvrTheme(c.body);
+    audit({
+      user: c.user!.username,
+      action: 'ivr_theme.publish',
+      target: `${theme.name} (#${theme.id})`,
+      ip: c.ip,
+    });
+    return theme;
+  });
   router.route('POST', '/api/admin/custom-layouts', 'admin', (c) => {
     const def = state.saveCustomLayout(c.body);
     audit({ user: c.user!.username, action: 'custom_layout.save', target: def.name, ip: c.ip });

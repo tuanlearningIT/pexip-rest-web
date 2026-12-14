@@ -35,5 +35,6 @@ export interface OpsRepository {
 
 export interface BrandingLogoStore {
   saveLogoDataUrl(dataUrl: string): string;
+  saveBackgroundDataUrl?(dataUrl: string): string;
   resolveLogoPath(filename: string): string | null;
 }

@@ -103,6 +103,12 @@ export interface PexipMeetingEvent {
     /** Additional minutes granted via Extend +15m */
     extendedMinutes?: number;
     cancelled?: boolean;
+    /** Linked ConferenceTemplate id (optional) */
+    templateId?: string;
+    /** Initial layout banner message applied when meeting starts */
+    bannerText?: string;
+    /** Automatically start recording when room opens */
+    autoRecord?: boolean;
 }
 
 export interface CalendarSettings {

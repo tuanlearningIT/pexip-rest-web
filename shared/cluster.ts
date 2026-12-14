@@ -110,6 +110,7 @@ export interface BrandingConfig {
     subtitle: string;
     accentColor: string;
     logoUrl: string; // URL tương đối /api/branding/logo hoặc data URI / rỗng
+    backgroundUrl?: string; // URL tương đối /api/branding/logo/background.* hoặc http(s) / rỗng
     defaultIvrThemeId?: number | null;
 }
 

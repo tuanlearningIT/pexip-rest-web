@@ -102,7 +102,7 @@ textarea::placeholder {
   width: var(--left-rail-w);
   flex-shrink: 0;
   background-color: var(--surface-panel);
-  border: 1px solid var(--border-subtle);
+  border-inline: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-panel);
   display: flex;
   flex-direction: column;
@@ -257,7 +257,7 @@ textarea::placeholder {
   min-width: 0;
   min-height: 0;
   background-color: var(--surface-panel);
-  border: 1px solid var(--border-subtle);
+  border-inline: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-panel);
   display: flex;
   flex-direction: column;
@@ -276,7 +276,8 @@ textarea::placeholder {
   display: inline-flex;
 }
 
-@media (hover: none), (pointer: coarse) {
+@media (hover: none),
+(pointer: coarse) {
   .ops-contact-row .ops-contact-hover-actions {
     display: inline-flex;
   }
@@ -644,6 +645,7 @@ textarea::placeholder {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   *,
   *::before,
   *::after {

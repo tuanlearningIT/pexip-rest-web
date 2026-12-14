@@ -1,6 +1,6 @@
 // Các Port (interface) theo kiến trúc Hexagonal cho Recorder — loại bỏ coupling hai chiều SipUa ↔ SessionManager.
 
-import type { RecorderEvent } from '../../../shared/recording.ts';
+import type { RecorderEvent, RecordingInfo } from '../../../shared/recording.ts';
 
 export type RecorderEventEmitter = (e: RecorderEvent) => void;
 
@@ -32,3 +32,8 @@ export type SegmentFinalizer = (
   tsPath: string,
   mp4Path: string,
 ) => Promise<{ size: number; durationSec: number | null } | null>;
+
+export type SessionCompositeBuilder = (
+  dir: string,
+  info: RecordingInfo,
+) => Promise<void>;
