@@ -235,11 +235,17 @@ export function useRoomTabs(storageScope: string | null) {
         });
 
         if (existingTab) {
-            if (existingTab.hidden) {
-                setTabs((prev) =>
-                    prev.map((t) => (t.id === existingTab.id ? { ...t, hidden: false } : t))
-                );
-            }
+            setTabs((prev) =>
+                prev
+                    .filter((t) => {
+                        if (t.id === existingTab.id) return true;
+                        const s = currentSummaries[t.id];
+                        return Boolean(s?.connected || s?.connecting);
+                    })
+                    .map((t) =>
+                        t.id === existingTab.id ? { ...t, hidden: false } : { ...t, hidden: true }
+                    )
+            );
             setActiveTabId(existingTab.id);
             return;
         }
@@ -256,7 +262,15 @@ export function useRoomTabs(storageScope: string | null) {
             autoConnect: false,
         });
 
-        setTabs((prev) => [...prev, newTab]);
+        setTabs((prev) => [
+            ...prev
+                .filter((t) => {
+                    const s = currentSummaries[t.id];
+                    return Boolean(s?.connected || s?.connecting);
+                })
+                .map((t) => ({ ...t, hidden: true })),
+            newTab,
+        ]);
         setActiveTabId(newId);
     }, []);
 
