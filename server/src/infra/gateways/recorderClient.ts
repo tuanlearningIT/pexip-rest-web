@@ -121,7 +121,10 @@ export const recorder = {
       undefined,
       headers,
     );
-    const out: Record<string, string | number> = { 'Cache-Control': 'private, no-store' };
+    const out: Record<string, string | number> = {
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    };
     for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
       const v = up.headers[h];
       if (typeof v === 'string') out[h] = v;

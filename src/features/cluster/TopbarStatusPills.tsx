@@ -1,7 +1,12 @@
 import { memo, useEffect, useMemo, useRef, useState, type FC } from 'react';
 import { AlertTriangle, Bell, CheckCircle2, Trash2, X } from 'lucide-react';
 import { LOAD_THRESHOLDS } from '@/constants/layout';
-import { useOpsAlerts, useOpsAuth, useOpsInfra } from '@/context/OpsBackendContext';
+import {
+    useNodeParticipantCounts,
+    useOpsAlerts,
+    useOpsAuth,
+    useOpsInfra,
+} from '@/context/OpsBackendContext';
 import { Z_INDEX } from '@/styles/zIndex';
 import { formatTimeVi } from '@/utils/formatters';
 
@@ -169,18 +174,32 @@ const BottomStatusBarComponent: FC = () => {
     const { backendOnline } = useOpsAuth();
     const { platforms, license } = useOpsInfra();
     const { wsConnected } = useOpsAlerts();
+    const nodeCounts = useNodeParticipantCounts(backendOnline);
 
-    const hasHighLoad = useMemo(
-        () =>
-            platforms.some((p) =>
-                p.nodes.some((n) => n.mediaLoad > LOAD_THRESHOLDS.criticalPct || n.maintenance)
-            ),
-        [platforms]
-    );
+    const { anyPlatformConnected, totalNodes, hasHighLoad } = useMemo(() => {
+        let connected = false;
+        let nodesCount = 0;
+        let highLoad = false;
+        for (const p of platforms) {
+            if (p.connected) connected = true;
+            nodesCount += p.nodes.length;
+            if (!highLoad) {
+                highLoad = p.nodes.some(
+                    (n) => n.mediaLoad > LOAD_THRESHOLDS.criticalPct || n.maintenance
+                );
+            }
+        }
+        return {
+            anyPlatformConnected: connected,
+            totalNodes: nodesCount,
+            hasHighLoad: highLoad,
+        };
+    }, [platforms]);
 
+    const usedPorts = license.portsUsed > 0 ? license.portsUsed : nodeCounts.total;
     const licPct =
-        license.portsTotal > 0
-            ? Math.min(100, Math.round((license.portsUsed / license.portsTotal) * 100))
+        anyPlatformConnected && license.portsTotal > 0
+            ? Math.min(100, Math.round((usedPorts / license.portsTotal) * 100))
             : 0;
     const licDanger = licPct > LOAD_THRESHOLDS.licenseDangerPct;
     const licWarning = !licDanger && licPct > LOAD_THRESHOLDS.warningPct;
@@ -205,6 +224,48 @@ const BottomStatusBarComponent: FC = () => {
             ? 'var(--status-warning)'
             : 'var(--status-success)';
 
+    const portsDisplay = !anyPlatformConnected
+        ? '—'
+        : license.portsTotal > 0
+            ? `${usedPorts} / ${license.portsTotal}`
+            : `${usedPorts} / —`;
+
+    const portsTitle = !anyPlatformConnected
+        ? 'Chưa kết nối tới Pexip Management Node'
+        : license.portsTotal > 0
+            ? `Giấy phép sử dụng: ${usedPorts}/${license.portsTotal} cổng (${licPct}%)`
+            : `Pexip chưa khai báo giới hạn cổng license (port_total = 0) · Đang dùng: ${usedPorts} cổng`;
+
+    const systemStatus = !wsConnected
+        ? {
+              label: 'Mất kết nối',
+              tone: 'danger' as const,
+              title: 'Mất kết nối WebSocket tới máy chủ điều hành',
+          }
+        : !anyPlatformConnected
+            ? {
+                  label: 'Mất kết nối Pexip',
+                  tone: 'danger' as const,
+                  title: 'Máy chủ điều hành chưa kết nối được tới Pexip Management Node',
+              }
+            : totalNodes === 0
+                ? {
+                      label: 'Không có Node',
+                      tone: 'warning' as const,
+                      title: 'Chưa ghi nhận Conferencing Node nào hoạt động trên cụm Pexip',
+                  }
+                : hasHighLoad
+                    ? {
+                          label: 'Tải cao',
+                          tone: 'warning' as const,
+                          title: 'Một hoặc nhiều Conferencing Node đang tải cao hoặc ở chế độ bảo trì',
+                      }
+                    : {
+                          label: 'Ổn định',
+                          tone: 'success' as const,
+                          title: `WebSocket & Pexip Management Node kết nối ổn định (${totalNodes} node)`,
+                      };
+
     return (
         <footer
             className="h-6 px-2 bg-[var(--surface-sub)] border-t border-[var(--border-default)] flex items-center justify-end gap-3 text-[11px] text-[var(--text-primary)] shrink-0 select-none overflow-x-auto"
@@ -212,11 +273,7 @@ const BottomStatusBarComponent: FC = () => {
         >
             <div
                 className="inline-flex items-center gap-1.5 whitespace-nowrap"
-                title={
-                    license.portsTotal > 0
-                        ? `Giấy phép sử dụng: ${license.portsUsed}/${license.portsTotal} cổng (${licPct}%)`
-                        : 'Chưa đồng bộ được thông số cổng giấy phép từ Pexip Management Node'
-                }
+                title={portsTitle}
             >
                 <span className="text-[var(--text-muted)]">Cổng:</span>
                 <div className="relative w-20 h-[16px] bg-[var(--surface-panel)] border border-[var(--border-default)] flex items-center justify-center overflow-hidden">
@@ -225,23 +282,23 @@ const BottomStatusBarComponent: FC = () => {
                         style={{ width: `${licPct}%`, backgroundColor: barColor }}
                     />
                     <span className="ops-tabular relative z-[1] text-[10.5px] font-bold text-[var(--text-primary)]">
-                        {license.portsUsed} / {license.portsTotal}
+                        {portsDisplay}
                     </span>
                 </div>
             </div>
 
             <div
                 className="inline-flex items-center gap-1 whitespace-nowrap"
-                title={
-                    wsConnected
-                        ? 'WebSocket đang đồng bộ thời gian thực'
-                        : 'Mất kết nối WebSocket tới máy chủ điều hành'
-                }
+                title={systemStatus.title}
             >
-                {!wsConnected || hasHighLoad ? (
+                {systemStatus.tone !== 'success' ? (
                     <AlertTriangle
                         size={12}
-                        className={!wsConnected ? 'text-[var(--status-danger)]' : 'text-[var(--status-warning)]'}
+                        className={
+                            systemStatus.tone === 'danger'
+                                ? 'text-[var(--status-danger)]'
+                                : 'text-[var(--status-warning)]'
+                        }
                     />
                 ) : (
                     <CheckCircle2 size={12} className="text-[var(--status-success)]" />
@@ -249,14 +306,14 @@ const BottomStatusBarComponent: FC = () => {
                 <span className="text-[var(--text-muted)]">Hệ thống:</span>
                 <strong
                     className={
-                        !wsConnected
+                        systemStatus.tone === 'danger'
                             ? 'text-[var(--badge-red-text)]'
-                            : hasHighLoad
+                            : systemStatus.tone === 'warning'
                                 ? 'text-[var(--badge-amber-text)]'
                                 : 'text-[var(--text-success)]'
                     }
                 >
-                    {!wsConnected ? 'Mất kết nối' : hasHighLoad ? 'Tải cao' : 'Ổn định'}
+                    {systemStatus.label}
                 </strong>
             </div>
         </footer>

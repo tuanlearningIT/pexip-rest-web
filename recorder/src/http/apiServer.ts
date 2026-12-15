@@ -2,10 +2,9 @@
 
 import http from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { join } from 'node:path';
 import { atomicWriteJsonSync } from '../../../shared/node/fs.ts';
 import { HttpBodyError, readJsonBody, sendJson } from '../../../shared/node/http.ts';
-import { verifyBearerToken } from '../../../shared/node/security.ts';
+import { resolveConfinedPath, verifyBearerToken } from '../../../shared/node/security.ts';
 import { recordingsDir, type SessionManager } from '../application/sessionManager.ts';
 import type { TranscriptService } from '../application/transcriptService.ts';
 import type { LiveTranscriptService } from '../application/liveTranscriptService.ts';
@@ -64,12 +63,18 @@ function serveFile(req: http.IncomingMessage, res: http.ServerResponse, path: st
       'Content-Length': end - start + 1,
       'Content-Range': `bytes ${start}-${end}/${size}`,
       'Accept-Ranges': 'bytes',
+      'X-Content-Type-Options': 'nosniff',
     });
     if (headOnly) { res.end(); return; }
     pipeStream(createReadStream(path, { start, end }));
     return;
   }
-  res.writeHead(200, { 'Content-Type': type, 'Content-Length': size, 'Accept-Ranges': 'bytes' });
+  res.writeHead(200, {
+    'Content-Type': type,
+    'Content-Length': size,
+    'Accept-Ranges': 'bytes',
+    'X-Content-Type-Options': 'nosniff',
+  });
   if (headOnly) { res.end(); return; }
   pipeStream(createReadStream(path));
 }
@@ -140,8 +145,8 @@ export function startApi(store: SessionManager, transcripts: TranscriptService, 
         if (!/^[A-Za-z0-9_-]{6,64}$/.test(id) || (!store.get(id) && !store.read(id))) {
           throw new HttpError(404, 'Không tìm thấy phiên ghi hợp lệ');
         }
-        const dir = join(recordingsDir(), id);
-        if (!existsSync(dir)) throw new HttpError(404, 'Không tìm thấy thư mục phiên ghi');
+        const dir = resolveConfinedPath(recordingsDir(), id);
+        if (!dir || !existsSync(dir)) throw new HttpError(404, 'Không tìm thấy thư mục phiên ghi');
         const b = await readJsonBody(req, 2_000_000, 'Timeline người nói quá lớn');
         const raw = Array.isArray(b.samples) ? b.samples : [];
         const samples: SpeakerTimelineSample[] = [];
@@ -157,7 +162,9 @@ export function startApi(store: SessionManager, transcripts: TranscriptService, 
             .slice(0, 16);
           samples.push({ t: Math.round(t), speakers });
         }
-        atomicWriteJsonSync(join(dir, 'speakers.json'), samples);
+        const speakersPath = resolveConfinedPath(dir, 'speakers.json');
+        if (!speakersPath) throw new HttpError(400, 'Đường dẫn speakers.json không hợp lệ');
+        atomicWriteJsonSync(speakersPath, samples);
         return sendJson(res, 200, { ok: true, count: samples.length });
       }
       if (p === '/recordings' && req.method === 'GET') return sendJson(res, 200, store.listFromDisk());
@@ -218,8 +225,8 @@ export function startApi(store: SessionManager, transcripts: TranscriptService, 
             ]
           : [];
         if (!info || !allowed.includes(fileMatch[2])) throw new HttpError(404, 'Không có file này');
-        const path = join(recordingsDir(), fileMatch[1], fileMatch[2]);
-        if (!existsSync(path)) throw new HttpError(404, 'File đã bị xóa khỏi ổ đĩa');
+        const path = resolveConfinedPath(recordingsDir(), fileMatch[1], fileMatch[2]);
+        if (!path || !existsSync(path)) throw new HttpError(404, 'File đã bị xóa khỏi ổ đĩa');
         return serveFile(req, res, path);
       }
       throw new HttpError(404, 'Không có API này');
@@ -229,6 +236,8 @@ export function startApi(store: SessionManager, transcripts: TranscriptService, 
       if (!res.headersSent) sendJson(res, status, { message: (e as Error).message });
     }
   });
+  server.headersTimeout = 30_000;
+  server.keepAliveTimeout = 65_000;
   server.on('error', (err) => console.error('[recorder-api] Lỗi HTTP server:', err.message));
   server.listen(config.httpPort, config.httpHost, () => console.log(`Recorder API: http://${config.httpHost}:${config.httpPort}`));
   return server;

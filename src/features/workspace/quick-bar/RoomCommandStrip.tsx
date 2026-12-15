@@ -9,7 +9,6 @@ import {
     LockOpen,
     Mic,
     MicOff,
-    PanelRight,
     PhoneOff,
     Play,
     Rows2,
@@ -36,16 +35,13 @@ interface RoomCommandStripProps {
     recording: ConferenceRecordingState | null;
     backendOnline: boolean;
     recorderEnabled: boolean;
-    rightPanelOpen: boolean;
     workspaceMode?: WorkspaceMode;
-    liveMonitorStatus: 'idle' | 'connecting' | 'live' | 'error';
     onOpenInvite: () => void;
     onToggleLock: (lock: boolean) => void;
     onToggleMuteGuests: (mute: boolean) => void;
     onStartRecording: () => void;
     onStopRecording: () => void;
     onEndConference: () => void;
-    onToggleRightPanel: () => void;
     onChangeWorkspaceMode?: (mode: WorkspaceMode) => void;
     onEditConnection: () => void;
     onStartRoom?: () => void;
@@ -64,16 +60,13 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
     recording,
     backendOnline,
     recorderEnabled,
-    rightPanelOpen,
     workspaceMode = 'balanced',
-    liveMonitorStatus,
     onOpenInvite,
     onToggleLock,
     onToggleMuteGuests,
     onStartRecording,
     onStopRecording,
     onEndConference,
-    onToggleRightPanel,
     onChangeWorkspaceMode,
     onEditConnection,
     onStartRoom,
@@ -136,16 +129,16 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
 
     return (
         <div
-            className="ops-cmd-strip relative flex items-end justify-between gap-x-2 gap-y-1 px-2 pt-1 pb-0 min-h-[var(--cmdbar-h)] border-b border-[var(--border-subtle)] bg-[var(--surface-panel)] shrink-0 flex-wrap"
+            className="ops-cmd-strip relative flex items-center justify-between gap-2 px-1.5 h-[34px] border-b border-[var(--border-default)] bg-[var(--surface-sub)] shrink-0 flex-nowrap"
             style={{ zIndex: Z_INDEX.bar }}
         >
-            {/* Trái: Tab phòng họp */}
-            <div className="relative flex items-end min-w-0 flex-[1_1_200px]">
+            {/* Trái: Thanh tab phòng họp 1 dòng cuộn ngang */}
+            <div className="relative flex items-stretch min-w-0 flex-1 h-full overflow-hidden">
                 {leftTabsSlot}
             </div>
 
             {/* Phải: Hành động cốt lõi & Bố cục */}
-            <div className="flex items-center gap-1 ml-auto shrink-0 flex-nowrap pb-1">
+            <div className="flex items-center gap-1 pl-2 border-l border-[var(--border-subtle)] shrink-0 flex-nowrap">
                 {!isEnding && !isConnected && isStandby && onStartRoom && (
                     <>
                         {!isRoomActiveOnCluster ? (
@@ -422,29 +415,6 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                         )}
                     </div>
                 )}
-
-                <button
-                    type="button"
-                    disabled={busy}
-                    onClick={onToggleRightPanel}
-                    className={`ops-icon-btn ${rightPanelOpen ? 'ops-icon-btn--active' : ''}`}
-                    style={{ position: 'relative' }}
-                    title={rightPanelOpen ? 'Ẩn màn hình Giám sát & Danh bạ' : 'Mở màn hình Giám sát & Danh bạ'}
-                    aria-label={rightPanelOpen ? 'Ẩn màn hình Giám sát & Danh bạ' : 'Mở màn hình Giám sát & Danh bạ'}
-                >
-                    <PanelRight size={14} aria-hidden="true" />
-                    {isConnected && liveMonitorStatus !== 'idle' && (
-                        <span
-                            aria-hidden="true"
-                            className={`absolute top-[3px] right-[3px] ${liveMonitorStatus === 'error'
-                                ? 'ops-dot ops-dot--sm ops-dot--error'
-                                : liveMonitorStatus === 'connecting'
-                                    ? 'ops-dot ops-dot--sm ops-dot--connecting'
-                                    : 'ops-dot ops-dot--sm ops-dot--connected'
-                                }`}
-                        />
-                    )}
-                </button>
             </div>
         </div>
     );

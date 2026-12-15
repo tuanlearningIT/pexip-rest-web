@@ -8,7 +8,6 @@ import {
     Keyboard,
     Lock,
     Play,
-    Plus,
     Radio,
     Server,
     Users,
@@ -25,7 +24,6 @@ import type { AdminModuleKey, ClusterRoomOverview } from '@/types/pexip';
 interface ClusterOverviewHomeProps {
     rooms: readonly ClusterRoomOverview[];
     onOpenRoom: (room: ClusterRoomOverview) => void;
-    onAddManualTab: () => void;
     onOpenModule: (moduleKey: AdminModuleKey) => void;
     onOpenCalendar?: () => void;
 }
@@ -40,7 +38,6 @@ const SHORTCUTS: ReadonlyArray<{ key: string; desc: string }> = [
 const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
     rooms,
     onOpenRoom,
-    onAddManualTab,
     onOpenModule,
     onOpenCalendar,
 }) => {
@@ -104,14 +101,6 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                         </p>
                     </div>
                     <div className="flex items-center flex-wrap gap-1.5">
-                        <button
-                            type="button"
-                            onClick={onAddManualTab}
-                            className="ops-btn ops-btn--sm ops-btn--primary"
-                            title="Mở tab nhập tay Node IP, Alias và Host PIN"
-                        >
-                            <Plus size={13} /> Kết nối thủ công
-                        </button>
                         {(onOpenCalendar || (backendOnline && hasPerm('admin'))) && (
                             <button
                                 type="button"
@@ -294,13 +283,6 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                         {featuredRooms.length === 0 ? (
                             <div className="p-4 flex flex-col items-center justify-center gap-2 text-center text-xs text-[var(--text-muted)] border border-dashed border-[var(--border-subtle)] bg-[var(--surface-sub)]">
                                 <span>Chưa tải được danh sách VMR từ cụm Pexip.</span>
-                                <button
-                                    type="button"
-                                    onClick={onAddManualTab}
-                                    className="ops-btn ops-btn--xs ops-btn--primary"
-                                >
-                                    <Plus size={11} /> Kết nối thủ công
-                                </button>
                             </div>
                         ) : (
                             <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2">

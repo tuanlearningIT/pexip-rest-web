@@ -36,9 +36,20 @@ export function createWsHub(server: http.Server, auth: Auth, state: OpsState): W
     },
   });
 
+  const WS_MAX_BUFFERED_SOFT = 1 * 1024 * 1024;
+  const WS_MAX_BUFFERED_HARD = 4 * 1024 * 1024;
+
   const broadcast = (e: ServerEvent) => {
     const data = JSON.stringify(e);
-    for (const c of wss.clients) if (c.readyState === WebSocket.OPEN) c.send(data);
+    for (const c of wss.clients) {
+      if (c.readyState !== WebSocket.OPEN) continue;
+      if (c.bufferedAmount >= WS_MAX_BUFFERED_HARD) {
+        c.terminate();
+        continue;
+      }
+      if (c.bufferedAmount >= WS_MAX_BUFFERED_SOFT) continue;
+      c.send(data);
+    }
   };
 
   wss.on('connection', (ws, req) => {

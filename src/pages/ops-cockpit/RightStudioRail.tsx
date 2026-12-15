@@ -1,5 +1,5 @@
 import { lazy, memo, Suspense, useState, type FC } from 'react';
-import { Captions, Monitor, X } from 'lucide-react';
+import { Captions, Monitor } from 'lucide-react';
 import type { DialTarget } from '@contracts/cluster';
 import { PaneRowResizer } from '@/components/PaneRowResizer';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
@@ -19,7 +19,6 @@ import type { ActivePresenterInfo } from '@/types/pexip';
 const MONITOR_PANE_HEIGHT_KEY = 'pexip_ops_right_monitor_pane_h_v1';
 
 interface RightStudioRailProps {
-    onCloseRail: () => void;
     backendOnline: boolean;
     recorderEnabled: boolean;
     isConnected: boolean;
@@ -44,7 +43,6 @@ interface RightStudioRailProps {
 }
 
 const RightStudioRailComponent: FC<RightStudioRailProps> = ({
-    onCloseRail,
     backendOnline,
     recorderEnabled,
     isConnected,
@@ -82,89 +80,87 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
 
     return (
         <aside className="cockpit-right" aria-label="Giám sát trực tiếp và Danh bạ">
-            {backendOnline ? (
-                <div className="flex items-center gap-1 p-0.5 bg-[var(--surface-sub)] border-b border-[var(--border-subtle)] shrink-0 min-w-0">
-                    <div className="ops-segmented flex-1 min-w-0">
-                        <button
-                            type="button"
-                            onClick={() => setTopTab('monitor')}
-                            title="Giám sát"
-                            className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1.5 py-[2px] gap-1 inline-flex items-center justify-center overflow-hidden${topTab === 'monitor' ? ' ops-segmented__btn--active' : ''
-                                }`}
-                        >
-                            <Monitor size={11} className="shrink-0" />
-                            <span className="truncate">Giám sát</span>
-                            {liveMonitorStatus === 'live' && (
-                                <span className="ops-dot ops-dot--sm ops-dot--connected shrink-0" />
-                            )}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setTopTab('transcript')}
-                            title="Transcript"
-                            className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1.5 py-[2px] gap-1 inline-flex items-center justify-center overflow-hidden${topTab === 'transcript' ? ' ops-segmented__btn--active' : ''
-                                }`}
-                        >
-                            <Captions size={11} className="shrink-0" />
-                            <span className="truncate">Transcript</span>
-                        </button>
-                    </div>
-                </div>
-            ) : (
-                <div className="rmx-pane-header">
-                    <span className="whitespace-nowrap">Giám sát trực tiếp</span>
-                    <button
-                        type="button"
-                        onClick={onCloseRail}
-                        className="ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] border-0 shrink-0"
-                        title="Đóng bảng Giám sát"
-                        aria-label="Đóng bảng Giám sát"
-                    >
-                        <X size={13} />
-                    </button>
-                </div>
-            )}
-
-            {/* Giữ LiveMonitorPanel luôn mounted để không ngắt WebRTC khi chuyển tab */}
-            <div
-                ref={showMonitor ? topPaneRef : undefined}
-                style={topPaneStyle}
-                className={`shrink-0 overflow-hidden bg-[var(--surface-panel)] ${showMonitor ? 'flex flex-col' : 'hidden'
-                    }`}
+            <section
+                data-rmx-pane="monitor"
+                className="flex flex-col shrink-0 min-h-0 overflow-hidden bg-[var(--surface-panel)]"
+                aria-label="Giám sát trực tiếp"
             >
-                <LiveMonitorPanel
-                    embedded
-                    fillHeight={topPaneHeight !== null}
-                    connected={isConnected}
-                    conferenceAlias={conferenceAlias}
-                    isRoomActiveOnCluster={isRoomActiveOnCluster}
-                    status={liveMonitorStatus}
-                    error={liveMonitorError}
-                    remoteStream={remoteStream}
-                    presenter={presenter}
-                    presentationStream={presentationStream}
-                    onStart={onStartMonitor}
-                    onStop={onStopMonitor}
-                />
-            </div>
-
-            {backendOnline && showTranscript && (
-                <div
-                    ref={topPaneRef}
-                    style={topPaneStyle}
-                    className="shrink-0 overflow-hidden bg-[var(--surface-panel)] flex flex-col"
-                >
-                    <Suspense fallback={null}>
-                        <LazyLiveTranscriptPanel
-                            conferenceAlias={conferenceAlias}
-                            participants={participants}
-                            recorderEnabled={recorderEnabled}
-                            canControl={canControl}
-                            fillHeight={topPaneHeight !== null}
-                        />
-                    </Suspense>
+                <div className="rmx-pane-header">
+                    <span className="whitespace-nowrap">
+                        {backendOnline ? 'Giám sát & Transcript' : 'Giám sát trực tiếp'}
+                    </span>
                 </div>
-            )}
+                {backendOnline && (
+                    <div className="flex items-center gap-1 p-0.5 bg-[var(--surface-sub)] border-b border-[var(--border-subtle)] shrink-0 min-w-0">
+                        <div className="ops-segmented flex-1 min-w-0">
+                            <button
+                                type="button"
+                                onClick={() => setTopTab('monitor')}
+                                title="Giám sát"
+                                className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1.5 py-[2px] gap-1 inline-flex items-center justify-center overflow-hidden${topTab === 'monitor' ? ' ops-segmented__btn--active' : ''
+                                    }`}
+                            >
+                                <Monitor size={11} className="shrink-0" />
+                                <span className="truncate">Giám sát</span>
+                                {liveMonitorStatus === 'live' && (
+                                    <span className="ops-dot ops-dot--sm ops-dot--connected shrink-0" />
+                                )}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setTopTab('transcript')}
+                                title="Transcript"
+                                className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1.5 py-[2px] gap-1 inline-flex items-center justify-center overflow-hidden${topTab === 'transcript' ? ' ops-segmented__btn--active' : ''
+                                    }`}
+                            >
+                                <Captions size={11} className="shrink-0" />
+                                <span className="truncate">Transcript</span>
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                {/* Giữ LiveMonitorPanel luôn mounted để không ngắt WebRTC khi chuyển tab */}
+                <div
+                    ref={showMonitor ? topPaneRef : undefined}
+                    style={topPaneStyle}
+                    className={`shrink-0 overflow-hidden bg-[var(--surface-panel)] ${showMonitor ? 'flex flex-col' : 'hidden'
+                        }`}
+                >
+                    <LiveMonitorPanel
+                        embedded
+                        fillHeight={topPaneHeight !== null}
+                        connected={isConnected}
+                        conferenceAlias={conferenceAlias}
+                        isRoomActiveOnCluster={isRoomActiveOnCluster}
+                        status={liveMonitorStatus}
+                        error={liveMonitorError}
+                        remoteStream={remoteStream}
+                        presenter={presenter}
+                        presentationStream={presentationStream}
+                        onStart={onStartMonitor}
+                        onStop={onStopMonitor}
+                    />
+                </div>
+
+                {backendOnline && showTranscript && (
+                    <div
+                        ref={topPaneRef}
+                        style={topPaneStyle}
+                        className="shrink-0 overflow-hidden bg-[var(--surface-panel)] flex flex-col"
+                    >
+                        <Suspense fallback={null}>
+                            <LazyLiveTranscriptPanel
+                                conferenceAlias={conferenceAlias}
+                                participants={participants}
+                                recorderEnabled={recorderEnabled}
+                                canControl={canControl}
+                                fillHeight={topPaneHeight !== null}
+                            />
+                        </Suspense>
+                    </div>
+                )}
+            </section>
 
             <PaneRowResizer
                 label="Kéo để đổi chiều cao khung Giám sát"
@@ -187,7 +183,6 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                             dialingAliases={dialingAliases}
                             disconnectedAliases={disconnectedAliases}
                             busy={busy}
-                            onClose={onCloseRail}
                             onDialTarget={onDialTarget}
                             onCancelDialing={onCancelDialing}
                             onStartTemplate={onStartTemplate}

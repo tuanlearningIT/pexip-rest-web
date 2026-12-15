@@ -71,14 +71,17 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
     return (
         <section
             ref={paneRef}
+            data-rmx-pane="mcu"
             className="flex flex-col shrink-0 min-h-0 overflow-hidden bg-[var(--surface-panel)]"
             style={paneHeight !== null ? { height: paneHeight } : undefined}
             aria-label="MCUS"
         >
-            <div className="rmx-pane-header rmx-pane-header--wrap border-0">
+            <div className="rmx-pane-header">
                 <span className="inline-flex items-center text-[11px] font-bold whitespace-nowrap">
                     MCUS ({nodes.length || (displayMgmt ? 1 : 0)})
                 </span>
+            </div>
+            <div className="rmx-pane-toolbar flex-nowrap gap-1 py-1 px-1.5">
                 {nodes.length > 0 && (
                     <PaneSearchInput
                         value={searchText}
@@ -87,27 +90,27 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                         clearLabel="Xóa tìm kiếm máy chủ node"
                     />
                 )}
-                <div className="inline-flex items-center gap-0.5 ml-auto">
+                <div className="inline-flex items-center gap-0.5 ml-auto shrink-0">
                     {!backendOnline && (
                         <button
                             type="button"
                             onClick={onToggleCreds}
-                            className={`ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] border-0 ${showCreds ? 'ops-icon-btn--active' : ''}`}
+                            className={`ops-icon-btn w-[22px] h-[22px] ${showCreds ? 'ops-icon-btn--active' : ''}`}
                             title="Cấu hình đăng nhập Management Node (Standalone)"
                             aria-label="Cấu hình đăng nhập Management Node"
                         >
-                            <SlidersHorizontal size={12} />
+                            <SlidersHorizontal size={11} />
                         </button>
                     )}
                     <button
                         type="button"
                         disabled={busy}
                         onClick={onRefresh}
-                        className="ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] border-0"
+                        className="ops-icon-btn w-[22px] h-[22px]"
                         title="Làm mới trạng thái Node & Phòng họp"
                         aria-label="Làm mới trạng thái Node và Phòng họp"
                     >
-                        <RefreshCw size={12} className={busy ? 'ops-spin' : undefined} />
+                        <RefreshCw size={11} className={busy ? 'ops-spin' : undefined} />
                     </button>
                 </div>
             </div>

@@ -1,7 +1,7 @@
 // Quản lý tập trung phiên ghi, khôi phục phiên dở dang sau restart, lưu/đọc/xóa bản ghi trên đĩa.
 // Implement SessionCallPort cho SipUa và nhận CallHangupPort qua attachHangupPort() (không monkey-patch).
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statfsSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statfsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { atomicWriteJsonSync } from '../../../shared/node/fs.ts';
 import type { RecordingInfo } from '../../../shared/recording.ts';
@@ -26,6 +26,7 @@ const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 export class SessionManager implements SessionCallPort {
   private active = new Map<string, RecorderSession>();
   private stopping = new Map<string, Promise<RecordingInfo>>();
+  private metaCache = new Map<string, { mtimeMs: number; size: number; info: RecordingInfo }>();
   private hangupPort: CallHangupPort | null = null;
   /** Gọi sau khi một bản ghi chốt xong (nối hàng đợi transcript). */
   private finalizedHook: ((info: RecordingInfo) => void) | null = null;
@@ -186,28 +187,55 @@ export class SessionManager implements SessionCallPort {
     const active = this.active.get(id);
     if (active) return active.info;
     const p = join(recordingsDir(), id, 'meta.json');
-    if (!existsSync(p)) return null;
-    try { return JSON.parse(readFileSync(p, 'utf8')) as RecordingInfo; }
-    catch { return null; }
+    let st: ReturnType<typeof statSync>;
+    try {
+      st = statSync(p);
+    } catch {
+      this.metaCache.delete(id);
+      return null;
+    }
+    const cached = this.metaCache.get(id);
+    if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+      return cached.info;
+    }
+    try {
+      const info = JSON.parse(readFileSync(p, 'utf8')) as RecordingInfo;
+      this.metaCache.set(id, { mtimeMs: st.mtimeMs, size: st.size, info });
+      return info;
+    } catch {
+      this.metaCache.delete(id);
+      return null;
+    }
   }
 
   listFromDisk(): RecordingInfo[] {
     const out: RecordingInfo[] = [];
+    const seen = new Set<string>();
     for (const id of readdirSync(recordingsDir())) {
+      seen.add(id);
       const info = this.read(id);
       if (info) out.push(info);
+    }
+    for (const cachedId of this.metaCache.keys()) {
+      if (!seen.has(cachedId)) this.metaCache.delete(cachedId);
     }
     return out.sort((a, b) => b.createdAt - a.createdAt);
   }
 
   update(id: string, patch: { title?: string; description?: string }): RecordingInfo {
-    const info = this.read(id);
-    if (!info) throw new Error('Không tìm thấy bản ghi');
+    const current = this.read(id);
+    if (!current) throw new Error('Không tìm thấy bản ghi');
+    const info: RecordingInfo = { ...current };
     if (patch.title !== undefined) info.title = patch.title.slice(0, 200);
     if (patch.description !== undefined) info.description = patch.description.slice(0, 4000);
     const active = this.active.get(id);
-    if (active) { active.info = info; active.save(); }
-    else atomicWriteJsonSync(join(recordingsDir(), id, 'meta.json'), info);
+    if (active) {
+      active.info = info;
+      active.save();
+    } else {
+      atomicWriteJsonSync(join(recordingsDir(), id, 'meta.json'), info);
+      this.metaCache.delete(id);
+    }
     return info;
   }
 
@@ -218,6 +246,7 @@ export class SessionManager implements SessionCallPort {
     this.removeGuard?.(id);
     try {
       rmSync(join(recordingsDir(), id), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      this.metaCache.delete(id);
     } catch (e) {
       const code = (e as NodeJS.ErrnoException).code;
       if (code === 'EBUSY' || code === 'EPERM') {

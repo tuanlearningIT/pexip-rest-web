@@ -379,7 +379,7 @@ export const MeetingVmrConfigSection: FC<MeetingVmrConfigSectionProps> = ({
                     <input
                         value={newDialAddr}
                         onChange={(e) => onNewDialAddrChange(e.target.value)}
-                        placeholder="VD: room1@pexip.vn hoặc 10.9.40.22"
+                        placeholder="VD: room1@example.internal hoặc 198.51.100.22"
                         aria-label="Địa chỉ điểm cầu tự động gọi ra"
                         className="flex-1 h-7 px-2 font-mono bg-[var(--cal-cell)] border border-[var(--cal-border)] text-[var(--cal-text)]"
                     />

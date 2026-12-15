@@ -69,7 +69,11 @@ export async function readJsonBody(
 
 export function sendJson(res: http.ServerResponse, status: number, body?: unknown): void {
   const data = body === undefined ? '' : JSON.stringify(body);
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
   res.end(data);
 }
 

@@ -1,10 +1,5 @@
-import {
-    createContext,
-    useCallback,
-    useContext,
-    useRef,
-    useSyncExternalStore,
-} from 'react';
+import { createContext, useContext, useRef } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import type {
     AddressEntry,
     AddressGroup,
@@ -18,25 +13,11 @@ import type {
     Platform,
     Registration,
 } from '@contracts/cluster';
-import { DEFAULT_BRAND_ACCENT } from '@contracts/constants';
 import type { Permission, UserInfo } from '@contracts/recording';
+import { DEFAULT_STORE_BRANDING, EMPTY_STORE_LICENSE, useOpsStore } from '@/stores';
 
-export const DEFAULT_BRANDING: BrandingConfig = {
-    appName: 'Pexip Ops Console',
-    orgName: 'Trung tâm Điều hành Hội nghị Truyền hình',
-    subtitle: 'Điều hành phòng họp đa luồng · Layout Pinning · Live Monitor · Dual-Stream Recording',
-    accentColor: DEFAULT_BRAND_ACCENT,
-    logoUrl: '',
-    backgroundUrl: '',
-    defaultIvrThemeId: null,
-};
-
-export const EMPTY_LICENSE: LicenseStatus = {
-    portsTotal: 0,
-    portsUsed: 0,
-    audioTotal: 0,
-    audioUsed: 0,
-};
+export const DEFAULT_BRANDING: BrandingConfig = DEFAULT_STORE_BRANDING;
+export const EMPTY_LICENSE: LicenseStatus = EMPTY_STORE_LICENSE;
 
 const EMPTY_OPS_PARTICIPANTS: OpsParticipant[] = [];
 
@@ -101,11 +82,22 @@ export interface OpsBackendContextValue
     getParticipantsForConference: (aliasOrId: string) => OpsParticipant[];
 }
 
-export const OpsAuthContext = createContext<OpsAuthContextValue | null>(null);
-export const OpsInfraContext = createContext<OpsInfraContextValue | null>(null);
-export const OpsAlertsContext = createContext<OpsAlertsContextValue | null>(null);
-export const OpsDirectoryContext = createContext<OpsDirectoryContextValue | null>(null);
-export const OpsRoomStoreContext = createContext<OpsRoomStore | null>(null);
+export interface OpsAuthActionsValue {
+    hasPerm: (p: Permission) => boolean;
+    login: (username: string, password: string) => Promise<void>;
+    logout: () => Promise<void>;
+    registerBeforeLogout: (fn: () => Promise<void> | void) => () => void;
+    setBrandingLocal: (b: BrandingConfig) => void;
+}
+
+export const OpsAuthActionsContext = createContext<OpsAuthActionsValue | null>(null);
+
+const zustandOpsRoomStore: OpsRoomStore = {
+    subscribe: (listener) => useOpsStore.subscribe(listener),
+    getConferences: () => useOpsStore.getState().conferences,
+    getParticipants: () => useOpsStore.getState().clusterParticipants,
+    getPlatforms: () => useOpsStore.getState().platforms,
+};
 
 export function upsertById<T extends { id: string }>(list: T[], item: T): T[] {
     const idx = list.findIndex((x) => x.id === item.id);
@@ -128,79 +120,109 @@ function requireCtx<T>(val: T | null, name: string): T {
     return val;
 }
 
+/**
+ * Lớp bọc tương thích (compatibility wrapper) đọc state Auth & Branding từ Zustand `authSlice`
+ * và kết hợp các hàm thao tác imperative (`login`, `logout`, `registerBeforeLogout`).
+ */
 export function useOpsAuth(): OpsAuthContextValue {
-    return requireCtx(useContext(OpsAuthContext), 'useOpsAuth');
+    const actions = requireCtx(useContext(OpsAuthActionsContext), 'useOpsAuth');
+    const state = useOpsStore(
+        useShallow((s) => ({
+            booting: s.booting,
+            backendOnline: s.backendOnline,
+            authDisabled: s.authDisabled,
+            recorderEnabled: s.recorderEnabled,
+            user: s.user,
+            permissions: s.permissions,
+            branding: s.branding,
+            settings: s.settings,
+        }))
+    );
+    return {
+        ...state,
+        ...actions,
+    };
 }
 
+/** Atomic Zustand selector cho hạ tầng cụm (platforms + license). */
 export function useOpsInfra(): OpsInfraContextValue {
-    return requireCtx(useContext(OpsInfraContext), 'useOpsInfra');
+    return useOpsStore(
+        useShallow((s) => ({
+            platforms: s.platforms,
+            license: s.license,
+        }))
+    );
 }
 
+/** Atomic Zustand selector cho trạng thái WebSocket & cảnh báo cụm. */
 export function useOpsAlerts(): OpsAlertsContextValue {
-    return requireCtx(useContext(OpsAlertsContext), 'useOpsAlerts');
+    return useOpsStore(
+        useShallow((s) => ({
+            wsConnected: s.wsConnected,
+            alerts: s.clusterAlerts,
+            unreadAlerts: s.unreadAlerts,
+            markAlertsRead: s.markAlertsRead,
+            clearAlerts: s.clearAlerts,
+        }))
+    );
 }
 
+/** Atomic Zustand selector cho danh bạ, mẫu cuộc họp & đăng ký đầu cuối. */
 export function useOpsDirectory(): OpsDirectoryContextValue {
-    return requireCtx(useContext(OpsDirectoryContext), 'useOpsDirectory');
+    return useOpsStore(
+        useShallow((s) => ({
+            addressGroups: s.addressGroups,
+            addressEntries: s.addressEntries,
+            templates: s.templates,
+            registrations: s.registrations,
+        }))
+    );
 }
 
+/** Trả về store đọc trực tiếp từ Zustand (giữ nguyên hợp đồng OpsRoomStore). */
 export function useOpsRoomStore(): OpsRoomStore {
-    return requireCtx(useContext(OpsRoomStoreContext), 'useOpsRoomStore');
+    return zustandOpsRoomStore;
 }
 
-/** Chỉ re-render component gọi hook này khi đúng phòng `alias` thay đổi (không bị ảnh hưởng bởi phòng khác). */
+/** Chỉ re-render component gọi hook này khi đúng phòng `alias` thay đổi (Zustand atomic selector). */
 export function useConferenceByAlias(alias: string, enabled = true): Conference | undefined {
-    const store = useOpsRoomStore();
-    const lastRef = useRef<Conference | undefined>(undefined);
-
-    const getSnapshot = useCallback(() => {
+    return useOpsStore((s) => {
         if (!enabled) return undefined;
-        const found = findConfInList(store.getConferences(), alias);
-        if (found === lastRef.current) return lastRef.current;
-        lastRef.current = found;
-        return found;
-    }, [alias, enabled, store]);
-
-    return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
+        return findConfInList(s.conferences, alias);
+    });
 }
 
 /** Chỉ re-render component gọi hook này khi danh sách OpsParticipant của đúng phòng `alias` thay đổi. */
 export function useParticipantsForConference(alias: string, enabled = true): OpsParticipant[] {
-    const store = useOpsRoomStore();
     const lastRef = useRef<OpsParticipant[]>(EMPTY_OPS_PARTICIPANTS);
-
-    const getSnapshot = useCallback(() => {
+    return useOpsStore((s) => {
         if (!enabled) return EMPTY_OPS_PARTICIPANTS;
-        const conf = findConfInList(store.getConferences(), alias);
+        const conf = findConfInList(s.conferences, alias);
         if (!conf) {
             if (lastRef.current.length === 0) return lastRef.current;
             lastRef.current = EMPTY_OPS_PARTICIPANTS;
             return EMPTY_OPS_PARTICIPANTS;
         }
-        const next = store
-            .getParticipants()
-            .filter((p) => p.conferenceId === conf.id && !p.isControlSession);
+        const next = s.clusterParticipants.filter(
+            (p) => p.conferenceId === conf.id && !p.isControlSession
+        );
         const prev = lastRef.current;
         if (prev.length === next.length && prev.every((item, i) => item === next[i])) {
             return prev;
         }
         lastRef.current = next;
         return next;
-    }, [alias, enabled, store]);
-
-    return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
+    });
 }
 
 /** Chỉ re-render component gọi hook này khi số người đang kết nối trên từng node thay đổi. */
 export function useNodeParticipantCounts(enabled = true): NodeParticipantCounts {
-    const store = useOpsRoomStore();
     const lastRef = useRef<NodeParticipantCounts>(EMPTY_NODE_COUNTS);
-
-    const getSnapshot = useCallback(() => {
+    return useOpsStore((s) => {
         if (!enabled) return EMPTY_NODE_COUNTS;
         const byNode: Record<string, number> = {};
         let total = 0;
-        for (const p of store.getParticipants()) {
+        for (const p of s.clusterParticipants) {
             if (p.isControlSession) continue;
             if (p.state !== 'connected' && p.state !== 'connecting' && p.state !== 'waiting') continue;
             total += 1;
@@ -220,7 +242,5 @@ export function useNodeParticipantCounts(enabled = true): NodeParticipantCounts 
         const next: NodeParticipantCounts = { total, byNode };
         lastRef.current = next;
         return next;
-    }, [enabled, store]);
-
-    return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
+    });
 }

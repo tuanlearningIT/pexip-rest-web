@@ -6,6 +6,8 @@ import { BadRequestError } from '../../domain/errors.ts';
 import type { ApiRouter } from '../router.ts';
 import { parseBool, parseIds, parseTargets } from '../validators.ts';
 
+const MAX_SPEAKER_NAMES = 64;
+
 export function registerConferenceRoutes(router: ApiRouter, state: OpsState) {
   router.postConsole('/api/conferences/:id/dial', (p, b) => state.dial(p.id, parseTargets(b.targets)));
   router.postConsole('/api/conferences/:id/invite', (p, b) => state.invite(p.id, parseTargets(b.targets), b.saveToGuests === true));
@@ -36,9 +38,12 @@ export function registerConferenceRoutes(router: ApiRouter, state: OpsState) {
   );
   router.route('POST', '/api/conferences/:id/speaker-activity', 'console', (c) => {
     const speakers = Array.isArray(c.body.speakers)
-      ? c.body.speakers.filter((x): x is string => typeof x === 'string')
+      ? c.body.speakers
+          .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+          .map((x) => x.trim().slice(0, 120))
+          .slice(0, MAX_SPEAKER_NAMES)
       : [];
-    const at = typeof c.body.at === 'number' ? c.body.at : undefined;
+    const at = typeof c.body.at === 'number' && Number.isFinite(c.body.at) ? c.body.at : undefined;
     return state.recordSpeakerActivity(c.params.id, speakers, at);
   });
 

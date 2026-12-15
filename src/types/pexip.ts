@@ -269,7 +269,6 @@ export interface RoomWorkspaceHandle {
     stopMonitorOnly?: () => Promise<void>;
     connectNow?: () => void;
     setExternalLog: (text: string) => void;
-    openDevStudio: () => void;
 }
 
 export type AdminModuleKey =

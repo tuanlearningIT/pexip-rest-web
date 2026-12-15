@@ -118,7 +118,10 @@ const RoomWorkbenchSectionComponent: FC<RoomWorkbenchSectionProps> = ({
     onStopPresentation,
     onApplyPreset,
 }) => (
-    <section className="ops-panel min-w-0 flex flex-col shrink-0 flex-1 min-h-[180px] overflow-hidden">
+    <section
+        data-rmx-pane="workbench"
+        className="ops-panel border-b-0 min-w-0 flex flex-col shrink-0 flex-1 min-h-[180px] overflow-hidden"
+    >
         <div className="ops-workbench-tabs" role="tablist">
             <button
                 type="button"

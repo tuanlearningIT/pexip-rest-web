@@ -281,7 +281,7 @@ export const MonthView: FC<MonthViewProps> = ({
                                 <span
                                     className={`w-6 h-6 inline-flex items-center justify-center text-xs tabular-nums ${
                                         cell.isToday
-                                            ? 'bg-[var(--cal-accent-bg)] text-[var(--cal-accent-fg)] font-bold cal-round'
+                                            ? 'bg-[var(--cal-accent-bg)] text-[var(--cal-accent-fg)] font-bold'
                                             : cell.isCurrentMonth
                                                 ? 'text-[var(--cal-text)] font-semibold'
                                                 : 'text-[var(--cal-text-dim)]'

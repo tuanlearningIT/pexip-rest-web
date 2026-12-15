@@ -40,12 +40,17 @@ const initial: StoreData = {
 };
 
 export class JsonFileRepository implements OpsRepository {
-  private file = join(config.dataDir, 'store.json');
+  private file: string;
   private data: StoreData;
   private writeChain: Promise<void> = Promise.resolve();
+  private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  private dirty = false;
+  private flushDelayMs: number;
 
-  constructor() {
-    mkdirSync(config.dataDir, { recursive: true });
+  constructor(filePath = join(config.dataDir, 'store.json'), flushDelayMs = 120) {
+    this.file = filePath;
+    this.flushDelayMs = Math.max(0, flushDelayMs);
+    mkdirSync(join(this.file, '..'), { recursive: true });
     let existed = false;
     if (existsSync(this.file)) {
       existed = true;
@@ -73,7 +78,9 @@ export class JsonFileRepository implements OpsRepository {
     }
   }
 
-  private flush() {
+  private enqueueWrite() {
+    if (!this.dirty) return;
+    this.dirty = false;
     const snapshot = structuredClone(this.data);
     this.writeChain = this.writeChain
       .then(() => atomicWriteJsonAsync(this.file, snapshot))
@@ -82,7 +89,26 @@ export class JsonFileRepository implements OpsRepository {
       });
   }
 
+  private flush() {
+    this.dirty = true;
+    if (this.flushDelayMs === 0) {
+      this.enqueueWrite();
+      return;
+    }
+    if (this.flushTimer !== null) return;
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = null;
+      this.enqueueWrite();
+    }, this.flushDelayMs);
+    this.flushTimer.unref?.();
+  }
+
   async waitForPendingWrites(): Promise<void> {
+    if (this.flushTimer !== null) {
+      clearTimeout(this.flushTimer);
+      this.flushTimer = null;
+    }
+    this.enqueueWrite();
     await this.writeChain;
   }
 
@@ -102,7 +128,10 @@ export class JsonFileRepository implements OpsRepository {
   }
 
   upsertGroup(g: AddressGroup): AddressGroup {
-    const group: AddressGroup = { id: g.id || `g-${randomUUID().slice(0, 8)}`, name: g.name.trim() };
+    const group: AddressGroup = {
+      id: g.id || `g-${randomUUID().slice(0, 8)}`,
+      name: g.name.trim(),
+    };
     const idx = this.data.addressGroups.findIndex((x) => x.id === group.id);
     if (idx >= 0) this.data.addressGroups[idx] = group;
     else this.data.addressGroups.push(group);
@@ -112,11 +141,14 @@ export class JsonFileRepository implements OpsRepository {
 
   deleteGroup(id: string): boolean {
     if (id === GUEST_GROUP_ID) return false;
-    const before = this.data.addressGroups.length;
+    const target = this.data.addressGroups.find((g) => g.id === id);
+    if (!target) return false;
     this.data.addressGroups = this.data.addressGroups.filter((g) => g.id !== id);
-    if (this.data.addressGroups.length === before) return false;
     for (const entry of this.data.addressEntries) {
-      if (entry.groupId === id) entry.groupId = GUEST_GROUP_ID;
+      if (entry.groupId === id) {
+        entry.groupId = GUEST_GROUP_ID;
+        entry.source = 'guest';
+      }
     }
     this.flush();
     return true;

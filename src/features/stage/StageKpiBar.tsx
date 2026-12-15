@@ -47,11 +47,6 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
     <div className="flex flex-col gap-[7px]">
         <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
-                {layoutPickerSlot ?? (
-                    <span className="ops-badge ops-tabular text-[10.5px]">
-                        {snapshot.layout}
-                    </span>
-                )}
                 {!isAdaptive && (
                     <span className="ops-tabular text-xs text-[var(--text-secondary)]">
                         <b>{snapshot.active_slots.length}</b>/{snapshot.total_slots} ô
@@ -81,6 +76,11 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 flex-wrap">
+                {layoutPickerSlot ?? (
+                    <span className="ops-badge ops-tabular text-[10.5px]">
+                        {snapshot.layout}
+                    </span>
+                )}
                 {onSyncMcuLayout && (
                     <button
                         type="button"

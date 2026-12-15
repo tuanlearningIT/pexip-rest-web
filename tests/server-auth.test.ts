@@ -23,10 +23,12 @@ test('sessionCookie sets SameSite=None; Secure on HTTPS and SameSite=Lax on HTTP
   assert.match(httpsCookie, /HttpOnly/);
   assert.match(httpsCookie, /SameSite=None/);
   assert.match(httpsCookie, /Secure/);
+  assert.match(httpsCookie, /Partitioned/);
 
   const httpCookie = sessionCookie('tok_123', 3600, false);
   assert.match(httpCookie, /SameSite=Lax/);
   assert.doesNotMatch(httpCookie, /Secure/);
+  assert.doesNotMatch(httpCookie, /Partitioned/);
 
   assert.equal(sessionToken(`foo=1; ${SESSION_COOKIE}=tok_123; bar=2`), 'tok_123');
   assert.equal(sessionToken(undefined), undefined);

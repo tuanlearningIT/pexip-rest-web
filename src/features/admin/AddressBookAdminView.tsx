@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type FC } from 'react';
-import { Copy, FolderInput, FolderPlus, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
+import { Copy, FolderInput, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
 import { GUEST_GROUP_ID, PEXIP_DEVICES_GROUP_ID } from '@contracts/constants';
 import type { AddressEntry, AddressGroup, Protocol, Role } from '@contracts/cluster';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -7,17 +7,27 @@ import { ContextMenu } from '@/components/context-menu/ContextMenu';
 import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
 import { useContextMenu } from '@/components/context-menu/useContextMenu';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
-import { opsApi } from '@/services';
+import { AddressGroupModal } from '@/components/AddressBookModals';
+import {
+    useDeleteAddressEntryMutation,
+    useDeleteAddressGroupMutation,
+    useSaveAddressEntryMutation,
+    useSaveAddressGroupMutation,
+} from '@/queries';
 import { formatRoleLabel, getErrorMessage } from '@/utils/formatters';
 
 const TH_CLASS = '';
 const TD_CLASS = '';
 
+type AdminGroupModalState =
+    | { mode: 'create' }
+    | { mode: 'edit'; group: AddressGroup }
+    | null;
+
 export const AddressBookAdminView: FC = () => {
     const { addressGroups, addressEntries } = useOpsDirectory();
     const [groupName, setGroupName] = useState('');
-    const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
-    const [editingGroupName, setEditingGroupName] = useState('');
+    const [groupModal, setGroupModal] = useState<AdminGroupModalState>(null);
     const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
     const [deleteEntryTarget, setDeleteEntryTarget] = useState<AddressEntry | null>(null);
     const [deleteGroupTarget, setDeleteGroupTarget] = useState<AddressGroup | null>(null);
@@ -40,14 +50,31 @@ export const AddressBookAdminView: FC = () => {
     const [dtmf, setDtmf] = useState('');
     const [error, setError] = useState<string | null>(null);
 
-    const editableGroups = addressGroups.filter((g) => g.id !== PEXIP_DEVICES_GROUP_ID);
-    const editableEntries = addressEntries.filter((e) => e.source !== 'pexip');
+    const saveGroupMutation = useSaveAddressGroupMutation();
+    const deleteGroupMutation = useDeleteAddressGroupMutation();
+    const saveEntryMutation = useSaveAddressEntryMutation();
+    const deleteEntryMutation = useDeleteAddressEntryMutation();
+
+    const editableGroups = useMemo(
+        () => addressGroups.filter((g) => g.id !== PEXIP_DEVICES_GROUP_ID),
+        [addressGroups]
+    );
+    const groupNameMap = useMemo(
+        () => new Map(addressGroups.map((g) => [g.id, g.name])),
+        [addressGroups]
+    );
+    const editableEntries = useMemo(
+        () => addressEntries.filter((e) => e.source !== 'pexip'),
+        [addressEntries]
+    );
 
     const handleAddGroup = async () => {
         if (!groupName.trim()) return;
         setError(null);
         try {
-            await opsApi.saveAddressGroup({ name: groupName.trim() });
+            await saveGroupMutation.mutateAsync({
+                name: groupName.trim(),
+            });
             setGroupName('');
         } catch (err) {
             setError(getErrorMessage(err));
@@ -57,20 +84,8 @@ export const AddressBookAdminView: FC = () => {
     const handleDeleteGroup = async (id: string) => {
         setError(null);
         try {
-            await opsApi.deleteAddressGroup(id);
-            if (editingGroupId === id) setEditingGroupId(null);
-        } catch (err) {
-            setError(getErrorMessage(err));
-        }
-    };
-
-    const handleSaveEditGroup = async () => {
-        if (!editingGroupId || !editingGroupName.trim()) return;
-        setError(null);
-        try {
-            await opsApi.saveAddressGroup({ id: editingGroupId, name: editingGroupName.trim() });
-            setEditingGroupId(null);
-            setEditingGroupName('');
+            await deleteGroupMutation.mutateAsync(id);
+            if (groupId === id) setGroupId(GUEST_GROUP_ID);
         } catch (err) {
             setError(getErrorMessage(err));
         }
@@ -104,7 +119,7 @@ export const AddressBookAdminView: FC = () => {
         }
         setError(null);
         try {
-            await opsApi.saveAddressEntry({
+            await saveEntryMutation.mutateAsync({
                 ...(editingEntryId ? { id: editingEntryId } : {}),
                 name: name.trim(),
                 alias: alias.trim(),
@@ -123,7 +138,7 @@ export const AddressBookAdminView: FC = () => {
     const handleDeleteEntry = async (id: string) => {
         setError(null);
         try {
-            await opsApi.deleteAddressEntry(id);
+            await deleteEntryMutation.mutateAsync(id);
             if (editingEntryId === id) resetEntryForm();
         } catch (err) {
             setError(getErrorMessage(err));
@@ -143,23 +158,30 @@ export const AddressBookAdminView: FC = () => {
                         nameInputRef.current?.focus();
                     },
                 },
+                {
+                    id: 'new-group',
+                    label: 'Thêm Nhóm danh bạ mới',
+                    icon: <Plus size={13} />,
+                    onSelect: () => setGroupModal({ mode: 'create' }),
+                },
             ];
         }
         if (entryMenu.target.kind === 'group') {
             const grp = entryMenu.target.group;
             const isGuest = grp.id === GUEST_GROUP_ID;
             return [
-                { kind: 'header', id: 'hdr-grp-admin', label: `Nhóm: ${grp.name}` },
+                {
+                    kind: 'header',
+                    id: 'hdr-grp-admin',
+                    label: `Nhóm: ${grp.name}`,
+                },
                 {
                     id: 'rename-grp',
-                    label: 'Đổi tên nhóm',
+                    label: 'Sửa tên nhóm',
                     icon: <Pencil size={13} />,
                     disabled: isGuest,
-                    tooltip: isGuest ? 'Nhóm hệ thống mặc định không thể đổi tên' : undefined,
-                    onSelect: () => {
-                        setEditingGroupId(grp.id);
-                        setEditingGroupName(grp.name);
-                    },
+                    tooltip: isGuest ? 'Nhóm hệ thống mặc định không thể sửa' : undefined,
+                    onSelect: () => setGroupModal({ mode: 'edit', group: grp }),
                 },
                 {
                     id: 'del-grp',
@@ -179,8 +201,8 @@ export const AddressBookAdminView: FC = () => {
                 id: `mv-${g.id}`,
                 label: g.name,
                 onSelect: () => {
-                    void opsApi
-                        .saveAddressEntry({
+                    void saveEntryMutation
+                        .mutateAsync({
                             ...entry,
                             groupId: g.id,
                             source: g.id === GUEST_GROUP_ID ? 'guest' : 'local',
@@ -202,8 +224,8 @@ export const AddressBookAdminView: FC = () => {
                 label: 'Nhân bản Mục (Copy Entry)',
                 icon: <Copy size={13} />,
                 onSelect: () => {
-                    void opsApi
-                        .saveAddressEntry({
+                    void saveEntryMutation
+                        .mutateAsync({
                             name: `${entry.name} (Bản sao)`,
                             alias: entry.alias,
                             groupId: entry.groupId,
@@ -237,92 +259,72 @@ export const AddressBookAdminView: FC = () => {
                 onSelect: () => setDeleteEntryTarget(entry),
             },
         ];
-    }, [editableGroups, entryMenu]);
+    }, [editableGroups, entryMenu, saveEntryMutation]);
 
     return (
         <div className="flex flex-col gap-3 flex-1 min-h-0">
             <div className="ops-subpanel p-3 flex flex-col gap-2 shrink-0">
-                <strong className="text-[12.5px] text-[var(--text-primary)]">Nhóm Danh bạ dùng chung</strong>
+                <strong className="text-[12.5px] text-[var(--text-primary)]">
+                    Nhóm Danh bạ dùng chung
+                </strong>
                 <div className="flex gap-2 flex-wrap items-center">
                     <input
                         className="ops-input ops-input--sm w-[220px]"
                         value={groupName}
                         onChange={(e) => setGroupName(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') void handleAddGroup();
+                        }}
                         placeholder="Tên nhóm mới (VD: Chi nhánh Miền Nam)"
                     />
-                    <button type="button" onClick={() => void handleAddGroup()} className="ops-btn ops-btn--sm ops-btn--primary">
-                        <FolderPlus size={12} /> Thêm nhóm
+                    <button
+                        type="button"
+                        onClick={() => void handleAddGroup()}
+                        className="ops-btn ops-btn--sm ops-btn--primary"
+                    >
+                        <Plus size={12} /> Thêm nhóm
                     </button>
                 </div>
                 <div className="flex gap-1.5 flex-wrap">
-                    {editableGroups.map((g) =>
-                        editingGroupId === g.id ? (
-                            <span key={g.id} className="ops-badge inline-flex items-center gap-1">
-                                <input
-                                    className="ops-input ops-input--sm w-[130px] h-5 text-[11px] px-1"
-                                    value={editingGroupName}
-                                    onChange={(e) => setEditingGroupName(e.target.value)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter') void handleSaveEditGroup();
-                                        if (e.key === 'Escape') setEditingGroupId(null);
-                                    }}
-                                    autoFocus
-                                />
-                                <button
-                                    type="button"
-                                    onClick={() => void handleSaveEditGroup()}
-                                    className="ops-btn ops-btn--xs ops-btn--primary h-5 px-1.5 text-[10.5px]"
-                                >
-                                    Lưu
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setEditingGroupId(null)}
-                                    className="ops-btn ops-btn--xs ops-btn--ghost h-5 px-[5px] text-[10.5px]"
-                                >
-                                    Hủy
-                                </button>
-                            </span>
-                        ) : (
-                            <span
-                                key={g.id}
-                                className="ops-badge inline-flex items-center gap-[5px]"
-                                onContextMenu={(ev) => openEntryMenu(ev, { kind: 'group', group: g })}
-                            >
-                                {g.name}
-                                {g.id !== GUEST_GROUP_ID && (
-                                    <>
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setEditingGroupId(g.id);
-                                                setEditingGroupName(g.name);
-                                            }}
-                                            title="Sửa tên nhóm"
-                                            className="bg-transparent border-0 text-[var(--text-secondary)] cursor-pointer p-0 inline-flex"
-                                        >
-                                            <Pencil size={10} />
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => void handleDeleteGroup(g.id)}
-                                            title="Xóa nhóm"
-                                            className="bg-transparent border-0 text-[var(--badge-red-text)] cursor-pointer p-0"
-                                        >
-                                            ×
-                                        </button>
-                                    </>
-                                )}
-                            </span>
-                        )
-                    )}
+                    {editableGroups.map((g) => (
+                        <span
+                            key={g.id}
+                            className="ops-badge inline-flex items-center gap-[5px]"
+                            title={g.name}
+                            onContextMenu={(ev) => openEntryMenu(ev, { kind: 'group', group: g })}
+                        >
+                            <span>{g.name}</span>
+                            {g.id !== GUEST_GROUP_ID && (
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={() => setGroupModal({ mode: 'edit', group: g })}
+                                        title="Sửa tên nhóm"
+                                        className="bg-transparent border-0 text-[var(--text-secondary)] cursor-pointer p-0 inline-flex"
+                                    >
+                                        <Pencil size={10} />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setDeleteGroupTarget(g)}
+                                        title="Xóa nhóm"
+                                        className="bg-transparent border-0 text-[var(--badge-red-text)] cursor-pointer p-0"
+                                    >
+                                        ×
+                                    </button>
+                                </>
+                            )}
+                        </span>
+                    ))}
                 </div>
             </div>
 
             <div className="ops-subpanel p-3 flex flex-col gap-2 shrink-0">
                 <div className="flex items-center justify-between">
                     <strong className="text-[12.5px] text-[var(--text-primary)]">
-                        {editingEntryId ? 'Chỉnh sửa Đầu cuối trong Danh bạ' : 'Thêm Đầu cuối vào Danh bạ'}
+                        {editingEntryId
+                            ? 'Chỉnh sửa Đầu cuối trong Danh bạ'
+                            : 'Thêm Đầu cuối vào Danh bạ'}
                     </strong>
                     {editingEntryId && (
                         <button type="button" onClick={resetEntryForm} className="ops-btn ops-btn--xs">
@@ -331,25 +333,61 @@ export const AddressBookAdminView: FC = () => {
                     )}
                 </div>
                 <div className="flex gap-2 flex-wrap">
-                    <input ref={nameInputRef} className="ops-input ops-input--sm w-[165px]" value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên đầu cuối" />
-                    <input className="ops-input ops-input--sm flex-[1_1_180px]" value={alias} onChange={(e) => setAlias(e.target.value)} placeholder="Alias / IP (VD: 192.168.1.50)" />
-                    <select className="ops-select ops-select--sm" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+                    <input
+                        ref={nameInputRef}
+                        className="ops-input ops-input--sm w-[165px]"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="Tên đầu cuối"
+                    />
+                    <input
+                        className="ops-input ops-input--sm flex-[1_1_180px]"
+                        value={alias}
+                        onChange={(e) => setAlias(e.target.value)}
+                        placeholder="Alias / IP (VD: 192.168.1.50)"
+                    />
+                    <select
+                        className="ops-select ops-select--sm"
+                        value={groupId}
+                        onChange={(e) => setGroupId(e.target.value)}
+                    >
                         {editableGroups.map((g) => (
-                            <option key={g.id} value={g.id}>{g.name}</option>
+                            <option key={g.id} value={g.id}>
+                                {g.name}
+                            </option>
                         ))}
                     </select>
-                    <select className="ops-select ops-select--sm" value={protocol} onChange={(e) => setProtocol(e.target.value as Protocol)}>
+                    <select
+                        className="ops-select ops-select--sm"
+                        value={protocol}
+                        onChange={(e) => setProtocol(e.target.value as Protocol)}
+                    >
                         <option value="sip">SIP</option>
                         <option value="h323">H.323</option>
-                        <option value="auto">Auto</option>
+                        <option value="webrtc">WebRTC</option>
+                        <option value="rtmp">RTMP</option>
                         <option value="mssip">MSSIP</option>
+                        <option value="auto">Auto</option>
                     </select>
-                    <select className="ops-select ops-select--sm" value={defaultRole} onChange={(e) => setDefaultRole(e.target.value as Role)}>
+                    <select
+                        className="ops-select ops-select--sm"
+                        value={defaultRole}
+                        onChange={(e) => setDefaultRole(e.target.value as Role)}
+                    >
                         <option value="guest">Guest</option>
                         <option value="chair">Host</option>
                     </select>
-                    <input className="ops-input ops-input--sm w-[78px]" value={dtmf} onChange={(e) => setDtmf(e.target.value)} placeholder="DTMF" />
-                    <button type="button" onClick={() => void handleAddEntry()} className="ops-btn ops-btn--sm ops-btn--success">
+                    <input
+                        className="ops-input ops-input--sm w-[78px]"
+                        value={dtmf}
+                        onChange={(e) => setDtmf(e.target.value)}
+                        placeholder="DTMF"
+                    />
+                    <button
+                        type="button"
+                        onClick={() => void handleAddEntry()}
+                        className="ops-btn ops-btn--sm ops-btn--success"
+                    >
                         {editingEntryId ? <Save size={12} /> : <Plus size={12} />}
                         {editingEntryId ? 'Cập nhật' : 'Lưu'}
                     </button>
@@ -380,28 +418,51 @@ export const AddressBookAdminView: FC = () => {
                     <tbody>
                         {editableEntries.length === 0 ? (
                             <tr>
-                                <td colSpan={6} className={`${TD_CLASS} text-center text-[var(--text-muted)]`}>
-                                    Chưa có mục danh bạ cục bộ nào (nhóm Thiết bị Pexip được đồng bộ tự động từ Management Node).
+                                <td
+                                    colSpan={6}
+                                    className={`${TD_CLASS} text-center text-[var(--text-muted)]`}
+                                >
+                                    Chưa có mục danh bạ cục bộ nào (nhóm Thiết bị Pexip được đồng bộ
+                                    tự động từ Management Node).
                                 </td>
                             </tr>
                         ) : (
                             editableEntries.map((e) => (
                                 <tr
                                     key={e.id}
-                                    className={editingEntryId === e.id ? 'rmx-row--selected' : undefined}
-                                    onContextMenu={(ev) => openEntryMenu(ev, { kind: 'entry', entry: e })}
+                                    className={
+                                        editingEntryId === e.id ? 'rmx-row--selected' : undefined
+                                    }
+                                    onContextMenu={(ev) =>
+                                        openEntryMenu(ev, { kind: 'entry', entry: e })
+                                    }
                                 >
-                                    <td className={TD_CLASS}><strong>{e.name}</strong></td>
+                                    <td className={TD_CLASS}>
+                                        <strong>{e.name}</strong>
+                                    </td>
                                     <td className={`${TD_CLASS} ops-mono`}>{e.alias}</td>
-                                    <td className={TD_CLASS}>{addressGroups.find((g) => g.id === e.groupId)?.name ?? 'Khách mời'}</td>
+                                    <td className={TD_CLASS}>
+                                        {groupNameMap.get(e.groupId ?? GUEST_GROUP_ID) ??
+                                            'Khách mời'}
+                                    </td>
                                     <td className={TD_CLASS}>{e.protocol.toUpperCase()}</td>
                                     <td className={TD_CLASS}>{formatRoleLabel(e.defaultRole)}</td>
                                     <td className={TD_CLASS}>
                                         <div className="flex gap-1">
-                                            <button type="button" onClick={() => startEditEntry(e)} className="ops-btn ops-btn--xs" title="Sửa đầu cuối">
+                                            <button
+                                                type="button"
+                                                onClick={() => startEditEntry(e)}
+                                                className="ops-btn ops-btn--xs"
+                                                title="Sửa đầu cuối"
+                                            >
                                                 <Pencil size={11} />
                                             </button>
-                                            <button type="button" onClick={() => setDeleteEntryTarget(e)} className="ops-btn ops-btn--xs ops-btn--red-soft" title="Xóa đầu cuối">
+                                            <button
+                                                type="button"
+                                                onClick={() => setDeleteEntryTarget(e)}
+                                                className="ops-btn ops-btn--xs ops-btn--red-soft"
+                                                title="Xóa đầu cuối"
+                                            >
                                                 <Trash2 size={11} />
                                             </button>
                                         </div>
@@ -422,6 +483,13 @@ export const AddressBookAdminView: FC = () => {
                     ariaLabel="Menu ngữ cảnh danh bạ quản trị"
                 />
             )}
+            {groupModal && (
+                <AddressGroupModal
+                    mode={groupModal.mode}
+                    initialGroup={groupModal.mode === 'edit' ? groupModal.group : null}
+                    onClose={() => setGroupModal(null)}
+                />
+            )}
             {deleteEntryTarget && (
                 <ConfirmDialog
                     title="Xóa mục Danh bạ"
@@ -439,7 +507,7 @@ export const AddressBookAdminView: FC = () => {
             {deleteGroupTarget && (
                 <ConfirmDialog
                     title="Xóa nhóm Danh bạ"
-                    message={`Xác nhận xóa nhóm "${deleteGroupTarget.name}"? Các đầu cuối trong nhóm sẽ được chuyển về nhóm Khách mời.`}
+                    message={`Xác nhận xóa nhóm "${deleteGroupTarget.name}"? Các đầu cuối trong nhóm sẽ chuyển về nhóm Khách mời.`}
                     confirmLabel="Xóa nhóm"
                     danger
                     onCancel={() => setDeleteGroupTarget(null)}

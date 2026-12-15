@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react';
+import { useCallback, useMemo, useRef, useState, type FC } from 'react';
 import { Copy, Edit3, Play, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
 import type { PexipIvrTheme, VmrConfigItem } from '@contracts/cluster';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -6,7 +6,13 @@ import { ContextMenu } from '@/components/context-menu/ContextMenu';
 import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
 import { useContextMenu } from '@/components/context-menu/useContextMenu';
 import { useOpsAuth } from '@/context/OpsBackendContext';
-import { opsApi } from '@/services';
+import {
+    useCreateVmrMutation,
+    useDeleteVmrMutation,
+    useIvrThemesQuery,
+    useUpdateVmrMutation,
+    useVmrsQuery,
+} from '@/queries';
 import { getErrorMessage } from '@/utils/formatters';
 
 const HOST_VIEW_OPTIONS = [
@@ -25,6 +31,8 @@ const TH_CLASS = '';
 const TD_CLASS = '';
 
 const HOST_VIEW_LABEL_MAP = new Map<string, string>(HOST_VIEW_OPTIONS);
+const EMPTY_VMRS: VmrConfigItem[] = [];
+const EMPTY_THEMES: PexipIvrTheme[] = [];
 
 interface VmrManagerViewProps {
     onStartRoom?: (alias: string) => void;
@@ -43,10 +51,17 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
         ? `/api/admin/configuration/v1/ivr_theme/${branding.defaultIvrThemeId}/`
         : '';
 
-    const [vmrs, setVmrs] = useState<VmrConfigItem[]>([]);
-    const [themes, setThemes] = useState<PexipIvrTheme[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const vmrsQuery = useVmrsQuery();
+    const themesQuery = useIvrThemesQuery();
+    const createVmrMutation = useCreateVmrMutation();
+    const updateVmrMutation = useUpdateVmrMutation();
+    const deleteVmrMutation = useDeleteVmrMutation();
+
+    const vmrs = vmrsQuery.data ?? EMPTY_VMRS;
+    const themes = themesQuery.data ?? EMPTY_THEMES;
+    const loading = vmrsQuery.isLoading || vmrsQuery.isFetching;
+    const [actionError, setActionError] = useState<string | null>(null);
+    const error = actionError ?? (vmrsQuery.error ? getErrorMessage(vmrsQuery.error) : null);
     const [editingId, setEditingId] = useState<number | null>(null);
 
     const [name, setName] = useState('');
@@ -57,45 +72,12 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
     const [allowGuests, setAllowGuests] = useState(true);
     const [hostView, setHostView] = useState('one_main_seven_pips');
     const [ivrTheme, setIvrTheme] = useState(defaultIvrThemeUri);
-    const [saving, setSaving] = useState(false);
+    const saving = createVmrMutation.isPending || updateVmrMutation.isPending;
 
     const load = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const [vList, tList] = await Promise.all([
-                opsApi.listVmrs(),
-                opsApi.listIvrThemes().catch(() => []),
-            ]);
-            setVmrs(Array.isArray(vList) ? vList : []);
-            setThemes(Array.isArray(tList) ? tList : []);
-        } catch (err) {
-            setError(getErrorMessage(err));
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        let cancelled = false;
-        void Promise.all([opsApi.listVmrs(), opsApi.listIvrThemes().catch(() => [])])
-            .then(([vList, tList]) => {
-                if (!cancelled) {
-                    setVmrs(Array.isArray(vList) ? vList : []);
-                    setThemes(Array.isArray(tList) ? tList : []);
-                    setError(null);
-                }
-            })
-            .catch((err: unknown) => {
-                if (!cancelled) setError(getErrorMessage(err));
-            })
-            .finally(() => {
-                if (!cancelled) setLoading(false);
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, []);
+        setActionError(null);
+        await Promise.all([vmrsQuery.refetch(), themesQuery.refetch()]);
+    }, [themesQuery, vmrsQuery]);
 
     const resetForm = useCallback(() => {
         setEditingId(null);
@@ -123,7 +105,7 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
 
     const handleSave = async () => {
         if (!name.trim()) {
-            setError('Nhập tên phòng họp VMR.');
+            setActionError('Nhập tên phòng họp VMR.');
             return;
         }
         const aliases = aliasesText
@@ -141,29 +123,24 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
             guest_view: hostView,
             ivr_theme: ivrTheme || null,
         };
-        setSaving(true);
-        setError(null);
+        setActionError(null);
         try {
-            if (editingId !== null) await opsApi.updateVmr(editingId, payload);
-            else await opsApi.createVmr(payload);
+            if (editingId !== null) await updateVmrMutation.mutateAsync({ id: editingId, payload });
+            else await createVmrMutation.mutateAsync(payload);
             resetForm();
-            await load();
         } catch (err) {
-            setError(getErrorMessage(err));
-        } finally {
-            setSaving(false);
+            setActionError(getErrorMessage(err));
         }
     };
 
     const [deleteTarget, setDeleteTarget] = useState<VmrConfigItem | null>(null);
 
     const executeDelete = async (v: VmrConfigItem) => {
-        setError(null);
+        setActionError(null);
         try {
-            await opsApi.deleteVmr(v.id);
-            await load();
+            await deleteVmrMutation.mutateAsync(v.id);
         } catch (err) {
-            setError(getErrorMessage(err));
+            setActionError(getErrorMessage(err));
         }
     };
 
@@ -253,7 +230,7 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
                 </div>
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-2 items-center">
                     <input ref={nameInputRef} className="ops-input ops-input--sm" value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên VMR (VD: VMR_PhongHop1)" />
-                    <input className="ops-input ops-input--sm" value={aliasesText} onChange={(e) => setAliasesText(e.target.value)} placeholder="Aliases (phân tách dấu phẩy, VD: 20500200)" />
+                    <input className="ops-input ops-input--sm" value={aliasesText} onChange={(e) => setAliasesText(e.target.value)} placeholder="Aliases (phân tách dấu phẩy, VD: 10001000)" />
                     <input className="ops-input ops-input--sm" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Host PIN" />
                     <input className="ops-input ops-input--sm" value={guestPin} onChange={(e) => setGuestPin(e.target.value)} placeholder="Guest PIN (tùy chọn)" />
                     <select className="ops-select ops-select--sm" value={hostView} onChange={(e) => setHostView(e.target.value)}>

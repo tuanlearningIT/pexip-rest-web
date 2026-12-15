@@ -1,11 +1,17 @@
-import { useCallback, useEffect, useRef, useState, type FC } from 'react';
+import { useCallback, useRef, useState, type FC } from 'react';
 import { Download, RefreshCw, Search, X } from 'lucide-react';
 import type { CdrConferenceRecord, CdrParticipantRecord } from '@contracts/cluster';
-import { opsApi } from '@/services';
+import {
+    useCdrConferencesQuery,
+    useCdrParticipantsQuery,
+    type CdrConferencesParams,
+} from '@/queries';
 import { formatRoleLabel, getErrorMessage } from '@/utils/formatters';
 
 const TH_CLASS = '';
 const TD_CLASS = '';
+const EMPTY_CDR_CONFS: CdrConferenceRecord[] = [];
+const EMPTY_CDR_PARTS: CdrParticipantRecord[] = [];
 
 function formatSec(sec: number): string {
     const s = Math.max(0, Math.round(sec));
@@ -16,67 +22,46 @@ function formatSec(sec: number): string {
 }
 
 export const CdrHistoryView: FC = () => {
-    const [confs, setConfs] = useState<CdrConferenceRecord[]>([]);
     const [selectedConfName, setSelectedConfName] = useState<string | null>(null);
-    const [parts, setParts] = useState<CdrParticipantRecord[]>([]);
     const [q, setQ] = useState('');
     const searchInputRef = useRef<HTMLInputElement | null>(null);
     const [fromDate, setFromDate] = useState('');
     const [toDate, setToDate] = useState('');
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const [appliedParams, setAppliedParams] = useState<CdrConferencesParams>({ limit: 200 });
+
+    const confsQuery = useCdrConferencesQuery(appliedParams);
+    const partsQuery = useCdrParticipantsQuery(
+        { conferenceName: selectedConfName ?? undefined, limit: 200 },
+        Boolean(selectedConfName)
+    );
+
+    const confs = confsQuery.data ?? EMPTY_CDR_CONFS;
+    const parts = partsQuery.data ?? EMPTY_CDR_PARTS;
+    const loading = confsQuery.isLoading || confsQuery.isFetching;
+    const error =
+        (confsQuery.error ? getErrorMessage(confsQuery.error) : null) ??
+        (partsQuery.error ? getErrorMessage(partsQuery.error) : null);
 
     const loadConfs = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const list = await opsApi.queryCdrConferences({
-                q: q.trim() || undefined,
-                from: fromDate ? `${fromDate}T00:00:00` : undefined,
-                to: toDate ? `${toDate}T23:59:59` : undefined,
-                limit: 200,
-            });
-            setConfs(Array.isArray(list) ? list : []);
-        } catch (err) {
-            setError(getErrorMessage(err));
-        } finally {
-            setLoading(false);
-        }
-    }, [fromDate, q, toDate]);
-
-    useEffect(() => {
-        let cancelled = false;
-        void opsApi
-            .queryCdrConferences({ limit: 200 })
-            .then((list) => {
-                if (!cancelled) {
-                    setConfs(Array.isArray(list) ? list : []);
-                    setError(null);
-                }
-            })
-            .catch((err: unknown) => {
-                if (!cancelled) setError(getErrorMessage(err));
-            })
-            .finally(() => {
-                if (!cancelled) setLoading(false);
-            });
-        return () => {
-            cancelled = true;
+        const nextParams: CdrConferencesParams = {
+            q: q.trim() || undefined,
+            from: fromDate ? `${fromDate}T00:00:00` : undefined,
+            to: toDate ? `${toDate}T23:59:59` : undefined,
+            limit: 200,
         };
-    }, []);
-
-    const detailReqSeqRef = useRef(0);
-
-    const openDetails = async (confName: string) => {
-        const reqSeq = ++detailReqSeqRef.current;
-        setSelectedConfName(confName);
-        setError(null);
-        try {
-            const list = await opsApi.queryCdrParticipants({ conferenceName: confName, limit: 200 });
-            if (detailReqSeqRef.current === reqSeq) setParts(Array.isArray(list) ? list : []);
-        } catch (err) {
-            if (detailReqSeqRef.current === reqSeq) setError(getErrorMessage(err));
+        const same =
+            nextParams.q === appliedParams.q &&
+            nextParams.from === appliedParams.from &&
+            nextParams.to === appliedParams.to;
+        if (same) {
+            await confsQuery.refetch();
+        } else {
+            setAppliedParams(nextParams);
         }
+    }, [appliedParams, confsQuery, fromDate, q, toDate]);
+
+    const openDetails = (confName: string) => {
+        setSelectedConfName(confName);
     };
 
     const handleExportCsv = () => {

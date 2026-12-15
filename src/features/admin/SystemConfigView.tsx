@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FC } from 'react';
+import { useCallback, useMemo, useState, type FC } from 'react';
 import {
     Activity,
     AlertTriangle,
@@ -19,10 +19,9 @@ import type {
     SystemConfigAdvisory,
     SystemConfigSummary,
     SystemPreflightCheckItem,
-    SystemPreflightResult,
 } from '@contracts/cluster';
 import { ENV_CONFIG } from '@/config/env';
-import { opsApi } from '@/services';
+import { useRunSystemPreflightMutation, useSystemConfigQuery } from '@/queries';
 import { getErrorMessage } from '@/utils/formatters';
 
 type EnvPreset = 'dev-3000' | 'lan-4000';
@@ -30,7 +29,7 @@ type EnvPreset = 'dev-3000' | 'lan-4000';
 function buildSafeEnvTemplate(summary: SystemConfigSummary | null, preset: EnvPreset): string {
     const port = preset === 'dev-3000' ? '3000' : '4000';
     const backendPort = preset === 'dev-3000' ? 'auto' : '4000';
-    const pexipHost = summary?.pexip.host || ENV_CONFIG.mgmtIp || '10.9.30.11';
+    const pexipHost = summary?.pexip.host || ENV_CONFIG.mgmtIp || '<PEXIP_MGMT_IP>';
     const pexipScheme = summary?.pexip.scheme || 'https';
     const pexipName = summary?.pexip.name || 'Pexip Infinity Cluster';
     const fallbackNodes =
@@ -164,61 +163,27 @@ function checkStatusBadge(status: SystemPreflightCheckItem['status']) {
 }
 
 export const SystemConfigView: FC = () => {
-    const [summary, setSummary] = useState<SystemConfigSummary | null>(null);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [preflight, setPreflight] = useState<SystemPreflightResult | null>(null);
-    const [checking, setChecking] = useState(false);
-    const [checkError, setCheckError] = useState<string | null>(null);
-    const [preset, setPreset] = useState<EnvPreset>('dev-3000');
+    const configQuery = useSystemConfigQuery();
+    const preflightMutation = useRunSystemPreflightMutation();
+
+    const summary = configQuery.data ?? null;
+    const loading = configQuery.isLoading || configQuery.isFetching;
+    const error = configQuery.error ? getErrorMessage(configQuery.error) : null;
+    const preflight = preflightMutation.data ?? null;
+    const checking = preflightMutation.isPending;
+    const checkError = preflightMutation.error ? getErrorMessage(preflightMutation.error) : null;
+    const [presetOverride, setPresetOverride] = useState<EnvPreset | null>(null);
+    const preset: EnvPreset =
+        presetOverride ?? (summary?.network.port === 4000 ? 'lan-4000' : 'dev-3000');
+    const setPreset = setPresetOverride;
     const [copied, setCopied] = useState(false);
 
     const loadSummary = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const data = await opsApi.getSystemConfig();
-            setSummary(data);
-            setPreset(data.network.port === 4000 ? 'lan-4000' : 'dev-3000');
-        } catch (err) {
-            setError(getErrorMessage(err));
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        let cancelled = false;
-        void opsApi
-            .getSystemConfig()
-            .then((data) => {
-                if (cancelled) return;
-                setSummary(data);
-                setError(null);
-                setPreset(data.network.port === 4000 ? 'lan-4000' : 'dev-3000');
-            })
-            .catch((err: unknown) => {
-                if (!cancelled) setError(getErrorMessage(err));
-            })
-            .finally(() => {
-                if (!cancelled) setLoading(false);
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, []);
+        await configQuery.refetch();
+    }, [configQuery]);
 
     const handleRunPreflight = async () => {
-        setChecking(true);
-        setCheckError(null);
-        try {
-            const res = await opsApi.runSystemPreflightCheck();
-            setPreflight(res);
-        } catch (err) {
-            setCheckError(getErrorMessage(err));
-        } finally {
-            setChecking(false);
-        }
+        await preflightMutation.mutateAsync().catch(() => undefined);
     };
 
     const envTemplate = useMemo(

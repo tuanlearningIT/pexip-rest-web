@@ -33,3 +33,8 @@
 .pexip-calendar-root *:not(.cal-round) {
   border-radius: 0px !important;
 }
+
+.pexip-calendar-root .cal-round,
+.cal-round {
+  border-radius: 9999px;
+}

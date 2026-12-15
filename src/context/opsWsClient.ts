@@ -100,12 +100,19 @@ export function createOpsWsConnection({
             onEvent(msg);
         };
 
+        socket.onerror = () => {
+            // Lỗi socket sẽ luôn kéo theo sự kiện onclose để kích hoạt backoff reconnect.
+        };
+
         socket.onclose = (ev) => {
             if (disposed || ws !== socket) return;
             clearHeartbeat();
             onClose();
             if (ev.code === 4001) {
                 onUnauthorized();
+                return;
+            }
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
                 return;
             }
             const baseDelay = Math.min(30_000, reconnectDelayMs * Math.pow(2, Math.min(retryAttempt, 4)));
@@ -115,8 +122,8 @@ export function createOpsWsConnection({
         };
     };
 
-    const onVisibilityChange = () => {
-        if (disposed || document.visibilityState !== 'visible') return;
+    const reconnectImmediately = () => {
+        if (disposed) return;
         lastActivityAt = Date.now();
         if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
             if (retryTimer !== null) {
@@ -127,7 +134,23 @@ export function createOpsWsConnection({
             connect();
         }
     };
+
+    const onVisibilityChange = () => {
+        if (document.visibilityState !== 'visible') return;
+        reconnectImmediately();
+    };
+    const onOnline = () => {
+        reconnectImmediately();
+    };
+    const onOffline = () => {
+        if (retryTimer !== null) {
+            window.clearTimeout(retryTimer);
+            retryTimer = null;
+        }
+    };
     document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
 
     connect();
 
@@ -135,6 +158,8 @@ export function createOpsWsConnection({
         close: () => {
             disposed = true;
             document.removeEventListener('visibilitychange', onVisibilityChange);
+            window.removeEventListener('online', onOnline);
+            window.removeEventListener('offline', onOffline);
             clearHeartbeat();
             if (retryTimer !== null) {
                 window.clearTimeout(retryTimer);

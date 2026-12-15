@@ -98,8 +98,8 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                     fillHeight ? 'flex-1 min-h-0 flex flex-col' : ''
                 }`}
             >
-                <div className="flex items-center justify-between gap-1.5 h-7 px-2 shrink-0 text-[11px] font-semibold text-[var(--rmx-brandbar-fg)] bg-[var(--rmx-brandbar-bg)] border-b border-[var(--rmx-brandbar-border)]">
-                    <div className="inline-flex items-center gap-[5px] text-[11px] font-bold min-w-0 overflow-hidden">
+                <div className="flex items-center justify-between gap-1.5 h-6 px-2 shrink-0 text-[10.5px] font-semibold text-[var(--rmx-brandbar-fg)] bg-[var(--rmx-brandbar-bg)] border-b border-[var(--rmx-brandbar-border)]">
+                    <div className="inline-flex items-center gap-[5px] text-[10.5px] font-semibold min-w-0 overflow-hidden">
                         <span
                             aria-hidden="true"
                             className={
@@ -114,7 +114,7 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                                                 : 'ops-dot ops-dot--sm ops-dot--disconnected'
                             }
                         />
-                        <span className="truncate">Giám sát trực tiếp</span>
+                        <span className="truncate">{embedded ? statusLabel : 'Giám sát trực tiếp'}</span>
                     </div>
                     <div className="inline-flex items-center gap-[3px] shrink-0">
                         {isActive && hasPresentationTrack && (

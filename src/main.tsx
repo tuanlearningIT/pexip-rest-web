@@ -1,13 +1,17 @@
 import ReactDOM from 'react-dom/client';
+import { QueryClientProvider } from '@tanstack/react-query';
 import './index.css';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OpsBackendProvider } from './context/OpsBackendContext';
+import { queryClient } from './queries/queryClient';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
     <ErrorBoundary>
-        <OpsBackendProvider>
-            <App />
-        </OpsBackendProvider>
+        <QueryClientProvider client={queryClient}>
+            <OpsBackendProvider>
+                <App />
+            </OpsBackendProvider>
+        </QueryClientProvider>
     </ErrorBoundary>
 );

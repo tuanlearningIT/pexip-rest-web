@@ -1,5 +1,6 @@
 // Dịch vụ quản lý dữ liệu nội bộ (Settings, Branding + Logo, Danh bạ, Mẫu cuộc họp) kèm phát sự kiện WS.
 
+import { GUEST_GROUP_ID, PEXIP_DEVICES_GROUP_ID } from '../../../shared/constants.ts';
 import type {
   AddressEntry,
   AddressGroup,
@@ -105,19 +106,46 @@ export class LocalDirectoryService {
   }
 
   upsertAddressGroup(g: AddressGroup): AddressGroup {
-    if (!g.name.trim()) throw new OpsError('Tên nhóm danh bạ không được trống');
-    const saved = this.repo.upsertGroup(g);
+    const trimmedName = g.name.trim();
+    if (!trimmedName) throw new OpsError('Tên nhóm danh bạ không được trống');
+    const id = g.id?.trim() ?? '';
+    if (id === PEXIP_DEVICES_GROUP_ID) {
+      throw new OpsError('Nhóm Thiết bị Pexip được đồng bộ tự động (chỉ đọc)');
+    }
+
+    const saved = this.repo.upsertGroup({
+      id,
+      name: trimmedName,
+    });
     this.emitter.emit({ type: 'address_groups', groups: [...this.repo.read().addressGroups, DEVICES_GROUP] });
     return saved;
   }
 
   deleteAddressGroup(id: string) {
+    if (id === GUEST_GROUP_ID || id === PEXIP_DEVICES_GROUP_ID) {
+      throw new OpsError('Không thể xóa nhóm hệ thống mặc định');
+    }
+    const beforeSnapshot = this.repo.read();
+    const affectedEntryIds = new Set(
+      beforeSnapshot.addressEntries.filter((entry) => entry.groupId === id).map((entry) => entry.id),
+    );
     if (!this.repo.deleteGroup(id)) throw new OpsError('Không thể xóa nhóm này');
-    this.emitter.emit({ type: 'address_groups', groups: [...this.repo.read().addressGroups, DEVICES_GROUP] });
+    const afterSnapshot = this.repo.read();
+    this.emitter.emit({ type: 'address_groups', groups: [...afterSnapshot.addressGroups, DEVICES_GROUP] });
+    if (affectedEntryIds.size > 0) {
+      for (const entry of afterSnapshot.addressEntries) {
+        if (affectedEntryIds.has(entry.id)) {
+          this.emitter.emit({ type: 'address_upsert', entry });
+        }
+      }
+    }
   }
 
   upsertAddressEntry(e: AddressEntry): AddressEntry {
     if (!e.name.trim() || !e.alias.trim()) throw new OpsError('Thiếu tên hoặc địa chỉ đầu cuối');
+    if (e.groupId === PEXIP_DEVICES_GROUP_ID) {
+      throw new OpsError('Không thể lưu mục vào nhóm Thiết bị Pexip (chỉ đọc)');
+    }
     const saved = this.repo.upsertAddress(e);
     this.emitter.emit({ type: 'address_upsert', entry: saved });
     return saved;

@@ -31,6 +31,8 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={title}
+            data-no-window-drag="true"
+            data-blocking-modal="true"
         >
             <div
                 ref={dialogRef}
@@ -38,7 +40,7 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = ({
                 className="ops-panel w-[400px] max-w-[94vw] overflow-hidden"
                 onClick={(e) => e.stopPropagation()}
             >
-                <div className="rmx-pane-header h-[34px] px-3">
+                <div className="rmx-pane-header rmx-modal-header">
                     <span className="inline-flex items-center gap-1.5">
                         <AlertTriangle
                             size={13}
@@ -55,23 +57,21 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = ({
                         <X size={13} />
                     </button>
                 </div>
-                <div className="p-3.5 flex flex-col gap-3">
-                    <div className="text-[12.5px] text-[var(--text-primary)] leading-normal">
-                        {message}
-                    </div>
-                    <div className="flex justify-end gap-2">
-                        <button type="button" className="ops-btn ops-btn--sm" onClick={onCancel}>
-                            Hủy
-                        </button>
-                        <button
-                            type="button"
-                            className={`ops-btn ops-btn--sm ${danger ? 'ops-btn--danger' : 'ops-btn--primary'}`}
-                            onClick={onConfirm}
-                            autoFocus
-                        >
-                            {confirmLabel}
-                        </button>
-                    </div>
+                <div className="p-3.5 text-[12.5px] text-[var(--text-primary)] leading-normal">
+                    {message}
+                </div>
+                <div className="rmx-modal-footer justify-end gap-2">
+                    <button type="button" className="ops-btn ops-btn--sm" onClick={onCancel}>
+                        Hủy
+                    </button>
+                    <button
+                        type="button"
+                        className={`ops-btn ops-btn--sm ${danger ? 'ops-btn--danger' : 'ops-btn--primary'}`}
+                        onClick={onConfirm}
+                        autoFocus
+                    >
+                        {confirmLabel}
+                    </button>
                 </div>
             </div>
         </div>,

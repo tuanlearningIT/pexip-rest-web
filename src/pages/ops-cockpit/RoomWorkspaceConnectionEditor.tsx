@@ -2,7 +2,6 @@ import type { FC } from 'react';
 import { AlertCircle, X } from 'lucide-react';
 import { ConnectionBar } from '@/features/workspace/connection/ConnectionBar';
 import type {
-    NodeHealthResult,
     ParticipantSyncState,
     SessionDisconnectNotice,
 } from '@/types/pexip';
@@ -22,9 +21,6 @@ interface SharedConnectionEditorProps {
     sseConnected: boolean;
     loading: boolean;
     mgmtNode: string;
-    nodeHealthResults: NodeHealthResult[];
-    checkingHealth: boolean;
-    onCheckHealth: () => void;
     onRequestToken: () => void;
     onToggleSSE: () => void;
     onResyncSSE: () => void;
@@ -48,9 +44,6 @@ export const RoomConnectionEditorBanner: FC<
     sseConnected,
     loading,
     mgmtNode,
-    nodeHealthResults,
-    checkingHealth,
-    onCheckHealth,
     onRequestToken,
     onToggleSSE,
     onResyncSSE,
@@ -88,9 +81,6 @@ export const RoomConnectionEditorBanner: FC<
             sseConnected={sseConnected}
             loading={loading}
             mgmtNode={mgmtNode}
-            nodeHealthResults={nodeHealthResults}
-            checkingHealth={checkingHealth}
-            onCheckHealth={onCheckHealth}
             onRequestToken={onRequestToken}
             onToggleSSE={onToggleSSE}
             onResyncSSE={onResyncSSE}
@@ -129,13 +119,10 @@ export const RoomDisconnectedConnectView: FC<
     syncState,
     loading,
     mgmtNode,
-    nodeHealthResults,
-    checkingHealth,
     connectError,
     onDismissConnectError,
     disconnectNotice,
     onDismissDisconnectNotice,
-    onCheckHealth,
     onRequestToken,
     onToggleSSE,
     onResyncSSE,
@@ -184,11 +171,8 @@ export const RoomDisconnectedConnectView: FC<
                 syncState={syncState}
                 loading={loading}
                 mgmtNode={mgmtNode}
-                nodeHealthResults={nodeHealthResults}
-                checkingHealth={checkingHealth}
                 disconnectNotice={disconnectNotice}
                 onDismissDisconnectNotice={onDismissDisconnectNotice}
-                onCheckHealth={onCheckHealth}
                 onRequestToken={onRequestToken}
                 onToggleSSE={onToggleSSE}
                 onResyncSSE={onResyncSSE}

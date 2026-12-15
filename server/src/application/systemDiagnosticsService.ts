@@ -38,6 +38,17 @@ function parseBoolEnv(raw: string | undefined, fallback: boolean): boolean {
   return /^(1|true|yes|on)$/i.test(raw.trim());
 }
 
+const COMMON_WEAK_PASSWORDS = new Set([
+  'admin',
+  'admin123',
+  '123456',
+  '12345678',
+  'password',
+  'pexip',
+  'root',
+  'qwerty',
+]);
+
 /**
  * Dựng bản tóm tắt cấu hình đã lọc sạch toàn bộ mật khẩu, token và khóa riêng.
  * Tuyệt đối không đưa giá trị secret vào đối tượng trả về.
@@ -116,6 +127,17 @@ export function buildSystemConfigSummary(
       title: 'Đang tắt xác thực đăng nhập (AUTH_DISABLED=true)',
       detail: 'Chỉ dùng khi thử nghiệm cục bộ. Nên đặt AUTH_DISABLED=false để bật phân quyền 4 vai trò RBAC.',
     });
+  } else {
+    const initialPw = (cfg.auth.adminInitialPassword ?? '').trim();
+    if (initialPw && (initialPw.length < 8 || COMMON_WEAK_PASSWORDS.has(initialPw.toLowerCase()))) {
+      advisories.push({
+        id: 'weak-admin-password',
+        level: 'warning',
+        title: 'Mật khẩu khởi tạo quản trị đang yếu (ADMIN_INITIAL_PASSWORD)',
+        detail:
+          'Nên đặt mật khẩu tối thiểu 8 ký tự có chữ hoa, chữ thường, số và ký tự đặc biệt trước khi triển khai thực tế, đồng thời đổi ngay sau lần đăng nhập đầu tiên.',
+      });
+    }
   }
 
   if (!cfg.auth.cookieSecure) {

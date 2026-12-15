@@ -125,6 +125,7 @@ const RoomWorkspaceCenterPaneComponent: FC<RoomWorkspaceCenterPaneProps> = ({
 
         <section
             ref={heroStageRef}
+            data-rmx-pane="stage"
             className={`ops-panel pt-1.5 px-2 pb-2 min-w-0 shrink-0 overflow-hidden ${
                 workspaceMode === 'stage'
                     ? 'flex-1 min-h-0 flex flex-col'

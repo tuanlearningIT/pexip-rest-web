@@ -1,5 +1,5 @@
 import { memo, type FC } from 'react';
-import { Activity, LogIn, LogOut, RefreshCw, Wifi, WifiOff } from 'lucide-react';
+import { LogIn, LogOut, RefreshCw, Wifi, WifiOff } from 'lucide-react';
 
 interface ConnectionFormProps {
     nodeAddress: string;
@@ -13,8 +13,6 @@ interface ConnectionFormProps {
     token: string;
     sseConnected: boolean;
     loading: boolean;
-    checkingHealth: boolean;
-    onCheckHealth?: () => void;
     onRequestToken: () => void;
     onToggleSSE: () => void;
     onResyncSSE?: () => void;
@@ -37,8 +35,6 @@ export const ConnectionForm: FC<ConnectionFormProps> = memo(
         token,
         sseConnected,
         loading,
-        checkingHealth,
-        onCheckHealth,
         onRequestToken,
         onToggleSSE,
         onResyncSSE,
@@ -51,7 +47,7 @@ export const ConnectionForm: FC<ConnectionFormProps> = memo(
                     className="ops-input w-[135px]"
                     value={nodeAddress}
                     onChange={(e) => setNodeAddress(e.target.value)}
-                    placeholder="VD: 10.9.30.12"
+                    placeholder="VD: 198.51.100.12"
                     disabled={Boolean(token)}
                 />
             </div>
@@ -128,18 +124,6 @@ export const ConnectionForm: FC<ConnectionFormProps> = memo(
                     </>
                 )}
 
-                {onCheckHealth && (
-                    <button
-                        type="button"
-                        className="ops-btn"
-                        onClick={onCheckHealth}
-                        disabled={checkingHealth}
-                        title="Kiểm tra kết nối TCP port 443 tới các node Pexip đã cấu hình"
-                    >
-                        <Activity size={12} />
-                        {checkingHealth ? 'Đang kiểm tra 443...' : 'Kiểm tra mạng (443)'}
-                    </button>
-                )}
             </div>
         </div>
     )

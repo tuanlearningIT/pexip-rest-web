@@ -2,6 +2,7 @@
 
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { resolveConfinedPath } from '../../../../shared/node/security.ts';
 import { config } from '../../config.ts';
 import { BadRequestError } from '../../domain/errors.ts';
 import type { BrandingLogoStore } from '../../domain/ports.ts';
@@ -80,13 +81,15 @@ export class DiskBrandingLogoStore implements BrandingLogoStore {
     const dir = join(this.dataDir, 'branding');
     mkdirSync(dir, { recursive: true });
     const filename = `${prefix}.${ext}`;
-    writeFileSync(join(dir, filename), buf);
+    const outPath = resolveConfinedPath(dir, filename);
+    if (!outPath) throw new BadRequestError('Tên tệp ảnh không hợp lệ');
+    writeFileSync(outPath, buf);
     return `/api/branding/logo/${filename}?v=${Date.now()}`;
   }
 
   resolveLogoPath(filename: string): string | null {
     if (!ALLOWED_FILENAME_RE.test(filename)) return null;
-    const f = join(this.dataDir, 'branding', filename);
-    return existsSync(f) ? f : null;
+    const f = resolveConfinedPath(join(this.dataDir, 'branding'), filename);
+    return f && existsSync(f) ? f : null;
   }
 }

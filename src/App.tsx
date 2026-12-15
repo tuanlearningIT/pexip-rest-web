@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { ENV_CONFIG } from '@/config/env';
 import { useOpsAuth, useOpsRoomStore } from '@/context/OpsBackendContext';
@@ -8,9 +8,9 @@ import { useResizableSidebars } from '@/hooks/useResizableSidebars';
 import { useRoomTabs } from '@/hooks/useRoomTabs';
 import { useThemeMode } from '@/hooks/useThemeMode';
 import { AppHeader, ClusterOverviewHome, RoomWorkspace } from '@/pages/ops-cockpit';
-import { checkPexipNodesHealthApi } from '@/services';
-import type { AdminModuleKey, ClusterRoomOverview, NodeHealthResult, RoomTabItem, RoomTabSummary } from '@/types/pexip';
-import { getErrorMessage } from '@/utils/formatters';
+import { useCockpitUiState, useOpsStore } from '@/stores';
+import type { ClusterRoomOverview, RoomTabItem, RoomTabSummary } from '@/types/pexip';
+import { installRmxWindowManager } from '@/utils/rmxModalWindows';
 
 const EMPTY_TAB_SUMMARIES: Record<string, RoomTabSummary> = {};
 
@@ -42,24 +42,9 @@ const LazyCalendarPage = lazy(() =>
     retryImport(() => import('@/features/calendar').then((m) => ({ default: m.CalendarPage })))
 );
 
-function isCalendarUrlInitial(): boolean {
-    if (typeof window === 'undefined') return false;
-    const params = new URLSearchParams(window.location.search);
-    return window.location.hash === '#calendar' || params.get('view') === 'calendar';
-}
-
-const LEFT_RAIL_STORAGE_KEY = 'pexip_ops_left_collapsed_v1';
 const EMPTY_VISIBLE_TABS: RoomTabItem[] = [];
 const EMPTY_CLOSING_TAB_IDS = new Set<string>();
 const EMPTY_CLUSTER_ROOMS: ClusterRoomOverview[] = [];
-
-function loadLeftCollapsed(): boolean {
-    try {
-        return window.localStorage.getItem(LEFT_RAIL_STORAGE_KEY) === '1';
-    } catch {
-        return false;
-    }
-}
 
 export function App() {
     const { theme, setTheme, toggleTheme } = useThemeMode();
@@ -110,20 +95,19 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
     const [mgmtNode, setMgmtNode] = useState<string>(ENV_CONFIG.mgmtIp);
     const [mgmtUser, setMgmtUser] = useState<string>(ENV_CONFIG.mgmtUser);
     const [mgmtPass, setMgmtPass] = useState<string>('');
-    const mgmtNodeRef = useRef(mgmtNode);
-    useEffect(() => {
-        mgmtNodeRef.current = mgmtNode;
-    }, [mgmtNode]);
-
-    const [nodeHealthResults, setNodeHealthResults] = useState<NodeHealthResult[]>([]);
-    const [checkingHealth, setCheckingHealth] = useState(false);
     const [clusterRooms, setClusterRooms] = useState<ClusterRoomOverview[]>([]);
-    const [activeModule, setActiveModule] = useState<AdminModuleKey | null>(null);
-    const [showChangePw, setShowChangePw] = useState(false);
-    const [showCalendar, setShowCalendar] = useState<boolean>(isCalendarUrlInitial);
-    const [leftCollapsed, setLeftCollapsed] = useState<boolean>(loadLeftCollapsed);
+    const {
+        activeAdminModule: activeModule,
+        setActiveAdminModule: setActiveModule,
+        showCalendar,
+        setShowCalendar,
+        showChangePassword: showChangePw,
+        setShowChangePassword: setShowChangePw,
+    } = useCockpitUiState();
     const { startResizeLeft, resetLeftWidth, startResizeRight, resetRightWidth } =
-        useResizableSidebars({ leftCollapsed });
+        useResizableSidebars({ leftCollapsed: false });
+
+    useEffect(() => installRmxWindowManager(), []);
 
     const {
         tabs,
@@ -135,10 +119,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
         globalStats,
         registerWorkspaceHandle,
         logToActiveTab,
-        openDevStudioOnActiveTab,
-        getActiveSummary,
         handleSummaryChange,
-        handleAddManualTab,
         handleOpenRoomFromDashboard,
         handleCloseTab,
         disconnectAllTabs,
@@ -149,65 +130,21 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
         [disconnectAllTabs, registerBeforeLogout]
     );
 
-    const handleToggleLeft = useCallback(() => {
-        setLeftCollapsed((prev) => {
-            const next = !prev;
-            try {
-                window.localStorage.setItem(LEFT_RAIL_STORAGE_KEY, next ? '1' : '0');
-            } catch {
-                // ignore
-            }
-            return next;
-        });
-    }, []);
-
-    const handleOpenChangePassword = useCallback(() => setShowChangePw(true), []);
-    const handleCloseChangePassword = useCallback(() => setShowChangePw(false), []);
-    const handleCloseAdminModule = useCallback(() => setActiveModule(null), []);
+    const handleOpenChangePassword = useCallback(() => setShowChangePw(true), [setShowChangePw]);
+    const handleCloseChangePassword = useCallback(() => setShowChangePw(false), [setShowChangePw]);
+    const handleCloseAdminModule = useCallback(() => setActiveModule(null), [setActiveModule]);
     const handleOpenCalendar = useCallback(() => {
         setShowCalendar(true);
         if (window.location.hash !== '#calendar') {
             window.history.replaceState(null, '', '#calendar');
         }
-    }, []);
+    }, [setShowCalendar]);
     const handleCloseCalendar = useCallback(() => {
         setShowCalendar(false);
         if (window.location.hash === '#calendar') {
             window.history.replaceState(null, '', window.location.pathname + window.location.search);
         }
-    }, []);
-
-    const handleCheckHealth = useCallback(async () => {
-        const activeSummary = getActiveSummary();
-        const backendNodeIps = roomStore
-            .getPlatforms()
-            .flatMap((p) => [p.managementNode, ...p.nodes.map((n) => n.ip ?? '')].filter(Boolean));
-        const targetHosts = [
-            ...backendNodeIps,
-            mgmtNodeRef.current.trim(),
-            activeSummary?.nodeAddress ?? '',
-            ENV_CONFIG.nodeIp,
-            ...ENV_CONFIG.fallbackNodes,
-        ].filter(Boolean);
-
-        if (targetHosts.length === 0) {
-            logToActiveTab(
-                '// Chưa có IP node nào để kiểm tra. Hãy nhập Node IP hoặc cấu hình trong server/.env.'
-            );
-            return;
-        }
-
-        setCheckingHealth(true);
-        try {
-            const data = await checkPexipNodesHealthApi(targetHosts, 443);
-            setNodeHealthResults(data.results);
-            logToActiveTab(JSON.stringify(data, null, 2));
-        } catch (err: unknown) {
-            logToActiveTab(`Lỗi kiểm tra mạng: ${getErrorMessage(err)}`);
-        } finally {
-            setCheckingHealth(false);
-        }
-    }, [getActiveSummary, logToActiveTab, roomStore]);
+    }, [setShowCalendar]);
 
     const handleJumpToConference = useCallback(
         (conferenceId: string) => {
@@ -258,16 +195,16 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
         [handleCloseTab]
     );
 
-    const handleCheckHealthClick = useCallback(() => {
-        void handleCheckHealth();
-    }, [handleCheckHealth]);
-
     const effectiveActiveTabId =
         visibleTabs.length === 0
             ? ''
             : visibleTabs.some((t) => t.id === activeTabId)
                 ? activeTabId
                 : visibleTabs[0].id;
+
+    useEffect(() => {
+        useOpsStore.getState().setActiveRoomId(effectiveActiveTabId);
+    }, [effectiveActiveTabId]);
 
     const activeTab = visibleTabs.find((t) => t.id === effectiveActiveTabId);
     const activeAlias = (
@@ -302,12 +239,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
             <AppHeader
                 theme={theme}
                 onToggleTheme={onToggleTheme}
-                leftCollapsed={leftCollapsed}
-                onToggleLeft={handleToggleLeft}
-                checkingHealth={checkingHealth}
-                onCheckHealth={handleCheckHealthClick}
                 onOpenModule={setActiveModule}
-                onOpenDevStudio={openDevStudioOnActiveTab}
                 onOpenChangePassword={handleOpenChangePassword}
                 onOpenCalendar={handleOpenCalendar}
                 onJumpToConference={handleJumpToConference}
@@ -315,8 +247,6 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
 
             <div className="cockpit-body">
                 <ClusterSidebar
-                    collapsed={leftCollapsed}
-                    onToggleCollapse={handleToggleLeft}
                     mgmtNode={mgmtNode}
                     setMgmtNode={setMgmtNode}
                     username={mgmtUser}
@@ -326,29 +256,25 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                     activeAlias={activeAlias}
                     tabSummaries={tabSummaries}
                     onOpenRoom={handleOpenRoomFromDashboard}
-                    onAddTab={handleAddManualTab}
                     onRoomsLoaded={setClusterRooms}
                     onLogResponse={logToActiveTab}
                 />
 
-                {!leftCollapsed && (
-                    <div
-                        className="cockpit-resizer"
-                        role="separator"
-                        aria-orientation="vertical"
-                        aria-label="Kéo để thay đổi độ rộng cột bên trái"
-                        title="Kéo để đổi độ rộng cột trái (Nháy đúp để khôi phục mặc định)"
-                        onPointerDown={startResizeLeft}
-                        onDoubleClick={resetLeftWidth}
-                    />
-                )}
+                <div
+                    className="cockpit-resizer"
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="Kéo để thay đổi độ rộng cột bên trái"
+                    title="Kéo để đổi độ rộng cột trái (Nháy đúp để khôi phục mặc định)"
+                    onPointerDown={startResizeLeft}
+                    onDoubleClick={resetLeftWidth}
+                />
 
                 <main className="cockpit-main">
                     {visibleTabs.length === 0 && (
                         <ClusterOverviewHome
                             rooms={clusterRooms}
                             onOpenRoom={handleOpenRoomFromDashboard}
-                            onAddManualTab={handleAddManualTab}
                             onOpenModule={setActiveModule}
                             onOpenCalendar={handleOpenCalendar}
                         />
@@ -371,10 +297,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                                 mgmtNode={mgmtNode}
                                 mgmtUser={mgmtUser}
                                 mgmtPass={mgmtPass}
-                                nodeHealthResults={nodeHealthResults}
-                                checkingHealth={checkingHealth}
                                 availableRooms={tabIsActive ? clusterRooms : EMPTY_CLUSTER_ROOMS}
-                                onCheckHealth={handleCheckHealthClick}
                                 onSummaryChange={handleSummaryChange}
                                 onResizeRightStart={startResizeRight}
                                 onResetRightWidth={resetRightWidth}
@@ -384,7 +307,6 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                                 closingTabIds={tabIsActive ? closingTabIds : EMPTY_CLOSING_TAB_IDS}
                                 liveSseCount={tabIsActive ? globalStats.sseCount : 0}
                                 onSelectRoomTab={setActiveTabId}
-                                onAddRoomTab={handleAddManualTab}
                                 onCloseRoomTab={handleCloseTabClick}
                             />
                         );

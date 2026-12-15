@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FC } from 'react';
+import { useCallback, useState, type FC } from 'react';
 import { createPortal } from 'react-dom';
 import { KeyRound, Lock, LockOpen, Plus, RefreshCw, Shield, Trash2, X } from 'lucide-react';
 import {
@@ -9,7 +9,12 @@ import {
     type UserRole,
 } from '@contracts/recording';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { opsApi } from '@/services';
+import {
+    useCreateUserMutation,
+    useDeleteUserMutation,
+    useUpdateUserMutation,
+    useUsersQuery,
+} from '@/queries';
 import { Z_INDEX } from '@/styles/zIndex';
 import { getErrorMessage } from '@/utils/formatters';
 
@@ -17,6 +22,7 @@ const TH_CLASS = '';
 const TD_CLASS = '';
 
 type UserRow = UserInfo & { online: boolean };
+const EMPTY_USERS: UserRow[] = [];
 
 const ALL_ROLES: UserRole[] = ['admin', 'operator', 'auditor', 'user'];
 const ALL_PERMS: Array<{ id: Permission; label: string }> = [
@@ -29,60 +35,36 @@ const ALL_PERMS: Array<{ id: Permission; label: string }> = [
 ];
 
 export const UsersView: FC = () => {
-    const [users, setUsers] = useState<UserRow[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const usersQuery = useUsersQuery();
+    const createUserMutation = useCreateUserMutation();
+    const updateUserMutation = useUpdateUserMutation();
+    const deleteUserMutation = useDeleteUserMutation();
+
+    const users = usersQuery.data ?? EMPTY_USERS;
+    const loading = usersQuery.isLoading || usersQuery.isFetching;
+    const [actionError, setActionError] = useState<string | null>(null);
+    const error = actionError ?? (usersQuery.error ? getErrorMessage(usersQuery.error) : null);
     const [showMatrix, setShowMatrix] = useState(false);
 
     const [username, setUsername] = useState('');
     const [displayName, setDisplayName] = useState('');
     const [role, setRole] = useState<UserRole>('operator');
     const [password, setPassword] = useState('');
-    const [creating, setCreating] = useState(false);
+    const creating = createUserMutation.isPending;
 
     const load = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const list = await opsApi.listUsers();
-            setUsers(Array.isArray(list) ? list : []);
-        } catch (err) {
-            setError(getErrorMessage(err));
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        let cancelled = false;
-        void opsApi
-            .listUsers()
-            .then((list) => {
-                if (!cancelled) {
-                    setUsers(Array.isArray(list) ? list : []);
-                    setError(null);
-                }
-            })
-            .catch((err: unknown) => {
-                if (!cancelled) setError(getErrorMessage(err));
-            })
-            .finally(() => {
-                if (!cancelled) setLoading(false);
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, []);
+        setActionError(null);
+        await usersQuery.refetch();
+    }, [usersQuery]);
 
     const handleCreate = async () => {
         if (!username.trim() || password.length < 8) {
-            setError('Nhập tên đăng nhập (3-32 ký tự) và mật khẩu tối thiểu 8 ký tự.');
+            setActionError('Nhập tên đăng nhập (3-32 ký tự) và mật khẩu tối thiểu 8 ký tự.');
             return;
         }
-        setCreating(true);
-        setError(null);
+        setActionError(null);
         try {
-            await opsApi.createUser({
+            await createUserMutation.mutateAsync({
                 username: username.trim(),
                 displayName: displayName.trim() || username.trim(),
                 role,
@@ -91,37 +73,32 @@ export const UsersView: FC = () => {
             setUsername('');
             setDisplayName('');
             setPassword('');
-            await load();
         } catch (err) {
-            setError(getErrorMessage(err));
-        } finally {
-            setCreating(false);
+            setActionError(getErrorMessage(err));
         }
     };
 
     const handleRoleChange = async (u: UserRow, nextRole: UserRole) => {
-        setError(null);
+        setActionError(null);
         try {
-            await opsApi.updateUser(u.id, { role: nextRole });
-            await load();
+            await updateUserMutation.mutateAsync({ id: u.id, patch: { role: nextRole } });
         } catch (err) {
-            setError(getErrorMessage(err));
+            setActionError(getErrorMessage(err));
         }
     };
 
     const handleToggleDisable = async (u: UserRow) => {
-        setError(null);
+        setActionError(null);
         try {
-            await opsApi.updateUser(u.id, { disabled: !u.disabled });
-            await load();
+            await updateUserMutation.mutateAsync({ id: u.id, patch: { disabled: !u.disabled } });
         } catch (err) {
-            setError(getErrorMessage(err));
+            setActionError(getErrorMessage(err));
         }
     };
 
     const [resetTarget, setResetTarget] = useState<UserRow | null>(null);
     const [resetPassword, setResetPassword] = useState('');
-    const [resetBusy, setResetBusy] = useState(false);
+    const resetBusy = updateUserMutation.isPending;
     const [deleteTarget, setDeleteTarget] = useState<UserRow | null>(null);
 
     const handleResetPassword = (u: UserRow) => {
@@ -131,27 +108,25 @@ export const UsersView: FC = () => {
 
     const submitResetPassword = async () => {
         if (!resetTarget || resetPassword.length < 8) return;
-        setResetBusy(true);
-        setError(null);
+        setActionError(null);
         try {
-            await opsApi.updateUser(resetTarget.id, { password: resetPassword });
+            await updateUserMutation.mutateAsync({
+                id: resetTarget.id,
+                patch: { password: resetPassword },
+            });
             setResetTarget(null);
             setResetPassword('');
-            await load();
         } catch (err) {
-            setError(getErrorMessage(err));
-        } finally {
-            setResetBusy(false);
+            setActionError(getErrorMessage(err));
         }
     };
 
     const executeDelete = async (u: UserRow) => {
-        setError(null);
+        setActionError(null);
         try {
-            await opsApi.deleteUser(u.id);
-            await load();
+            await deleteUserMutation.mutateAsync(u.id);
         } catch (err) {
-            setError(getErrorMessage(err));
+            setActionError(getErrorMessage(err));
         }
     };
 
@@ -364,10 +339,10 @@ export const UsersView: FC = () => {
                         aria-label="Đặt lại mật khẩu"
                     >
                         <div
-                            className="ops-panel w-[380px] max-w-[94vw] overflow-hidden"
+                            className="ops-panel w-[380px] max-w-[94vw] max-h-[90vh] flex flex-col overflow-hidden"
                             onClick={(e) => e.stopPropagation()}
                         >
-                            <div className="rmx-pane-header h-[34px] px-3">
+                            <div className="rmx-pane-header h-[34px] px-3 shrink-0">
                                 <span className="inline-flex items-center gap-1.5">
                                     <KeyRound size={13} color="var(--text-accent)" />
                                     Đặt lại mật khẩu: {resetTarget.username}
@@ -382,25 +357,27 @@ export const UsersView: FC = () => {
                                 </button>
                             </div>
                             <form
-                                className="p-3.5 flex flex-col gap-3"
+                                className="flex-1 min-h-0 flex flex-col overflow-hidden"
                                 onSubmit={(e) => {
                                     e.preventDefault();
                                     void submitResetPassword();
                                 }}
                             >
-                                <label className="flex flex-col gap-1.5 text-[12px] text-[var(--text-muted)]">
-                                    <span>Mật khẩu mới (tối thiểu 8 ký tự)</span>
-                                    <input
-                                        type="password"
-                                        className="ops-input ops-input--sm"
-                                        value={resetPassword}
-                                        onChange={(e) => setResetPassword(e.target.value)}
-                                        placeholder="Nhập mật khẩu mới..."
-                                        minLength={8}
-                                        autoFocus
-                                    />
-                                </label>
-                                <div className="flex justify-end gap-2">
+                                <div className="flex-1 min-h-0 overflow-y-auto p-3.5 flex flex-col gap-3">
+                                    <label className="flex flex-col gap-1.5 text-[12px] text-[var(--text-muted)]">
+                                        <span>Mật khẩu mới (tối thiểu 8 ký tự)</span>
+                                        <input
+                                            type="password"
+                                            className="ops-input ops-input--sm"
+                                            value={resetPassword}
+                                            onChange={(e) => setResetPassword(e.target.value)}
+                                            placeholder="Nhập mật khẩu mới..."
+                                            minLength={8}
+                                            autoFocus
+                                        />
+                                    </label>
+                                </div>
+                                <div className="rmx-modal-footer justify-end gap-2">
                                     <button
                                         type="button"
                                         className="ops-btn ops-btn--sm"

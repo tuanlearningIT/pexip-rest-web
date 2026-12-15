@@ -205,7 +205,7 @@ export class ClusterSyncService {
       mgmt.list<PexConference>('/api/admin/status/v1/conference/'),
       mgmt.list<PexParticipant>('/api/admin/status/v1/participant/'),
       mgmt.list<PexWorker>('/api/admin/status/v1/worker_vm/'),
-      mgmt.list<Record<string, unknown>>('/api/admin/status/v1/licensing/').catch(() => null),
+      mgmt.request<Record<string, unknown>>('GET', '/api/admin/status/v1/licensing/').catch(() => null),
       mgmt.list<PexRegistration>('/api/admin/status/v1/registration_alias/').catch(() => []),
       slow ? mgmt.list<Record<string, unknown>>('/api/admin/status/v1/management_vm/').catch(() => []) : Promise.resolve(null),
       slow ? mgmt.list<{ name: string; address?: string }>('/api/admin/configuration/v1/worker_vm/').catch(() => []) : Promise.resolve(null),
@@ -471,8 +471,8 @@ export class ClusterSyncService {
       for (const d of next) this.emitter.sendDiff({ type: 'address_upsert', entry: d }, `a:${d.id}`, d);
       this.store.devices = next;
     }
-    if (lic && lic[0]) {
-      this.store.license = mapLicense(lic[0]);
+    if (lic) {
+      this.store.license = mapLicense(lic);
       this.emitter.sendDiff({ type: 'license', license: this.store.license }, 'license', this.store.license);
     }
   }

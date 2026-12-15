@@ -3,42 +3,19 @@ import {
     useEffect,
     useMemo,
     useRef,
-    useState,
     type FC,
     type ReactNode,
 } from 'react';
-import type {
-    AddressEntry,
-    AddressGroup,
-    Alert,
-    BrandingConfig,
-    Conference,
-    ConferenceTemplate,
-    LicenseStatus,
-    OpsParticipant,
-    OpsSettings,
-    Platform,
-    Registration,
-    ServerEvent,
-} from '@contracts/cluster';
-import { can, type Permission, type UserInfo } from '@contracts/recording';
+import type { BrandingConfig, OpsParticipant, ServerEvent } from '@contracts/cluster';
+import { can, type Permission } from '@contracts/recording';
 import { clearRoomTabsForScope } from '@/hooks/useRoomTabs';
+import { queryClient } from '@/queries';
 import { opsApi, OpsApiError, setUseBackendProxy } from '@/services';
-import { handleLiveTranscriptEvent } from './liveTranscriptStore';
+import { dispatchServerEventToStores, useOpsStore } from '@/stores';
 import {
     DEFAULT_BRANDING,
-    EMPTY_LICENSE,
-    OpsAlertsContext,
-    OpsAuthContext,
-    OpsDirectoryContext,
-    OpsInfraContext,
-    OpsRoomStoreContext,
-    upsertById,
-    type OpsAlertsContextValue,
-    type OpsAuthContextValue,
-    type OpsDirectoryContextValue,
-    type OpsInfraContextValue,
-    type OpsRoomStore,
+    OpsAuthActionsContext,
+    type OpsAuthActionsValue,
 } from './opsRoomSelectors';
 import { createOpsWsConnection, type OpsWsConnection } from './opsWsClient';
 
@@ -63,81 +40,52 @@ export {
 /* eslint-enable react-refresh/only-export-components */
 
 export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) => {
-    const [booting, setBooting] = useState(true);
-    const [backendOnline, setBackendOnline] = useState(false);
-    const [authDisabled, setAuthDisabled] = useState(false);
-    const [recorderEnabled, setRecorderEnabled] = useState(false);
-    const [user, setUser] = useState<UserInfo | null>(null);
-    const [permissions, setPermissions] = useState<Permission[]>([]);
-    const [wsConnected, setWsConnected] = useState(false);
-
-    const [branding, setBranding] = useState<BrandingConfig>(DEFAULT_BRANDING);
-    const [platforms, setPlatforms] = useState<Platform[]>([]);
-    const [addressGroups, setAddressGroups] = useState<AddressGroup[]>([]);
-    const [addressEntries, setAddressEntries] = useState<AddressEntry[]>([]);
-    const [templates, setTemplates] = useState<ConferenceTemplate[]>([]);
-    const [registrations, setRegistrations] = useState<Registration[]>([]);
-    const [settings, setSettings] = useState<OpsSettings>({ retentionMinutes: 30 });
-    const [license, setLicense] = useState<LicenseStatus>(EMPTY_LICENSE);
-    const [alerts, setAlerts] = useState<Alert[]>([]);
-    const [unreadAlerts, setUnreadAlerts] = useState(0);
+    const backendOnline = useOpsStore((s) => s.backendOnline);
+    const authDisabled = useOpsStore((s) => s.authDisabled);
+    const user = useOpsStore((s) => s.user);
+    const branding = useOpsStore((s) => s.branding);
 
     const wsConnRef = useRef<OpsWsConnection | null>(null);
     const beforeLogoutListenersRef = useRef<Set<() => Promise<void> | void>>(new Set());
 
-    const roomDataRef = useRef<{
-        conferences: Conference[];
-        participants: OpsParticipant[];
-        platforms: Platform[];
-        listeners: Set<() => void>;
-    }>({
-        conferences: [],
-        participants: [],
-        platforms: [],
-        listeners: new Set(),
-    });
+    // Batch 60ms cho các gói tin participant_upsert / participant_remove tần suất cao từ WebSocket
+    const pendingParticipantUpsertsRef = useRef<Map<string, OpsParticipant>>(new Map());
+    const pendingParticipantRemovesRef = useRef<Set<string>>(new Set());
+    const participantFlushTimerRef = useRef<number | null>(null);
 
-    const emitRoomStore = useCallback(() => {
-        for (const listener of roomDataRef.current.listeners) {
-            listener();
+    const flushPendingParticipants = useCallback(() => {
+        if (participantFlushTimerRef.current !== null) {
+            window.clearTimeout(participantFlushTimerRef.current);
+            participantFlushTimerRef.current = null;
         }
+        const upserts = Array.from(pendingParticipantUpsertsRef.current.values());
+        const removes = Array.from(pendingParticipantRemovesRef.current.values());
+        if (upserts.length === 0 && removes.length === 0) return;
+        pendingParticipantUpsertsRef.current.clear();
+        pendingParticipantRemovesRef.current.clear();
+        useOpsStore.getState().applyClusterParticipantBatch(upserts, removes);
     }, []);
 
-    const roomEmitTimerRef = useRef<number | null>(null);
-    const scheduleRoomStoreEmit = useCallback(() => {
-        if (roomEmitTimerRef.current !== null) return;
-        roomEmitTimerRef.current = window.setTimeout(() => {
-            roomEmitTimerRef.current = null;
-            emitRoomStore();
+    const scheduleParticipantFlush = useCallback(() => {
+        if (participantFlushTimerRef.current !== null) return;
+        participantFlushTimerRef.current = window.setTimeout(() => {
+            participantFlushTimerRef.current = null;
+            flushPendingParticipants();
         }, 60);
-    }, [emitRoomStore]);
+    }, [flushPendingParticipants]);
 
-    useEffect(
-        () => () => {
-            if (roomEmitTimerRef.current !== null) {
-                window.clearTimeout(roomEmitTimerRef.current);
-                roomEmitTimerRef.current = null;
-            }
-        },
-        []
-    );
+    const clearPendingParticipants = useCallback(() => {
+        if (participantFlushTimerRef.current !== null) {
+            window.clearTimeout(participantFlushTimerRef.current);
+            participantFlushTimerRef.current = null;
+        }
+        pendingParticipantUpsertsRef.current.clear();
+        pendingParticipantRemovesRef.current.clear();
+    }, []);
 
-    const roomStore = useMemo<OpsRoomStore>(
-        () => ({
-            subscribe: (listener) => {
-                roomDataRef.current.listeners.add(listener);
-                return () => {
-                    roomDataRef.current.listeners.delete(listener);
-                };
-            },
-            getConferences: () => roomDataRef.current.conferences,
-            getParticipants: () => roomDataRef.current.participants,
-            getPlatforms: () => roomDataRef.current.platforms,
-        }),
-        []
-    );
+    useEffect(() => () => clearPendingParticipants(), [clearPendingParticipants]);
 
-    // Áp dụng Branding lên tiêu đề, favicon & token --brand-accent (chỉ ghi đè khi khác mặc định để giữ WCAG AA ở cả Dark/Light)
+    // Áp dụng Branding lên tiêu đề, favicon & token --brand-accent
     useEffect(() => {
         if (branding.appName) document.title = branding.appName;
 
@@ -165,7 +113,11 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
         }
 
         const raw = branding.accentColor?.trim() ?? '';
-        if (raw && /^#[0-9a-fA-F]{6}$/.test(raw) && raw.toUpperCase() !== DEFAULT_BRANDING.accentColor.toUpperCase()) {
+        if (
+            raw &&
+            /^#[0-9a-fA-F]{6}$/.test(raw) &&
+            raw.toUpperCase() !== DEFAULT_BRANDING.accentColor.toUpperCase()
+        ) {
             document.documentElement.style.setProperty('--brand-accent', raw);
         } else {
             document.documentElement.style.removeProperty('--brand-accent');
@@ -184,30 +136,50 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
                 if (cancelled) return;
 
                 if (cfgRes.status === 'rejected') {
-                    setBackendOnline(false);
                     setUseBackendProxy(false);
-                    setAuthDisabled(true);
-                    setUser(null);
-                    setPermissions([]);
+                    useOpsStore.getState().setAuthBootResult({
+                        backendOnline: false,
+                        authDisabled: true,
+                        recorderEnabled: false,
+                        user: null,
+                        permissions: [],
+                    });
                     return;
                 }
 
                 const cfg = cfgRes.value;
-                setBackendOnline(true);
                 setUseBackendProxy(true);
-                setAuthDisabled(cfg.authDisabled);
-                setRecorderEnabled(cfg.recorderEnabled);
-                if (cfg.branding) setBranding(cfg.branding);
 
                 if (meRes.status === 'fulfilled') {
-                    setUser(meRes.value.user);
-                    setPermissions(meRes.value.permissions);
+                    useOpsStore.getState().setAuthBootResult({
+                        backendOnline: true,
+                        authDisabled: cfg.authDisabled,
+                        recorderEnabled: cfg.recorderEnabled,
+                        user: meRes.value.user,
+                        permissions: meRes.value.permissions,
+                        branding: cfg.branding,
+                    });
                 } else if (meRes.reason instanceof OpsApiError && meRes.reason.status === 401) {
-                    setUser(null);
-                    setPermissions([]);
+                    useOpsStore.getState().setAuthBootResult({
+                        backendOnline: true,
+                        authDisabled: cfg.authDisabled,
+                        recorderEnabled: cfg.recorderEnabled,
+                        user: null,
+                        permissions: [],
+                        branding: cfg.branding,
+                    });
+                } else {
+                    useOpsStore.getState().setAuthBootResult({
+                        backendOnline: true,
+                        authDisabled: cfg.authDisabled,
+                        recorderEnabled: cfg.recorderEnabled,
+                        user: null,
+                        permissions: [],
+                        branding: cfg.branding,
+                    });
                 }
             } finally {
-                if (!cancelled) setBooting(false);
+                if (!cancelled) useOpsStore.getState().setBooting(false);
             }
         })();
         return () => {
@@ -217,133 +189,57 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
 
     const handleServerEvent = useCallback(
         (msg: ServerEvent) => {
-            switch (msg.type) {
-                case 'snapshot':
-                    roomDataRef.current.platforms = msg.data.platforms;
-                    roomDataRef.current.conferences = msg.data.conferences;
-                    roomDataRef.current.participants = msg.data.participants;
-                    emitRoomStore();
-                    setPlatforms(msg.data.platforms);
-                    setAddressGroups(msg.data.addressGroups);
-                    setAddressEntries(msg.data.addressEntries);
-                    setTemplates(msg.data.templates);
-                    setRegistrations(msg.data.registrations);
-                    setSettings(msg.data.settings);
-                    setBranding(msg.data.branding);
-                    setLicense(msg.data.license);
-                    break;
-                case 'platform_upsert': {
-                    const nextPlatforms = upsertById(roomDataRef.current.platforms, msg.platform);
-                    roomDataRef.current.platforms = nextPlatforms;
-                    emitRoomStore();
-                    setPlatforms(nextPlatforms);
-                    break;
-                }
-                case 'conference_upsert':
-                    roomDataRef.current.conferences = upsertById(
-                        roomDataRef.current.conferences,
-                        msg.conference
-                    );
-                    emitRoomStore();
-                    break;
-                case 'conference_remove':
-                    roomDataRef.current.conferences = roomDataRef.current.conferences.filter(
-                        (c) => c.id !== msg.id
-                    );
-                    emitRoomStore();
-                    break;
-                case 'participant_upsert':
-                    roomDataRef.current.participants = upsertById(
-                        roomDataRef.current.participants,
-                        msg.participant
-                    );
-                    scheduleRoomStoreEmit();
-                    break;
-                case 'participant_remove':
-                    roomDataRef.current.participants = roomDataRef.current.participants.filter(
-                        (p) => p.id !== msg.id
-                    );
-                    scheduleRoomStoreEmit();
-                    break;
-                case 'participant_batch': {
-                    const map = new Map<string, OpsParticipant>();
-                    for (const existing of roomDataRef.current.participants) {
-                        map.set(existing.id, existing);
-                    }
-                    for (const removedId of msg.removes) {
-                        map.delete(removedId);
-                    }
-                    for (const upserted of msg.upserts) {
-                        map.set(upserted.id, upserted);
-                    }
-                    roomDataRef.current.participants = Array.from(map.values());
-                    scheduleRoomStoreEmit();
-                    break;
-                }
-                case 'address_upsert':
-                    setAddressEntries((prev) => upsertById(prev, msg.entry));
-                    break;
-                case 'address_remove':
-                    setAddressEntries((prev) => prev.filter((a) => a.id !== msg.id));
-                    break;
-                case 'address_groups':
-                    setAddressGroups(msg.groups);
-                    break;
-                case 'templates':
-                    setTemplates(msg.templates);
-                    break;
-                case 'registrations':
-                    setRegistrations(msg.registrations);
-                    break;
-                case 'settings':
-                    setSettings(msg.settings);
-                    break;
-                case 'branding':
-                    setBranding(msg.branding);
-                    break;
-                case 'license':
-                    setLicense(msg.license);
-                    break;
-                case 'alert':
-                    setAlerts((prev) => [msg.alert, ...prev].slice(0, 500));
-                    setUnreadAlerts((n) => n + 1);
-                    break;
-                case 'live_transcript':
-                case 'live_transcript_status':
-                case 'live_caption_state':
-                    handleLiveTranscriptEvent(msg);
-                    break;
-                default:
-                    break;
+            if (msg.type === 'snapshot') {
+                clearPendingParticipants();
+                dispatchServerEventToStores(msg);
+                return;
             }
+            if (msg.type === 'participant_upsert') {
+                pendingParticipantRemovesRef.current.delete(msg.participant.id);
+                pendingParticipantUpsertsRef.current.set(msg.participant.id, msg.participant);
+                scheduleParticipantFlush();
+                return;
+            }
+            if (msg.type === 'participant_remove') {
+                pendingParticipantUpsertsRef.current.delete(msg.id);
+                pendingParticipantRemovesRef.current.add(msg.id);
+                scheduleParticipantFlush();
+                return;
+            }
+            if (msg.type === 'participant_batch') {
+                for (const id of msg.removes) {
+                    pendingParticipantUpsertsRef.current.delete(id);
+                    pendingParticipantRemovesRef.current.add(id);
+                }
+                for (const p of msg.upserts) {
+                    pendingParticipantRemovesRef.current.delete(p.id);
+                    pendingParticipantUpsertsRef.current.set(p.id, p);
+                }
+                scheduleParticipantFlush();
+                return;
+            }
+            dispatchServerEventToStores(msg);
         },
-        [emitRoomStore, scheduleRoomStoreEmit]
+        [clearPendingParticipants, scheduleParticipantFlush]
     );
 
     const canAccessConsole = Boolean(backendOnline && user && can(user.role, 'console'));
 
     const clearSessionData = useCallback(() => {
-        roomDataRef.current.conferences = [];
-        roomDataRef.current.participants = [];
-        roomDataRef.current.platforms = [];
-        emitRoomStore();
-        setPlatforms([]);
-        setAddressGroups([]);
-        setAddressEntries([]);
-        setTemplates([]);
-        setRegistrations([]);
-        setLicense(EMPTY_LICENSE);
-        setAlerts([]);
-        setUnreadAlerts(0);
-    }, [emitRoomStore]);
+        clearPendingParticipants();
+        const store = useOpsStore.getState();
+        store.resetClusterState();
+        store.clearAllRoomSessions();
+        store.resetTransientModals();
+        queryClient.clear();
+    }, [clearPendingParticipants]);
 
     // Lắng nghe sự kiện 401 toàn cục để tự quay về màn hình đăng nhập
     useEffect(() => {
         const onUnauth = () => {
             if (!authDisabled) {
                 wsConnRef.current?.close();
-                setUser(null);
-                setPermissions([]);
+                useOpsStore.getState().clearAuthSession();
                 clearSessionData();
             }
         };
@@ -356,15 +252,16 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
         if (!canAccessConsole) {
             wsConnRef.current?.close();
             wsConnRef.current = null;
+            useOpsStore.getState().setWsStatus('disconnected');
             return;
         }
 
+        useOpsStore.getState().setWsStatus('connecting');
         const conn = createOpsWsConnection({
-            onOpen: () => setWsConnected(true),
-            onClose: () => setWsConnected(false),
+            onOpen: () => useOpsStore.getState().setWsStatus('connected'),
+            onClose: () => useOpsStore.getState().setWsStatus('disconnected'),
             onUnauthorized: () => {
-                setUser(null);
-                setPermissions([]);
+                useOpsStore.getState().clearAuthSession();
                 clearSessionData();
             },
             onEvent: handleServerEvent,
@@ -372,7 +269,7 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
         wsConnRef.current = conn;
 
         return () => {
-            setWsConnected(false);
+            useOpsStore.getState().setWsStatus('disconnected');
             conn.close();
             wsConnRef.current = null;
         };
@@ -380,8 +277,7 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
 
     const login = useCallback(async (username: string, password: string) => {
         const res = await opsApi.login(username, password);
-        setUser(res.user);
-        setPermissions(res.permissions);
+        useOpsStore.getState().setAuthSession(res.user, res.permissions);
     }, []);
 
     const registerBeforeLogout = useCallback((fn: () => Promise<void> | void) => {
@@ -402,8 +298,7 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
         clearRoomTabsForScope(user?.id ?? null);
         await opsApi.logout().catch(() => undefined);
         wsConnRef.current?.close();
-        setUser(null);
-        setPermissions([]);
+        useOpsStore.getState().clearAuthSession();
         clearSessionData();
     }, [clearSessionData, user]);
 
@@ -415,70 +310,24 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
         [backendOnline, user]
     );
 
-    const markAlertsRead = useCallback(() => setUnreadAlerts(0), []);
-    const clearAlerts = useCallback(() => {
-        setAlerts([]);
-        setUnreadAlerts(0);
+    const setBrandingLocal = useCallback((nextBranding: BrandingConfig) => {
+        useOpsStore.getState().setBranding(nextBranding);
     }, []);
 
-    const authValue = useMemo<OpsAuthContextValue>(
+    const authActions = useMemo<OpsAuthActionsValue>(
         () => ({
-            booting,
-            backendOnline,
-            authDisabled,
-            recorderEnabled,
-            user,
-            permissions,
             hasPerm,
-            branding,
-            settings,
             login,
             logout,
             registerBeforeLogout,
-            setBrandingLocal: setBranding,
+            setBrandingLocal,
         }),
-        [
-            authDisabled,
-            backendOnline,
-            booting,
-            branding,
-            hasPerm,
-            login,
-            logout,
-            permissions,
-            recorderEnabled,
-            registerBeforeLogout,
-            settings,
-            user,
-        ]
-    );
-
-    const infraValue = useMemo<OpsInfraContextValue>(
-        () => ({ platforms, license }),
-        [license, platforms]
-    );
-
-    const alertsValue = useMemo<OpsAlertsContextValue>(
-        () => ({ wsConnected, alerts, unreadAlerts, markAlertsRead, clearAlerts }),
-        [alerts, clearAlerts, markAlertsRead, unreadAlerts, wsConnected]
-    );
-
-    const directoryValue = useMemo<OpsDirectoryContextValue>(
-        () => ({ addressGroups, addressEntries, templates, registrations }),
-        [addressEntries, addressGroups, registrations, templates]
+        [hasPerm, login, logout, registerBeforeLogout, setBrandingLocal]
     );
 
     return (
-        <OpsRoomStoreContext.Provider value={roomStore}>
-            <OpsAuthContext.Provider value={authValue}>
-                <OpsInfraContext.Provider value={infraValue}>
-                    <OpsAlertsContext.Provider value={alertsValue}>
-                        <OpsDirectoryContext.Provider value={directoryValue}>
-                            {children}
-                        </OpsDirectoryContext.Provider>
-                    </OpsAlertsContext.Provider>
-                </OpsInfraContext.Provider>
-            </OpsAuthContext.Provider>
-        </OpsRoomStoreContext.Provider>
+        <OpsAuthActionsContext.Provider value={authActions}>
+            {children}
+        </OpsAuthActionsContext.Provider>
     );
 };

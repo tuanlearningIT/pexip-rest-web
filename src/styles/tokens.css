@@ -40,6 +40,10 @@
   --ctrl-md: 32px;
   --ctrl-lg: 40px;
 
+  /* Unified RMX Bar Heights (Pane Headers & Modal Header/Footer) */
+  --rmx-pane-head-h: 28px;
+  --rmx-modal-bar-h: 34px;
+
   /* Unified Z-Index Layers */
   --z-sticky: 10;
   --z-bar: 30;
@@ -211,7 +215,15 @@
   --rmx-brandbar-avatar-border: color-mix(in srgb, var(--accent-primary) 52%, transparent);
   --rmx-brandbar-avatar-fg: var(--text-accent-strong);
   --rmx-pane-head-bg: #131d31;
-  --rmx-pane-head-fg: #e2e8f0;
+  --rmx-pane-head-fg: #94a3b8;
+  --rmx-pane-head-active-bg: linear-gradient(
+    90deg,
+    var(--accent-primary) 0%,
+    color-mix(in srgb, var(--accent-primary) 82%, #131d31) 66%,
+    color-mix(in srgb, var(--accent-primary) 30%, #131d31) 100%
+  );
+  --rmx-pane-head-active-fg: #ffffff;
+  --rmx-pane-head-active-border: color-mix(in srgb, var(--accent-primary) 72%, #000000);
   --rmx-pane-head-accent: linear-gradient(180deg, #17253f 0%, #101a2e 100%);
   --rmx-pane-head-accent-fg: #f8fafc;
   --rmx-table-stripe: rgba(255, 255, 255, 0.02);
@@ -355,11 +367,19 @@
   --rmx-brandbar-emblem-bg: color-mix(in srgb, var(--accent-primary) 10%, #ffffff);
   --rmx-brandbar-emblem-border: color-mix(in srgb, var(--accent-primary) 26%, #ffffff);
   --rmx-brandbar-emblem-fg: var(--accent-primary);
-  --rmx-brandbar-avatar-bg: #0f172a;
-  --rmx-brandbar-avatar-border: #0f172a;
-  --rmx-brandbar-avatar-fg: #ffffff;
-  --rmx-pane-head-bg: #f8fafc;
-  --rmx-pane-head-fg: #0f172a;
+  --rmx-brandbar-avatar-bg: var(--accent-primary);
+  --rmx-brandbar-avatar-border: var(--accent-primary);
+  --rmx-brandbar-avatar-fg: var(--status-fg);
+  --rmx-pane-head-bg: #e9edf2;
+  --rmx-pane-head-fg: #475569;
+  --rmx-pane-head-active-bg: linear-gradient(
+    90deg,
+    var(--accent-primary) 0%,
+    color-mix(in srgb, var(--accent-primary) 82%, #e9edf2) 66%,
+    color-mix(in srgb, var(--accent-primary) 26%, #e9edf2) 100%
+  );
+  --rmx-pane-head-active-fg: #ffffff;
+  --rmx-pane-head-active-border: color-mix(in srgb, var(--accent-primary) 72%, #0f172a);
   --rmx-pane-head-accent: #f8fafc;
   --rmx-pane-head-accent-fg: #0f172a;
   --rmx-table-stripe: rgba(248, 250, 252, 0.65);

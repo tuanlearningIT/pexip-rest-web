@@ -135,6 +135,7 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                         return (
                             <div
                                 key={entry.id}
+                                title={entry.label}
                                 className="px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-muted)] truncate max-w-[260px]"
                             >
                                 {entry.label}
@@ -161,7 +162,7 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                                 aria-disabled={entry.disabled || undefined}
                                 aria-haspopup={hasSub ? 'menu' : undefined}
                                 aria-expanded={hasSub ? isSubOpen : undefined}
-                                title={entry.tooltip}
+                                title={entry.tooltip || entry.label}
                                 onClick={() => {
                                     if (entry.disabled) return;
                                     if (hasSub) {
@@ -171,9 +172,13 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                                     entry.onSelect?.();
                                     onClose();
                                 }}
-                                className={`ops-menu-item flex items-center justify-between gap-2.5 w-full px-2.5 py-1.5 border-0 text-left text-[12px] font-medium ${
+                                className={`ops-menu-item ${
+                                    entry.danger && !entry.disabled ? 'ops-menu-item--danger' : ''
+                                } flex items-center justify-between gap-2.5 w-full px-2.5 py-1.5 border-0 text-left text-[12px] font-medium ${
                                     isHighlighted && !entry.disabled
-                                        ? 'bg-[var(--surface-tab-hover)]'
+                                        ? entry.danger
+                                            ? 'bg-[var(--badge-red-bg)]'
+                                            : 'bg-[var(--surface-tab-hover)]'
                                         : 'bg-transparent'
                                 } ${
                                     entry.disabled
@@ -185,7 +190,13 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                             >
                                 <span className="inline-flex items-center gap-2 min-w-0 truncate">
                                     {entry.icon && (
-                                        <span className="inline-flex shrink-0 text-[var(--text-muted)]">
+                                        <span
+                                            className={`inline-flex shrink-0 ${
+                                                entry.danger && !entry.disabled
+                                                    ? 'text-[var(--badge-red-text)]'
+                                                    : 'text-[var(--text-muted)]'
+                                            }`}
+                                        >
                                             {entry.icon}
                                         </span>
                                     )}
@@ -227,7 +238,8 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                                             return (
                                                 <div
                                                     key={sub.id}
-                                                    className="px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--text-muted)]"
+                                                    title={sub.label}
+                                                    className="px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--text-muted)] truncate"
                                                 >
                                                     {sub.label}
                                                 </div>
@@ -239,13 +251,17 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                                                 type="button"
                                                 role="menuitem"
                                                 aria-disabled={sub.disabled || undefined}
-                                                title={sub.tooltip}
+                                                title={sub.tooltip || sub.label}
                                                 onClick={() => {
                                                     if (sub.disabled) return;
                                                     sub.onSelect?.();
                                                     onClose();
                                                 }}
-                                                className={`ops-menu-item flex items-center justify-between gap-2 w-full px-2.5 py-1.5 border-0 bg-transparent text-left text-[12px] font-medium hover:bg-[var(--surface-tab-hover)] ${
+                                                className={`ops-menu-item ${
+                                                    sub.danger && !sub.disabled
+                                                        ? 'ops-menu-item--danger'
+                                                        : ''
+                                                } flex items-center justify-between gap-2 w-full px-2.5 py-1.5 border-0 bg-transparent text-left text-[12px] font-medium ${
                                                     sub.disabled
                                                         ? 'opacity-45 cursor-not-allowed text-[var(--text-muted)]'
                                                         : sub.danger
@@ -255,7 +271,13 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                                             >
                                                 <span className="inline-flex items-center gap-2 truncate">
                                                     {sub.icon && (
-                                                        <span className="inline-flex shrink-0 text-[var(--text-muted)]">
+                                                        <span
+                                                            className={`inline-flex shrink-0 ${
+                                                                sub.danger && !sub.disabled
+                                                                    ? 'text-[var(--badge-red-text)]'
+                                                                    : 'text-[var(--text-muted)]'
+                                                            }`}
+                                                        >
                                                             {sub.icon}
                                                         </span>
                                                     )}

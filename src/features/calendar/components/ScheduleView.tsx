@@ -154,7 +154,7 @@ export const ScheduleView: FC<ScheduleViewProps> = ({
                                 <span
                                     className={`w-7 h-7 inline-flex items-center justify-center text-sm font-semibold tabular-nums ${
                                         todayFlag
-                                            ? 'bg-[var(--cal-accent-bg)] text-[var(--cal-accent-fg)] font-bold cal-round'
+                                            ? 'bg-[var(--cal-accent-bg)] text-[var(--cal-accent-fg)] font-bold'
                                             : 'text-[var(--cal-text)]'
                                     }`}
                                 >

@@ -178,7 +178,7 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
             >
                 <div className="rmx-pane-header h-11 px-3.5 justify-between gap-2 text-xs font-bold shrink-0">
                     <div className="flex items-center gap-2 min-w-0">
-                        <Settings size={14} color="var(--text-accent)" className="shrink-0" />
+                        <Settings size={14} className="shrink-0 text-[var(--text-accent)]" />
                         <span className="truncate">Trung tâm Quản trị</span>
                     </div>
                     <button

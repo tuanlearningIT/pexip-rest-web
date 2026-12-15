@@ -4,6 +4,8 @@ import {
     type MutableRefObject,
     type SetStateAction,
 } from 'react';
+import { queryClient } from '@/queries/queryClient';
+import { queryKeys } from '@/queries/queryKeys';
 import { pexipSchedulerApi } from '@/services/pexipSchedulerApi';
 import type {
     EndpointResource,
@@ -49,6 +51,10 @@ export function useMeetingMutations({
     validateConflicts,
     showToast,
 }: UseMeetingMutationsParams) {
+    const invalidateSchedules = useCallback(() => {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.schedules.all });
+    }, []);
+
     const detachRecurringOccurrence = useCallback(
         (
             base: PexipMeetingEvent,
@@ -69,13 +75,14 @@ export function useMeetingMutations({
                         ...prev.map((e) => (e.id === baseId ? updatedBase : e)),
                         createdSingle,
                     ]);
+                    invalidateSchedules();
                     showToast('success', successMessage);
                 })
                 .catch((err: unknown) => {
                     if (mountedRef.current) showToast('error', `${errorPrefix}: ${getErrorMessage(err)}`);
                 });
         },
-        [endpoints, mountedRef, setEvents, showToast, vmrs]
+        [endpoints, invalidateSchedules, mountedRef, setEvents, showToast, vmrs]
     );
 
     const createMeeting = useCallback(
@@ -89,13 +96,14 @@ export function useMeetingMutations({
                 .then((saved) => {
                     if (!mountedRef.current) return;
                     setEvents((prev) => [...prev, saved]);
+                    invalidateSchedules();
                     showToast('success', `Đã đặt lịch "${saved.title}" (VMR ${saved.vmrAlias})`);
                 })
                 .catch((err: unknown) => {
                     if (mountedRef.current) showToast('error', `Không thể lưu lịch họp: ${getErrorMessage(err)}`);
                 });
         },
-        [backendOnline, endpoints, mountedRef, setEvents, showToast, vmrs]
+        [backendOnline, endpoints, invalidateSchedules, mountedRef, setEvents, showToast, vmrs]
     );
 
     const updateMeeting = useCallback(
@@ -114,6 +122,7 @@ export function useMeetingMutations({
                     .then((saved) => {
                         if (!mountedRef.current) return;
                         setEvents((prev) => prev.map((e) => (e.id === seriesKey ? saved : e)));
+                        invalidateSchedules();
                         showToast('success', `Đã cập nhật lịch họp "${saved.title}"`);
                     })
                     .catch((err: unknown) => {
@@ -143,6 +152,7 @@ export function useMeetingMutations({
                     .then(([, nextSeries]) => {
                         if (!mountedRef.current) return;
                         setEvents((prev) => [...prev.filter((e) => e.id !== seriesKey), nextSeries]);
+                        invalidateSchedules();
                         showToast('success', `Đã cập nhật chuỗi lịch họp "${updatedData.title}"`);
                     })
                     .catch((err: unknown) => {
@@ -164,13 +174,14 @@ export function useMeetingMutations({
                 .then(([updatedBase, nextSeries]) => {
                     if (!mountedRef.current) return;
                     setEvents((prev) => [...prev.map((e) => (e.id === seriesKey ? updatedBase : e)), nextSeries]);
+                    invalidateSchedules();
                     showToast('success', `Đã cập nhật chuỗi lịch họp "${updatedData.title}"`);
                 })
                 .catch((err: unknown) => {
                     if (mountedRef.current) showToast('error', `Cập nhật thất bại: ${getErrorMessage(err)}`);
                 });
         },
-        [backendOnline, detachRecurringOccurrence, endpoints, events, mountedRef, setEvents, showToast, vmrs]
+        [backendOnline, detachRecurringOccurrence, endpoints, events, invalidateSchedules, mountedRef, setEvents, showToast, vmrs]
     );
 
     const deleteMeeting = useCallback(
@@ -189,6 +200,7 @@ export function useMeetingMutations({
                     .then(() => {
                         if (!mountedRef.current) return;
                         setEvents((prev) => prev.filter((e) => e.id !== seriesKey));
+                        invalidateSchedules();
                         showToast('info', `Đã hủy lịch họp "${targetEvent.title}"`);
                     })
                     .catch((err: unknown) => {
@@ -204,6 +216,7 @@ export function useMeetingMutations({
                     .then((updatedBase) => {
                         if (!mountedRef.current) return;
                         setEvents((prev) => prev.map((e) => (e.id === seriesKey ? updatedBase : e)));
+                        invalidateSchedules();
                         showToast('info', `Đã bỏ buổi "${targetEvent.title}"`);
                     })
                     .catch((err: unknown) => {
@@ -219,6 +232,7 @@ export function useMeetingMutations({
                     .then(() => {
                         if (!mountedRef.current) return;
                         setEvents((prev) => prev.filter((e) => e.id !== seriesKey));
+                        invalidateSchedules();
                         showToast('info', `Đã xóa chuỗi lịch họp "${targetEvent.title}"`);
                     })
                     .catch((err: unknown) => {
@@ -238,13 +252,14 @@ export function useMeetingMutations({
                 .then((updatedBase) => {
                     if (!mountedRef.current) return;
                     setEvents((prev) => prev.map((e) => (e.id === seriesKey ? updatedBase : e)));
+                    invalidateSchedules();
                     showToast('info', `Đã dừng chuỗi "${targetEvent.title}"`);
                 })
                 .catch((err: unknown) => {
                     if (mountedRef.current) showToast('error', `Cập nhật thất bại: ${getErrorMessage(err)}`);
                 });
         },
-        [backendOnline, endpoints, events, mountedRef, setEvents, showToast, vmrs]
+        [backendOnline, endpoints, events, invalidateSchedules, mountedRef, setEvents, showToast, vmrs]
     );
 
     const moveOrResizeMeeting = useCallback(
@@ -298,6 +313,7 @@ export function useMeetingMutations({
                 .then((saved) => {
                     if (!mountedRef.current) return;
                     setEvents((prev) => prev.map((e) => (e.id === baseId ? saved : e)));
+                    invalidateSchedules();
                     showToast('success', `Đã dời lịch "${ev.title}"`);
                 })
                 .catch((err: unknown) => {
@@ -305,7 +321,7 @@ export function useMeetingMutations({
                 });
             return true;
         },
-        [bufferMinutes, detachRecurringOccurrence, endpoints, events, mountedRef, setEvents, showToast, validateConflicts, vmrs]
+        [bufferMinutes, detachRecurringOccurrence, endpoints, events, invalidateSchedules, mountedRef, setEvents, showToast, validateConflicts, vmrs]
     );
 
     const openRoomNow = useCallback(
@@ -319,13 +335,14 @@ export function useMeetingMutations({
                     setEvents((prev) =>
                         prev.map((e) => (e.id === baseId ? { ...e, manualOpenedAt: now, status: 'ready' } : e))
                     );
+                    invalidateSchedules();
                     showToast('success', `Đã kích hoạt mở phòng VMR ${ev.vmrAlias}`);
                 })
                 .catch((err: unknown) => {
                     if (mountedRef.current) showToast('error', `Không thể mở phòng ngay: ${getErrorMessage(err)}`);
                 });
         },
-        [mountedRef, setEvents, showToast]
+        [invalidateSchedules, mountedRef, setEvents, showToast]
     );
 
     const extendMeeting = useCallback(
@@ -364,13 +381,14 @@ export function useMeetingMutations({
                 .then((saved) => {
                     if (!mountedRef.current) return;
                     setEvents((prev) => prev.map((e) => (e.id === baseId ? saved : e)));
+                    invalidateSchedules();
                     showToast('success', `Đã gia hạn +${minutes} phút cho "${ev.title}"`);
                 })
                 .catch((err: unknown) => {
                     if (mountedRef.current) showToast('error', `Gia hạn thất bại: ${getErrorMessage(err)}`);
                 });
         },
-        [detachRecurringOccurrence, endpoints, events, mountedRef, setEvents, showToast, vmrs]
+        [detachRecurringOccurrence, endpoints, events, invalidateSchedules, mountedRef, setEvents, showToast, vmrs]
     );
 
     const duplicateMeeting = useCallback(
@@ -395,13 +413,14 @@ export function useMeetingMutations({
                 .then((saved) => {
                     if (!mountedRef.current) return;
                     setEvents((prev) => [...prev, saved]);
+                    invalidateSchedules();
                     showToast('success', `Đã nhân bản cuộc họp sang ngày hôm sau`);
                 })
                 .catch((err: unknown) => {
                     if (mountedRef.current) showToast('error', `Nhân bản thất bại: ${getErrorMessage(err)}`);
                 });
         },
-        [endpoints, mountedRef, setEvents, showToast, vmrs]
+        [endpoints, invalidateSchedules, mountedRef, setEvents, showToast, vmrs]
     );
 
     const updateMeetingColor = useCallback(
@@ -412,10 +431,13 @@ export function useMeetingMutations({
             setEvents((prev) => prev.map((item) => (item.id === baseId ? { ...item, color } : item)));
             const base = events.find((item) => item.id === baseId);
             if (backendOnline && base) {
-                void pexipSchedulerApi.saveSchedule({ ...base, color }, vmrs, endpoints, baseId).catch(() => {});
+                void pexipSchedulerApi
+                    .saveSchedule({ ...base, color }, vmrs, endpoints, baseId)
+                    .then(() => invalidateSchedules())
+                    .catch(() => {});
             }
         },
-        [backendOnline, endpoints, events, setEvents, vmrs]
+        [backendOnline, endpoints, events, invalidateSchedules, setEvents, vmrs]
     );
 
     return {

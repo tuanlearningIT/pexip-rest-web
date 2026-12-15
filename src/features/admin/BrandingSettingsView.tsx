@@ -1,10 +1,14 @@
-import { useEffect, useState, type ChangeEvent, type FC } from 'react';
+import { useState, type ChangeEvent, type FC } from 'react';
 import { CloudUpload, ImagePlus, Palette, RotateCcw, Save, Trash2, Upload } from 'lucide-react';
 import type { PexipIvrTheme } from '@contracts/cluster';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useOpsAuth } from '@/context/OpsBackendContext';
 import { DEFAULT_BRANDING } from '@/context/opsRoomSelectors';
-import { opsApi } from '@/services';
+import {
+    useIvrThemesQuery,
+    usePublishBrandingIvrThemeMutation,
+    useUpdateBrandingMutation,
+} from '@/queries';
 import { getErrorMessage } from '@/utils/formatters';
 import { renderPexipThemeBackgroundJpeg } from './pexipThemeCanvas';
 
@@ -12,6 +16,7 @@ const FIELD_CLASS = 'flex flex-col gap-[5px]';
 const LABEL_CLASS = 'text-[11.5px] font-semibold text-[var(--text-secondary)]';
 const MAX_LOGO_SIZE = 512 * 1024;
 const MAX_BG_SIZE = 2 * 1024 * 1024;
+const EMPTY_THEMES: PexipIvrTheme[] = [];
 
 interface BrandingFormOverrides {
     appName?: string;
@@ -29,11 +34,15 @@ interface BrandingFormOverrides {
 
 export const BrandingSettingsView: FC = () => {
     const { branding, setBrandingLocal } = useOpsAuth();
+    const themesQuery = useIvrThemesQuery();
+    const updateBrandingMutation = useUpdateBrandingMutation();
+    const publishThemeMutation = usePublishBrandingIvrThemeMutation();
+
+    const themes = themesQuery.data ?? EMPTY_THEMES;
     const [overrides, setOverrides] = useState<BrandingFormOverrides>({});
     const [confirmResetOpen, setConfirmResetOpen] = useState(false);
-    const [themes, setThemes] = useState<PexipIvrTheme[]>([]);
-    const [saving, setSaving] = useState(false);
-    const [publishingTheme, setPublishingTheme] = useState(false);
+    const saving = updateBrandingMutation.isPending;
+    const publishingTheme = publishThemeMutation.isPending;
     const [notice, setNotice] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
 
     const appName = overrides.appName ?? branding.appName;
@@ -48,19 +57,6 @@ export const BrandingSettingsView: FC = () => {
             : branding.defaultIvrThemeId
               ? String(branding.defaultIvrThemeId)
               : '';
-
-    useEffect(() => {
-        let cancelled = false;
-        void opsApi
-            .listIvrThemes()
-            .then((list) => {
-                if (!cancelled) setThemes(Array.isArray(list) ? list : []);
-            })
-            .catch(() => undefined);
-        return () => {
-            cancelled = true;
-        };
-    }, []);
 
     const handleLogoFile = (e: ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -101,7 +97,7 @@ export const BrandingSettingsView: FC = () => {
                 : defaultIvrThemeId
                   ? Number(defaultIvrThemeId)
                   : null;
-        const saved = await opsApi.updateBranding({
+        const saved = await updateBrandingMutation.mutateAsync({
             appName: appName.trim(),
             orgName: orgName.trim(),
             subtitle: subtitle.trim(),
@@ -124,24 +120,20 @@ export const BrandingSettingsView: FC = () => {
     };
 
     const handleSave = async () => {
-        setSaving(true);
         setNotice(null);
         try {
             await persistBranding();
             setNotice({ tone: 'info', text: 'Đã lưu nhận diện khách hàng (Logo, Màu sắc, Hình nền) thành công.' });
         } catch (err) {
             setNotice({ tone: 'error', text: getErrorMessage(err) });
-        } finally {
-            setSaving(false);
         }
     };
 
     const handleResetDefaults = async () => {
         setConfirmResetOpen(false);
-        setSaving(true);
         setNotice(null);
         try {
-            const saved = await opsApi.updateBranding({
+            const saved = await updateBrandingMutation.mutateAsync({
                 appName: DEFAULT_BRANDING.appName,
                 orgName: DEFAULT_BRANDING.orgName,
                 subtitle: DEFAULT_BRANDING.subtitle,
@@ -155,13 +147,10 @@ export const BrandingSettingsView: FC = () => {
             setNotice({ tone: 'info', text: 'Đã khôi phục toàn bộ nhận diện thương hiệu về mặc định hệ thống.' });
         } catch (err) {
             setNotice({ tone: 'error', text: getErrorMessage(err) });
-        } finally {
-            setSaving(false);
         }
     };
 
     const handlePublishPexipTheme = async () => {
-        setPublishingTheme(true);
         setNotice(null);
         try {
             const jpegDataUrl = await renderPexipThemeBackgroundJpeg({
@@ -173,14 +162,11 @@ export const BrandingSettingsView: FC = () => {
                 backgroundSrc: bgPreviewUrl,
             });
             const themeName = `${(orgName.trim() || appName.trim() || 'Customer').slice(0, 60)} Branding`;
-            const published = await opsApi.publishBrandingIvrTheme({
+            const published = await publishThemeMutation.mutateAsync({
                 name: themeName,
                 themeId: defaultIvrThemeId ? Number(defaultIvrThemeId) : null,
                 backgroundJpegBase64: jpegDataUrl,
             });
-            setThemes((prev) =>
-                prev.some((t) => t.id === published.id) ? prev : [...prev, published]
-            );
             await persistBranding(published.id);
             setNotice({
                 tone: 'info',
@@ -188,8 +174,6 @@ export const BrandingSettingsView: FC = () => {
             });
         } catch (err) {
             setNotice({ tone: 'error', text: getErrorMessage(err) });
-        } finally {
-            setPublishingTheme(false);
         }
     };
 

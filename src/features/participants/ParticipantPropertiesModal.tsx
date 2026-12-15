@@ -55,9 +55,9 @@ export const ParticipantPropertiesModal: FC<ParticipantPropertiesModalProps> = (
                 ref={dialogRef}
                 tabIndex={-1}
                 onClick={(e) => e.stopPropagation()}
-                className="ops-panel w-[480px] max-w-[94vw] overflow-hidden outline-none"
+                className="ops-panel w-[480px] max-w-[94vw] max-h-[90vh] flex flex-col overflow-hidden outline-none"
             >
-                <div className="rmx-pane-header h-[34px] px-3">
+                <div className="rmx-pane-header h-[34px] px-3 shrink-0">
                     <span className="inline-flex items-center gap-1.5 font-bold truncate">
                         <Info size={13} className="text-[var(--text-accent)] shrink-0" />
                         <span className="truncate">Participant Properties — {displayName}</span>
@@ -72,7 +72,7 @@ export const ParticipantPropertiesModal: FC<ParticipantPropertiesModalProps> = (
                     </button>
                 </div>
 
-                <div className="p-3.5 flex flex-col gap-3 text-xs max-h-[82vh] overflow-y-auto">
+                <div className="flex-1 min-h-0 overflow-y-auto p-3.5 flex flex-col gap-3 text-xs">
                     <div className="ops-subpanel p-2.5 grid grid-cols-[125px_1fr] gap-y-1.5 gap-x-2">
                         <span className="text-[var(--text-muted)]">Tên hiển thị:</span>
                         <strong className="text-[var(--text-primary)] break-all">{displayName}</strong>
@@ -194,11 +194,12 @@ export const ParticipantPropertiesModal: FC<ParticipantPropertiesModalProps> = (
                         </div>
                     )}
 
-                    <div className="flex justify-end pt-1">
-                        <button type="button" className="ops-btn ops-btn--sm ops-btn--primary" onClick={onClose}>
-                            Đóng
-                        </button>
-                    </div>
+                </div>
+
+                <div className="rmx-modal-footer justify-end">
+                    <button type="button" className="ops-btn ops-btn--sm ops-btn--primary" onClick={onClose}>
+                        Đóng
+                    </button>
                 </div>
             </div>
         </div>,

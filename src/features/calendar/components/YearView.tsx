@@ -136,7 +136,7 @@ export const YearView: FC<YearViewProps> = ({
                                             onContextMenu={(e) => openDayMenu(e, cell.date)}
                                             className={`h-6 w-full flex flex-col items-center justify-center border-0 cursor-pointer text-[11px] tabular-nums relative ${
                                                 cell.isToday
-                                                    ? 'bg-[var(--cal-accent-bg)] text-[var(--cal-accent-fg)] font-bold cal-round'
+                                                    ? 'bg-[var(--cal-accent-bg)] text-[var(--cal-accent-fg)] font-bold'
                                                     : cell.isCurrentMonth
                                                         ? 'bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)]'
                                                         : 'bg-transparent text-[var(--cal-text-dim)] opacity-35'

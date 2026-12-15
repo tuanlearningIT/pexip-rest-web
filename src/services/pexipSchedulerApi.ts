@@ -516,6 +516,7 @@ export const pexipSchedulerApi = {
         backendOnline: boolean;
         addressEntries: AddressEntry[];
         clusterRooms: BackendClusterRoom[];
+        schedules?: ScheduledMeeting[];
     }): Promise<PexipSchedulerSnapshot> {
         purgeLegacyMockStorage();
         const vmrPrefs = readJson<Record<string, Partial<VmrResource>>>(STORAGE_VMR_PREFS_KEY) ?? {};
@@ -531,7 +532,9 @@ export const pexipSchedulerApi = {
         }
 
         const [schedules, adminVmrs, roomsResp, locationsResp] = await Promise.all([
-            opsApi.listSchedules().catch(() => [] as ScheduledMeeting[]),
+            params.schedules !== undefined
+                ? Promise.resolve(params.schedules)
+                : opsApi.listSchedules().catch(() => [] as ScheduledMeeting[]),
             opsApi.listVmrs().catch(() => [] as VmrConfigItem[]),
             params.clusterRooms.length > 0
                 ? Promise.resolve(params.clusterRooms)
@@ -549,6 +552,17 @@ export const pexipSchedulerApi = {
         const systemLocations = locationsResp.length > 0 ? locationsResp : [...PEXIP_SYSTEM_LOCATIONS];
         const defaultLocation = systemLocations[0] ?? 'Default';
         const vmrs = buildRealVmrs(adminVmrs, roomsResp, vmrPrefs, defaultLocation);
+        const events = this.mapSchedulesToEvents(schedules, vmrs, endpoints, defaultLocation);
+
+        return { events, vmrs, endpoints, systemLocations };
+    },
+
+    mapSchedulesToEvents(
+        schedules: ScheduledMeeting[],
+        vmrs: VmrResource[],
+        endpoints: EndpointResource[],
+        defaultLocation = 'Default',
+    ): PexipMeetingEvent[] {
         const metaMap = readJson<Record<string, EventUiMeta>>(STORAGE_EVENT_META_KEY) ?? {};
         const liveIds = new Set(schedules.map((s) => s.id));
         let pruned = false;
@@ -559,9 +573,7 @@ export const pexipSchedulerApi = {
             }
         }
         if (pruned) writeJson(STORAGE_EVENT_META_KEY, metaMap);
-        const events = schedules.map((s) => mapScheduledToEvent(s, vmrs, endpoints, metaMap, defaultLocation));
-
-        return { events, vmrs, endpoints, systemLocations };
+        return schedules.map((s) => mapScheduledToEvent(s, vmrs, endpoints, metaMap, defaultLocation));
     },
 
     async saveSchedule(

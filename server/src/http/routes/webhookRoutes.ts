@@ -41,7 +41,12 @@ export async function tryHandleSystemEndpoint(
       sendJson(res, 401, { message: 'unauthorized' });
       return true;
     }
-    state.onRecorderEvent((await readJsonBody(req)) as unknown as RecorderEvent);
+    const body = await readJsonBody(req, 512_000, 'Sự kiện recorder quá lớn');
+    if (typeof body.type !== 'string' || !body.type.trim()) {
+      sendJson(res, 400, { message: 'Thiếu trường type hợp lệ trong sự kiện recorder' });
+      return true;
+    }
+    state.onRecorderEvent(body as unknown as RecorderEvent);
     sendJson(res, 200, { ok: true });
     return true;
   }

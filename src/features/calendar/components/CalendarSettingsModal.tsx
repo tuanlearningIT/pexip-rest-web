@@ -58,7 +58,7 @@ export const CalendarSettingsModal: FC<CalendarSettingsModalProps> = ({
                     </button>
                 </div>
 
-                <div className="p-4 flex flex-col gap-3 text-xs">
+                <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-3 text-xs">
                     <label className="flex flex-col gap-1">
                         <span className="font-semibold text-[var(--cal-text-secondary)]">
                             Múi giờ chính (Primary Timezone)
@@ -173,7 +173,7 @@ export const CalendarSettingsModal: FC<CalendarSettingsModalProps> = ({
                     </div>
                 </div>
 
-                <div className="px-4 py-3 border-t border-[var(--cal-border)] flex justify-end gap-2">
+                <div className="rmx-modal-footer justify-end gap-2">
                     <button
                         type="button"
                         onClick={onClose}

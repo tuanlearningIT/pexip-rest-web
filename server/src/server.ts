@@ -75,7 +75,7 @@ const server = http.createServer(async (req, res) => {
     // Phục vụ logo & hình nền Branding công khai (hiển thị cả trên trang Login)
     const logoMatch = path.match(/^\/api\/branding\/logo\/((?:logo|background)\.(?:png|jpg|webp|svg))$/);
     if (logoMatch && (req.method === 'GET' || req.method === 'HEAD')) {
-      serveBrandingLogo(logoMatch[1], state, res, req.method === 'HEAD');
+      serveBrandingLogo(logoMatch[1], state, res, req.method === 'HEAD', req.headers['accept-encoding']);
       return;
     }
 
@@ -121,7 +121,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    if (path === '/pexip-health' || path === '/pexip-proxy' || path.startsWith('/pexip-proxy/')) {
+    if (path === '/pexip-proxy' || path.startsWith('/pexip-proxy/')) {
       sendJson(res, 404, { message: 'Not found' });
       return;
     }
@@ -136,7 +136,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' || req.method === 'HEAD') {
-      serveStatic(path, res, req.method === 'HEAD');
+      serveStatic(path, res, req.method === 'HEAD', req.headers['accept-encoding']);
       return;
     }
     sendJson(res, 405, { message: 'Method not allowed' });
@@ -147,12 +147,26 @@ const server = http.createServer(async (req, res) => {
 
 const wsHub = createWsHub(server, auth, state);
 
-server.listen(config.port, config.host, () => {
+server.headersTimeout = 30_000;
+server.keepAliveTimeout = 65_000;
+
+const rawDevPort = Number(process.env.DEV_PORT);
+const listenPort = !isProd
+  ? Number.isFinite(rawDevPort) && rawDevPort > 0
+    ? rawDevPort
+    : 3000
+  : config.port;
+
+server.listen(listenPort, config.host, () => {
   console.log(
-    `Pexip Ops Unified Backend: http://${config.host}:${config.port}  (Pexip: ${config.pexip.host || 'chưa đặt'}, Recorder: ${config.recorder.url || 'tắt'}, auth: ${config.auth.disabled ? 'DISABLED' : 'RBAC'})`,
+    `Pexip Ops Unified Backend: http://${config.host}:${listenPort}  (Pexip: ${config.pexip.host || 'chưa đặt'}, Recorder: ${config.recorder.url || 'tắt'}, auth: ${config.auth.disabled ? 'DISABLED' : 'RBAC'})`,
   );
   state.start(wsHub.broadcast);
   scheduler.start();
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[backend] Unhandled promise rejection:', reason);
 });
 
 let shuttingDown = false;

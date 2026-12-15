@@ -44,6 +44,10 @@ console.log(
   `[recorder] Sẵn sàng — Public IP: ${config.publicIp}:${config.sipPort} | API Token: đã cấu hình (${config.apiToken.length} ký tự)`,
 );
 
+process.on('unhandledRejection', (reason) => {
+  console.error('[recorder] Unhandled promise rejection:', reason);
+});
+
 let shuttingDown = false;
 const shutdown = async () => {
   if (shuttingDown) return;

@@ -63,7 +63,7 @@ Với `TRANSCRIBE_ENGINE=auto` (mặc định) recorder tự nhận ra whisper-c
    ```
 3. `recorder/.env`: `SUMMARY_PROVIDER=ollama`, `SUMMARY_MODEL=qwen2.5:7b`.
 
-Ollama đặt trên máy khác trong LAN cũng được: `SUMMARY_API_URL=http://10.9.30.50:11434/v1`.
+Ollama đặt trên máy khác trong LAN cũng được: `SUMMARY_API_URL=http://198.51.100.50:11434/v1`.
 
 ## 3. Transcript trực tiếp
 

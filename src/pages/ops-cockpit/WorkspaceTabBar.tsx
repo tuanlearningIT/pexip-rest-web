@@ -1,5 +1,9 @@
-import { memo, type FC } from 'react';
-import { AlertTriangle, Hand, Plus, X } from 'lucide-react';
+import { memo, useCallback, useEffect, useRef, useState, type FC, type WheelEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, Hand, X } from 'lucide-react';
+import { getCurrentUiZoom } from '@/constants/layout';
+import { useOpsStore } from '@/stores';
+import { Z_INDEX } from '@/styles/zIndex';
 import type { RoomTabItem, RoomTabSummary } from '@/types/pexip';
 
 const MAX_RECOMMENDED_SSE_TABS = 4;
@@ -12,9 +16,135 @@ interface WorkspaceTabBarProps {
     closingTabIds: ReadonlySet<string>;
     liveSseCount: number;
     onSelectRoomTab: (tabId: string) => void;
-    onAddRoomTab: () => void;
     onCloseRoomTab: (tabId: string) => void;
 }
+
+interface WorkspaceTabChipProps {
+    tab: RoomTabItem;
+    index: number;
+    tabs: RoomTabItem[];
+    isActive: boolean;
+    isClosing: boolean;
+    summary?: RoomTabSummary;
+    onSelectRoomTab: (tabId: string) => void;
+    onCloseRoomTab: (tabId: string) => void;
+}
+
+function getTabDotClass(summary?: RoomTabSummary): string {
+    if (summary?.connected && summary?.sseConnected) return 'ops-dot ops-dot--sm ops-dot--connected';
+    if (summary?.connecting || (summary?.connected && !summary?.sseConnected)) {
+        return 'ops-dot ops-dot--sm ops-dot--connecting';
+    }
+    if (summary?.hasError) return 'ops-dot ops-dot--sm ops-dot--error';
+    return 'ops-dot ops-dot--sm ops-dot--disconnected';
+}
+
+function getTabLabel(tab: RoomTabItem, index: number, summary?: RoomTabSummary) {
+    const realAlias = (summary?.alias || tab.initialConferenceAlias || '').trim();
+    const displayTitle = (tab.roomLabel || realAlias || `Phòng #${index + 1}`).trim();
+    return { realAlias, displayTitle };
+}
+
+/**
+ * Mỗi tab subscribe atomic vào đúng `openRooms[tab.id]` trong Zustand để nhận badge
+ * giơ tay / đang ghi hình của phòng chạy nền mà không kéo theo re-render các tab khác.
+ */
+const WorkspaceTabChip = memo<WorkspaceTabChipProps>(function WorkspaceTabChip({
+    tab,
+    index,
+    tabs,
+    isActive,
+    isClosing,
+    summary,
+    onSelectRoomTab,
+    onCloseRoomTab,
+}) {
+    const storeRaisedHands = useOpsStore((s) => s.openRooms[tab.id]?.raisedHandsCount ?? 0);
+    const storeIsRecording = useOpsStore((s) => s.openRooms[tab.id]?.isRecording ?? false);
+    const { realAlias, displayTitle } = getTabLabel(tab, index, summary);
+    const raisedHandsCount = Math.max(summary?.raisedHandsCount ?? 0, storeRaisedHands);
+    const tabDotClass = getTabDotClass(summary);
+
+    const stateClass = isActive
+        ? 'bg-[color-mix(in_srgb,var(--accent-primary)_13%,var(--surface-panel))] text-[var(--text-accent)] z-[1]'
+        : raisedHandsCount > 0
+            ? 'bg-[var(--badge-amber-bg)] text-[var(--badge-amber-text)]'
+            : 'bg-transparent text-[var(--text-muted)] hover:bg-[var(--surface-tab-hover)] hover:text-[var(--text-primary)]';
+
+    return (
+        <div
+            data-room-tab-id={tab.id}
+            className={`group relative inline-flex items-center gap-1 h-full pl-2.5 pr-1.5 max-w-[148px] min-w-[74px] shrink-0 select-none transition-colors ${stateClass} ${
+                !isActive
+                    ? 'before:content-[""] before:absolute before:right-0 before:top-1/2 before:-translate-y-1/2 before:h-3.5 before:w-px before:bg-[var(--border-subtle)]'
+                    : ''
+            } ${isClosing ? 'opacity-50' : 'opacity-100'}`}
+        >
+            <button
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                tabIndex={isActive ? 0 : -1}
+                onClick={() => onSelectRoomTab(tab.id)}
+                onKeyDown={(e) => {
+                    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+                    const idx = tabs.findIndex((t) => t.id === tab.id);
+                    if (idx < 0 || tabs.length <= 1) return;
+                    e.preventDefault();
+                    const nextIdx =
+                        e.key === 'ArrowRight'
+                            ? (idx + 1) % tabs.length
+                            : (idx - 1 + tabs.length) % tabs.length;
+                    onSelectRoomTab(tabs[nextIdx].id);
+                }}
+                className="inline-flex items-center gap-1.5 min-w-0 flex-1 border-0 bg-transparent p-0 text-inherit cursor-pointer text-left"
+                title={`${displayTitle}${realAlias && realAlias !== displayTitle ? ` (${realAlias})` : ''}${storeIsRecording ? ' · Đang ghi hình REC' : ''}${raisedHandsCount > 0 ? ` — ${raisedHandsCount} điểm cầu đang giơ tay phát biểu` : ''}`}
+            >
+                <span aria-hidden="true" className={tabDotClass} />
+                <span className={`text-[11px] truncate ${isActive ? 'font-bold' : 'font-medium'}`}>
+                    {displayTitle}
+                </span>
+                {storeIsRecording && (
+                    <span
+                        className="ops-badge ops-badge--red px-1 py-0 text-[9px] leading-tight shrink-0"
+                        title="Phòng họp này đang ghi hình"
+                    >
+                        REC
+                    </span>
+                )}
+                {raisedHandsCount > 0 && (
+                    <span
+                        className="ops-badge ops-badge--amber ops-tabular px-1 py-0 text-[9.5px] leading-tight gap-0.5 shrink-0"
+                        title={`Có ${raisedHandsCount} điểm cầu đang giơ tay xin phát biểu`}
+                    >
+                        <Hand size={9} aria-hidden="true" /> {raisedHandsCount}
+                    </span>
+                )}
+            </button>
+            <button
+                type="button"
+                disabled={isClosing}
+                title={summary?.connected ? 'Ẩn tab (giữ phòng chạy nền)' : 'Đóng tab'}
+                aria-label={
+                    summary?.connected
+                        ? `Ẩn tab ${displayTitle} (giữ phòng chạy nền)`
+                        : `Đóng tab ${displayTitle}`
+                }
+                onClick={(e) => {
+                    e.stopPropagation();
+                    onCloseRoomTab(tab.id);
+                }}
+                className={`border-0 bg-transparent w-4 h-4 p-0 inline-flex items-center justify-center cursor-pointer shrink-0 transition-opacity hover:bg-[var(--badge-red-bg)] hover:text-[var(--badge-red-text)] ${
+                    isActive
+                        ? 'text-[var(--text-accent)] opacity-70 hover:opacity-100'
+                        : 'text-[var(--text-dim)] opacity-0 group-hover:opacity-85 hover:opacity-100'
+                }`}
+            >
+                <X size={10} aria-hidden="true" />
+            </button>
+        </div>
+    );
+});
 
 const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
     embedded = false,
@@ -24,137 +154,276 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
     closingTabIds,
     liveSseCount,
     onSelectRoomTab,
-    onAddRoomTab,
     onCloseRoomTab,
-}) => (
-    <div
-        className={
-            embedded
-                ? 'flex items-center gap-1 min-w-0 flex-wrap'
-                : 'h-[var(--worktabs-h)] pt-0.5 px-2 bg-[var(--surface-sub)] border-b border-[var(--border-default)] flex items-end gap-[3px] overflow-x-auto overflow-y-hidden shrink-0'
+}) => {
+    const stripRef = useRef<HTMLDivElement | null>(null);
+    const listBtnRef = useRef<HTMLButtonElement | null>(null);
+    const listMenuRef = useRef<HTMLDivElement | null>(null);
+    const [canScrollLeft, setCanScrollLeft] = useState(false);
+    const [canScrollRight, setCanScrollRight] = useState(false);
+    const [listOpen, setListOpen] = useState(false);
+    const [menuPos, setMenuPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
+    const [filterText, setFilterText] = useState('');
+
+    const updateScrollState = useCallback(() => {
+        const el = stripRef.current;
+        if (!el) return;
+        setCanScrollLeft(el.scrollLeft > 2);
+        setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+    }, []);
+
+    useEffect(() => {
+        updateScrollState();
+        const el = stripRef.current;
+        if (!el) return;
+        const ro = new ResizeObserver(updateScrollState);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [tabs.length, updateScrollState]);
+
+    useEffect(() => {
+        const el = stripRef.current;
+        if (!el || !activeTabId) return;
+        const activeEl = el.querySelector<HTMLElement>(`[data-room-tab-id="${CSS.escape(activeTabId)}"]`);
+        activeEl?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+    }, [activeTabId]);
+
+    useEffect(() => {
+        if (!listOpen) return;
+        const onMouseDown = (e: MouseEvent) => {
+            const target = e.target as Node | null;
+            if (
+                listMenuRef.current?.contains(target) ||
+                listBtnRef.current?.contains(target)
+            ) {
+                return;
+            }
+            setListOpen(false);
+        };
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setListOpen(false);
+        };
+        document.addEventListener('mousedown', onMouseDown);
+        window.addEventListener('keydown', onKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', onMouseDown);
+            window.removeEventListener('keydown', onKeyDown);
+        };
+    }, [listOpen]);
+
+    const handleScrollBy = (delta: number) => {
+        stripRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
+    };
+
+    const handleWheel = (e: WheelEvent<HTMLDivElement>) => {
+        const el = stripRef.current;
+        if (!el || el.scrollWidth <= el.clientWidth) return;
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            el.scrollLeft += e.deltaY;
+            updateScrollState();
         }
-        role="tablist"
-        aria-label="Các phòng họp đang mở"
-    >
-        {tabs.map((tab, idx) => {
-            const summary = summaries[tab.id];
-            const isActive = tab.id === activeTabId;
-            const isClosing = closingTabIds.has(tab.id);
-            const displayAlias =
-                summary?.alias || tab.initialConferenceAlias || `Phòng #${idx + 1}`;
-            const displayTitle =
-                tab.roomLabel && tab.roomLabel !== displayAlias
-                    ? tab.roomLabel
-                    : displayAlias;
-            const raisedHandsCount = summary?.raisedHandsCount ?? 0;
-            const tabDotClass =
-                summary?.connected && summary?.sseConnected
-                    ? 'ops-dot ops-dot--connected'
-                    : summary?.connecting || (summary?.connected && !summary?.sseConnected)
-                        ? 'ops-dot ops-dot--connecting'
-                        : summary?.hasError
-                            ? 'ops-dot ops-dot--error'
-                            : 'ops-dot ops-dot--disconnected';
+    };
 
-            const borderColorClass = isActive
-                ? 'border-[var(--border-default)]'
-                : raisedHandsCount > 0
-                    ? 'border-[var(--badge-amber-border)]'
-                    : 'border-[var(--border-subtle)]';
+    const toggleListMenu = () => {
+        if (listOpen) {
+            setListOpen(false);
+            return;
+        }
+        const rect = listBtnRef.current?.getBoundingClientRect();
+        if (rect) {
+            const zoom = getCurrentUiZoom();
+            const vw = window.innerWidth / zoom;
+            const rawLeft = rect.right / zoom - 250;
+            setMenuPos({
+                left: Math.round(Math.max(8, Math.min(rawLeft, vw - 258))),
+                top: Math.round(rect.bottom / zoom + 4),
+            });
+        }
+        setFilterText('');
+        setListOpen(true);
+    };
 
-            return (
-                <div
-                    key={tab.id}
-                    className={`ops-tab-item inline-flex items-center gap-1 pl-2 pr-1 border shrink-0 select-none ${
-                        embedded
-                            ? 'h-[var(--ctrl-sm)] max-w-[240px]'
-                            : 'h-[25px] border-t-2 -mb-px max-w-[215px]'
-                    } ${borderColorClass} ${
-                        !embedded && isActive
-                            ? 'border-t-[var(--accent-primary)] border-b-[var(--surface-panel)]'
-                            : ''
-                    } ${
-                        isActive ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'
-                    } ${isClosing ? 'opacity-50' : 'opacity-100'}${
-                        isActive ? ' ops-tab-item--active' : ''
-                    }`}
-                    style={
-                        embedded && isActive
-                            ? { boxShadow: 'inset 0 2px 0 var(--accent-primary)' }
-                            : undefined
-                    }
-                >
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={isActive}
-                        tabIndex={isActive ? 0 : -1}
-                        onClick={() => onSelectRoomTab(tab.id)}
-                        onKeyDown={(e) => {
-                            if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-                            const idx = tabs.findIndex((t) => t.id === tab.id);
-                            if (idx < 0 || tabs.length <= 1) return;
-                            e.preventDefault();
-                            const nextIdx =
-                                e.key === 'ArrowRight'
-                                    ? (idx + 1) % tabs.length
-                                    : (idx - 1 + tabs.length) % tabs.length;
-                            onSelectRoomTab(tabs[nextIdx].id);
-                        }}
-                        className="inline-flex items-center gap-1.5 min-w-0 flex-1 border-0 bg-transparent p-0 text-inherit cursor-pointer text-left"
-                        title={`${displayTitle}${displayAlias !== displayTitle ? ` (${displayAlias})` : ''}${raisedHandsCount > 0 ? ` — ${raisedHandsCount} điểm cầu đang giơ tay phát biểu` : ''}`}
-                    >
-                        <span aria-hidden="true" className={tabDotClass} />
-                        <span className="text-[11.5px] font-semibold truncate">{displayTitle}</span>
-                        {raisedHandsCount > 0 && (
-                            <span
-                                className="ops-badge ops-badge--amber ops-tabular px-1.5 py-px text-[10px] leading-tight gap-[3px] shrink-0"
-                                title={`Có ${raisedHandsCount} điểm cầu đang giơ tay xin phát biểu`}
-                            >
-                                <Hand size={10} aria-hidden="true" /> {raisedHandsCount}
-                            </span>
-                        )}
-                    </button>
-                    <button
-                        type="button"
-                        disabled={isClosing}
-                        title={summary?.connected ? 'Ẩn tab (giữ phòng chạy nền)' : 'Đóng tab'}
-                        aria-label={
-                            summary?.connected
-                                ? `Ẩn tab ${displayTitle} (giữ phòng chạy nền)`
-                                : `Đóng tab ${displayTitle}`
-                        }
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onCloseRoomTab(tab.id);
-                        }}
-                        className="border-0 bg-transparent text-[var(--text-dim)] hover:text-[var(--text-primary)] w-5 h-5 p-0 inline-flex items-center justify-center cursor-pointer shrink-0"
-                    >
-                        <X size={11} aria-hidden="true" />
-                    </button>
-                </div>
-            );
-        })}
+    const filteredTabs = filterText.trim()
+        ? tabs.filter((t, idx) => {
+              const { displayTitle, realAlias } = getTabLabel(t, idx, summaries[t.id]);
+              const q = filterText.trim().toLowerCase();
+              return displayTitle.toLowerCase().includes(q) || realAlias.toLowerCase().includes(q);
+          })
+        : tabs;
 
-        <button
-            type="button"
-            onClick={onAddRoomTab}
-            className="ops-icon-btn w-[var(--ctrl-sm)] h-[var(--ctrl-sm)] ml-0.5"
-            title="Mở thêm tab phòng mới"
-            aria-label="Mở thêm tab phòng mới"
+    const hasOverflow = canScrollLeft || canScrollRight;
+
+    return (
+        <div
+            className={
+                embedded
+                    ? 'flex items-stretch min-w-0 flex-1 h-full overflow-hidden'
+                    : 'h-[var(--worktabs-h)] px-2 bg-[var(--surface-sub)] border-b border-[var(--border-default)] flex items-stretch overflow-hidden shrink-0'
+            }
         >
-            <Plus size={13} />
-        </button>
-
-        {liveSseCount >= MAX_RECOMMENDED_SSE_TABS && (
-            <span
-                className="ops-badge ops-badge--amber ml-1"
-                title={`Đang mở ${liveSseCount} luồng SSE song song — trình duyệt giới hạn ~6 kết nối HTTP/1.1 cùng lúc`}
+            <div
+                ref={stripRef}
+                role="tablist"
+                aria-label="Các phòng họp đang mở"
+                onScroll={updateScrollState}
+                onWheel={handleWheel}
+                className="flex items-stretch flex-nowrap min-w-0 flex-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
-                <AlertTriangle size={10} /> {liveSseCount} SSE
-            </span>
-        )}
-    </div>
-);
+                {tabs.map((tab, idx) => (
+                    <WorkspaceTabChip
+                        key={tab.id}
+                        tab={tab}
+                        index={idx}
+                        tabs={tabs}
+                        isActive={tab.id === activeTabId}
+                        isClosing={closingTabIds.has(tab.id)}
+                        summary={summaries[tab.id]}
+                        onSelectRoomTab={onSelectRoomTab}
+                        onCloseRoomTab={onCloseRoomTab}
+                    />
+                ))}
+            </div>
+
+            {(hasOverflow || liveSseCount >= MAX_RECOMMENDED_SSE_TABS) && (
+                <div className="inline-flex items-center gap-0.5 pl-1 pr-0.5 ml-0.5 border-l border-[var(--border-default)] bg-[var(--surface-panel)] shadow-[-6px_0_8px_-5px_rgba(0,0,0,0.14)] shrink-0 z-[2]">
+                    {hasOverflow && (
+                        <>
+                            <button
+                                type="button"
+                                disabled={!canScrollLeft}
+                                onClick={() => handleScrollBy(-180)}
+                                className="w-5 h-6 p-0 border-0 bg-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-tab-hover)] hover:text-[var(--text-primary)] disabled:opacity-30 disabled:cursor-default inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                                title="Cuộn tab sang trái"
+                                aria-label="Cuộn tab sang trái"
+                            >
+                                <ChevronLeft size={12} />
+                            </button>
+                            <button
+                                type="button"
+                                disabled={!canScrollRight}
+                                onClick={() => handleScrollBy(180)}
+                                className="w-5 h-6 p-0 border-0 bg-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-tab-hover)] hover:text-[var(--text-primary)] disabled:opacity-30 disabled:cursor-default inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                                title="Cuộn tab sang phải"
+                                aria-label="Cuộn tab sang phải"
+                            >
+                                <ChevronRight size={12} />
+                            </button>
+                        </>
+                    )}
+
+                    {hasOverflow && tabs.length > 1 && (
+                        <button
+                            ref={listBtnRef}
+                            type="button"
+                            onClick={toggleListMenu}
+                            className={`h-6 px-1.5 border-0 text-[10.5px] font-semibold inline-flex items-center gap-0.5 cursor-pointer shrink-0 transition-colors ${
+                                listOpen
+                                    ? 'bg-[color-mix(in_srgb,var(--accent-primary)_14%,var(--surface-panel))] text-[var(--text-accent)]'
+                                    : 'bg-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-tab-hover)] hover:text-[var(--text-primary)]'
+                            }`}
+                            title={`Danh sách tất cả ${tabs.length} phòng đang mở`}
+                            aria-label={`Danh sách tất cả ${tabs.length} phòng đang mở`}
+                            aria-expanded={listOpen}
+                        >
+                            <span className="ops-tabular">{tabs.length}</span>
+                            <ChevronDown size={11} />
+                        </button>
+                    )}
+
+                    {liveSseCount >= MAX_RECOMMENDED_SSE_TABS && (
+                        <span
+                            className="ops-badge ops-badge--amber ml-0.5"
+                            title={`Đang mở ${liveSseCount} luồng SSE song song — trình duyệt giới hạn ~6 kết nối HTTP/1.1 cùng lúc`}
+                        >
+                            <AlertTriangle size={10} /> {liveSseCount} SSE
+                        </span>
+                    )}
+                </div>
+            )}
+
+            {listOpen &&
+                createPortal(
+                    <div
+                        ref={listMenuRef}
+                        className="ops-popover fixed w-[250px] flex flex-col overflow-hidden"
+                        style={{
+                            left: menuPos.left,
+                            top: menuPos.top,
+                            maxHeight: 'min(360px, 70vh)',
+                            zIndex: Z_INDEX.popover + 4,
+                        }}
+                    >
+                        <div className="p-1.5 border-b border-[var(--border-subtle)] bg-[var(--surface-sub)]">
+                            <input
+                                type="text"
+                                value={filterText}
+                                onChange={(e) => setFilterText(e.target.value)}
+                                placeholder={`Tìm trong ${tabs.length} tab đang mở...`}
+                                autoFocus
+                                className="ops-input ops-input--sm w-full h-6 text-[11px]"
+                            />
+                        </div>
+                        <div className="flex-1 min-h-0 overflow-y-auto py-1">
+                            {filteredTabs.length === 0 ? (
+                                <div className="px-3 py-3 text-center text-[11px] text-[var(--text-muted)]">
+                                    Không tìm thấy phòng phù hợp
+                                </div>
+                            ) : (
+                                filteredTabs.map((t, idx) => {
+                                    const { displayTitle, realAlias } = getTabLabel(
+                                        t,
+                                        idx,
+                                        summaries[t.id]
+                                    );
+                                    const isAct = t.id === activeTabId;
+                                    return (
+                                        <div
+                                            key={t.id}
+                                            className={`flex items-center gap-1.5 px-2 py-1 text-[11.5px] ${
+                                                isAct
+                                                    ? 'bg-[color-mix(in_srgb,var(--accent-primary)_12%,var(--surface-panel))] text-[var(--text-accent)] font-bold'
+                                                    : 'text-[var(--text-primary)] hover:bg-[var(--surface-tab-hover)]'
+                                            }`}
+                                        >
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    onSelectRoomTab(t.id);
+                                                    setListOpen(false);
+                                                }}
+                                                className="flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-inherit cursor-pointer"
+                                            >
+                                                <span className={getTabDotClass(summaries[t.id])} />
+                                                <span className="truncate">{displayTitle}</span>
+                                                {realAlias && realAlias !== displayTitle && (
+                                                    <span className="ops-mono text-[10px] text-[var(--text-muted)] truncate">
+                                                        {realAlias}
+                                                    </span>
+                                                )}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={closingTabIds.has(t.id)}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    onCloseRoomTab(t.id);
+                                                }}
+                                                className="w-4 h-4 p-0 border-0 bg-transparent text-[var(--text-dim)] hover:bg-[var(--badge-red-bg)] hover:text-[var(--badge-red-text)] inline-flex items-center justify-center cursor-pointer shrink-0"
+                                                title="Đóng tab"
+                                                aria-label={`Đóng tab ${displayTitle}`}
+                                            >
+                                                <X size={10} />
+                                            </button>
+                                        </div>
+                                    );
+                                })
+                            )}
+                        </div>
+                    </div>,
+                    document.body
+                )}
+        </div>
+    );
+};
 
 export const WorkspaceTabBar = memo(WorkspaceTabBarComponent);

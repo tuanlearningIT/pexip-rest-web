@@ -525,7 +525,7 @@ export const ScheduleMeetingModal: FC<ScheduleMeetingModalProps> = ({
                     )}
                 </div>
 
-                <div className="px-4 py-3 border-t border-[var(--cal-border)] bg-[var(--cal-surface)] flex items-center justify-between gap-2 shrink-0">
+                <div className="rmx-modal-footer justify-between gap-2">
                     <span className="text-[11px] text-[var(--cal-text-muted)]">
                         Buffer chống trùng lịch: <b>{settings.bufferMinutes} phút</b>
                     </span>
@@ -533,13 +533,13 @@ export const ScheduleMeetingModal: FC<ScheduleMeetingModalProps> = ({
                         <button
                             type="button"
                             onClick={onClose}
-                            className="h-8 px-3 border border-[var(--cal-border)] bg-transparent text-xs text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer"
+                            className="h-7 px-3 border border-[var(--cal-border)] bg-transparent text-xs text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer"
                         >
                             Hủy
                         </button>
                         <button
                             type="submit"
-                            className="h-8 px-4 bg-[var(--cal-accent-bg)] hover:bg-[var(--cal-accent-hover)] text-[var(--cal-accent-fg)] border-0 text-xs font-bold cursor-pointer"
+                            className="h-7 px-4 bg-[var(--cal-accent-bg)] hover:bg-[var(--cal-accent-hover)] text-[var(--cal-accent-fg)] border-0 text-xs font-bold cursor-pointer"
                         >
                             {initialEvent ? 'Lưu thay đổi' : 'Lưu lịch họp'}
                         </button>

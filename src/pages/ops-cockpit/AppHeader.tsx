@@ -1,11 +1,9 @@
 import { memo, useEffect, useRef, useState, type FC } from 'react';
 import {
-    Activity,
     BookUser,
     CalendarClock,
     CalendarDays,
     ChevronDown,
-    Code2,
     FileClock,
     FileText,
     Film,
@@ -15,7 +13,6 @@ import {
     LogOut,
     Moon,
     Palette,
-    PanelLeft,
     Radio,
     RotateCcw,
     Server,
@@ -79,12 +76,7 @@ function loadSavedZoom(): string {
 interface AppHeaderProps {
     theme: ThemeMode;
     onToggleTheme: () => void;
-    leftCollapsed: boolean;
-    onToggleLeft: () => void;
-    checkingHealth?: boolean;
-    onCheckHealth?: () => void;
     onOpenModule?: (key: AdminModuleKey) => void;
-    onOpenDevStudio?: () => void;
     onOpenChangePassword?: () => void;
     onOpenCalendar?: () => void;
     onJumpToConference?: (conferenceId: string) => void;
@@ -93,12 +85,7 @@ interface AppHeaderProps {
 const AppHeaderComponent: FC<AppHeaderProps> = ({
     theme,
     onToggleTheme,
-    leftCollapsed,
-    onToggleLeft,
-    checkingHealth = false,
-    onCheckHealth,
     onOpenModule,
-    onOpenDevStudio,
     onOpenChangePassword,
     onOpenCalendar,
     onJumpToConference,
@@ -130,7 +117,6 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
 
     const handleResetDisplayDefaults = () => {
         setUiZoom('100%');
-        if (leftCollapsed) onToggleLeft();
         window.dispatchEvent(new CustomEvent('ops:reset-display-defaults'));
         setOpenMenu(null);
     };
@@ -181,26 +167,8 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                 zIndex: openMenu || alertsPopoverOpen ? Z_INDEX.popover + 5 : Z_INDEX.topbar,
             }}
         >
-            {/* Bên trái: Toggle cột + Thương hiệu gọn + Menu điều khiển */}
+            {/* Bên trái: Thương hiệu gọn + Menu điều khiển */}
             <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                <button
-                    type="button"
-                    onClick={onToggleLeft}
-                    className={BRAND_ICON_BTN_CLASS}
-                    aria-label={
-                        leftCollapsed
-                            ? 'Mở cột Máy chủ Node và Phòng họp'
-                            : 'Thu gọn cột điều khiển bên trái'
-                    }
-                    title={
-                        leftCollapsed
-                            ? 'Mở cột Máy chủ Node & Phòng họp'
-                            : 'Thu gọn cột điều khiển bên trái'
-                    }
-                >
-                    <PanelLeft size={16} />
-                </button>
-
                 {branding.logoUrl ? (
                     <img
                         src={branding.logoUrl}
@@ -374,31 +342,6 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                                             <Settings size={13} /> Cài đặt lưu vết điểm cầu
                                         </button>
                                     </>
-                                )}
-                                {onCheckHealth && (
-                                    <button
-                                        type="button"
-                                        disabled={checkingHealth}
-                                        onClick={() => {
-                                            setOpenMenu(null);
-                                            onCheckHealth();
-                                        }}
-                                        className={DROP_ITEM_CLASS}
-                                    >
-                                        <Activity size={13} /> Kiểm tra kết nối TCP 443 các Node
-                                    </button>
-                                )}
-                                {onOpenDevStudio && (
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setOpenMenu(null);
-                                            onOpenDevStudio();
-                                        }}
-                                        className={DROP_ITEM_CLASS}
-                                    >
-                                        <Code2 size={13} /> Dev Studio (API &amp; SSE)
-                                    </button>
                                 )}
                             </div>
                         )}

@@ -260,12 +260,45 @@ export function mapDevice(d: PexDevice, registered: Map<string, Registration>): 
   };
 }
 
-export function mapLicense(o: Record<string, unknown> | undefined) {
-  const n = (k: string) => Number(o?.[k] ?? 0);
-  return {
-    portsTotal: n('port_total'),
-    portsUsed: n('port_count'),
-    audioTotal: n('audio_total'),
-    audioUsed: n('audio_count'),
-  };
+function pickNumericField(o: Record<string, unknown>, keys: readonly string[]): number {
+  for (const key of keys) {
+    const raw = o[key];
+    if (raw === undefined || raw === null || raw === '') continue;
+    const val = Number(raw);
+    if (Number.isFinite(val) && val >= 0) return val;
+  }
+  return 0;
+}
+
+const PORT_TOTAL_KEYS = ['port_total', 'total_ports', 'ports_total', 'video_total', 'concurrent_total'] as const;
+const PORT_USED_KEYS = ['port_count', 'used_ports', 'ports_used', 'ports_in_use', 'video_count', 'concurrent_count'] as const;
+const AUDIO_TOTAL_KEYS = ['audio_total', 'audio_ports_total'] as const;
+const AUDIO_USED_KEYS = ['audio_count', 'audio_ports_used'] as const;
+
+export function mapLicense(
+  input: Record<string, unknown> | readonly Record<string, unknown>[] | null | undefined,
+) {
+  let rows: Record<string, unknown>[] = [];
+  if (Array.isArray(input)) {
+    rows = input.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'));
+  } else if (input && typeof input === 'object') {
+    const wrapped = (input as Record<string, unknown>).objects;
+    if (Array.isArray(wrapped)) {
+      rows = wrapped.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'));
+    } else {
+      rows = [input as Record<string, unknown>];
+    }
+  }
+
+  let portsTotal = 0;
+  let portsUsed = 0;
+  let audioTotal = 0;
+  let audioUsed = 0;
+  for (const row of rows) {
+    portsTotal += pickNumericField(row, PORT_TOTAL_KEYS);
+    portsUsed += pickNumericField(row, PORT_USED_KEYS);
+    audioTotal += pickNumericField(row, AUDIO_TOTAL_KEYS);
+    audioUsed += pickNumericField(row, AUDIO_USED_KEYS);
+  }
+  return { portsTotal, portsUsed, audioTotal, audioUsed };
 }

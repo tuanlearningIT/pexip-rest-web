@@ -28,7 +28,7 @@ function makeTestConfig(overrides: Partial<Config> = {}): Config {
       allowedOrigins: [],
     },
     pexip: {
-      host: '10.9.30.11',
+      host: '198.51.100.11',
       scheme: 'https',
       name: 'Pexip Lab',
       verifyTls: false,
@@ -45,7 +45,7 @@ function makeTestConfig(overrides: Partial<Config> = {}): Config {
       pollMs: 4000,
       dialLocation: '',
       systemLocations: [],
-      fallbackNodes: ['10.9.30.13', '10.9.30.12'],
+      fallbackNodes: ['198.51.100.13', '198.51.100.12'],
       eventSinkAutoSync: false,
       eventSinkName: 'Ops_Sink',
       eventSinkUsername: '',
@@ -60,7 +60,7 @@ function makeTestConfig(overrides: Partial<Config> = {}): Config {
     recorder: {
       url: 'http://127.0.0.1:8090',
       port: 8090,
-      token: 'd6f939846eae4b958b2af2cc761ea692aaf7a33cead7382f84a30731ae54fcf5',
+      token: 'test-recorder-token-fixture-000000000000000000000000000000000000',
       maxRedials: 3,
       maxMinutes: 480,
     },
@@ -137,6 +137,18 @@ test('buildSystemConfigSummary never leaks secrets and reports port mismatch & T
   assert.ok(advisoryIds.has('port-mismatch'));
   assert.ok(advisoryIds.has('tls-verify-disabled'));
   assert.ok(advisoryIds.has('cookie-http-mode'));
+  assert.ok(!advisoryIds.has('weak-admin-password'));
+
+  const weakCfg = makeTestConfig({
+    auth: {
+      disabled: false,
+      adminInitialPassword: 'admin',
+      sessionIdleHours: 8,
+      cookieSecure: true,
+    },
+  });
+  const weakSummary = buildSystemConfigSummary(weakCfg, { backendPort: '3000' });
+  assert.ok(weakSummary.advisories.some((a) => a.id === 'weak-admin-password' && a.level === 'warning'));
 });
 
 test('resolveParticipantSelectionFlags computes unified toolbar/context-menu state for mixed multi-selection', () => {
@@ -196,31 +208,31 @@ test('resolveRightClickSelection preserves multi-selection if target is already 
 });
 
 test('resolveCalendarEventMenuFlags enables and disables calendar actions consistently by lifecycle status', () => {
-  assert.deepEqual(resolveCalendarEventMenuFlags('scheduled', '20500200'), {
+  assert.deepEqual(resolveCalendarEventMenuFlags('scheduled', '10001000'), {
     isCompleted: false,
     canOpenNow: true,
     canExtend: true,
     canOpenOpsConsole: true,
   });
-  assert.deepEqual(resolveCalendarEventMenuFlags('ready', '20500200'), {
+  assert.deepEqual(resolveCalendarEventMenuFlags('ready', '10001000'), {
     isCompleted: false,
     canOpenNow: true,
     canExtend: true,
     canOpenOpsConsole: true,
   });
-  assert.deepEqual(resolveCalendarEventMenuFlags('live', '20500200'), {
+  assert.deepEqual(resolveCalendarEventMenuFlags('live', '10001000'), {
     isCompleted: false,
     canOpenNow: false,
     canExtend: true,
     canOpenOpsConsole: true,
   });
-  assert.deepEqual(resolveCalendarEventMenuFlags('ended', '20500200'), {
+  assert.deepEqual(resolveCalendarEventMenuFlags('ended', '10001000'), {
     isCompleted: true,
     canOpenNow: false,
     canExtend: false,
     canOpenOpsConsole: true,
   });
-  assert.deepEqual(resolveCalendarEventMenuFlags('cancelled', '20500200'), {
+  assert.deepEqual(resolveCalendarEventMenuFlags('cancelled', '10001000'), {
     isCompleted: true,
     canOpenNow: false,
     canExtend: false,

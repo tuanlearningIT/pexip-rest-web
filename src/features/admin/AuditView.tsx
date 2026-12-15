@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type FC } from 'react';
+import { useCallback, useRef, useState, type FC } from 'react';
 import { Download, RefreshCw, Search, X } from 'lucide-react';
 import type { AuditEntry } from '@contracts/recording';
-import { opsApi } from '@/services';
+import { useAuditQuery, type AuditQueryParams } from '@/queries';
 import { getErrorMessage } from '@/utils/formatters';
 
 const AUDIT_TIME_FORMATTER = new Intl.DateTimeFormat('vi-VN', {
@@ -14,68 +14,51 @@ const AUDIT_TIME_FORMATTER = new Intl.DateTimeFormat('vi-VN', {
     hour12: false,
 });
 
+const EMPTY_AUDIT_ENTRIES: AuditEntry[] = [];
+
 function csvCell(val: unknown): string {
     const s = String(val ?? '');
     return `"${s.replace(/"/g, '""')}"`;
 }
 
 export const AuditView: FC = () => {
-    const [entries, setEntries] = useState<AuditEntry[]>([]);
-    const [total, setTotal] = useState(0);
-    const [truncated, setTruncated] = useState(false);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
     const [q, setQ] = useState('');
     const searchInputRef = useRef<HTMLInputElement | null>(null);
     const [userFilter, setUserFilter] = useState('');
     const [fromDate, setFromDate] = useState('');
     const [toDate, setToDate] = useState('');
+    const [appliedParams, setAppliedParams] = useState<AuditQueryParams>({ limit: 500 });
+
+    const auditQuery = useAuditQuery(appliedParams);
+    const entries = Array.isArray(auditQuery.data?.entries)
+        ? auditQuery.data.entries
+        : EMPTY_AUDIT_ENTRIES;
+    const total = typeof auditQuery.data?.total === 'number' ? auditQuery.data.total : 0;
+    const truncated = Boolean(auditQuery.data?.truncated);
+    const loading = auditQuery.isLoading || auditQuery.isFetching;
+    const error = auditQuery.error ? getErrorMessage(auditQuery.error) : null;
 
     const load = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const from = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : undefined;
-            const to = toDate ? new Date(`${toDate}T23:59:59`).getTime() : undefined;
-            const res = await opsApi.queryAudit({
-                from,
-                to,
-                user: userFilter.trim() || undefined,
-                q: q.trim() || undefined,
-                limit: 500,
-            });
-            setEntries(Array.isArray(res?.entries) ? res.entries : []);
-            setTotal(typeof res?.total === 'number' ? res.total : 0);
-            setTruncated(Boolean(res?.truncated));
-        } catch (err) {
-            setError(getErrorMessage(err));
-        } finally {
-            setLoading(false);
-        }
-    }, [fromDate, q, toDate, userFilter]);
-
-    useEffect(() => {
-        let cancelled = false;
-        void opsApi
-            .queryAudit({ limit: 500 })
-            .then((res) => {
-                if (!cancelled) {
-                    setEntries(Array.isArray(res?.entries) ? res.entries : []);
-                    setTotal(typeof res?.total === 'number' ? res.total : 0);
-                    setTruncated(Boolean(res?.truncated));
-                    setError(null);
-                }
-            })
-            .catch((err: unknown) => {
-                if (!cancelled) setError(getErrorMessage(err));
-            })
-            .finally(() => {
-                if (!cancelled) setLoading(false);
-            });
-        return () => {
-            cancelled = true;
+        const from = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : undefined;
+        const to = toDate ? new Date(`${toDate}T23:59:59`).getTime() : undefined;
+        const nextParams: AuditQueryParams = {
+            from,
+            to,
+            user: userFilter.trim() || undefined,
+            q: q.trim() || undefined,
+            limit: 500,
         };
-    }, []);
+        const same =
+            nextParams.from === appliedParams.from &&
+            nextParams.to === appliedParams.to &&
+            nextParams.user === appliedParams.user &&
+            nextParams.q === appliedParams.q;
+        if (same) {
+            await auditQuery.refetch();
+        } else {
+            setAppliedParams(nextParams);
+        }
+    }, [appliedParams, auditQuery, fromDate, q, toDate, userFilter]);
 
     const handleExportCsv = () => {
         const header = ['Thời gian', 'Người thực hiện', 'Hành động', 'Đối tượng', 'Chi tiết', 'IP'];

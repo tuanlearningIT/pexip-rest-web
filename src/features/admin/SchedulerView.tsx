@@ -16,11 +16,16 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ContextMenu } from '@/components/context-menu/ContextMenu';
 import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
 import { useContextMenu } from '@/components/context-menu/useContextMenu';
-import { opsApi } from '@/services';
+import {
+    useDeleteScheduleMutation,
+    useRunScheduleNowMutation,
+    useSchedulesQuery,
+} from '@/queries';
 import { getErrorMessage } from '@/utils/formatters';
 
 const TH_CLASS = '';
 const TD_CLASS = 'align-top';
+const EMPTY_SCHEDULES: ScheduledMeeting[] = [];
 
 const SCHEDULE_STATUS_LABELS: Record<ScheduledMeeting['status'], string> = {
     scheduled: 'Đã lên lịch',
@@ -75,9 +80,14 @@ export interface SchedulerViewProps {
 }
 
 export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar, onOpenOpsConsole }) => {
-    const [items, setItems] = useState<ScheduledMeeting[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const schedulesQuery = useSchedulesQuery();
+    const runScheduleMutation = useRunScheduleNowMutation();
+    const deleteScheduleMutation = useDeleteScheduleMutation();
+
+    const items = schedulesQuery.data ?? EMPTY_SCHEDULES;
+    const loading = schedulesQuery.isLoading || schedulesQuery.isFetching;
+    const [actionError, setActionError] = useState<string | null>(null);
+    const error = actionError ?? (schedulesQuery.error ? getErrorMessage(schedulesQuery.error) : null);
     const [searchText, setSearchText] = useState('');
     const [statusFilter, setStatusFilter] = useState<'all' | ScheduledMeeting['status']>('all');
     const [nowMs, setNowMs] = useState(() => Date.now());
@@ -90,40 +100,10 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar, onOpenOp
     } = useContextMenu<ScheduledMeeting | null>();
 
     const load = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const list = await opsApi.listSchedules();
-            setItems(Array.isArray(list) ? list : []);
-            setNowMs(Date.now());
-        } catch (err) {
-            setError(getErrorMessage(err));
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        let cancelled = false;
-        void opsApi
-            .listSchedules()
-            .then((list) => {
-                if (!cancelled) {
-                    setItems(Array.isArray(list) ? list : []);
-                    setError(null);
-                    setNowMs(Date.now());
-                }
-            })
-            .catch((err: unknown) => {
-                if (!cancelled) setError(getErrorMessage(err));
-            })
-            .finally(() => {
-                if (!cancelled) setLoading(false);
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, []);
+        setActionError(null);
+        await schedulesQuery.refetch();
+        setNowMs(Date.now());
+    }, [schedulesQuery]);
 
     useEffect(() => {
         const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
@@ -148,26 +128,27 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar, onOpenOp
 
     const handleRunNow = useCallback(
         async (s: ScheduledMeeting) => {
+            setActionError(null);
             try {
-                await opsApi.runScheduleNow(s.id);
-                await load();
+                await runScheduleMutation.mutateAsync(s.id);
+                setNowMs(Date.now());
             } catch (err) {
-                setError(getErrorMessage(err));
+                setActionError(getErrorMessage(err));
             }
         },
-        [load]
+        [runScheduleMutation]
     );
 
     const handleDelete = useCallback(
         async (s: ScheduledMeeting) => {
+            setActionError(null);
             try {
-                await opsApi.deleteSchedule(s.id);
-                await load();
+                await deleteScheduleMutation.mutateAsync(s.id);
             } catch (err) {
-                setError(getErrorMessage(err));
+                setActionError(getErrorMessage(err));
             }
         },
-        [load]
+        [deleteScheduleMutation]
     );
 
     const scheduleMenuItems = useMemo<ContextMenuEntry[]>(() => {

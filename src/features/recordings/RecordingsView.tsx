@@ -4,12 +4,20 @@ import type {
     RecordingInfo,
     RecordingSearchHit,
     RecordingSearchMode,
-    RecordingTranscript,
 } from '@contracts/recording';
 import { foldText, matchesAll, queryTerms } from '@contracts/textSearch';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useOpsAuth } from '@/context/OpsBackendContext';
-import { opsApi } from '@/services';
+import {
+    useDeleteRecordingMutation,
+    useRecordingHealthQuery,
+    useRecordingSearchQuery,
+    useRecordingsListQuery,
+    useRecordingTranscriptQuery,
+    useSummarizeRecordingMutation,
+    useTranscribeRecordingMutation,
+    useUpdateRecordingMutation,
+} from '@/queries';
 import { getErrorMessage } from '@/utils/formatters';
 import { RecordingPlayerDrawer } from './RecordingPlayerDrawer';
 import { isRecordingWorking } from './recordingFormatters';
@@ -21,32 +29,26 @@ const SEARCH_MODES: { id: RecordingSearchMode; label: string; hint: string }[] =
     { id: 'all', label: 'Tất cả', hint: 'Tìm cả tiêu đề lẫn nội dung' },
 ];
 
+const EMPTY_RECORDINGS: RecordingInfo[] = [];
+
 export const RecordingsView: FC = () => {
     const { hasPerm } = useOpsAuth();
     const canEdit = hasPerm('recordings.edit');
     const canDelete = hasPerm('recordings.delete');
 
-    const [items, setItems] = useState<RecordingInfo[]>([]);
-    const [diskFreePct, setDiskFreePct] = useState<number | null>(null);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const [actionError, setActionError] = useState<string | null>(null);
     const [search, setSearch] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [searchMode, setSearchMode] = useState<RecordingSearchMode>('title');
-    const [hits, setHits] = useState<Map<string, RecordingSearchHit> | null>(null);
-    const [searching, setSearching] = useState(false);
-    const [transcript, setTranscript] = useState<RecordingTranscript | null>(null);
     const [seek, setSeek] = useState<{ time: number; nonce: number } | null>(null);
     const [playTime, setPlayTime] = useState(0);
-    const [txBusy, setTxBusy] = useState(false);
     const [panelQuery, setPanelQuery] = useState('');
-    const [engineInfo, setEngineInfo] = useState<{ engine: string | null; summarizer: string | null } | null>(null);
     const searchInputRef = useRef<HTMLInputElement | null>(null);
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [segIndex, setSegIndex] = useState(0);
     const [editing, setEditing] = useState(false);
     const [editTitle, setEditTitle] = useState('');
     const [editDesc, setEditDesc] = useState('');
-    const [saving, setSaving] = useState(false);
     const seekNonceRef = useRef(0);
     const [pendingConfirm, setPendingConfirm] = useState<{
         title: string;
@@ -56,68 +58,40 @@ export const RecordingsView: FC = () => {
         action: () => void;
     } | null>(null);
 
-    const load = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const [list, health] = await Promise.all([
-                opsApi.listRecordings(),
-                opsApi.getRecordingHealth().catch(() => null),
-            ]);
-            setItems(Array.isArray(list) ? list : []);
-            if (health) {
-                setDiskFreePct(health.freePercent);
-                if (health.transcription) setEngineInfo(health.transcription);
-            }
-        } catch (err) {
-            setError(getErrorMessage(err));
-        } finally {
-            setLoading(false);
-        }
-    }, []);
+    const recordingsQuery = useRecordingsListQuery({
+        refetchInterval: (list) => (list?.some(isRecordingWorking) ? 4000 : false),
+    });
+    const healthQuery = useRecordingHealthQuery();
 
-    useEffect(() => {
-        let cancelled = false;
-        void Promise.all([opsApi.listRecordings(), opsApi.getRecordingHealth().catch(() => null)])
-            .then(([list, health]) => {
-                if (cancelled) return;
-                setItems(Array.isArray(list) ? list : []);
-                if (health) {
-                    setDiskFreePct(health.freePercent);
-                    if (health.transcription) setEngineInfo(health.transcription);
-                }
-                setError(null);
-            })
-            .catch((err: unknown) => {
-                if (!cancelled) setError(getErrorMessage(err));
-            })
-            .finally(() => {
-                if (!cancelled) setLoading(false);
-            });
-        return () => { cancelled = true; };
-    }, []);
+    const items = recordingsQuery.data ?? EMPTY_RECORDINGS;
+    const loading = recordingsQuery.isLoading || recordingsQuery.isFetching;
+    const diskFreePct = healthQuery.data?.freePercent ?? null;
+    const engineInfo = healthQuery.data?.transcription ?? null;
 
     const terms = useMemo(() => queryTerms(search), [search]);
 
     useEffect(() => {
-        let cancelled = false;
-        if (searchMode === 'title' || !terms.length) {
-            queueMicrotask(() => { if (!cancelled) setHits(null); });
-            return () => { cancelled = true; };
-        }
-        const t = setTimeout(() => {
-            setSearching(true);
-            opsApi
-                .searchRecordings(search.trim(), searchMode)
-                .then((r) => { if (!cancelled) setHits(new Map(r.items.map((h) => [h.recording.id, h]))); })
-                .catch((err: unknown) => { if (!cancelled) setError(getErrorMessage(err)); })
-                .finally(() => { if (!cancelled) setSearching(false); });
-        }, 350);
-        return () => {
-            cancelled = true;
-            clearTimeout(t);
-        };
-    }, [search, searchMode, terms.length]);
+        const timer = window.setTimeout(() => setDebouncedSearch(search), 350);
+        return () => window.clearTimeout(timer);
+    }, [search]);
+
+    const searchQuery = useRecordingSearchQuery(
+        debouncedSearch,
+        searchMode,
+        searchMode !== 'title' && terms.length > 0
+    );
+
+    const hits = useMemo<Map<string, RecordingSearchHit> | null>(() => {
+        if (searchMode === 'title' || !terms.length) return null;
+        const resultItems = searchQuery.data?.items;
+        if (!resultItems) return null;
+        return new Map(resultItems.map((h) => [h.recording.id, h]));
+    }, [searchMode, searchQuery.data, terms.length]);
+
+    const searching =
+        searchMode !== 'title' &&
+        terms.length > 0 &&
+        (debouncedSearch !== search || searchQuery.isFetching);
 
     const filtered = useMemo(() => {
         if (!terms.length) return items;
@@ -130,40 +104,40 @@ export const RecordingsView: FC = () => {
         return items.filter((r) => hits.has(r.id));
     }, [items, terms, searchMode, hits]);
 
-    const anyWorking = items.some(isRecordingWorking);
-    useEffect(() => {
-        if (!anyWorking) return;
-        let cancelled = false;
-        const t = setInterval(() => {
-            void opsApi.listRecordings().then((next) => { if (!cancelled) setItems(next); }).catch(() => undefined);
-        }, 4000);
-        return () => {
-            cancelled = true;
-            clearInterval(t);
-        };
-    }, [anyWorking]);
-
     const selected = useMemo(() => items.find((r) => r.id === selectedId) ?? null, [items, selectedId]);
     const selectedTranscriptState = selected?.transcript?.state;
-    const selectedTranscriptUpdatedAt = selected?.transcript?.updatedAt;
-    const selectedSummaryState = selected?.summary?.state;
+    const selectedTranscriptRevision = `${selected?.transcript?.updatedAt ?? ''}-${selected?.summary?.state ?? ''}`;
 
-    useEffect(() => {
-        let cancelled = false;
-        if (!selectedId || selectedTranscriptState !== 'done') {
-            queueMicrotask(() => { if (!cancelled) setTranscript(null); });
-            return () => { cancelled = true; };
-        }
-        opsApi
-            .getTranscript(selectedId)
-            .then((t) => { if (!cancelled) setTranscript(t); })
-            .catch(() => { if (!cancelled) setTranscript(null); });
-        return () => { cancelled = true; };
-    }, [selectedId, selectedSummaryState, selectedTranscriptState, selectedTranscriptUpdatedAt]);
+    const transcriptQuery = useRecordingTranscriptQuery(
+        selectedId,
+        selectedTranscriptState === 'done',
+        selectedTranscriptRevision
+    );
+    const transcript =
+        selectedId && selectedTranscriptState === 'done'
+            ? (transcriptQuery.data ?? null)
+            : null;
+
+    const updateMutation = useUpdateRecordingMutation();
+    const deleteMutation = useDeleteRecordingMutation();
+    const transcribeMutation = useTranscribeRecordingMutation();
+    const summarizeMutation = useSummarizeRecordingMutation();
+
+    const txBusy = transcribeMutation.isPending || summarizeMutation.isPending;
+    const saving = updateMutation.isPending;
+
+    const error =
+        actionError ??
+        (recordingsQuery.error ? getErrorMessage(recordingsQuery.error) : null) ??
+        (searchQuery.error ? getErrorMessage(searchQuery.error) : null);
+
+    const handleRefresh = useCallback(() => {
+        setActionError(null);
+        void Promise.all([recordingsQuery.refetch(), healthQuery.refetch()]);
+    }, [healthQuery, recordingsQuery]);
 
     const openRecording = (rec: RecordingInfo, at?: { segment: number; time: number }) => {
         if (rec.id !== selectedId) {
-            setTranscript(null);
             setPlayTime(0);
         }
         setSelectedId(rec.id);
@@ -185,18 +159,15 @@ export const RecordingsView: FC = () => {
     };
 
     const executeTranscriptJob = async (kind: 'transcribe' | 'summarize', target: RecordingInfo) => {
-        setTxBusy(true);
-        setError(null);
+        setActionError(null);
         try {
-            const updated =
-                kind === 'transcribe'
-                    ? await opsApi.transcribeRecording(target.id)
-                    : await opsApi.summarizeRecording(target.id);
-            setItems((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+            if (kind === 'transcribe') {
+                await transcribeMutation.mutateAsync(target.id);
+            } else {
+                await summarizeMutation.mutateAsync(target.id);
+            }
         } catch (err) {
-            setError(getErrorMessage(err));
-        } finally {
-            setTxBusy(false);
+            setActionError(getErrorMessage(err));
         }
     };
 
@@ -217,16 +188,15 @@ export const RecordingsView: FC = () => {
 
     const handleSaveMeta = async () => {
         if (!selected) return;
-        setSaving(true);
-        setError(null);
+        setActionError(null);
         try {
-            const updated = await opsApi.updateRecording(selected.id, { title: editTitle, description: editDesc });
-            setItems((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+            await updateMutation.mutateAsync({
+                id: selected.id,
+                patch: { title: editTitle, description: editDesc },
+            });
             setEditing(false);
         } catch (err) {
-            setError(getErrorMessage(err));
-        } finally {
-            setSaving(false);
+            setActionError(getErrorMessage(err));
         }
     };
 
@@ -237,14 +207,13 @@ export const RecordingsView: FC = () => {
             confirmLabel: 'Xóa vĩnh viễn',
             danger: true,
             action: () => {
-                setError(null);
-                void opsApi
-                    .deleteRecording(rec.id)
+                setActionError(null);
+                void deleteMutation
+                    .mutateAsync(rec.id)
                     .then(() => {
-                        setItems((prev) => prev.filter((r) => r.id !== rec.id));
                         if (selectedId === rec.id) setSelectedId(null);
                     })
-                    .catch((err) => setError(getErrorMessage(err)));
+                    .catch((err) => setActionError(getErrorMessage(err)));
             },
         });
     };
@@ -318,8 +287,8 @@ export const RecordingsView: FC = () => {
                             <HardDrive size={11} aria-hidden="true" /> Trống {diskFreePct}% đĩa
                         </span>
                     )}
-                    <button type="button" disabled={loading} onClick={() => void load()} className="ops-btn ops-btn--sm">
-                        <RefreshCw size={12} aria-hidden="true" /> {loading ? 'Đang tải...' : 'Làm mới'}
+                    <button type="button" disabled={loading} onClick={handleRefresh} className="ops-btn ops-btn--sm">
+                        <RefreshCw size={12} className={loading ? 'ops-spin' : undefined} aria-hidden="true" /> {loading ? 'Đang tải...' : 'Làm mới'}
                     </button>
                 </div>
             </div>
@@ -368,7 +337,7 @@ export const RecordingsView: FC = () => {
                 selectedId={selectedId}
                 searchMode={searchMode}
                 terms={terms}
-                loading={loading}
+                loading={recordingsQuery.isLoading}
                 searching={searching}
                 canEdit={canEdit}
                 canDelete={canDelete}

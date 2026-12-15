@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useOpsAuth, useOpsDirectory } from '@/context/OpsBackendContext';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { Conference, OpsParticipant } from '@contracts/cluster';
+import { useOpsAlerts, useOpsAuth, useOpsDirectory, useOpsRoomStore } from '@/context/OpsBackendContext';
+import { useSchedulesQuery } from '@/queries/useSchedulesQuery';
 import { opsApi } from '@/services/opsApi';
 import {
     extractCoreAlias,
@@ -18,9 +20,30 @@ import { getErrorMessage } from '@/utils/formatters';
 import { useCalendarEventViews } from './useCalendarEventViews';
 import { useMeetingMutations } from './useMeetingMutations';
 
+const EMPTY_WS_CONFERENCES: Conference[] = [];
+const EMPTY_WS_PARTICIPANTS: OpsParticipant[] = [];
+
 export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
     const { backendOnline } = useOpsAuth();
     const { addressEntries } = useOpsDirectory();
+    const { wsConnected } = useOpsAlerts();
+    const roomStore = useOpsRoomStore();
+    const schedulesQuery = useSchedulesQuery(backendOnline);
+
+    const subscribeWsConfs = useCallback(
+        (listener: () => void) => (backendOnline && wsConnected ? roomStore.subscribe(listener) : () => {}),
+        [backendOnline, roomStore, wsConnected]
+    );
+    const wsConferences = useSyncExternalStore(
+        subscribeWsConfs,
+        () => (backendOnline && wsConnected ? roomStore.getConferences() : EMPTY_WS_CONFERENCES),
+        () => EMPTY_WS_CONFERENCES
+    );
+    const wsParticipants = useSyncExternalStore(
+        subscribeWsConfs,
+        () => (backendOnline && wsConnected ? roomStore.getParticipants() : EMPTY_WS_PARTICIPANTS),
+        () => EMPTY_WS_PARTICIPANTS
+    );
 
     const [events, setEvents] = useState<PexipMeetingEvent[]>([]);
     const [vmrs, setVmrs] = useState<VmrResource[]>(INITIAL_VMR_RESOURCES);
@@ -37,8 +60,20 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
     const initializedEpFiltersRef = useRef(false);
     const knownVmrIdsRef = useRef<Set<string>>(new Set());
     const knownEpIdsRef = useRef<Set<string>>(new Set());
+    const metaLoadedRef = useRef(false);
+    const latestSchedulesRef = useRef(schedulesQuery.data);
+    const latestMetaRef = useRef<{
+        vmrs: VmrResource[];
+        endpoints: EndpointResource[];
+        defaultLocation: string;
+    }>({
+        vmrs: INITIAL_VMR_RESOURCES,
+        endpoints: INITIAL_ENDPOINT_RESOURCES,
+        defaultLocation: 'Default',
+    });
 
     useEffect(() => { settingsRef.current = settings; }, [settings]);
+    useEffect(() => { latestSchedulesRef.current = schedulesQuery.data; }, [schedulesQuery.data]);
     useEffect(() => {
         mountedRef.current = true;
         return () => { mountedRef.current = false; };
@@ -64,16 +99,42 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
         return () => window.clearTimeout(t);
     }, [toast]);
 
+    // Tải siêu dữ liệu VMR, điểm cầu, locations một lần theo vòng đời kết nối / danh bạ
     useEffect(() => {
         let alive = true;
+        metaLoadedRef.current = false;
         void pexipSchedulerApi
-            .loadSnapshot({ backendOnline, addressEntries, clusterRooms: [] })
+            .loadSnapshot({
+                backendOnline,
+                addressEntries,
+                clusterRooms: [],
+                schedules: schedulesQuery.data ?? [],
+            })
             .then((snap) => {
                 if (!alive) return;
-                setEvents(snap.events);
+                const defaultLocation = snap.systemLocations[0] ?? 'Default';
+                latestMetaRef.current = {
+                    vmrs: snap.vmrs,
+                    endpoints: snap.endpoints,
+                    defaultLocation,
+                };
+                metaLoadedRef.current = true;
                 setVmrs(snap.vmrs);
                 setEndpoints(snap.endpoints);
                 setSystemLocations(snap.systemLocations);
+                const freshSchedules = latestSchedulesRef.current;
+                if (freshSchedules !== undefined || !backendOnline) {
+                    setEvents(
+                        backendOnline
+                            ? pexipSchedulerApi.mapSchedulesToEvents(
+                                  freshSchedules ?? [],
+                                  snap.vmrs,
+                                  snap.endpoints,
+                                  defaultLocation
+                              )
+                            : snap.events
+                    );
+                }
 
                 const nextVmrIds = snap.vmrs.map((v) => v.id);
                 const nextEpIds = snap.endpoints.map((e) => e.id);
@@ -110,12 +171,68 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
                 if (alive) showToast('error', `Không tải được lịch họp: ${getErrorMessage(err)}`);
             });
         return () => { alive = false; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [addressEntries, backendOnline, showToast]);
 
+    // Đồng bộ tức thì danh sách lịch từ TanStack Query (không gọi lại VMR/Locations thừa)
     useEffect(() => {
-        const clockTimer = window.setInterval(() => setNowMs(Date.now()), 15_000);
-        if (!backendOnline) return () => window.clearInterval(clockTimer);
+        if (!backendOnline || !metaLoadedRef.current || schedulesQuery.data === undefined) return;
+        const { vmrs: curVmrs, endpoints: curEndpoints, defaultLocation } = latestMetaRef.current;
+        setEvents(
+            pexipSchedulerApi.mapSchedulesToEvents(
+                schedulesQuery.data,
+                curVmrs,
+                curEndpoints,
+                defaultLocation
+            )
+        );
+    }, [backendOnline, schedulesQuery.data, schedulesQuery.dataUpdatedAt]);
+
+    // Đồng bộ trạng thái VMR đang họp trực tiếp từ WebSocket /ws (0 HTTP polling khi WS sống)
+    const wsSyncedVmrs = useMemo(() => {
+        if (!backendOnline || !wsConnected) return vmrs;
+        const countByConfId = new Map<string, number>();
+        for (const p of wsParticipants) {
+            if (p.state === 'connected' && !p.isControlSession) {
+                countByConfId.set(p.conferenceId, (countByConfId.get(p.conferenceId) ?? 0) + 1);
+            }
+        }
+        const byAlias = new Map<string, Conference>();
+        for (const conf of wsConferences) {
+            for (const raw of [conf.name, conf.alias]) {
+                if (!raw) continue;
+                byAlias.set(raw.toLowerCase(), conf);
+                const core = extractCoreAlias(raw);
+                if (core) byAlias.set(core, conf);
+            }
+        }
+        return vmrs.map((v) => {
+            if (v.type === 'dynamic_pool') return v;
+            const live =
+                byAlias.get(v.alias.toLowerCase()) ??
+                byAlias.get(extractCoreAlias(v.alias));
+            const nextStatus: VmrResource['liveStatus'] = live ? 'live' : 'idle';
+            const nextCount = live ? (countByConfId.get(live.id) ?? 0) : 0;
+            if (v.liveStatus === nextStatus && v.activeParticipants === nextCount) return v;
+            return {
+                ...v,
+                liveStatus: nextStatus,
+                activeParticipants: nextCount,
+            };
+        });
+    }, [backendOnline, vmrs, wsConferences, wsConnected, wsParticipants]);
+
+    // Đồng hồ cập nhật trạng thái sự kiện (tạm dừng khi tab ẩn) + fallback polling 60s chỉ khi WS đứt
+    useEffect(() => {
+        const clockTimer = window.setInterval(() => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+            setNowMs(Date.now());
+        }, 15_000);
+        if (!backendOnline || wsConnected) {
+            return () => window.clearInterval(clockTimer);
+        }
         const roomTimer = window.setInterval(() => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
             void opsApi
                 .fetchClusterRooms()
                 .then((res) => {
@@ -146,12 +263,12 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
                     );
                 })
                 .catch(() => {});
-        }, 30_000);
+        }, 60_000);
         return () => {
             window.clearInterval(clockTimer);
             window.clearInterval(roomTimer);
         };
-    }, [backendOnline]);
+    }, [backendOnline, wsConnected]);
 
     const updateSettings = useCallback((patch: Partial<CalendarSettings>) => {
         const next = { ...settingsRef.current, ...patch };
@@ -162,7 +279,7 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
 
     const { expandedEvents, liveVmrs, visibleEvents, validateConflicts } = useCalendarEventViews({
         events,
-        vmrs,
+        vmrs: wsSyncedVmrs,
         endpoints,
         filters,
         settings,
@@ -177,7 +294,7 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
         mountedRef,
         events,
         setEvents,
-        vmrs,
+        vmrs: wsSyncedVmrs,
         endpoints,
         bufferMinutes: settings.bufferMinutes,
         validateConflicts,

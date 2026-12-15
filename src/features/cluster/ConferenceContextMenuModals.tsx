@@ -37,9 +37,9 @@ export const ConferencePropertiesModal: FC<ConferencePropertiesModalProps> = ({
                 ref={dialogRef}
                 tabIndex={-1}
                 onClick={(e) => e.stopPropagation()}
-                className="ops-panel w-[430px] max-w-[94vw] overflow-hidden outline-none"
+                className="ops-panel w-[430px] max-w-[94vw] max-h-[90vh] flex flex-col overflow-hidden outline-none"
             >
-                <div className="rmx-pane-header h-[34px] px-3">
+                <div className="rmx-pane-header h-[34px] px-3 shrink-0">
                     <span className="inline-flex items-center gap-1.5 font-bold">
                         <Info size={13} className="text-[var(--text-accent)]" />
                         Thông tin Phòng họp (Conference Properties)
@@ -54,7 +54,7 @@ export const ConferencePropertiesModal: FC<ConferencePropertiesModalProps> = ({
                     </button>
                 </div>
 
-                <div className="p-3.5 flex flex-col gap-2.5 text-xs">
+                <div className="flex-1 min-h-0 overflow-y-auto p-3.5 flex flex-col gap-2.5 text-xs">
                     <div className="grid grid-cols-[125px_1fr] gap-y-1.5 gap-x-2">
                         <span className="text-[var(--text-muted)]">Tên phòng họp:</span>
                         <strong className="text-[var(--text-primary)]">{room.name}</strong>
@@ -101,22 +101,22 @@ export const ConferencePropertiesModal: FC<ConferencePropertiesModalProps> = ({
                             {room.serviceType || 'conference'}
                         </span>
                     </div>
+                </div>
 
-                    <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
-                        <button type="button" className="ops-btn ops-btn--sm" onClick={onClose}>
-                            Đóng
-                        </button>
-                        <button
-                            type="button"
-                            className="ops-btn ops-btn--sm ops-btn--primary"
-                            onClick={() => {
-                                onOpenRoom(room);
-                                onClose();
-                            }}
-                        >
-                            Vào Bàn điều hành
-                        </button>
-                    </div>
+                <div className="rmx-modal-footer justify-end gap-2">
+                    <button type="button" className="ops-btn ops-btn--sm" onClick={onClose}>
+                        Đóng
+                    </button>
+                    <button
+                        type="button"
+                        className="ops-btn ops-btn--sm ops-btn--primary"
+                        onClick={() => {
+                            onOpenRoom(room);
+                            onClose();
+                        }}
+                    >
+                        Vào Bàn điều hành
+                    </button>
                 </div>
             </div>
         </div>,
@@ -177,9 +177,9 @@ export const ConferenceBannerModal: FC<ConferenceBannerModalProps> = ({
                 tabIndex={-1}
                 onSubmit={handleSubmit}
                 onClick={(e) => e.stopPropagation()}
-                className="ops-panel w-[440px] max-w-[94vw] overflow-hidden outline-none"
+                className="ops-panel w-[440px] max-w-[94vw] max-h-[90vh] flex flex-col overflow-hidden outline-none"
             >
-                <div className="rmx-pane-header h-[34px] px-3">
+                <div className="rmx-pane-header h-[34px] px-3 shrink-0">
                     <span className="inline-flex items-center gap-1.5 font-bold">
                         <MessageSquare size={13} className="text-[var(--text-accent)]" />
                         Tin nhắn / Banner Overlay — {room.name}
@@ -194,7 +194,7 @@ export const ConferenceBannerModal: FC<ConferenceBannerModalProps> = ({
                     </button>
                 </div>
 
-                <div className="p-3.5 flex flex-col gap-2.5 text-xs">
+                <div className="flex-1 min-h-0 overflow-y-auto p-3.5 flex flex-col gap-2.5 text-xs">
                     <textarea
                         rows={3}
                         value={text}
@@ -204,27 +204,28 @@ export const ConferenceBannerModal: FC<ConferenceBannerModalProps> = ({
                         className="w-full px-2.5 py-2 border border-[var(--border-default)] bg-[var(--surface-input)] text-[var(--text-primary)] resize-y outline-none"
                     />
                     {error && <div className="ops-error-box">{error}</div>}
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                        <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void send('')}
-                            className="ops-btn ops-btn--sm ops-btn--danger"
-                        >
-                            <Trash2 size={12} /> Xóa Banner đang hiện
+                </div>
+
+                <div className="rmx-modal-footer justify-between gap-2">
+                    <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void send('')}
+                        className="ops-btn ops-btn--sm ops-btn--danger"
+                    >
+                        <Trash2 size={12} /> Xóa Banner đang hiện
+                    </button>
+                    <div className="flex gap-2">
+                        <button type="button" className="ops-btn ops-btn--sm" onClick={onClose}>
+                            Hủy
                         </button>
-                        <div className="flex gap-2">
-                            <button type="button" className="ops-btn ops-btn--sm" onClick={onClose}>
-                                Hủy
-                            </button>
-                            <button
-                                type="submit"
-                                disabled={busy || !text.trim()}
-                                className="ops-btn ops-btn--sm ops-btn--primary"
-                            >
-                                Hiển thị lên Layout
-                            </button>
-                        </div>
+                        <button
+                            type="submit"
+                            disabled={busy || !text.trim()}
+                            className="ops-btn ops-btn--sm ops-btn--primary"
+                        >
+                            Hiển thị lên Layout
+                        </button>
                     </div>
                 </div>
             </form>

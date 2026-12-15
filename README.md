@@ -215,11 +215,11 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 | `TRUST_PROXY` / `ALLOWED_ORIGINS` | `false` / *(trống hoặc domain HTTPS)* | Bật `TRUST_PROXY=true` khi đứng sau Nginx/Reverse Proxy; điền `ALLOWED_ORIGINS` khi dùng domain riêng |
 | `AUTH_DISABLED` / `ADMIN_INITIAL_PASSWORD` | `false` / *(nên đổi)* | `false` = bật đăng nhập 4 vai trò; `ADMIN_INITIAL_PASSWORD` dùng cho tài khoản `admin` khởi tạo lần đầu |
 | `COOKIE_SECURE` / `SESSION_IDLE_HOURS` | `false` *(HTTP)* / `true` *(HTTPS)* / `8` | Đặt `true` khi chạy HTTPS; thời gian tự hết phiên nhàn rỗi (giờ) |
-| `PEXIP_HOST` / `PEXIP_SCHEME` | `10.9.30.11` / `https` | **Bắt buộc** — IP hoặc FQDN của Pexip Management Node |
+| `PEXIP_HOST` / `PEXIP_SCHEME` | `198.51.100.11` / `https` | **Bắt buộc** — IP hoặc FQDN của Pexip Management Node |
 | `PEXIP_AUTH_MODE` | `basic` *(lab)* hoặc `oauth2` *(prod)* | Nếu `basic`: điền `PEXIP_USERNAME` & `PEXIP_PASSWORD`. Nếu `oauth2`: điền `PEXIP_OAUTH2_CLIENT_ID` & `PEXIP_OAUTH2_PRIVATE_KEY` |
 | `PEXIP_VERIFY_TLS` / `PEXIP_CA_FILE` | `false` *(lab)* / `true` *(prod)* | Production nên bật `true` và trỏ `PEXIP_CA_FILE` tới chứng chỉ gốc nội bộ |
 | `PEXIP_NODE_TLS_MAX` / `PEXIP_NODE_HTTP_CLIENT` | `TLSv1.2` / `auto` | Giữ mặc định để tự xử lý lỗi TLS renegotiation của Pexip v42 trên Windows (tự chuyển qua `curl.exe` khi cần) |
-| `PEXIP_FALLBACK_NODES` | `10.9.30.13,10.9.30.12` | Danh sách IP Conferencing Node dự phòng cách nhau dấu phẩy |
+| `PEXIP_FALLBACK_NODES` | `198.51.100.13,198.51.100.12` | Danh sách IP Conferencing Node dự phòng cách nhau dấu phẩy |
 | `EVENT_SINK_AUTO_SYNC` | `false` *(hoặc `true`)* | Event Sink trên Pexip trỏ về `http://<IP-Backend>:<PORT>/api/pexip/events` |
 | `RECORDER_URL` / `RECORDER_PORT` | `auto` *(hoặc `auto-lan`)* / `8090` | `auto` trỏ `127.0.0.1:8090`; `auto-lan` tự nhận IP LAN; hoặc điền `http://<IP>:8090` nếu Recorder ở máy riêng |
 | `RECORDER_API_TOKEN` | `<chuỗi 64 hex>` | Token Bearer xác thực giữa Backend và Recorder (để trống nếu chưa dùng ghi hình) |

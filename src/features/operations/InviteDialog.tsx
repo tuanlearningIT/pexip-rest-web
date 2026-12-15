@@ -166,21 +166,21 @@ export const InviteDialog: FC<InviteDialogProps> = ({
             aria-label={`Mời điểm cầu vào phòng ${conferenceAlias}`}
         >
             <div
-                className="ops-panel w-full max-w-[740px] overflow-y-auto p-4 flex flex-col gap-3"
+                className="ops-panel w-full max-w-[740px] flex flex-col overflow-hidden"
                 style={{ maxHeight: 'calc(92vh / var(--ui-zoom, 1))' }}
                 onClick={(e) => e.stopPropagation()}
             >
-                <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                        <UserPlus size={16} className="text-[var(--text-accent)]" />
-                        <strong className="text-[14px] text-[var(--text-primary)]">
-                            Mời điểm cầu vào phòng <span className="ops-badge ops-badge--sky">{conferenceAlias}</span>
-                        </strong>
-                    </div>
-                    <button type="button" onClick={onClose} className="ops-btn ops-btn--xs" aria-label="Đóng">
+                <div className="rmx-pane-header h-[34px] px-3 shrink-0">
+                    <span className="inline-flex items-center gap-1.5 font-bold">
+                        <UserPlus size={14} className="text-[var(--text-accent)]" />
+                        Mời điểm cầu vào phòng <span className="ops-badge ops-badge--sky">{conferenceAlias}</span>
+                    </span>
+                    <button type="button" onClick={onClose} className="ops-btn ops-btn--xs ops-btn--ghost" aria-label="Đóng">
                         <X size={13} />
                     </button>
                 </div>
+
+                <div className="flex-1 min-h-0 overflow-y-auto p-3.5 flex flex-col gap-3">
 
                 <div className="ops-segmented self-start">
                     <button
@@ -368,8 +368,9 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                 )}
 
                 {error && <div className="ops-error-box">{error}</div>}
+                </div>
 
-                <div className="flex items-center justify-between gap-2.5 flex-wrap mt-1">
+                <div className="rmx-modal-footer justify-between gap-2.5 flex-wrap">
                     {backendOnline && tab !== 'registered' ? (
                         <label className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)] cursor-pointer">
                             <input

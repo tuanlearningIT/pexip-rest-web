@@ -298,7 +298,7 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
     };
 
     return (
-        <div className="fixed inset-0 z-50" onClick={onClose}>
+        <div className="fixed inset-0 z-50" data-no-window-drag="true" onClick={onClose}>
             <form
                 ref={formRef}
                 onSubmit={handleSubmit}

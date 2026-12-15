@@ -9,7 +9,7 @@ import {
     MessageSquare,
     Pause,
     PhoneOff,
-    Plus,
+    RefreshCw,
     Square,
     Unlock,
 } from 'lucide-react';
@@ -28,6 +28,8 @@ import {
 import { findConfInList } from '@/context/opsRoomSelectors';
 import { PaneRowResizer } from '@/components/PaneRowResizer';
 import { useResizablePaneHeight } from '@/hooks/useResizablePaneHeight';
+import { queryClient } from '@/queries/queryClient';
+import { queryKeys } from '@/queries/queryKeys';
 import { opsApi } from '@/services';
 import type { ClusterRoomOverview, RoomTabSummary } from '@/types/pexip';
 import { getErrorMessage } from '@/utils/formatters';
@@ -50,8 +52,6 @@ function formatStartTime(iso?: string): string {
 }
 
 interface ClusterSidebarProps {
-    collapsed: boolean;
-    onToggleCollapse: () => void;
     mgmtNode: string;
     setMgmtNode: (val: string) => void;
     username: string;
@@ -61,13 +61,11 @@ interface ClusterSidebarProps {
     activeAlias: string;
     tabSummaries?: Readonly<Record<string, RoomTabSummary>>;
     onOpenRoom: (room: ClusterRoomOverview) => void;
-    onAddTab?: () => void;
     onRoomsLoaded?: (rooms: ClusterRoomOverview[]) => void;
     onLogResponse?: (text: string) => void;
 }
 
 const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
-    collapsed,
     mgmtNode,
     setMgmtNode,
     username,
@@ -77,7 +75,6 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
     activeAlias,
     tabSummaries,
     onOpenRoom,
-    onAddTab,
     onRoomsLoaded,
     onLogResponse,
 }) => {
@@ -121,7 +118,7 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
         mgmtNode,
         username,
         password,
-        expanded: !collapsed,
+        expanded: true,
         tabSummaries,
         onRoomsLoaded,
         onLogResponse,
@@ -158,11 +155,12 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
         if (!room) {
             return [
                 {
-                    id: 'new-conf',
-                    label: 'Mở Tab Phòng họp mới (New Conference)',
-                    icon: <Plus size={13} />,
-                    disabled: !onAddTab,
-                    onSelect: () => onAddTab?.(),
+                    id: 'refresh-rooms',
+                    label: 'Làm mới danh sách phòng họp',
+                    icon: <RefreshCw size={13} />,
+                    onSelect: () => {
+                        void loadRooms();
+                    },
                 },
             ];
         }
@@ -178,16 +176,6 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                 icon: <ExternalLink size={13} />,
                 onSelect: () => onOpenRoom(room),
             },
-            ...(onAddTab
-                ? [
-                      {
-                          id: 'new-tab',
-                          label: 'Mở Tab Phòng họp mới (New Conference)',
-                          icon: <Plus size={13} />,
-                          onSelect: () => onAddTab(),
-                      } satisfies ContextMenuEntry,
-                  ]
-                : []),
             {
                 id: 'copy-alias',
                 label: 'Sao chép Alias phòng',
@@ -289,15 +277,17 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                                   .map((entry) => entry.id)
                             : [];
                     void runRoomOp(
-                        () =>
-                            opsApi.saveTemplate({
+                        async () => {
+                            await opsApi.saveTemplate({
                                 name: `Mẫu ${room.name}`,
                                 vmrAlias: room.primaryAlias,
                                 layout: DEFAULT_LAYOUT,
                                 bannerText: '',
                                 participantIds: matchedIds,
                                 record: Boolean(room.isRecording),
-                            }),
+                            });
+                            void queryClient.invalidateQueries({ queryKey: queryKeys.templates.all });
+                        },
                         `Đã lưu phòng "${room.name}" vào Bản mẫu cuộc họp`
                     );
                 },
@@ -324,17 +314,13 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
         backendOnline,
         canAdmin,
         canConsole,
-        onAddTab,
+        loadRooms,
         onOpenRoom,
         recorderEnabled,
         roomMenu,
         roomStore,
         runRoomOp,
     ]);
-
-    if (collapsed) {
-        return null;
-    }
 
     return (
         <aside className="cockpit-left" aria-label="MCUS và Danh sách Conferences">
@@ -392,26 +378,22 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
             />
 
             {/* TẦNG 2 (FLEX: 1): Danh sách Conferences */}
-            <section className="flex-1 min-h-0 flex flex-col overflow-hidden" aria-label="Conferences">
-                <div className="rmx-pane-header rmx-pane-header--wrap">
+            <section
+                data-rmx-pane="conferences"
+                data-rmx-active="true"
+                className="flex-1 min-h-0 flex flex-col overflow-hidden"
+                aria-label="Conferences"
+            >
+                <div className="rmx-pane-header">
                     <span className="whitespace-nowrap">Conferences ({activeCount})</span>
+                </div>
+                <div className="rmx-pane-toolbar flex-nowrap gap-1 py-1 px-1.5">
                     <PaneSearchInput
                         value={searchText}
                         onChange={setSearchText}
                         placeholder="Tìm phòng, alias..."
                         clearLabel="Xóa tìm kiếm phòng họp"
                     />
-                    {onAddTab && (
-                        <button
-                            type="button"
-                            onClick={onAddTab}
-                            className="ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] border-0 ml-auto"
-                            title="Mở tab phòng họp thủ công mới"
-                            aria-label="Mở tab phòng họp thủ công mới"
-                        >
-                            <Plus size={12} />
-                        </button>
-                    )}
                 </div>
                 {/* Lọc Đang họp / Tất cả */}
                 <div className="rmx-pane-toolbar flex-col items-stretch gap-0.5 p-0.5">

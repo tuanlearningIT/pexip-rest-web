@@ -16,7 +16,11 @@ import type { ContextMenuEntry } from '@/components/context-menu/contextMenuType
 import { useContextMenu } from '@/components/context-menu/useContextMenu';
 import { SmartLayoutPicker } from '@/components/SmartLayoutPicker';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
-import { opsApi } from '@/services';
+import {
+    useDeleteTemplateMutation,
+    useSaveTemplateMutation,
+    useStartTemplateMutation,
+} from '@/queries';
 import { getErrorMessage } from '@/utils/formatters';
 import {
     getCustomLayoutsVersion,
@@ -46,8 +50,16 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
     const [bannerText, setBannerText] = useState('');
     const [record, setRecord] = useState(false);
     const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+    const saveTemplateMutation = useSaveTemplateMutation();
+    const deleteTemplateMutation = useDeleteTemplateMutation();
+    const startTemplateMutation = useStartTemplateMutation();
     const [error, setError] = useState<string | null>(null);
-    const [busy, setBusy] = useState(false);
+    const [importing, setImporting] = useState(false);
+    const busy =
+        importing ||
+        saveTemplateMutation.isPending ||
+        deleteTemplateMutation.isPending ||
+        startTemplateMutation.isPending;
 
     const validAddressIds = useMemo(
         () => new Set(addressEntries.map((e) => e.id)),
@@ -112,7 +124,6 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
             setError('Nhập tên mẫu và alias phòng họp VMR.');
             return;
         }
-        setBusy(true);
         setError(null);
         try {
             const existingTpl = editingId ? templates.find((t) => t.id === editingId) : undefined;
@@ -120,7 +131,7 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
                 addressEntries.length > 0
                     ? Array.from(selectedIds).filter((id) => validAddressIds.has(id))
                     : Array.from(selectedIds);
-            await opsApi.saveTemplate({
+            await saveTemplateMutation.mutateAsync({
                 ...(editingId ? { id: editingId } : {}),
                 name: name.trim(),
                 vmrAlias: vmrAlias.trim(),
@@ -134,35 +145,30 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
             resetForm();
         } catch (err) {
             setError(getErrorMessage(err));
-        } finally {
-            setBusy(false);
         }
     };
 
-    const handleStart = useCallback(async (id: string) => {
-        setBusy(true);
-        setError(null);
-        try {
-            await opsApi.startTemplate(id);
-        } catch (err) {
-            setError(getErrorMessage(err));
-        } finally {
-            setBusy(false);
-        }
-    }, []);
+    const handleStart = useCallback(
+        async (id: string) => {
+            setError(null);
+            try {
+                await startTemplateMutation.mutateAsync(id);
+            } catch (err) {
+                setError(getErrorMessage(err));
+            }
+        },
+        [startTemplateMutation]
+    );
 
     const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
     const executeDelete = async (id: string) => {
-        setBusy(true);
         setError(null);
         try {
-            await opsApi.deleteTemplate(id);
+            await deleteTemplateMutation.mutateAsync(id);
             if (editingId === id) resetForm();
         } catch (err) {
             setError(getErrorMessage(err));
-        } finally {
-            setBusy(false);
         }
     };
 
@@ -184,7 +190,7 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
         const file = e.target.files?.[0];
         e.target.value = '';
         if (!file) return;
-        setBusy(true);
+        setImporting(true);
         setError(null);
         try {
             const raw = JSON.parse(await file.text()) as unknown;
@@ -195,7 +201,7 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
                 const rec = item as Partial<ConferenceTemplate>;
                 if (typeof rec.name !== 'string' || !rec.name.trim()) continue;
                 if (typeof rec.vmrAlias !== 'string' || !rec.vmrAlias.trim()) continue;
-                await opsApi.saveTemplate({
+                await saveTemplateMutation.mutateAsync({
                     name: rec.name.trim(),
                     vmrAlias: rec.vmrAlias.trim(),
                     layout: typeof rec.layout === 'string' && rec.layout ? rec.layout : '1:7',
@@ -213,7 +219,7 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
         } catch (err) {
             setError(`Lỗi nhập tệp JSON: ${getErrorMessage(err)}`);
         } finally {
-            setBusy(false);
+            setImporting(false);
         }
     };
 

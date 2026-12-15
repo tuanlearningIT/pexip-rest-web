@@ -381,7 +381,7 @@ export const TimeGridView: FC<TimeGridViewProps> = ({
                                         <span
                                             className={`w-7 h-7 flex items-center justify-center text-sm font-bold tabular-nums ${
                                                 todayFlag
-                                                    ? 'bg-[var(--cal-accent-bg)] text-[var(--cal-accent-fg)] cal-round'
+                                                    ? 'bg-[var(--cal-accent-bg)] text-[var(--cal-accent-fg)]'
                                                     : 'text-[var(--cal-text)]'
                                             }`}
                                         >

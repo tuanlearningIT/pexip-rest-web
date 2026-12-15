@@ -352,9 +352,11 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
             <>
                 <div
                     onContextMenu={(e) => openCtxMenu(e, { kind: 'empty' })}
-                    className="px-3 py-[18px] text-center text-[12px] text-[var(--text-muted)]"
+                    className="flex-1 min-h-0 flex items-center justify-center px-3 py-[18px] text-center text-[12px] text-[var(--text-muted)] select-none"
                 >
-                    Chưa có điểm cầu nào trong phòng họp. Bấm <b>Mời (Ctrl+I)</b>, click chuột phải hoặc kéo thả điểm cầu từ <b>Danh bạ</b> bên phải vào đây.
+                    <span>
+                        Chưa có điểm cầu nào trong phòng họp. Bấm <b>Mời (Ctrl+I)</b>, click chuột phải hoặc kéo thả điểm cầu từ <b>Danh bạ</b> bên phải vào đây.
+                    </span>
                 </div>
                 {ctxMenu && (
                     <ContextMenu

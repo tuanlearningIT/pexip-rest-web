@@ -1,6 +1,7 @@
 import {
     memo,
     useCallback,
+    useDeferredValue,
     useMemo,
     useState,
     type DragEvent,
@@ -8,8 +9,6 @@ import {
 } from 'react';
 import {
     Check,
-    ChevronsLeft,
-    ChevronsRight,
     Copy,
     FileText,
     Folder,
@@ -20,6 +19,7 @@ import {
     Pencil,
     PhoneOutgoing,
     Play,
+    Plus,
     RotateCw,
     Trash2,
     X,
@@ -30,7 +30,10 @@ import { ContextMenu } from '@/components/context-menu/ContextMenu';
 import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
 import { useContextMenu } from '@/components/context-menu/useContextMenu';
 import { PaneSearchInput } from '@/components/PaneSearchInput';
+import { useListVirtualizer } from '@/hooks/useListVirtualizer';
 import { useResizablePaneWidth } from '@/hooks/useResizablePaneWidth';
+import { queryClient } from '@/queries/queryClient';
+import { queryKeys } from '@/queries/queryKeys';
 import { opsApi } from '@/services';
 import { setActiveDialDrag } from '@/constants/dnd';
 import {
@@ -47,6 +50,15 @@ import type {
     DialTarget,
     Registration,
 } from '@contracts/cluster';
+import { AddressEntryModal, AddressGroupModal } from '@/components/AddressBookModals';
+
+function isReadOnlyAddressGroup(groupId: string): boolean {
+    return groupId === PEXIP_DEVICES_GROUP_ID;
+}
+
+function isSystemAddressGroup(groupId: string): boolean {
+    return groupId === GUEST_GROUP_ID || groupId === PEXIP_DEVICES_GROUP_ID;
+}
 
 interface AddressBookDrawerProps {
     embedded?: boolean;
@@ -60,13 +72,23 @@ interface AddressBookDrawerProps {
     dialingAliases?: readonly string[];
     disconnectedAliases?: readonly string[];
     busy: boolean;
-    onClose: () => void;
+    onClose?: () => void;
     onDialTarget: (target: DialTarget) => void;
     onCancelDialing?: (alias: string) => void;
     onStartTemplate: (templateId: string) => void;
 }
 
 type EntryRoomStatus = 'connected' | 'dialing' | 'dropped' | 'idle';
+
+type EntryModalState =
+    | { mode: 'create'; defaultGroupId?: string }
+    | { mode: 'edit'; entry: AddressEntry }
+    | null;
+
+type GroupModalState =
+    | { mode: 'create' }
+    | { mode: 'edit'; group: AddressGroup }
+    | null;
 
 const EMPTY_ALIASES: readonly string[] = [];
 const ALL_GROUPS_ID = '__all__';
@@ -78,6 +100,49 @@ const DIAL_BTN_CLASS = `${ROW_ACTION_BASE_CLASS} text-[var(--text-accent)] hover
 const REDIAL_BTN_CLASS = `${ROW_ACTION_BASE_CLASS} text-[var(--badge-amber-text)] hover:bg-[var(--badge-amber-bg)]`;
 const DIALING_BTN_CLASS = `${ROW_ACTION_BASE_CLASS} text-[var(--badge-sky-text)] disabled:opacity-100 disabled:cursor-wait`;
 const CANCEL_DIAL_BTN_CLASS = `${ROW_ACTION_BASE_CLASS} text-[var(--badge-red-text)] hover:bg-[var(--badge-red-bg)]`;
+
+function setCompactDragPreview(dataTransfer: DataTransfer, title: string, subtitle?: string) {
+    if (typeof document === 'undefined' || typeof dataTransfer.setDragImage !== 'function') return;
+    const badge = document.createElement('div');
+    badge.style.position = 'fixed';
+    badge.style.top = '-9999px';
+    badge.style.left = '-9999px';
+    badge.style.pointerEvents = 'none';
+    badge.style.display = 'inline-flex';
+    badge.style.alignItems = 'center';
+    badge.style.gap = '6px';
+    badge.style.maxWidth = '260px';
+    badge.style.padding = '4px 10px';
+    badge.style.border = '1px solid var(--border-focus)';
+    badge.style.background = 'var(--surface-panel)';
+    badge.style.color = 'var(--text-primary)';
+    badge.style.fontSize = '11px';
+    badge.style.fontWeight = '600';
+    badge.style.whiteSpace = 'nowrap';
+    badge.style.boxShadow = '0 4px 12px rgba(0, 0, 0, 0.18)';
+
+    const titleEl = document.createElement('span');
+    titleEl.textContent = title;
+    titleEl.style.overflow = 'hidden';
+    titleEl.style.textOverflow = 'ellipsis';
+    badge.appendChild(titleEl);
+
+    if (subtitle) {
+        const subEl = document.createElement('span');
+        subEl.textContent = subtitle;
+        subEl.style.color = 'var(--text-muted)';
+        subEl.style.fontSize = '10px';
+        subEl.style.fontWeight = '500';
+        subEl.style.flexShrink = '0';
+        badge.appendChild(subEl);
+    }
+
+    document.body.appendChild(badge);
+    dataTransfer.setDragImage(badge, 12, 12);
+    requestAnimationFrame(() => {
+        badge.remove();
+    });
+}
 
 function toDialTarget(entry: AddressEntry): DialTarget {
     return {
@@ -92,6 +157,7 @@ function toDialTarget(entry: AddressEntry): DialTarget {
 
 type AddressDrawerMenuTarget =
     | { kind: 'root' }
+    | { kind: 'table' }
     | { kind: 'group'; group: AddressGroup; dialableTargets: DialTarget[]; totalCount: number }
     | { kind: 'entry'; entry: AddressEntry; status: EntryRoomStatus }
     | { kind: 'template'; template: ConferenceTemplate; allJoined: boolean };
@@ -116,15 +182,16 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
     const [tab, setTab] = useState<'contacts' | 'templates'>('contacts');
     const [contactSearch, setContactSearch] = useState('');
     const [templateSearch, setTemplateSearch] = useState('');
+    const deferredContactSearch = useDeferredValue(contactSearch);
+    const deferredTemplateSearch = useDeferredValue(templateSearch);
     const [selectedGroupId, setSelectedGroupId] = useState<string>(ALL_GROUPS_ID);
-    const [showHierarchy, setShowHierarchy] = useState(true);
-    const [editingEntry, setEditingEntry] = useState<AddressEntry | null>(null);
-    const [editName, setEditName] = useState('');
-    const [editAlias, setEditAlias] = useState('');
-    const [editProtocol, setEditProtocol] = useState<AddressEntry['protocol']>('sip');
-    const [editBusy, setEditBusy] = useState(false);
+    const [entryModal, setEntryModal] = useState<EntryModalState>(null);
+    const [groupModal, setGroupModal] = useState<GroupModalState>(null);
+    const [actionBusy, setActionBusy] = useState(false);
     const [entryActionError, setEntryActionError] = useState<string | null>(null);
     const [confirmDeleteEntry, setConfirmDeleteEntry] = useState<AddressEntry | null>(null);
+    const [confirmDeleteGroup, setConfirmDeleteGroup] = useState<AddressGroup | null>(null);
+
     const {
         menu: abMenu,
         menuDomRef: abMenuRef,
@@ -141,59 +208,82 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
     const activeSearch = tab === 'contacts' ? contactSearch : templateSearch;
     const setActiveSearch = tab === 'contacts' ? setContactSearch : setTemplateSearch;
 
-    const handleStartEdit = useCallback((entry: AddressEntry) => {
+    const effectiveSelectedGroupId = useMemo(() => {
+        if (selectedGroupId === ALL_GROUPS_ID) return ALL_GROUPS_ID;
+        return addressGroups.some((g) => g.id === selectedGroupId)
+            ? selectedGroupId
+            : ALL_GROUPS_ID;
+    }, [addressGroups, selectedGroupId]);
+
+    const defaultEditableGroupId = useMemo(() => {
+        if (
+            effectiveSelectedGroupId !== ALL_GROUPS_ID &&
+            !isReadOnlyAddressGroup(effectiveSelectedGroupId)
+        ) {
+            return effectiveSelectedGroupId;
+        }
+        return GUEST_GROUP_ID;
+    }, [effectiveSelectedGroupId]);
+
+    const openCreateEntryModal = useCallback(
+        (groupId?: string) => {
+            setEntryActionError(null);
+            const targetGroupId =
+                groupId && !isReadOnlyAddressGroup(groupId) ? groupId : defaultEditableGroupId;
+            setEntryModal({ mode: 'create', defaultGroupId: targetGroupId });
+        },
+        [defaultEditableGroupId]
+    );
+
+    const openEditEntryModal = useCallback((entry: AddressEntry) => {
         setEntryActionError(null);
-        setEditingEntry(entry);
-        setEditName(entry.name);
-        setEditAlias(entry.alias);
-        setEditProtocol(entry.protocol);
+        setEntryModal({ mode: 'edit', entry });
     }, []);
 
-    const handleSaveEdit = useCallback(async () => {
-        if (!editingEntry) return;
-        const name = editName.trim();
-        const alias = editAlias.trim();
-        if (!name || !alias) {
-            setEntryActionError('Tên và Alias/IP không được để trống.');
-            return;
-        }
-        setEditBusy(true);
+    const openCreateGroupModal = useCallback(() => {
+        setEntryActionError(null);
+        setGroupModal({ mode: 'create' });
+    }, []);
+
+    const openEditGroupModal = useCallback((group: AddressGroup) => {
+        setEntryActionError(null);
+        setGroupModal({ mode: 'edit', group });
+    }, []);
+
+    const handleDeleteEntry = useCallback(async (entry: AddressEntry) => {
+        setActionBusy(true);
         setEntryActionError(null);
         try {
-            await opsApi.saveAddressEntry({
-                id: editingEntry.id,
-                groupId: editingEntry.groupId,
-                name,
-                alias,
-                protocol: editProtocol,
-                defaultRole: editingEntry.defaultRole,
-            });
-            setEditingEntry(null);
+            await opsApi.deleteAddressEntry(entry.id);
+            void queryClient.invalidateQueries({ queryKey: queryKeys.directory.all });
         } catch (err) {
-            setEntryActionError(err instanceof Error ? err.message : 'Lỗi lưu danh bạ');
+            setEntryActionError(err instanceof Error ? err.message : 'Lỗi xóa danh bạ');
         } finally {
-            setEditBusy(false);
+            setActionBusy(false);
         }
-    }, [editAlias, editName, editProtocol, editingEntry]);
+    }, []);
 
-    const handleDeleteEntry = useCallback(
-        async (entry: AddressEntry) => {
-            setEditBusy(true);
+    const handleDeleteGroup = useCallback(
+        async (group: AddressGroup) => {
+            setActionBusy(true);
             setEntryActionError(null);
             try {
-                await opsApi.deleteAddressEntry(entry.id);
-                if (editingEntry?.id === entry.id) setEditingEntry(null);
+                await opsApi.deleteAddressGroup(group.id);
+                void queryClient.invalidateQueries({ queryKey: queryKeys.directory.all });
+                if (effectiveSelectedGroupId === group.id) {
+                    setSelectedGroupId(ALL_GROUPS_ID);
+                }
             } catch (err) {
-                setEntryActionError(err instanceof Error ? err.message : 'Lỗi xóa danh bạ');
+                setEntryActionError(err instanceof Error ? err.message : 'Lỗi xóa nhóm danh bạ');
             } finally {
-                setEditBusy(false);
+                setActionBusy(false);
             }
         },
-        [editingEntry]
+        [effectiveSelectedGroupId]
     );
 
     const handleMoveEntryGroup = useCallback(async (entry: AddressEntry, nextGroupId: string) => {
-        setEditBusy(true);
+        setActionBusy(true);
         setEntryActionError(null);
         try {
             await opsApi.saveAddressEntry({
@@ -206,15 +296,16 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                 dtmf: entry.dtmf,
                 source: nextGroupId === GUEST_GROUP_ID ? 'guest' : 'local',
             });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.directory.all });
         } catch (err) {
             setEntryActionError(err instanceof Error ? err.message : 'Lỗi chuyển nhóm danh bạ');
         } finally {
-            setEditBusy(false);
+            setActionBusy(false);
         }
     }, []);
 
     const handleCopyEntryToGroup = useCallback(async (entry: AddressEntry, targetGroupId: string) => {
-        setEditBusy(true);
+        setActionBusy(true);
         setEntryActionError(null);
         try {
             await opsApi.saveAddressEntry({
@@ -226,17 +317,123 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                 dtmf: entry.dtmf,
                 source: targetGroupId === GUEST_GROUP_ID ? 'guest' : 'local',
             });
+            void queryClient.invalidateQueries({ queryKey: queryKeys.directory.all });
         } catch (err) {
             setEntryActionError(err instanceof Error ? err.message : 'Lỗi sao chép danh bạ');
         } finally {
-            setEditBusy(false);
+            setActionBusy(false);
         }
     }, []);
+
+    const groupNameMap = useMemo(
+        () => new Map(addressGroups.map((g) => [g.id, g.name])),
+        [addressGroups]
+    );
 
     const editableGroups = useMemo(
         () => addressGroups.filter((g) => g.id !== PEXIP_DEVICES_GROUP_ID),
         [addressGroups]
     );
+
+    const selectedGroup = useMemo(
+        () =>
+            effectiveSelectedGroupId === ALL_GROUPS_ID
+                ? null
+                : addressGroups.find((g) => g.id === effectiveSelectedGroupId) ?? null,
+        [addressGroups, effectiveSelectedGroupId]
+    );
+
+    const registeredSet = useMemo(
+        () => new Set(registrations.map((r) => r.alias.toLowerCase())),
+        [registrations]
+    );
+
+    const entryMap = useMemo(
+        () => new Map(addressEntries.map((e) => [e.id, e])),
+        [addressEntries]
+    );
+
+    const entryStatusById = useMemo(() => {
+        const connectedIdx = buildAliasIndex(connectedAliases);
+        const dialingIdx = buildAliasIndex(dialingAliases);
+        const droppedIdx = buildAliasIndex(disconnectedAliases);
+        const statusMap = new Map<string, EntryRoomStatus>();
+        for (const entry of addressEntries) {
+            if (matchesAliasIndex(entry.alias, connectedIdx)) {
+                statusMap.set(entry.id, 'connected');
+            } else if (matchesAliasIndex(entry.alias, dialingIdx)) {
+                statusMap.set(entry.id, 'dialing');
+            } else if (matchesAliasIndex(entry.alias, droppedIdx)) {
+                statusMap.set(entry.id, 'dropped');
+            } else {
+                statusMap.set(entry.id, 'idle');
+            }
+        }
+        return statusMap;
+    }, [addressEntries, connectedAliases, dialingAliases, disconnectedAliases]);
+
+    const filteredEntries = useMemo(() => {
+        const q = deferredContactSearch.trim().toLowerCase();
+        if (!q) return addressEntries;
+        return addressEntries.filter(
+            (e) => e.name.toLowerCase().includes(q) || e.alias.toLowerCase().includes(q)
+        );
+    }, [addressEntries, deferredContactSearch]);
+
+    const groupStats = useMemo(() => {
+        const byGroup = new Map<string, AddressEntry[]>();
+        for (const e of filteredEntries) {
+            const gid = e.groupId ?? GUEST_GROUP_ID;
+            const list = byGroup.get(gid);
+            if (list) list.push(e);
+            else byGroup.set(gid, [e]);
+        }
+
+        const stats = new Map<string, { entries: AddressEntry[]; dialableTargets: DialTarget[] }>();
+        for (const group of addressGroups) {
+            const entries = byGroup.get(group.id) ?? [];
+            const dialableTargets: DialTarget[] = [];
+            for (const entry of entries) {
+                const st = entryStatusById.get(entry.id) ?? 'idle';
+                if (st !== 'connected' && st !== 'dialing') {
+                    dialableTargets.push(toDialTarget(entry));
+                }
+            }
+            stats.set(group.id, { entries, dialableTargets });
+        }
+        return stats;
+    }, [addressGroups, entryStatusById, filteredEntries]);
+
+    const visibleEntries = useMemo(() => {
+        if (effectiveSelectedGroupId === ALL_GROUPS_ID) {
+            return filteredEntries;
+        }
+        return filteredEntries.filter((e) => (e.groupId ?? GUEST_GROUP_ID) === effectiveSelectedGroupId);
+    }, [effectiveSelectedGroupId, filteredEntries]);
+
+    const {
+        containerRef: contactsScrollRef,
+        handleScroll: handleContactsScroll,
+        visibleItems: renderedEntries,
+        topSpacerHeight: contactsTopSpacer,
+        bottomSpacerHeight: contactsBottomSpacer,
+    } = useListVirtualizer(visibleEntries, {
+        rowHeight: 23,
+        threshold: 80,
+        overscan: 10,
+        resetKey: `${effectiveSelectedGroupId}:${deferredContactSearch}`,
+    });
+
+    const visibleTemplates = useMemo(() => {
+        const q = deferredTemplateSearch.trim().toLowerCase();
+        if (!q) return templates;
+        return templates.filter(
+            (t) =>
+                t.name.toLowerCase().includes(q) ||
+                t.vmrAlias.toLowerCase().includes(q) ||
+                t.layout.toLowerCase().includes(q)
+        );
+    }, [deferredTemplateSearch, templates]);
 
     const abMenuItems = useMemo<ContextMenuEntry[]>(() => {
         if (!abMenu) return [];
@@ -251,19 +448,68 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                     icon: <FolderOpen size={13} />,
                     onSelect: () => setSelectedGroupId(ALL_GROUPS_ID),
                 },
+                { kind: 'divider', id: 'div-root-crud' },
                 {
-                    id: 'root-hide-tree',
-                    label: 'Ẩn cây thư mục Hierarchy',
-                    icon: <ChevronsLeft size={13} />,
-                    onSelect: () => setShowHierarchy(false),
+                    id: 'root-add-group',
+                    label: 'Thêm nhóm danh bạ mới',
+                    icon: <Plus size={13} />,
+                    disabled: actionBusy,
+                    onSelect: () => openCreateGroupModal(),
+                },
+                {
+                    id: 'root-add-entry',
+                    label: 'Thêm điểm cầu mới',
+                    icon: <Plus size={13} />,
+                    disabled: actionBusy,
+                    onSelect: () => openCreateEntryModal(GUEST_GROUP_ID),
+                },
+            ];
+        }
+
+        if (abMenu.target.kind === 'table') {
+            const isSelectedPexip =
+                Boolean(selectedGroup) && isReadOnlyAddressGroup(selectedGroup!.id);
+            if (isSelectedPexip) {
+                return [
+                    {
+                        kind: 'header',
+                        id: 'hdr-tbl-ro',
+                        label: `${selectedGroup!.name} (đồng bộ từ Pexip · chỉ đọc)`,
+                    },
+                ];
+            }
+            const activeLabel = selectedGroup ? selectedGroup.name : 'Tất cả Danh bạ (Main)';
+            return [
+                { kind: 'header', id: 'hdr-tbl', label: activeLabel },
+                {
+                    id: 'tbl-add-entry',
+                    label: selectedGroup
+                        ? `Thêm điểm cầu vào "${selectedGroup.name}"`
+                        : 'Thêm điểm cầu mới',
+                    icon: <Plus size={13} />,
+                    disabled: actionBusy,
+                    onSelect: () => openCreateEntryModal(selectedGroup?.id),
+                },
+                {
+                    id: 'tbl-add-group',
+                    label: 'Thêm nhóm danh bạ mới',
+                    icon: <Plus size={13} />,
+                    disabled: actionBusy,
+                    onSelect: () => openCreateGroupModal(),
                 },
             ];
         }
 
         if (abMenu.target.kind === 'group') {
             const { group, dialableTargets, totalCount } = abMenu.target;
-            return [
-                { kind: 'header', id: 'hdr-grp', label: `${group.name} (${totalCount})` },
+            const isReadOnlyGrp = isReadOnlyAddressGroup(group.id);
+            const isSystemGrp = isSystemAddressGroup(group.id);
+            const baseItems: ContextMenuEntry[] = [
+                {
+                    kind: 'header',
+                    id: 'hdr-grp',
+                    label: `${group.name} (${totalCount})`,
+                },
                 {
                     id: 'dial-group',
                     label: `Mời cả Nhóm vào phòng (${dialableTargets.length})`,
@@ -272,8 +518,8 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                     tooltip: !activeConferenceAlias
                         ? 'Chọn và kết nối 1 cuộc họp đang chạy trước'
                         : dialableTargets.length === 0
-                          ? 'Không có điểm cầu nào cần gọi thêm trong nhóm này'
-                          : undefined,
+                            ? 'Không có điểm cầu nào cần gọi thêm trong nhóm này'
+                            : undefined,
                     onSelect: () => {
                         for (const target of dialableTargets) onDialTarget(target);
                     },
@@ -283,6 +529,39 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                     label: 'Xem danh sách trong Nhóm',
                     icon: <FolderOpen size={13} />,
                     onSelect: () => setSelectedGroupId(group.id),
+                },
+            ];
+
+            if (isReadOnlyGrp) {
+                return baseItems;
+            }
+
+            return [
+                ...baseItems,
+                { kind: 'divider', id: 'div-grp-crud' },
+                {
+                    id: 'grp-add-entry',
+                    label: 'Thêm điểm cầu vào nhóm này',
+                    icon: <Plus size={13} />,
+                    disabled: actionBusy,
+                    onSelect: () => openCreateEntryModal(group.id),
+                },
+                {
+                    id: 'grp-edit',
+                    label: 'Sửa tên nhóm',
+                    icon: <Pencil size={13} />,
+                    disabled: actionBusy || isSystemGrp,
+                    tooltip: isSystemGrp ? 'Nhóm hệ thống mặc định không thể chỉnh sửa' : undefined,
+                    onSelect: () => openEditGroupModal(group),
+                },
+                {
+                    id: 'grp-delete',
+                    label: 'Xóa nhóm',
+                    icon: <Trash2 size={13} />,
+                    danger: true,
+                    disabled: actionBusy || isSystemGrp,
+                    tooltip: isSystemGrp ? 'Nhóm hệ thống mặc định không thể xóa' : undefined,
+                    onSelect: () => setConfirmDeleteGroup(group),
                 },
             ];
         }
@@ -333,20 +612,20 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                 tooltip: !activeConferenceAlias
                     ? 'Chỉ sáng khi đang chọn & kết nối 1 cuộc họp đang chạy'
                     : isConnected
-                      ? 'Điểm cầu đã có mặt trong phòng'
-                      : undefined,
+                        ? 'Điểm cầu đã có mặt trong phòng'
+                        : undefined,
                 onSelect: () => onDialTarget(toDialTarget(entry)),
             },
             ...(isDialing && onCancelDialing
                 ? [
-                      {
-                          id: 'cancel-dial-entry',
-                          label: 'Hủy cuộc gọi đang quay số',
-                          icon: <X size={13} />,
-                          danger: true,
-                          onSelect: () => onCancelDialing(entry.alias),
-                      } satisfies ContextMenuEntry,
-                  ]
+                    {
+                        id: 'cancel-dial-entry',
+                        label: 'Hủy cuộc gọi đang quay số',
+                        icon: <X size={13} />,
+                        danger: true,
+                        onSelect: () => onCancelDialing(entry.alias),
+                    } satisfies ContextMenuEntry,
+                ]
                 : []),
             {
                 id: 'copy-entry-alias',
@@ -355,11 +634,22 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                 onSelect: () => void navigator.clipboard?.writeText(entry.alias),
             },
             { kind: 'divider', id: 'div-ab-edit' },
+            ...(!isReadOnlyPexip
+                ? [
+                    {
+                        id: 'add-new-entry-ctx',
+                        label: 'Thêm điểm cầu mới',
+                        icon: <Plus size={13} />,
+                        disabled: actionBusy,
+                        onSelect: () => openCreateEntryModal(entry.groupId ?? undefined),
+                    } satisfies ContextMenuEntry,
+                ]
+                : []),
             {
                 id: 'dup-entry',
                 label: 'Sao chép sang Danh bạ nội bộ (Copy)',
                 icon: <Copy size={13} />,
-                disabled: editBusy,
+                disabled: actionBusy,
                 onSelect: () =>
                     void handleCopyEntryToGroup(
                         entry,
@@ -372,7 +662,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                 id: 'move-entry',
                 label: 'Chuyển sang Nhóm khác (Move)',
                 icon: <FolderInput size={13} />,
-                disabled: isReadOnlyPexip || editBusy || moveGroupChildren.length === 0,
+                disabled: isReadOnlyPexip || actionBusy || moveGroupChildren.length === 0,
                 tooltip: isReadOnlyPexip ? 'Danh bạ đồng bộ từ Pexip (chỉ đọc)' : undefined,
                 children: moveGroupChildren.length > 0 ? moveGroupChildren : undefined,
             },
@@ -380,105 +670,39 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                 id: 'modify-entry',
                 label: 'Chỉnh sửa (Modify)',
                 icon: <Pencil size={13} />,
-                disabled: isReadOnlyPexip || editBusy,
+                disabled: isReadOnlyPexip || actionBusy,
                 tooltip: isReadOnlyPexip ? 'Danh bạ đồng bộ từ Pexip (chỉ đọc)' : undefined,
-                onSelect: () => handleStartEdit(entry),
+                onSelect: () => openEditEntryModal(entry),
             },
             {
                 id: 'delete-entry',
                 label: 'Xóa mục Danh bạ (Delete)',
                 icon: <Trash2 size={13} />,
                 danger: true,
-                disabled: isReadOnlyPexip || editBusy,
+                disabled: isReadOnlyPexip || actionBusy,
                 tooltip: isReadOnlyPexip ? 'Danh bạ đồng bộ từ Pexip (chỉ đọc)' : undefined,
                 onSelect: () => setConfirmDeleteEntry(entry),
             },
         ];
     }, [
         abMenu,
+        actionBusy,
         activeConferenceAlias,
         addressEntries.length,
         busy,
         canControl,
-        editBusy,
         editableGroups,
         handleCopyEntryToGroup,
         handleMoveEntryGroup,
-        handleStartEdit,
         onCancelDialing,
         onDialTarget,
         onStartTemplate,
+        openCreateEntryModal,
+        openCreateGroupModal,
+        openEditEntryModal,
+        openEditGroupModal,
+        selectedGroup,
     ]);
-
-    const registeredSet = useMemo(
-        () => new Set(registrations.map((r) => r.alias.toLowerCase())),
-        [registrations]
-    );
-
-    const entryMap = useMemo(
-        () => new Map(addressEntries.map((e) => [e.id, e])),
-        [addressEntries]
-    );
-
-    const groupNameMap = useMemo(
-        () => new Map(addressGroups.map((g) => [g.id, g.name])),
-        [addressGroups]
-    );
-
-    const entryStatusById = useMemo(() => {
-        const connectedIdx = buildAliasIndex(connectedAliases);
-        const dialingIdx = buildAliasIndex(dialingAliases);
-        const droppedIdx = buildAliasIndex(disconnectedAliases);
-        const statusMap = new Map<string, EntryRoomStatus>();
-        for (const entry of addressEntries) {
-            if (matchesAliasIndex(entry.alias, connectedIdx)) {
-                statusMap.set(entry.id, 'connected');
-            } else if (matchesAliasIndex(entry.alias, dialingIdx)) {
-                statusMap.set(entry.id, 'dialing');
-            } else if (matchesAliasIndex(entry.alias, droppedIdx)) {
-                statusMap.set(entry.id, 'dropped');
-            } else {
-                statusMap.set(entry.id, 'idle');
-            }
-        }
-        return statusMap;
-    }, [addressEntries, connectedAliases, dialingAliases, disconnectedAliases]);
-
-    const groupedEntries = useMemo(() => {
-        const q = contactSearch.trim().toLowerCase();
-        const byGroup = new Map<string, AddressEntry[]>();
-        for (const e of addressEntries) {
-            if (q && !e.name.toLowerCase().includes(q) && !e.alias.toLowerCase().includes(q)) {
-                continue;
-            }
-            const gid = e.groupId ?? GUEST_GROUP_ID;
-            const list = byGroup.get(gid);
-            if (list) list.push(e);
-            else byGroup.set(gid, [e]);
-        }
-        return addressGroups.map((g) => ({
-            group: g,
-            entries: byGroup.get(g.id) ?? [],
-        }));
-    }, [addressEntries, addressGroups, contactSearch]);
-
-    const visibleEntries = useMemo(() => {
-        if (selectedGroupId === ALL_GROUPS_ID) {
-            return groupedEntries.flatMap((g) => g.entries);
-        }
-        return groupedEntries.find((g) => g.group.id === selectedGroupId)?.entries ?? [];
-    }, [groupedEntries, selectedGroupId]);
-
-    const visibleTemplates = useMemo(() => {
-        const q = templateSearch.trim().toLowerCase();
-        if (!q) return templates;
-        return templates.filter(
-            (t) =>
-                t.name.toLowerCase().includes(q) ||
-                t.vmrAlias.toLowerCase().includes(q) ||
-                t.layout.toLowerCase().includes(q)
-        );
-    }, [templateSearch, templates]);
 
     const handleDragStart = useCallback(
         (e: DragEvent<HTMLElement>, payload: DialTarget) => {
@@ -486,6 +710,13 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
             e.dataTransfer.setData(DIAL_DRAG_MIME, JSON.stringify(payload));
             e.dataTransfer.setData('text/plain', payload.displayName || payload.alias);
             e.dataTransfer.effectAllowed = 'copy';
+            setCompactDragPreview(
+                e.dataTransfer,
+                payload.displayName || payload.alias,
+                payload.displayName && payload.displayName !== payload.alias
+                    ? payload.alias
+                    : undefined
+            );
         },
         []
     );
@@ -497,36 +728,17 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
             e.dataTransfer.setData(DIAL_DRAG_MIME, JSON.stringify(groupPayload));
             e.dataTransfer.setData('text/plain', groupName);
             e.dataTransfer.effectAllowed = 'copy';
+            setCompactDragPreview(e.dataTransfer, groupName, `${targets.length} điểm cầu`);
         },
         []
     );
 
     const topControls = (
         <div className="shrink-0 flex flex-col">
-            <div className="rmx-pane-header rmx-pane-header--wrap">
+            <div className="rmx-pane-header">
                 <span className="whitespace-nowrap">Danh bạ &amp; Mẫu họp</span>
-                <PaneSearchInput
-                    value={activeSearch}
-                    onChange={setActiveSearch}
-                    placeholder={tab === 'contacts' ? 'Tìm danh bạ...' : 'Tìm mẫu họp...'}
-                    clearLabel="Xóa từ khóa tìm kiếm"
-                />
-                <div className="inline-flex items-center gap-0.5 ml-auto">
-                    {tab === 'contacts' && (
-                        <button
-                            type="button"
-                            onClick={() => setShowHierarchy((v) => !v)}
-                            className={`ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] border-0 ${
-                                showHierarchy ? 'ops-icon-btn--active' : ''
-                            }`}
-                            title={showHierarchy ? 'Ẩn cây thư mục Hierarchy' : 'Hiện cây thư mục Hierarchy'}
-                            aria-label={showHierarchy ? 'Ẩn cây thư mục Hierarchy' : 'Hiện cây thư mục Hierarchy'}
-                            aria-expanded={showHierarchy}
-                        >
-                            {showHierarchy ? <ChevronsLeft size={12} /> : <ChevronsRight size={12} />}
-                        </button>
-                    )}
-                    {!embedded && (
+                {!embedded && (
+                    <div className="inline-flex items-center gap-0.5 ml-auto">
                         <button
                             type="button"
                             onClick={onClose}
@@ -536,8 +748,16 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                         >
                             <X size={12} />
                         </button>
-                    )}
-                </div>
+                    </div>
+                )}
+            </div>
+            <div className="rmx-pane-toolbar flex-nowrap gap-1 py-1 px-1.5">
+                <PaneSearchInput
+                    value={activeSearch}
+                    onChange={setActiveSearch}
+                    placeholder={tab === 'contacts' ? 'Tìm danh bạ...' : 'Tìm mẫu họp...'}
+                    clearLabel="Xóa từ khóa tìm kiếm"
+                />
             </div>
 
             <div className="p-0.5 bg-[var(--surface-sub)] border-b border-[var(--border-subtle)]">
@@ -545,18 +765,16 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                     <button
                         type="button"
                         onClick={() => setTab('contacts')}
-                        className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1.5 py-[2px] truncate${
-                            tab === 'contacts' ? ' ops-segmented__btn--active' : ''
-                        }`}
+                        className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1.5 py-[2px] truncate${tab === 'contacts' ? ' ops-segmented__btn--active' : ''
+                            }`}
                     >
                         Danh bạ ({addressEntries.length})
                     </button>
                     <button
                         type="button"
                         onClick={() => setTab('templates')}
-                        className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1.5 py-[2px] truncate${
-                            tab === 'templates' ? ' ops-segmented__btn--active' : ''
-                        }`}
+                        className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1.5 py-[2px] truncate${tab === 'templates' ? ' ops-segmented__btn--active' : ''
+                            }`}
                     >
                         Mẫu họp ({templates.length})
                     </button>
@@ -564,189 +782,167 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
             </div>
 
             {tab === 'contacts' && entryActionError && (
-                <div className="px-1.5 py-1 text-[11px] text-[var(--status-danger)] bg-[var(--surface-panel)] border-b border-[var(--border-subtle)]">
-                    {entryActionError}
-                </div>
-            )}
-
-            {tab === 'contacts' && editingEntry && (
-                <div className="p-1.5 border border-[var(--border-subtle)] bg-[var(--surface-panel)] flex flex-col gap-1 min-w-0">
-                    <div className="flex justify-between items-center text-[11px] font-semibold">
-                        <span>Sửa danh bạ</span>
-                        <button
-                            type="button"
-                            className="ops-icon-btn w-[18px] h-[18px] border-0"
-                            onClick={() => setEditingEntry(null)}
-                            title="Đóng"
-                        >
-                            <X size={11} />
-                        </button>
-                    </div>
-                    <input
-                        className="ops-input w-full min-w-0 h-6 text-[11px] px-1.5"
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                        placeholder="Tên hiển thị"
-                        disabled={editBusy}
-                    />
-                    <div className="flex gap-1 min-w-0">
-                        <input
-                            className="ops-input ops-mono flex-1 w-0 min-w-0 h-6 text-[11px] px-1.5"
-                            value={editAlias}
-                            onChange={(e) => setEditAlias(e.target.value)}
-                            placeholder="Alias / IP"
-                            disabled={editBusy}
-                        />
-                        <select
-                            className="ops-input w-[68px] shrink-0 h-6 text-[11px] px-1"
-                            value={editProtocol}
-                            onChange={(e) => setEditProtocol(e.target.value as AddressEntry['protocol'])}
-                            disabled={editBusy}
-                        >
-                            <option value="sip">SIP</option>
-                            <option value="h323">H323</option>
-                            <option value="webrtc">WEBRTC</option>
-                            <option value="rtmp">RTMP</option>
-                            <option value="mssip">MSSIP</option>
-                            <option value="auto">AUTO</option>
-                        </select>
-                    </div>
-                    <div className="flex justify-end gap-1">
-                        <button
-                            type="button"
-                            className="ops-btn ops-btn--xs ops-btn--ghost"
-                            onClick={() => setEditingEntry(null)}
-                            disabled={editBusy}
-                        >
-                            Hủy
-                        </button>
-                        <button
-                            type="button"
-                            className="ops-btn ops-btn--xs ops-btn--primary"
-                            onClick={() => void handleSaveEdit()}
-                            disabled={editBusy}
-                        >
-                            {editBusy ? 'Đang lưu...' : 'Lưu'}
-                        </button>
-                    </div>
+                <div className="px-2 py-1 text-[11px] text-[var(--status-danger)] bg-[var(--badge-red-bg)] border-b border-[var(--badge-red-border)] flex items-center justify-between gap-1">
+                    <span className="truncate">{entryActionError}</span>
+                    <button
+                        type="button"
+                        className="ops-icon-btn w-[16px] h-[16px] border-0 p-0 shrink-0"
+                        onClick={() => setEntryActionError(null)}
+                        aria-label="Đóng thông báo lỗi"
+                    >
+                        <X size={10} />
+                    </button>
                 </div>
             )}
         </div>
     );
 
+    const activeGroupTitle = selectedGroup ? selectedGroup.name : 'Main';
+
     const contactsView = (
         <div className="flex flex-1 min-h-0 overflow-hidden bg-[var(--table-body-bg)]">
-            {showHierarchy && (
-                <>
-                    <aside
-                        ref={hierarchyRef}
-                        style={{ width: hierarchyWidth }}
-                        className="shrink-0 border-r border-[var(--border-subtle)] bg-[var(--surface-panel)] flex flex-col overflow-hidden"
-                        aria-label="Cây thư mục danh bạ"
-                    >
-                    <div className="h-[20px] px-1.5 flex items-center justify-between border-b border-[var(--table-head-border)] bg-[var(--surface-sub)] text-[10.5px] font-bold text-[var(--text-primary)] shrink-0">
-                        <span className="truncate">Hierarchy</span>
-                    </div>
-                    <div className="flex-1 min-h-0 overflow-y-auto py-0.5 text-[11px]">
-                        <button
-                            type="button"
-                            onClick={() => setSelectedGroupId(ALL_GROUPS_ID)}
-                            onContextMenu={(e) => openAbMenu(e, { kind: 'root' })}
-                            className={`w-full flex items-center gap-1 px-1.5 py-[3px] border-0 text-left cursor-pointer ${
-                                selectedGroupId === ALL_GROUPS_ID
-                                    ? 'bg-[var(--table-row-selected)] text-[var(--table-body-fg)] font-semibold'
-                                    : 'bg-transparent text-[var(--text-primary)] hover:bg-[var(--table-row-hover)]'
-                            }`}
-                        >
-                            {selectedGroupId === ALL_GROUPS_ID ? (
-                                <FolderOpen size={11} className="shrink-0 text-[var(--text-accent)]" />
-                            ) : (
-                                <Folder size={11} className="shrink-0 text-[var(--text-muted)]" />
-                            )}
-                            <span className="truncate flex-1">Main</span>
-                            <span className="ops-tabular text-[10px] text-[var(--text-muted)]">
-                                {addressEntries.length}
-                            </span>
-                        </button>
-
-                        {groupedEntries.map(({ group, entries }) => {
-                            const isSelected = selectedGroupId === group.id;
-                            const dialableTargets: DialTarget[] = entries
-                                .filter((entry) => {
-                                    const st = entryStatusById.get(entry.id) ?? 'idle';
-                                    return st !== 'connected' && st !== 'dialing';
-                                })
-                                .map(toDialTarget);
-                            const canDragGroup =
-                                !busy &&
-                                canControl &&
-                                Boolean(activeConferenceAlias) &&
-                                dialableTargets.length > 0;
-                            return (
-                                <button
-                                    key={group.id}
-                                    type="button"
-                                    draggable={canDragGroup}
-                                    onDragStart={
-                                        canDragGroup
-                                            ? (e) => handleGroupDragStart(e, group.name, dialableTargets)
-                                            : undefined
-                                    }
-                                    onDragEnd={() => setActiveDialDrag(null)}
-                                    onClick={() => setSelectedGroupId(group.id)}
-                                    onContextMenu={(e) =>
-                                        openAbMenu(e, {
-                                            kind: 'group',
-                                            group,
-                                            dialableTargets,
-                                            totalCount: entries.length,
-                                        })
-                                    }
-                                    className={`w-full flex items-center gap-1 pl-3 pr-1.5 py-[3px] border-0 text-left ${
-                                        canDragGroup ? 'cursor-grab' : 'cursor-pointer'
-                                    } ${
-                                        isSelected
-                                            ? 'bg-[var(--table-row-selected)] text-[var(--table-body-fg)] font-semibold'
-                                            : 'bg-transparent text-[var(--text-primary)] hover:bg-[var(--table-row-hover)]'
-                                    }`}
-                                    title={
-                                        canDragGroup
-                                            ? `${group.name} (${entries.length}) · Kéo thả vào phòng để mời ${dialableTargets.length} điểm cầu`
-                                            : `${group.name} (${entries.length})`
-                                    }
-                                >
-                                    {isSelected ? (
-                                        <FolderOpen size={11} className="shrink-0 text-[var(--text-accent)]" />
-                                    ) : (
-                                        <Folder size={11} className="shrink-0 text-[var(--text-muted)]" />
-                                    )}
-                                    <span className="truncate flex-1">{group.name}</span>
-                                    <span className="ops-tabular text-[10px] text-[var(--text-muted)]">
-                                        {entries.length}
-                                    </span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                </aside>
+            <aside
+                ref={hierarchyRef}
+                style={{ width: hierarchyWidth }}
+                className="shrink-0 border-r border-[var(--border-subtle)] bg-[var(--surface-panel)] flex flex-col overflow-hidden"
+                aria-label="Cây thư mục danh bạ"
+            >
+                <div className="h-[22px] px-1.5 flex items-center justify-between gap-1 border-b border-[var(--table-head-border)] bg-[var(--surface-sub)] text-[10.5px] font-bold text-[var(--text-primary)] shrink-0">
+                    <span className="truncate">Hierarchy</span>
+                </div>
                 <div
-                    role="separator"
-                    aria-orientation="vertical"
-                    aria-label="Kéo để thay đổi độ rộng cây thư mục Hierarchy"
-                    title="Kéo để đổi độ rộng Hierarchy (Nhấp đúp để đặt lại)"
-                    className="cockpit-resizer bg-[var(--surface-sub)] border-r border-[var(--border-subtle)]"
-                    onPointerDown={startResizeHierarchy}
-                    onDoubleClick={resetHierarchyWidth}
-                />
-                </>
-            )}
-
-            <div className="rmx-grid-wrap flex-1 min-w-0 min-h-0">
-                {visibleEntries.length === 0 ? (
-                    <div className="p-3 text-center text-[11px] text-[var(--text-muted)]">
-                        Không có mục nào.
+                    role="tree"
+                    className="flex-1 min-h-0 overflow-y-auto py-0.5 text-[11px]"
+                    onContextMenu={(e) => {
+                        if (e.target === e.currentTarget) {
+                            openAbMenu(e, { kind: 'root' });
+                        }
+                    }}
+                >
+                    <div
+                        role="treeitem"
+                        aria-selected={effectiveSelectedGroupId === ALL_GROUPS_ID}
+                        onClick={() => setSelectedGroupId(ALL_GROUPS_ID)}
+                        onContextMenu={(e) => openAbMenu(e, { kind: 'root' })}
+                        className={`w-full flex items-center gap-1 px-1.5 py-[3px] text-left cursor-pointer select-none ${effectiveSelectedGroupId === ALL_GROUPS_ID
+                            ? 'bg-[var(--table-row-selected)] text-[var(--table-body-fg)] font-semibold'
+                            : 'bg-transparent text-[var(--text-primary)] hover:bg-[var(--table-row-hover)]'
+                            }`}
+                    >
+                        {effectiveSelectedGroupId === ALL_GROUPS_ID ? (
+                            <FolderOpen size={11} className="shrink-0 text-[var(--text-accent)]" />
+                        ) : (
+                            <Folder size={11} className="shrink-0 text-[var(--text-muted)]" />
+                        )}
+                        <span className="truncate flex-1">Main</span>
+                        <span className="ops-tabular text-[10px] text-[var(--text-muted)]">
+                            {filteredEntries.length}
+                        </span>
                     </div>
-                ) : (
+
+                    {addressGroups.map((group) => {
+                        const stats = groupStats.get(group.id);
+                        const count = stats?.entries.length ?? 0;
+                        const dialableTargets = stats?.dialableTargets ?? [];
+                        const isSelected = effectiveSelectedGroupId === group.id;
+                        const canDragGroup =
+                            !busy &&
+                            canControl &&
+                            Boolean(activeConferenceAlias) &&
+                            dialableTargets.length > 0;
+
+                        return (
+                            <div
+                                key={group.id}
+                                role="treeitem"
+                                aria-selected={isSelected}
+                                draggable={canDragGroup}
+                                onDragStart={
+                                    canDragGroup
+                                        ? (e) =>
+                                            handleGroupDragStart(
+                                                e,
+                                                group.name,
+                                                dialableTargets
+                                            )
+                                        : undefined
+                                }
+                                onDragEnd={() => setActiveDialDrag(null)}
+                                onClick={() => setSelectedGroupId(group.id)}
+                                onContextMenu={(e) =>
+                                    openAbMenu(e, {
+                                        kind: 'group',
+                                        group,
+                                        dialableTargets,
+                                        totalCount: count,
+                                    })
+                                }
+                                className={`w-full flex items-center gap-1 pl-3.5 pr-1.5 py-[3px] text-left select-none ${canDragGroup ? 'cursor-grab' : 'cursor-pointer'
+                                    } ${isSelected
+                                        ? 'bg-[var(--table-row-selected)] text-[var(--table-body-fg)] font-semibold'
+                                        : 'bg-transparent text-[var(--text-primary)] hover:bg-[var(--table-row-hover)]'
+                                    }`}
+                                title={
+                                    canDragGroup
+                                        ? `${group.name} (${count}) · Kéo thả vào phòng để mời ${dialableTargets.length} điểm cầu`
+                                        : `${group.name} (${count})`
+                                }
+                            >
+                                {isSelected ? (
+                                    <FolderOpen
+                                        size={11}
+                                        className="shrink-0 text-[var(--text-accent)]"
+                                    />
+                                ) : (
+                                    <Folder
+                                        size={11}
+                                        className="shrink-0 text-[var(--text-muted)]"
+                                    />
+                                )}
+                                <span className="truncate flex-1 min-w-0">
+                                    {group.name}
+                                </span>
+                                <span className="ops-tabular text-[10px] text-[var(--text-muted)]">
+                                    {count}
+                                </span>
+                            </div>
+                        );
+                    })}
+                </div>
+            </aside>
+            <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Kéo để thay đổi độ rộng cây thư mục Hierarchy"
+                title="Kéo để đổi độ rộng Hierarchy (Nhấp đúp để đặt lại)"
+                className="cockpit-resizer bg-[var(--surface-sub)] border-r border-[var(--border-subtle)]"
+                onPointerDown={startResizeHierarchy}
+                onDoubleClick={resetHierarchyWidth}
+            />
+
+            <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+                <div className="h-[22px] px-1.5 flex items-center justify-between gap-1 bg-[var(--surface-sub)] shrink-0">
+                    <div
+                        className="flex items-center gap-1 min-w-0 text-[10.5px] font-semibold text-[var(--text-secondary)]"
+                        title={activeGroupTitle}
+                    >
+                        <span className="truncate">{activeGroupTitle}</span>
+                        <span className="ops-tabular text-[10px] text-[var(--text-muted)] shrink-0">
+                            ({visibleEntries.length})
+                        </span>
+                    </div>
+                </div>
+
+                <div
+                    ref={contactsScrollRef}
+                    onScroll={handleContactsScroll}
+                    onContextMenu={(e) => {
+                        const targetEl = e.target as HTMLElement | null;
+                        if (targetEl?.closest('tbody tr:not([data-empty-row])')) return;
+                        openAbMenu(e, { kind: 'table' });
+                    }}
+                    className="rmx-grid-wrap flex-1 min-w-0 min-h-0"
+                >
                     <table className="rmx-grid" aria-label="Bảng danh bạ Pexip">
                         <thead>
                             <tr>
@@ -759,176 +955,214 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                             </tr>
                         </thead>
                         <tbody>
-                            {visibleEntries.map((entry) => {
-                                const isDeviceGroup = entry.groupId === PEXIP_DEVICES_GROUP_ID;
-                                const isOnline =
-                                    isDeviceGroup && registeredSet.has(entry.alias.toLowerCase());
-                                const entryStatus = entryStatusById.get(entry.id) ?? 'idle';
-                                const isConnectedInRoom = entryStatus === 'connected';
-                                const isDialingInRoom = entryStatus === 'dialing';
-                                const isDroppedInRoom = entryStatus === 'dropped';
-                                const dialPayload = toDialTarget(entry);
-                                const canDialInRoom = canControl && Boolean(activeConferenceAlias);
-                                const canDrag =
-                                    !busy &&
-                                    canDialInRoom &&
-                                    !isConnectedInRoom &&
-                                    !isDialingInRoom;
-                                const groupLabel =
-                                    groupNameMap.get(entry.groupId ?? GUEST_GROUP_ID) ?? '—';
-
-                                return (
-                                    <tr
-                                        key={entry.id}
-                                        draggable={canDrag}
-                                        onDragStart={
-                                            canDrag ? (e) => handleDragStart(e, dialPayload) : undefined
-                                        }
-                                        onDragEnd={() => setActiveDialDrag(null)}
-                                        onContextMenu={(e) =>
-                                            openAbMenu(e, {
-                                                kind: 'entry',
-                                                entry,
-                                                status: entryStatus,
-                                            })
-                                        }
-                                        title={
-                                            canDrag
-                                                ? `Kéo thả "${entry.name}" vào phòng họp hoặc bấm Gọi`
-                                                : entry.name
-                                        }
+                            {visibleEntries.length === 0 ? (
+                                <tr data-empty-row="true">
+                                    <td
+                                        colSpan={6}
+                                        className="py-4 text-center text-[11px] text-[var(--text-muted)]"
                                     >
-                                        <td>
-                                            <div className="rmx-cell-inner">
-                                                <Monitor
-                                                    size={11}
-                                                    className="shrink-0 text-[var(--text-muted)]"
-                                                    aria-hidden="true"
-                                                />
-                                                {isDeviceGroup && (
-                                                    <span
-                                                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                                            isOnline
-                                                                ? 'bg-[var(--status-success)]'
-                                                                : 'bg-[var(--text-dim)]'
-                                                        }`}
-                                                        title={
-                                                            isOnline ? 'Đang đăng ký với Pexip' : 'Chưa đăng ký'
-                                                        }
-                                                    />
-                                                )}
-                                            </div>
-                                        </td>
-                                        <td>{entry.name}</td>
-                                        <td className="ops-mono">{entry.alias}</td>
-                                        <td>{entry.protocol.toUpperCase()}</td>
-                                        <td>{groupLabel}</td>
-                                        <td>
-                                            <div className="rmx-cell-inner">
-                                                {isConnectedInRoom ? (
-                                                    <button
-                                                        type="button"
-                                                        disabled
-                                                        className={IN_ROOM_BTN_CLASS}
-                                                        title="Điểm cầu đã có mặt trong phòng"
-                                                    >
-                                                        <Check size={10} /> Đã vào
-                                                    </button>
-                                                ) : isDialingInRoom ? (
-                                                    <>
-                                                        <button
-                                                            type="button"
-                                                            disabled
-                                                            className={DIALING_BTN_CLASS}
-                                                            title="Đang gửi lệnh gọi..."
-                                                        >
-                                                            <Loader2 size={10} className="ops-spin" /> Đang gọi
-                                                        </button>
-                                                        {onCancelDialing && (
+                                        Không có điểm cầu nào trong nhóm này.
+                                    </td>
+                                </tr>
+                            ) : (
+                                <>
+                                    {contactsTopSpacer > 0 && (
+                                        <tr aria-hidden="true">
+                                            <td colSpan={6} style={{ height: contactsTopSpacer }} />
+                                        </tr>
+                                    )}
+                                    {renderedEntries.map((entry) => {
+                                        const isDeviceGroup = entry.groupId === PEXIP_DEVICES_GROUP_ID;
+                                        const isOnline =
+                                            isDeviceGroup &&
+                                            registeredSet.has(entry.alias.toLowerCase());
+                                        const entryStatus = entryStatusById.get(entry.id) ?? 'idle';
+                                        const isConnectedInRoom = entryStatus === 'connected';
+                                        const isDialingInRoom = entryStatus === 'dialing';
+                                        const isDroppedInRoom = entryStatus === 'dropped';
+                                        const dialPayload = toDialTarget(entry);
+                                        const canDialInRoom =
+                                            canControl && Boolean(activeConferenceAlias);
+                                        const canDrag =
+                                            !busy &&
+                                            canDialInRoom &&
+                                            !isConnectedInRoom &&
+                                            !isDialingInRoom;
+                                        const groupLabel =
+                                            groupNameMap.get(entry.groupId ?? GUEST_GROUP_ID) ?? '—';
+
+                                        return (
+                                            <tr
+                                                key={entry.id}
+                                                draggable={canDrag}
+                                                onDragStart={
+                                                    canDrag
+                                                        ? (e) => handleDragStart(e, dialPayload)
+                                                        : undefined
+                                                }
+                                                onDragEnd={() => setActiveDialDrag(null)}
+                                                onContextMenu={(e) =>
+                                                    openAbMenu(e, {
+                                                        kind: 'entry',
+                                                        entry,
+                                                        status: entryStatus,
+                                                    })
+                                                }
+                                                title={
+                                                    canDrag
+                                                        ? `Kéo thả "${entry.name}" vào phòng họp hoặc bấm Gọi`
+                                                        : entry.name
+                                                }
+                                            >
+                                                <td>
+                                                    <div className="rmx-cell-inner">
+                                                        <Monitor
+                                                            size={11}
+                                                            className="shrink-0 text-[var(--text-muted)]"
+                                                            aria-hidden="true"
+                                                        />
+                                                        {isDeviceGroup && (
+                                                            <span
+                                                                className={`w-1.5 h-1.5 rounded-full shrink-0 ${isOnline
+                                                                    ? 'bg-[var(--status-success)]'
+                                                                    : 'bg-[var(--text-dim)]'
+                                                                    }`}
+                                                                title={
+                                                                    isOnline
+                                                                        ? 'Đang đăng ký với Pexip'
+                                                                        : 'Chưa đăng ký'
+                                                                }
+                                                            />
+                                                        )}
+                                                    </div>
+                                                </td>
+                                                <td>{entry.name}</td>
+                                                <td className="ops-mono">{entry.alias}</td>
+                                                <td>{entry.protocol.toUpperCase()}</td>
+                                                <td title={groupLabel}>{groupLabel}</td>
+                                                <td>
+                                                    <div className="rmx-cell-inner">
+                                                        {isConnectedInRoom ? (
                                                             <button
                                                                 type="button"
-                                                                className={CANCEL_DIAL_BTN_CLASS}
-                                                                title="Hủy cuộc gọi đang thực hiện"
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    onCancelDialing(entry.alias);
-                                                                }}
+                                                                disabled
+                                                                className={IN_ROOM_BTN_CLASS}
+                                                                title="Điểm cầu đã có mặt trong phòng"
                                                             >
-                                                                <X size={10} /> Hủy
+                                                                <Check size={10} /> Đã vào
+                                                            </button>
+                                                        ) : isDialingInRoom ? (
+                                                            <>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled
+                                                                    className={DIALING_BTN_CLASS}
+                                                                    title="Đang gửi lệnh gọi..."
+                                                                >
+                                                                    <Loader2
+                                                                        size={10}
+                                                                        className="ops-spin"
+                                                                    />{' '}
+                                                                    Đang gọi
+                                                                </button>
+                                                                {onCancelDialing && (
+                                                                    <button
+                                                                        type="button"
+                                                                        className={CANCEL_DIAL_BTN_CLASS}
+                                                                        title="Hủy cuộc gọi đang thực hiện"
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            onCancelDialing(entry.alias);
+                                                                        }}
+                                                                    >
+                                                                        <X size={10} /> Hủy
+                                                                    </button>
+                                                                )}
+                                                            </>
+                                                        ) : isDroppedInRoom ? (
+                                                            <button
+                                                                type="button"
+                                                                disabled={busy || !canDialInRoom}
+                                                                onClick={() => onDialTarget(dialPayload)}
+                                                                className={REDIAL_BTN_CLASS}
+                                                                title={
+                                                                    canDialInRoom
+                                                                        ? `Gọi lại vào phòng ${activeConferenceAlias}`
+                                                                        : 'Cần kết nối phòng với quyền Host để gọi mời'
+                                                                }
+                                                            >
+                                                                <RotateCw size={10} /> Gọi lại
+                                                            </button>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                disabled={busy || !canDialInRoom}
+                                                                onClick={() => onDialTarget(dialPayload)}
+                                                                className={DIAL_BTN_CLASS}
+                                                                title={
+                                                                    canDialInRoom
+                                                                        ? `Gọi mời vào phòng ${activeConferenceAlias}`
+                                                                        : 'Chọn và kết nối phòng họp với quyền Host trước'
+                                                                }
+                                                            >
+                                                                <PhoneOutgoing size={10} /> Gọi
                                                             </button>
                                                         )}
-                                                    </>
-                                                ) : isDroppedInRoom ? (
-                                                    <button
-                                                        type="button"
-                                                        disabled={busy || !canDialInRoom}
-                                                        onClick={() => onDialTarget(dialPayload)}
-                                                        className={REDIAL_BTN_CLASS}
-                                                        title={
-                                                            canDialInRoom
-                                                                ? `Gọi lại vào phòng ${activeConferenceAlias}`
-                                                                : 'Cần kết nối phòng với quyền Host để gọi mời'
-                                                        }
-                                                    >
-                                                        <RotateCw size={10} /> Gọi lại
-                                                    </button>
-                                                ) : (
-                                                    <button
-                                                        type="button"
-                                                        disabled={busy || !canDialInRoom}
-                                                        onClick={() => onDialTarget(dialPayload)}
-                                                        className={DIAL_BTN_CLASS}
-                                                        title={
-                                                            canDialInRoom
-                                                                ? `Gọi mời vào phòng ${activeConferenceAlias}`
-                                                                : 'Chọn và kết nối phòng họp với quyền Host trước'
-                                                        }
-                                                    >
-                                                        <PhoneOutgoing size={10} /> Gọi
-                                                    </button>
-                                                )}
-                                                <button
-                                                    type="button"
-                                                    disabled={editBusy || isReadOnlyAddressEntry(entry)}
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        handleStartEdit(entry);
-                                                    }}
-                                                    className="ops-icon-btn w-[18px] h-[18px] border-0 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
-                                                    title={
-                                                        isReadOnlyAddressEntry(entry)
-                                                            ? 'Danh bạ đồng bộ từ Pexip (chỉ đọc)'
-                                                            : `Sửa "${entry.name}"`
-                                                    }
-                                                    aria-label={`Sửa ${entry.name}`}
-                                                >
-                                                    <Pencil size={10} />
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    disabled={editBusy || isReadOnlyAddressEntry(entry)}
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        setConfirmDeleteEntry(entry);
-                                                    }}
-                                                    className="ops-icon-btn w-[18px] h-[18px] border-0 text-[var(--status-danger)] shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
-                                                    title={
-                                                        isReadOnlyAddressEntry(entry)
-                                                            ? 'Danh bạ đồng bộ từ Pexip (chỉ đọc)'
-                                                            : `Xóa "${entry.name}"`
-                                                    }
-                                                    aria-label={`Xóa ${entry.name}`}
-                                                >
-                                                    <Trash2 size={10} />
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
+                                                        <button
+                                                            type="button"
+                                                            disabled={
+                                                                actionBusy ||
+                                                                isReadOnlyAddressEntry(entry)
+                                                            }
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                openEditEntryModal(entry);
+                                                            }}
+                                                            className="ops-icon-btn w-[18px] h-[18px] border-0 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                                                            title={
+                                                                isReadOnlyAddressEntry(entry)
+                                                                    ? 'Danh bạ đồng bộ từ Pexip (chỉ đọc)'
+                                                                    : `Sửa "${entry.name}"`
+                                                            }
+                                                            aria-label={`Sửa ${entry.name}`}
+                                                        >
+                                                            <Pencil size={10} />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={
+                                                                actionBusy ||
+                                                                isReadOnlyAddressEntry(entry)
+                                                            }
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                setConfirmDeleteEntry(entry);
+                                                            }}
+                                                            className="ops-icon-btn w-[18px] h-[18px] border-0 text-[var(--status-danger)] shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                                                            title={
+                                                                isReadOnlyAddressEntry(entry)
+                                                                    ? 'Danh bạ đồng bộ từ Pexip (chỉ đọc)'
+                                                                    : `Xóa "${entry.name}"`
+                                                            }
+                                                            aria-label={`Xóa ${entry.name}`}
+                                                        >
+                                                            <Trash2 size={10} />
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                    {contactsBottomSpacer > 0 && (
+                                        <tr aria-hidden="true">
+                                            <td colSpan={6} style={{ height: contactsBottomSpacer }} />
+                                        </tr>
+                                    )}
+                                </>
+                            )}
                         </tbody>
                     </table>
-                )}
+                </div>
             </div>
         </div>
     );
@@ -958,15 +1192,15 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                             const isSameRoom =
                                 Boolean(activeConferenceAlias) &&
                                 tpl.vmrAlias.trim().toLowerCase() ===
-                                    activeConferenceAlias.trim().toLowerCase();
+                                activeConferenceAlias.trim().toLowerCase();
                             const tplEntries = tpl.participantIds
                                 .map((id) => entryMap.get(id))
                                 .filter((e): e is AddressEntry => Boolean(e));
                             const activeInTpl = isSameRoom
                                 ? tplEntries.filter((e) => {
-                                      const st = entryStatusById.get(e.id);
-                                      return st === 'connected' || st === 'dialing';
-                                  }).length
+                                    const st = entryStatusById.get(e.id);
+                                    return st === 'connected' || st === 'dialing';
+                                }).length
                                 : 0;
                             const allJoined =
                                 isSameRoom &&
@@ -1045,6 +1279,25 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                     ariaLabel="Menu ngữ cảnh danh bạ"
                 />
             )}
+            {entryModal && (
+                <AddressEntryModal
+                    mode={entryModal.mode}
+                    initialEntry={entryModal.mode === 'edit' ? entryModal.entry : null}
+                    defaultGroupId={entryModal.mode === 'create' ? entryModal.defaultGroupId : undefined}
+                    addressGroups={addressGroups}
+                    onClose={() => setEntryModal(null)}
+                />
+            )}
+            {groupModal && (
+                <AddressGroupModal
+                    mode={groupModal.mode}
+                    initialGroup={groupModal.mode === 'edit' ? groupModal.group : null}
+                    onSaved={(saved) => {
+                        setSelectedGroupId(saved.id);
+                    }}
+                    onClose={() => setGroupModal(null)}
+                />
+            )}
             {confirmDeleteEntry && (
                 <ConfirmDialog
                     title="Xóa mục Danh bạ"
@@ -1059,12 +1312,26 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                     }}
                 />
             )}
+            {confirmDeleteGroup && (
+                <ConfirmDialog
+                    title="Xóa nhóm Danh bạ"
+                    message={`Xác nhận xóa nhóm "${confirmDeleteGroup.name}"? Các điểm cầu trong nhóm sẽ chuyển về nhóm Khách mời.`}
+                    confirmLabel="Xóa nhóm"
+                    danger
+                    onCancel={() => setConfirmDeleteGroup(null)}
+                    onConfirm={() => {
+                        const target = confirmDeleteGroup;
+                        setConfirmDeleteGroup(null);
+                        void handleDeleteGroup(target);
+                    }}
+                />
+            )}
         </>
     );
 
     if (embedded) {
         return (
-            <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+            <div data-rmx-pane="addressbook" className="flex flex-col flex-1 min-h-0 overflow-hidden">
                 {topControls}
                 {tab === 'contacts' ? contactsView : templatesView}
                 {menuOverlays}

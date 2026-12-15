@@ -1,6 +1,6 @@
-import type { HttpMethod, NodeHealthResult, RawPexipResponse } from '../types/pexip';
+import type { HttpMethod, RawPexipResponse } from '../types/pexip';
 
-let useBackendProxy = !import.meta.env.DEV;
+let useBackendProxy = !(import.meta as { env?: { DEV?: boolean } }).env?.DEV;
 
 /**
  * Chuyển đổi đường dẫn proxy:
@@ -88,23 +88,4 @@ export async function sendRawPexipRequest(params: {
     } catch {
         return { status: res.status, data: text, isJson: false };
     }
-}
-
-export async function checkPexipNodesHealthApi(
-    hosts: string[],
-    port = 443
-): Promise<{ checkedAt: string; results: NodeHealthResult[] }> {
-    const uniqueHosts = Array.from(new Set(hosts.map((h) => h.trim()).filter(Boolean)));
-    const query = encodeURIComponent(uniqueHosts.join(','));
-    const endpoint = useBackendProxy
-        ? `/api/health/nodes?hosts=${query}&port=${port}`
-        : import.meta.env.DEV
-            ? `/pexip-health?hosts=${query}&port=${port}`
-            : `/api/health/nodes?hosts=${query}&port=${port}`;
-
-    const res = await fetch(endpoint, { credentials: 'same-origin' });
-    if (!res.ok) {
-        throw new Error(`HTTP ${res.status} khi kiểm tra kết nối TCP node`);
-    }
-    return (await res.json()) as { checkedAt: string; results: NodeHealthResult[] };
 }

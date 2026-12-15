@@ -13,6 +13,7 @@ import {
     Check,
     Clock,
     Copy,
+    CopyPlus,
     Edit3,
     ExternalLink,
     Play,
@@ -25,7 +26,7 @@ import { EVENT_COLOR_PALETTE, VMR_COLOR_PALETTE } from '@/services/pexipSchedule
 import { Z_INDEX } from '@/styles/zIndex';
 import type { PexipMeetingEvent } from '@/types/pexipCalendar';
 
-const MENU_WIDTH = 248;
+const MENU_WIDTH = 280;
 
 interface EventContextMenuProps {
     event: PexipMeetingEvent;
@@ -82,7 +83,7 @@ export const EventContextMenu: FC<EventContextMenuProps> = ({
             list.push({
                 id: 'open-now',
                 label: 'Mở phòng họp ngay',
-                icon: <Play size={13} />,
+                icon: <Play size={14} strokeWidth={1.9} />,
                 disabled: !flags.canOpenNow,
                 onSelect: () => onOpenRoomNow(event),
             });
@@ -91,7 +92,7 @@ export const EventContextMenu: FC<EventContextMenuProps> = ({
             list.push({
                 id: 'open-console',
                 label: 'Vào bảng điều hành (Ops Console)',
-                icon: <ExternalLink size={13} />,
+                icon: <ExternalLink size={14} strokeWidth={1.9} />,
                 disabled: !flags.canOpenOpsConsole,
                 onSelect: () => onOpenOpsConsole(event.vmrAlias),
             });
@@ -100,7 +101,7 @@ export const EventContextMenu: FC<EventContextMenuProps> = ({
             list.push({
                 id: 'extend-15m',
                 label: 'Gia hạn thêm 15 phút',
-                icon: <Clock size={13} />,
+                icon: <Clock size={14} strokeWidth={1.9} />,
                 disabled: !flags.canExtend,
                 onSelect: () => onExtend15m(event),
             });
@@ -109,7 +110,7 @@ export const EventContextMenu: FC<EventContextMenuProps> = ({
             list.push({
                 id: 'duplicate',
                 label: 'Nhân bản lịch họp',
-                icon: <Copy size={13} />,
+                icon: <CopyPlus size={14} strokeWidth={1.9} />,
                 onSelect: () => onDuplicate(event),
             });
         }
@@ -117,7 +118,7 @@ export const EventContextMenu: FC<EventContextMenuProps> = ({
             list.push({
                 id: 'copy-alias',
                 label: 'Sao chép VMR Alias',
-                icon: <Copy size={13} />,
+                icon: <Copy size={14} strokeWidth={1.9} />,
                 hint: event.vmrAlias,
                 dividerAfter: true,
                 onSelect: () => void navigator.clipboard?.writeText(event.vmrAlias),
@@ -129,13 +130,13 @@ export const EventContextMenu: FC<EventContextMenuProps> = ({
         list.push({
             id: 'edit',
             label: 'Sửa lịch họp',
-            icon: <Edit3 size={13} />,
+            icon: <Edit3 size={14} strokeWidth={1.9} />,
             onSelect: () => onEdit(event),
         });
         list.push({
             id: 'delete',
             label: 'Xóa lịch họp',
-            icon: <Trash2 size={13} />,
+            icon: <Trash2 size={14} strokeWidth={1.9} />,
             danger: true,
             onSelect: () => onDelete(event),
         });
@@ -151,7 +152,7 @@ export const EventContextMenu: FC<EventContextMenuProps> = ({
         const vh = window.innerHeight / zoom;
         const margin = POPOVER_BOUNDS.viewportMargin;
         const w = el.offsetWidth || MENU_WIDTH;
-        const h = el.offsetHeight || 320;
+        const h = el.offsetHeight || 340;
         const rawX = x / zoom;
         const rawY = y / zoom;
         const left =
@@ -227,6 +228,7 @@ export const EventContextMenu: FC<EventContextMenuProps> = ({
     if (typeof document === 'undefined') return null;
 
     const fallbackColor = defaultColor ?? VMR_COLOR_PALETTE[0];
+    const isDefaultColor = event.color.toLowerCase() === fallbackColor.toLowerCase();
 
     return createPortal(
         <div
@@ -239,68 +241,121 @@ export const EventContextMenu: FC<EventContextMenuProps> = ({
                 left: coords.left,
                 top: coords.top,
                 width: MENU_WIDTH,
+                maxHeight: 'calc(100dvh / var(--ui-zoom, 1) - 16px)',
                 zIndex: Z_INDEX.popover,
             }}
-            className="fixed bg-[var(--cal-modal)] border border-[var(--cal-modal-border)] shadow-2xl py-1.5 text-xs flex flex-col outline-none select-none"
+            className="ops-popover fixed flex flex-col overflow-y-auto outline-none select-none"
             onContextMenu={(e) => e.preventDefault()}
         >
-            <div className="px-3 py-1 text-[10.5px] font-bold uppercase tracking-wider text-[var(--cal-text-muted)] truncate">
-                {event.title}
-                {event.vmrAlias ? ` · ${event.vmrAlias}` : ''}
+            {/* Header ngữ cảnh lịch họp */}
+            <div className="px-3 py-2 bg-[var(--surface-sub)] border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                    <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-inset ring-black/15"
+                        style={{ backgroundColor: event.color || fallbackColor }}
+                        aria-hidden="true"
+                    />
+                    <span className="text-[12px] font-semibold text-[var(--text-primary)] truncate">
+                        {event.title}
+                    </span>
+                </div>
+                {event.vmrAlias && (
+                    <span className="ops-tabular text-[11px] font-medium text-[var(--text-muted)] shrink-0">
+                        {event.vmrAlias}
+                    </span>
+                )}
             </div>
 
-            {actions.map((act, idx) => (
-                <div key={act.id}>
+            {/* Danh sách thao tác */}
+            <div className="py-1 flex flex-col">
+                {actions.map((act, idx) => {
+                    const isHighlighted = activeIdx === idx && !act.disabled;
+                    return (
+                        <div key={act.id}>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                aria-disabled={act.disabled || undefined}
+                                onMouseEnter={() => setActiveIdx(idx)}
+                                onMouseLeave={() => setActiveIdx(-1)}
+                                onClick={() => {
+                                    if (act.disabled) return;
+                                    act.onSelect();
+                                    onClose();
+                                }}
+                                className={`w-full px-3 py-1.5 text-left text-[12px] font-medium flex items-center justify-between gap-2.5 border-0 transition-colors duration-100 focus-visible:outline-none ${
+                                    act.disabled
+                                        ? 'opacity-45 cursor-not-allowed bg-transparent text-[var(--text-muted)]'
+                                        : act.danger
+                                          ? `cursor-pointer text-[var(--badge-red-text)] ${
+                                                isHighlighted
+                                                    ? 'bg-[var(--badge-red-bg)]'
+                                                    : 'bg-transparent hover:bg-[var(--badge-red-bg)]'
+                                            }`
+                                          : `cursor-pointer text-[var(--text-primary)] ${
+                                                isHighlighted
+                                                    ? 'bg-[var(--surface-tab-hover)]'
+                                                    : 'bg-transparent hover:bg-[var(--surface-tab-hover)]'
+                                            }`
+                                }`}
+                            >
+                                <span className="inline-flex items-center gap-2.5 min-w-0">
+                                    <span
+                                        className={
+                                            act.danger
+                                                ? 'inline-flex shrink-0 text-[var(--badge-red-text)]'
+                                                : 'inline-flex shrink-0 text-[var(--text-muted)]'
+                                        }
+                                    >
+                                        {act.icon}
+                                    </span>
+                                    <span className="truncate whitespace-nowrap">{act.label}</span>
+                                </span>
+                                {act.hint && (
+                                    <span className="ops-tabular text-[11px] font-medium text-[var(--text-dim)] shrink-0">
+                                        {act.hint}
+                                    </span>
+                                )}
+                            </button>
+                            {act.dividerAfter && (
+                                <div
+                                    role="separator"
+                                    className="h-px bg-[var(--border-subtle)] my-1 mx-2"
+                                />
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+
+            <div role="separator" className="h-px bg-[var(--border-subtle)]" />
+
+            {/* Bảng chọn màu hiển thị sự kiện */}
+            <div className="px-3 py-2.5 bg-[var(--surface-sub)] flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                        Màu hiển thị
+                    </span>
                     <button
                         type="button"
-                        role="menuitem"
-                        aria-disabled={act.disabled || undefined}
-                        onMouseEnter={() => setActiveIdx(idx)}
+                        disabled={isDefaultColor}
                         onClick={() => {
-                            if (act.disabled) return;
-                            act.onSelect();
+                            onSelectColor(event, fallbackColor);
                             onClose();
                         }}
-                        className={`w-full px-3 py-1.5 text-left flex items-center justify-between gap-2 border-0 ${
-                            activeIdx === idx && !act.disabled
-                                ? 'bg-[var(--cal-hover)]'
-                                : 'bg-transparent'
-                        } ${
-                            act.disabled
-                                ? 'opacity-45 cursor-not-allowed text-[var(--cal-text-muted)]'
-                                : act.danger
-                                  ? 'text-rose-500 hover:bg-[var(--cal-hover)] cursor-pointer'
-                                  : 'text-[var(--cal-text)] hover:bg-[var(--cal-hover)] cursor-pointer'
+                        title="Đặt lại theo màu mặc định của phòng VMR"
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium border-0 bg-transparent transition-colors duration-100 ${
+                            isDefaultColor
+                                ? 'opacity-45 cursor-default text-[var(--text-dim)]'
+                                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-tab-hover)] cursor-pointer'
                         }`}
                     >
-                        <span className="inline-flex items-center gap-2 min-w-0 truncate">
-                            <span
-                                className={
-                                    act.danger
-                                        ? 'inline-flex shrink-0 text-rose-500'
-                                        : 'inline-flex shrink-0 text-[var(--cal-text-muted)]'
-                                }
-                            >
-                                {act.icon}
-                            </span>
-                            <span className="font-medium truncate">{act.label}</span>
-                        </span>
-                        {act.hint && (
-                            <span className="ops-mono text-[10.5px] text-[var(--cal-text-muted)] shrink-0">
-                                {act.hint}
-                            </span>
-                        )}
+                        <RotateCcw size={11} />
+                        <span>Mặc định VMR</span>
                     </button>
-                    {act.dividerAfter && (
-                        <div role="separator" className="h-px bg-[var(--cal-border)] my-1" />
-                    )}
                 </div>
-            ))}
 
-            <div role="separator" className="h-px bg-[var(--cal-border)] my-1.5" />
-
-            <div className="px-3 py-1 flex flex-col gap-2">
-                <div className="grid grid-cols-8 gap-1.5">
+                <div className="grid grid-cols-8 gap-2 justify-items-center">
                     {EVENT_COLOR_PALETTE.map((c) => {
                         const active = event.color.toLowerCase() === c.toLowerCase();
                         return (
@@ -311,28 +366,27 @@ export const EventContextMenu: FC<EventContextMenuProps> = ({
                                     onSelectColor(event, c);
                                     onClose();
                                 }}
-                                className="w-5 h-5 cal-round border border-black/15 inline-flex items-center justify-center cursor-pointer transition-transform hover:scale-110"
+                                className={`w-5 h-5 p-0 border-0 rounded-full cal-round inline-flex items-center justify-center cursor-pointer transition-transform duration-150 hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] focus-visible:ring-offset-1 ${
+                                    active
+                                        ? 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--surface-panel)] scale-105'
+                                        : 'ring-1 ring-inset ring-black/15'
+                                }`}
                                 style={{ backgroundColor: c }}
                                 title={`Đổi màu ${c}`}
                                 aria-label={`Chọn màu ${c}`}
+                                aria-pressed={active}
                             >
-                                {active && <Check size={11} className="text-white" strokeWidth={3} />}
+                                {active && (
+                                    <Check
+                                        size={11}
+                                        className="text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]"
+                                        strokeWidth={3}
+                                    />
+                                )}
                             </button>
                         );
                     })}
                 </div>
-
-                <button
-                    type="button"
-                    onClick={() => {
-                        onSelectColor(event, fallbackColor);
-                        onClose();
-                    }}
-                    className="w-full h-7 px-2 flex items-center justify-center gap-1.5 border border-[var(--cal-border)] bg-[var(--cal-cell)] hover:bg-[var(--cal-hover)] text-[11px] font-medium text-[var(--cal-text-secondary)] cursor-pointer"
-                >
-                    <RotateCcw size={11} />
-                    <span>Màu mặc định phòng VMR</span>
-                </button>
             </div>
         </div>,
         document.body

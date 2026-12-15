@@ -60,7 +60,6 @@ interface UseRoomConnectionFlowParams {
     setLastResponse: Dispatch<SetStateAction<string>>;
     onSummaryChange: (tabId: string, summary: RoomTabSummary) => void;
     onRegisterHandle?: (tabId: string, handle: RoomWorkspaceHandle | null) => void;
-    onOpenDevStudio: () => void;
     onAliasChanged: () => void;
 }
 
@@ -103,7 +102,6 @@ export function useRoomConnectionFlow({
     setLastResponse,
     onSummaryChange,
     onRegisterHandle,
-    onOpenDevStudio,
     onAliasChanged,
 }: UseRoomConnectionFlowParams) {
     const [connectError, setConnectError] = useState<string | null>(null);
@@ -175,10 +173,9 @@ export function useRoomConnectionFlow({
                 }
             },
             setExternalLog: (text: string) => setLastResponse(text),
-            openDevStudio: onOpenDevStudio,
         });
         return () => onRegisterHandle(tabId, null);
-    }, [onOpenDevStudio, onRegisterHandle, setLastResponse, stopAllMedia, tabId]);
+    }, [onRegisterHandle, setLastResponse, stopAllMedia, tabId]);
 
     const handleRequestToken = useCallback(async () => {
         if (isEndingConferenceRef.current) return;

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useDeferredValue, useMemo } from 'react';
 import type { DialTarget, OpsParticipant } from '@contracts/cluster';
 import { buildAliasIndex, matchesAliasIndex } from '@contracts/constants';
 import type { ActiveSlotItem, PexipParticipant, RoomSlotsSnapshot } from '@/types/layout';
@@ -36,6 +36,8 @@ export function useParticipantFiltering({
     searchText,
     embedded,
 }: UseParticipantFilteringParams) {
+    const deferredSearchText = useDeferredValue(searchText);
+
     const slotByUuid = useMemo(() => {
         const map = new Map<string, ActiveSlotItem>();
         if (snapshot) {
@@ -155,7 +157,7 @@ export function useParticipantFiltering({
 
     const filteredLive = useMemo(() => {
         if (filterChip === 'disconnected') return [];
-        const q = searchText.trim().toLowerCase();
+        const q = deferredSearchText.trim().toLowerCase();
         return participants.filter((p) => {
             if (filterChip === 'selected' && !selectedSet.has(p.uuid)) return false;
             if (filterChip === 'muted' && p.is_muted !== 'YES' && !p.is_client_muted) return false;
@@ -174,11 +176,11 @@ export function useParticipantFiltering({
                 (op?.node || '').toLowerCase().includes(q)
             );
         });
-    }, [filterChip, opsMetaById, participants, qosByUuid, searchText, selectedSet]);
+    }, [deferredSearchText, filterChip, opsMetaById, participants, qosByUuid, selectedSet]);
 
     const filteredConnecting = useMemo(() => {
         if (filterChip !== 'all') return [];
-        const q = searchText.trim().toLowerCase();
+        const q = deferredSearchText.trim().toLowerCase();
         if (!q) return connectingRows;
         return connectingRows.filter(
             (c) =>
@@ -186,11 +188,11 @@ export function useParticipantFiltering({
                 c.alias.toLowerCase().includes(q) ||
                 (c.node || '').toLowerCase().includes(q)
         );
-    }, [connectingRows, filterChip, searchText]);
+    }, [connectingRows, deferredSearchText, filterChip]);
 
     const filteredDisconnected = useMemo(() => {
         if (filterChip !== 'all' && filterChip !== 'disconnected') return [];
-        const q = searchText.trim().toLowerCase();
+        const q = deferredSearchText.trim().toLowerCase();
         if (!q) return disconnectedRows;
         return disconnectedRows.filter(
             (p) =>
@@ -198,7 +200,7 @@ export function useParticipantFiltering({
                 p.alias.toLowerCase().includes(q) ||
                 (p.failReason || '').toLowerCase().includes(q)
         );
-    }, [disconnectedRows, filterChip, searchText]);
+    }, [deferredSearchText, disconnectedRows, filterChip]);
 
     const quickStats = useMemo<ParticipantQuickStats>(() => {
         let guests = 0;

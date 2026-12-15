@@ -459,6 +459,11 @@ export default defineConfig({
                             priority: 20,
                         },
                         {
+                            name: 'vendor-state',
+                            test: /[\\/]node_modules[\\/](@tanstack|zustand)[\\/]/,
+                            priority: 18,
+                        },
+                        {
                             name: 'vendor-icons',
                             test: /[\\/]node_modules[\\/]lucide-react[\\/]/,
                             priority: 15,

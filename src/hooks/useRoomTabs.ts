@@ -55,6 +55,7 @@ function loadPersistedRoomTabs(scope: string | null): {
                         const seqMatch = item.id.match(/^room-(\d+)$/);
                         if (seqMatch) maxSeq = Math.max(maxSeq, Number(seqMatch[1]));
                         const alias = String(item.initialConferenceAlias ?? '').trim();
+                        if (!alias) continue;
                         restored.push(
                             createInitialTab(item.id, {
                                 roomLabel: item.roomLabel,
@@ -170,15 +171,6 @@ export function useRoomTabs(storageScope: string | null) {
         workspaceRefs.current.get(activeTabIdRef.current)?.setExternalLog(text);
     }, []);
 
-    const openDevStudioOnActiveTab = useCallback(() => {
-        workspaceRefs.current.get(activeTabIdRef.current)?.openDevStudio();
-    }, []);
-
-    const getActiveSummary = useCallback(
-        (): RoomTabSummary | undefined => tabSummariesRef.current[activeTabIdRef.current],
-        []
-    );
-
     const handleSummaryChange = useCallback((tabId: string, summary: RoomTabSummary) => {
         // Tự dọn các tab chạy nền (hidden) ngay khi phiên của nó đã ngắt/kết thúc để không rò rỉ DOM & bộ nhớ
         const matchedTab = tabsRef.current.find((t) => t.id === tabId);
@@ -228,19 +220,6 @@ export function useRoomTabs(storageScope: string | null) {
         return { sseCount };
     }, [tabSummaries, tabs]);
 
-    const handleAddManualTab = useCallback(() => {
-        const activeSummary = tabSummariesRef.current[activeTabIdRef.current];
-        const newId = `room-${++nextTabSeqRef.current}`;
-        const newTab = createInitialTab(newId, {
-            initialNodeAddress: activeSummary?.nodeAddress || ENV_CONFIG.nodeIp,
-            initialDisplayName: activeSummary?.displayName || ENV_CONFIG.displayName,
-            initialConferenceAlias: '',
-            autoConnect: false,
-        });
-        setTabs((prev) => [...prev, newTab]);
-        setActiveTabId(newId);
-    }, []);
-
     const handleOpenRoomFromDashboard = useCallback((room: ClusterRoomOverview) => {
         const targetAliases = new Set(
             [room.primaryAlias, ...room.aliases].map((a) => a.trim().toLowerCase()).filter(Boolean)
@@ -276,24 +255,6 @@ export function useRoomTabs(storageScope: string | null) {
             roomLabel: room.name,
             autoConnect: false,
         });
-
-        const singleTab = currentTabs.length === 1 ? currentTabs[0] : null;
-        const isSingleBlankTab =
-            singleTab !== null &&
-            !currentSummaries[singleTab.id]?.connected &&
-            !(currentSummaries[singleTab.id]?.alias || singleTab.initialConferenceAlias).trim();
-
-        if (isSingleBlankTab && singleTab) {
-            workspaceRefs.current.delete(singleTab.id);
-            setTabSummaries((prev) => {
-                const next = { ...prev };
-                delete next[singleTab.id];
-                return next;
-            });
-            setTabs([newTab]);
-            setActiveTabId(newId);
-            return;
-        }
 
         setTabs((prev) => [...prev, newTab]);
         setActiveTabId(newId);
@@ -394,10 +355,7 @@ export function useRoomTabs(storageScope: string | null) {
         globalStats,
         registerWorkspaceHandle,
         logToActiveTab,
-        openDevStudioOnActiveTab,
-        getActiveSummary,
         handleSummaryChange,
-        handleAddManualTab,
         handleOpenRoomFromDashboard,
         handleCloseTab,
         disconnectAllTabs,

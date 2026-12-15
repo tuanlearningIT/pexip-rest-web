@@ -134,7 +134,7 @@ export const MiniMonthPicker: FC<MiniMonthPickerProps> = ({
                             }}
                             className={`h-6 w-full text-[11px] tabular-nums border-0 cursor-pointer flex items-center justify-center ${
                                 cell.isToday
-                                    ? 'bg-[var(--cal-accent-bg)] text-[var(--cal-accent-fg)] font-bold cal-round'
+                                    ? 'bg-[var(--cal-accent-bg)] text-[var(--cal-accent-fg)] font-bold'
                                     : inDrag || inActive
                                         ? 'bg-[var(--cal-selection-bg)] text-[var(--cal-text)] font-semibold'
                                         : cell.isCurrentMonth

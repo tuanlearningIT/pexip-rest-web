@@ -26,6 +26,8 @@ export const RecurrenceScopeDialog: FC<RecurrenceScopeDialogProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={`${actionLabel} sự kiện lặp lại`}
+            data-no-window-drag="true"
+            data-blocking-modal="true"
         >
             <div
                 ref={dialogRef}

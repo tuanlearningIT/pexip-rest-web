@@ -1,15 +1,11 @@
 import { memo, useState, type FC } from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp, LogOut, RefreshCw, Settings2, X } from 'lucide-react';
 import type {
-    NodeHealthResult,
     ParticipantSyncState,
     SessionDisconnectNotice,
 } from '@/types/pexip';
 import { ConnectionForm } from './ConnectionForm';
-import { NodeHealthStrip } from './NodeHealthStrip';
 import { SessionStatusBar } from './SessionStatusBar';
-
-const EMPTY_HEALTH_RESULTS: NodeHealthResult[] = [];
 
 interface ConnectionBarProps {
     nodeAddress: string;
@@ -30,11 +26,8 @@ interface ConnectionBarProps {
     syncState?: ParticipantSyncState;
     loading: boolean;
     mgmtNode?: string;
-    nodeHealthResults?: NodeHealthResult[];
-    checkingHealth?: boolean;
     disconnectNotice?: SessionDisconnectNotice | null;
     onDismissDisconnectNotice?: () => void;
-    onCheckHealth?: () => void;
     onRequestToken: () => void;
     onToggleSSE: () => void;
     onResyncSSE?: () => void;
@@ -59,12 +52,8 @@ const ConnectionBarComponent: FC<ConnectionBarProps> = ({
     reconnectingAttempt = 0,
     syncState,
     loading,
-    mgmtNode,
-    nodeHealthResults = EMPTY_HEALTH_RESULTS,
-    checkingHealth = false,
     disconnectNotice = null,
     onDismissDisconnectNotice,
-    onCheckHealth,
     onRequestToken,
     onToggleSSE,
     onResyncSSE,
@@ -93,8 +82,6 @@ const ConnectionBarComponent: FC<ConnectionBarProps> = ({
                     token={token}
                     sseConnected={sseConnected}
                     loading={loading}
-                    checkingHealth={checkingHealth}
-                    onCheckHealth={onCheckHealth}
                     onRequestToken={onRequestToken}
                     onToggleSSE={onToggleSSE}
                     onResyncSSE={onResyncSSE}
@@ -126,15 +113,6 @@ const ConnectionBarComponent: FC<ConnectionBarProps> = ({
                         </button>
                     )}
                 </div>
-            )}
-
-            {showFullForm && (
-                <NodeHealthStrip
-                    results={nodeHealthResults}
-                    token={token}
-                    mgmtNode={mgmtNode}
-                    onSelectNode={setNodeAddress}
-                />
             )}
 
             {isConnected && (
