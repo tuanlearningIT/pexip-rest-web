@@ -412,19 +412,19 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
                             type="button"
                             disabled={busy}
                             onClick={() => importInputRef.current?.click()}
-                            className="ops-btn ops-btn--xs"
+                            className="h-[18px] px-1.5 border border-transparent bg-transparent text-[var(--text-secondary)] hover:border-[var(--border-default)] hover:bg-[var(--surface-panel)] hover:text-[var(--text-primary)] text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                             title="Nhập danh sách Mẫu từ tệp JSON"
                         >
-                            <Upload size={11} /> Import
+                            <Upload size={10} /> Import
                         </button>
                         <button
                             type="button"
                             disabled={templates.length === 0}
                             onClick={() => exportTemplatesJson(templates, 'conference-templates.json')}
-                            className="ops-btn ops-btn--xs"
+                            className="h-[18px] px-1.5 border border-transparent bg-transparent text-[var(--text-secondary)] hover:border-[var(--border-default)] hover:bg-[var(--surface-panel)] hover:text-[var(--text-primary)] text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                             title="Xuất toàn bộ Mẫu ra tệp JSON"
                         >
-                            <Download size={11} /> Export
+                            <Download size={10} /> Export
                         </button>
                     </div>
                 </div>

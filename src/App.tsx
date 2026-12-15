@@ -9,10 +9,8 @@ import { useRoomTabs } from '@/hooks/useRoomTabs';
 import { useThemeMode } from '@/hooks/useThemeMode';
 import { AppHeader, ClusterOverviewHome, RoomWorkspace } from '@/pages/ops-cockpit';
 import { useCockpitUiState, useOpsStore } from '@/stores';
-import type { ClusterRoomOverview, RoomTabItem, RoomTabSummary } from '@/types/pexip';
+import type { ClusterRoomOverview } from '@/types/pexip';
 import { installRmxWindowManager } from '@/utils/rmxModalWindows';
-
-const EMPTY_TAB_SUMMARIES: Record<string, RoomTabSummary> = {};
 
 async function retryImport<T>(importer: () => Promise<T>, retries = 2): Promise<T> {
     let lastError: unknown;
@@ -42,8 +40,6 @@ const LazyCalendarPage = lazy(() =>
     retryImport(() => import('@/features/calendar').then((m) => ({ default: m.CalendarPage })))
 );
 
-const EMPTY_VISIBLE_TABS: RoomTabItem[] = [];
-const EMPTY_CLOSING_TAB_IDS = new Set<string>();
 const EMPTY_CLUSTER_ROOMS: ClusterRoomOverview[] = [];
 
 export function App() {
@@ -113,10 +109,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
         tabs,
         visibleTabs,
         activeTabId,
-        setActiveTabId,
         tabSummaries,
-        closingTabIds,
-        globalStats,
         registerWorkspaceHandle,
         logToActiveTab,
         handleSummaryChange,
@@ -256,6 +249,11 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                     activeAlias={activeAlias}
                     tabSummaries={tabSummaries}
                     onOpenRoom={handleOpenRoomFromDashboard}
+                    onCloseActiveRoom={
+                        effectiveActiveTabId
+                            ? () => handleCloseTabClick(effectiveActiveTabId)
+                            : undefined
+                    }
                     onRoomsLoaded={setClusterRooms}
                     onLogResponse={logToActiveTab}
                 />
@@ -301,13 +299,6 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                                 onSummaryChange={handleSummaryChange}
                                 onResizeRightStart={startResizeRight}
                                 onResetRightWidth={resetRightWidth}
-                                allTabs={tabIsActive ? visibleTabs : EMPTY_VISIBLE_TABS}
-                                activeTabId={tabIsActive ? effectiveActiveTabId : ''}
-                                tabSummaries={tabIsActive ? tabSummaries : EMPTY_TAB_SUMMARIES}
-                                closingTabIds={tabIsActive ? closingTabIds : EMPTY_CLOSING_TAB_IDS}
-                                liveSseCount={tabIsActive ? globalStats.sseCount : 0}
-                                onSelectRoomTab={setActiveTabId}
-                                onCloseRoomTab={handleCloseTabClick}
                             />
                         );
                     })}

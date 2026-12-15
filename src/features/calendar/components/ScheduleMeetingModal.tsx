@@ -315,47 +315,50 @@ export const ScheduleMeetingModal: FC<ScheduleMeetingModalProps> = ({
                 onClick={(e) => e.stopPropagation()}
                 className="w-full max-w-[780px] max-h-[92vh] bg-[var(--cal-modal)] border border-[var(--cal-modal-border)] shadow-2xl flex flex-col overflow-hidden"
             >
-                <div className="px-4 py-3 border-b border-[var(--cal-border)] bg-[var(--cal-surface)] flex items-center justify-between gap-3 shrink-0">
-                    <div className="flex items-center gap-2">
-                        <CalendarClock size={16} className="text-[var(--cal-accent-bg)]" aria-hidden="true" />
-                        <strong className="text-sm text-[var(--cal-text)]">
+                <div className="rmx-modal-header border-b border-[var(--cal-border)] bg-[var(--cal-surface)] flex items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                        <CalendarClock size={14} className="text-[var(--cal-accent-bg)] shrink-0" aria-hidden="true" />
+                        <strong className="text-xs font-bold text-[var(--cal-text)] truncate whitespace-nowrap">
                             {initialEvent ? 'Chỉnh sửa Lịch họp Pexip' : 'Đặt lịch họp Pexip'}
                         </strong>
                     </div>
 
-                    <div className="flex items-center gap-1 border border-[var(--cal-border)] p-0.5 bg-[var(--cal-cell)]">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="ops-btn ops-btn--xs ops-btn--ghost shrink-0"
+                        aria-label="Đóng"
+                        title="Đóng (Esc)"
+                    >
+                        <X size={14} aria-hidden="true" />
+                    </button>
+                </div>
+
+                <div className="px-3.5 pt-1 bg-[var(--surface-sub)] border-b border-[var(--border-subtle)] shrink-0">
+                    <div className="ops-segmented" role="tablist" aria-label="Chế độ đặt lịch">
                         <button
                             type="button"
+                            role="tab"
+                            aria-selected={activeTab === 'details'}
                             onClick={() => setActiveTab('details')}
-                            className={`h-6 px-2.5 text-xs font-semibold border-0 cursor-pointer ${
-                                activeTab === 'details'
-                                    ? 'bg-[var(--cal-accent-bg)] text-[var(--cal-accent-fg)]'
-                                    : 'bg-transparent text-[var(--cal-text-muted)]'
+                            className={`ops-segmented__btn px-3 py-1.5 text-[11.5px]${
+                                activeTab === 'details' ? ' ops-segmented__btn--active' : ''
                             }`}
                         >
                             Chi tiết &amp; Pexip VMR
                         </button>
                         <button
                             type="button"
+                            role="tab"
+                            aria-selected={activeTab === 'findTime'}
                             onClick={() => setActiveTab('findTime')}
-                            className={`h-6 px-2.5 text-xs font-semibold border-0 cursor-pointer ${
-                                activeTab === 'findTime'
-                                    ? 'bg-[var(--cal-accent-bg)] text-[var(--cal-accent-fg)]'
-                                    : 'bg-transparent text-[var(--cal-text-muted)]'
+                            className={`ops-segmented__btn px-3 py-1.5 text-[11.5px]${
+                                activeTab === 'findTime' ? ' ops-segmented__btn--active' : ''
                             }`}
                         >
                             Tìm giờ trống
                         </button>
                     </div>
-
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="w-7 h-7 p-0 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-muted)] hover:bg-[var(--cal-hover)] cursor-pointer"
-                        aria-label="Đóng"
-                    >
-                        <X size={14} aria-hidden="true" />
-                    </button>
                 </div>
 
                 {conflicts.length > 0 && (

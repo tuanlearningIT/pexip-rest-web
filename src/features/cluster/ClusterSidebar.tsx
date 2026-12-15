@@ -61,6 +61,7 @@ interface ClusterSidebarProps {
     activeAlias: string;
     tabSummaries?: Readonly<Record<string, RoomTabSummary>>;
     onOpenRoom: (room: ClusterRoomOverview) => void;
+    onCloseActiveRoom?: () => void;
     onRoomsLoaded?: (rooms: ClusterRoomOverview[]) => void;
     onLogResponse?: (text: string) => void;
 }
@@ -75,6 +76,7 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
     activeAlias,
     tabSummaries,
     onOpenRoom,
+    onCloseActiveRoom,
     onRoomsLoaded,
     onLogResponse,
 }) => {
@@ -455,20 +457,31 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                                         (room.primaryAlias.trim().toLowerCase() === activeAlias ||
                                             room.aliases.some((a) => a.trim().toLowerCase() === activeAlias));
                                     const startLabel = formatStartTime(room.startTime);
+                                    const toggleRoom = () => {
+                                        if (isSelected && onCloseActiveRoom) {
+                                            onCloseActiveRoom();
+                                            return;
+                                        }
+                                        onOpenRoom(room);
+                                    };
                                     return (
                                         <tr
                                             key={room.key}
                                             tabIndex={0}
-                                            onClick={() => onOpenRoom(room)}
+                                            onClick={toggleRoom}
                                             onContextMenu={(e) => openRoomMenu(e, room)}
                                             onKeyDown={(e) => {
                                                 if (e.key === 'Enter' || e.key === ' ') {
                                                     e.preventDefault();
-                                                    onOpenRoom(room);
+                                                    toggleRoom();
                                                 }
                                             }}
                                             className={isSelected ? 'rmx-row--selected' : undefined}
-                                            title={`Mở phòng ${room.name} (${room.primaryAlias})`}
+                                            title={
+                                                isSelected
+                                                    ? `Đang chọn ${room.name} (${room.primaryAlias}) — bấm lại để đóng`
+                                                    : `Mở phòng ${room.name} (${room.primaryAlias})`
+                                            }
                                         >
                                             <td>
                                                 <div className="rmx-cell-inner">

@@ -11,12 +11,14 @@ import {
     MicOff,
     PhoneOff,
     Play,
+    Radio,
     Rows2,
     SlidersHorizontal,
     Square,
     UserPlus,
 } from 'lucide-react';
 import type { ConferenceRecordingState } from '@contracts/cluster';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { ConferenceStatusState } from '@/types/pexip';
 
@@ -28,7 +30,6 @@ interface RoomCommandStripProps {
     isRoomActiveOnCluster?: boolean;
     isConnecting?: boolean;
     isEnding?: boolean;
-    leftTabsSlot: ReactNode;
     canControl: boolean;
     busy: boolean;
     conferenceStatus: ConferenceStatusState;
@@ -36,6 +37,10 @@ interface RoomCommandStripProps {
     backendOnline: boolean;
     recorderEnabled: boolean;
     workspaceMode?: WorkspaceMode;
+    stageLayoutPickerSlot?: ReactNode;
+    isSyncingMcu?: boolean;
+    liveMonitorActive?: boolean;
+    onSyncMcuLayout?: () => void;
     onOpenInvite: () => void;
     onToggleLock: (lock: boolean) => void;
     onToggleMuteGuests: (mute: boolean) => void;
@@ -53,7 +58,6 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
     isRoomActiveOnCluster = false,
     isConnecting = false,
     isEnding = false,
-    leftTabsSlot,
     canControl,
     busy,
     conferenceStatus,
@@ -61,6 +65,10 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
     backendOnline,
     recorderEnabled,
     workspaceMode = 'balanced',
+    stageLayoutPickerSlot,
+    isSyncingMcu = false,
+    liveMonitorActive = false,
+    onSyncMcuLayout,
     onOpenInvite,
     onToggleLock,
     onToggleMuteGuests,
@@ -73,7 +81,6 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
 }) => {
     const [confirmEnd, setConfirmEnd] = useState(false);
     const [modeMenuOpen, setModeMenuOpen] = useState(false);
-    const confirmEndRef = useRef<HTMLSpanElement | null>(null);
     const modeMenuRef = useRef<HTMLDivElement | null>(null);
     const showConfirmEnd = confirmEnd && isConnected && canControl;
 
@@ -99,46 +106,16 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
         };
     }, [modeMenuOpen]);
 
-    useEffect(() => {
-        if (!showConfirmEnd) return;
-        const onDocClick = (e: MouseEvent) => {
-            if (
-                confirmEndRef.current &&
-                e.target instanceof Node &&
-                !confirmEndRef.current.contains(e.target)
-            ) {
-                setConfirmEnd(false);
-            }
-        };
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setConfirmEnd(false);
-        };
-        const timer = window.setTimeout(() => setConfirmEnd(false), 6000);
-        document.addEventListener('mousedown', onDocClick);
-        window.addEventListener('keydown', onKey);
-        return () => {
-            window.clearTimeout(timer);
-            document.removeEventListener('mousedown', onDocClick);
-            window.removeEventListener('keydown', onKey);
-        };
-    }, [showConfirmEnd]);
-
     const isLocked = Boolean(conferenceStatus.locked);
     const guestsMuted = Boolean(conferenceStatus.guestsMuted);
     const isRecActive = Boolean(recording);
 
     return (
         <div
-            className="ops-cmd-strip relative flex items-center justify-between gap-2 px-1.5 h-[34px] border-b border-[var(--border-default)] bg-[var(--surface-sub)] shrink-0 flex-nowrap"
+            className="ops-cmd-strip relative flex items-center justify-end gap-1.5 px-2 h-[32px] border-b border-[var(--border-default)] bg-[var(--surface-sub)] shrink-0 flex-nowrap overflow-visible"
             style={{ zIndex: Z_INDEX.bar }}
         >
-            {/* Trái: Thanh tab phòng họp 1 dòng cuộn ngang */}
-            <div className="relative flex items-stretch min-w-0 flex-1 h-full overflow-hidden">
-                {leftTabsSlot}
-            </div>
-
-            {/* Phải: Hành động cốt lõi & Bố cục */}
-            <div className="flex items-center gap-1 pl-2 border-l border-[var(--border-subtle)] shrink-0 flex-nowrap">
+            <div className="flex items-center gap-1 shrink-0 flex-nowrap">
                 {!isEnding && !isConnected && isStandby && onStartRoom && (
                     <>
                         {!isRoomActiveOnCluster ? (
@@ -251,43 +228,44 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                             </button>
                         )}
 
-                        {!showConfirmEnd ? (
-                            <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => setConfirmEnd(true)}
-                                className="ops-btn ops-btn--sm ops-btn--red-soft"
-                                title="Ngắt toàn bộ điểm cầu & kết thúc cuộc họp"
-                                aria-label="Kết thúc cuộc họp"
-                            >
-                                <PhoneOff size={12} /> <span className="ops-cmd-label">Kết thúc</span>
-                            </button>
-                        ) : (
-                            <span ref={confirmEndRef} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                <button
-                                    type="button"
-                                    disabled={busy}
-                                    onClick={() => {
-                                        setConfirmEnd(false);
-                                        onEndConference();
-                                    }}
-                                    className="ops-btn ops-btn--sm ops-btn--danger whitespace-nowrap"
-                                >
-                                    Xác nhận
-                                </button>
-                                <button
-                                    type="button"
-                                    disabled={busy}
-                                    onClick={() => setConfirmEnd(false)}
-                                    className="ops-btn ops-btn--sm"
-                                >
-                                    Hủy
-                                </button>
-                            </span>
-                        )}
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setConfirmEnd(true)}
+                            className="ops-btn ops-btn--sm ops-btn--red-soft"
+                            title="Ngắt toàn bộ điểm cầu & kết thúc cuộc họp"
+                            aria-label="Kết thúc cuộc họp"
+                        >
+                            <PhoneOff size={12} /> <span className="ops-cmd-label">Kết thúc</span>
+                        </button>
 
                         <div className="ops-divider-v" />
                     </>
+                )}
+
+                {stageLayoutPickerSlot && (
+                    <div className="inline-flex items-center gap-1 shrink-0">
+                        {stageLayoutPickerSlot}
+                        {onSyncMcuLayout && (
+                            <button
+                                type="button"
+                                disabled={isSyncingMcu || liveMonitorActive}
+                                onClick={onSyncMcuLayout}
+                                className="ops-btn ops-btn--sm rmx-sync-mcu-btn"
+                                title={
+                                    liveMonitorActive
+                                        ? 'Live Monitor đang bật — vị trí đang đồng bộ trực tiếp từ MCU'
+                                        : 'Đồng bộ vị trí thật từ MCU (1-shot, tự ngắt WebRTC ngay)'
+                                }
+                            >
+                                <Radio size={12} />
+                                <span className="ops-cmd-label">
+                                    {isSyncingMcu ? 'Đang đồng bộ...' : 'Đồng bộ MCU'}
+                                </span>
+                            </button>
+                        )}
+                        <div className="ops-divider-v" />
+                    </div>
                 )}
 
                 {(isConnected || isStandby) && onChangeWorkspaceMode && (
@@ -416,6 +394,20 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                     </div>
                 )}
             </div>
+
+            {showConfirmEnd && (
+                <ConfirmDialog
+                    title="Kết thúc cuộc họp"
+                    message="Ngắt toàn bộ điểm cầu và kết thúc cuộc họp đang diễn ra? Thao tác này sẽ đóng phiên họp của tất cả thành viên."
+                    confirmLabel="Kết thúc cuộc họp"
+                    danger
+                    onConfirm={() => {
+                        setConfirmEnd(false);
+                        onEndConference();
+                    }}
+                    onCancel={() => setConfirmEnd(false)}
+                />
+            )}
         </div>
     );
 };

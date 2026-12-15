@@ -41,7 +41,7 @@
   --ctrl-lg: 40px;
 
   /* Unified RMX Bar Heights (Pane Headers & Modal Header/Footer) */
-  --rmx-pane-head-h: 28px;
+  --rmx-pane-head-h: 23px;
   --rmx-modal-bar-h: 34px;
 
   /* Unified Z-Index Layers */
@@ -54,7 +54,7 @@
   --z-dialog: 1000;
 
   /* Layer 3: Cockpit Component Dimensions (Linear/Vercel/Grafana Precision) */
-  --topbar-h: 42px;
+  --topbar-h: 34px;
   --portal-topbar-h: 48px;
   --cmdbar-h: 38px;
   --worktabs-h: 32px;
@@ -442,7 +442,7 @@
     --ctrl-sm: 30px;
     --ctrl-md: 32px;
     --ctrl-lg: 40px;
-    --topbar-h: 42px;
+    --topbar-h: 34px;
     --cmdbar-h: 40px;
     --left-rail-w: 228px;
     --right-rail-w: 256px;

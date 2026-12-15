@@ -1,6 +1,6 @@
 import { memo, type FC, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Clock, GripVertical, Loader2, Radio, Trash2, Tv, X } from 'lucide-react';
+import { Clock, Trash2, Tv, X } from 'lucide-react';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { RoomSlotsSnapshot } from '@/types/layout';
 import type { StageNotice } from '@/types/pexip';
@@ -35,81 +35,49 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
     compact = false,
     compactStripSlot,
     liveMonitorActive,
-    layoutPickerSlot,
     dragNotice,
-    isSyncingMcu = false,
-    onSyncMcuLayout,
     onStartLiveMonitor,
     onSwitchLayout,
     onClearSpotlights,
     onDismissNotice,
-}) => (
-    <div className="flex flex-col gap-[7px]">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
-                {!isAdaptive && (
-                    <span className="ops-tabular text-xs text-[var(--text-secondary)]">
-                        <b>{snapshot.active_slots.length}</b>/{snapshot.total_slots} ô
-                    </span>
-                )}
-                {isAdaptive && (
-                    <span className="ops-tabular text-xs text-[var(--text-secondary)]">
-                        AI Adaptive · <b>{snapshot.active_slots.length}</b> điểm cầu
-                    </span>
-                )}
-                {compact ? (
-                    compactStripSlot
-                ) : (
-                    !isAdaptive &&
-                    canControl && (
-                        <span className="inline-flex items-center gap-[3px] text-[11px] text-[var(--text-dim)]">
-                            <GripVertical size={11} color="var(--text-dim)" />
-                            Kéo thả điểm cầu vào ô để ghim · Kéo ô ↔ ô để hoán đổi
-                        </span>
-                    )
-                )}
-                {isSyncing && (
-                    <span className="ops-badge ops-badge--sky">
-                        <Loader2 size={10} className="ops-spin" aria-hidden="true" /> Đang đồng bộ MCU...
-                    </span>
-                )}
-            </div>
+}) => {
+    const showTopRow =
+        isAdaptive ||
+        compact ||
+        (!isAdaptive && canControl && hasAnySpotlight && Boolean(onClearSpotlights));
 
-            <div className="flex items-center gap-1.5 flex-wrap">
-                {layoutPickerSlot ?? (
-                    <span className="ops-badge ops-tabular text-[10.5px]">
-                        {snapshot.layout}
-                    </span>
-                )}
-                {onSyncMcuLayout && (
-                    <button
-                        type="button"
-                        disabled={isSyncingMcu || liveMonitorActive}
-                        onClick={onSyncMcuLayout}
-                        className="ops-btn ops-btn--xs"
-                        title={
-                            liveMonitorActive
-                                ? 'Live Monitor đang bật — vị trí đang đồng bộ trực tiếp từ MCU'
-                                : 'Đồng bộ vị trí thật từ MCU (1-shot, tự ngắt WebRTC ngay)'
-                        }
-                    >
-                        <Radio size={11} />
-                        {isSyncingMcu ? 'Đang đồng bộ...' : 'Đồng bộ MCU'}
-                    </button>
-                )}
-                {!isAdaptive && canControl && hasAnySpotlight && onClearSpotlights && (
-                    <button
-                        type="button"
-                        disabled={isSyncing}
-                        onClick={onClearSpotlights}
-                        className="ops-btn ops-btn--xs ops-btn--red-soft"
-                        title="Bỏ ghim toàn bộ ô để hệ thống tự động sắp xếp"
-                    >
-                        <Trash2 size={11} /> Bỏ ghim{pinnedCount > 0 ? ` (${pinnedCount})` : ''}
-                    </button>
-                )}
-            </div>
-        </div>
+    if (!showTopRow && !(!compact && isAdaptive) && !dragNotice) {
+        return null;
+    }
+
+    return (
+        <div className="flex flex-col gap-[7px]">
+            {showTopRow && (
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
+                        {isAdaptive && (
+                            <span className="ops-tabular text-xs text-[var(--text-secondary)]">
+                                AI Adaptive · <b>{snapshot.active_slots.length}</b> điểm cầu
+                            </span>
+                        )}
+                        {compact ? compactStripSlot : null}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                        {!isAdaptive && canControl && hasAnySpotlight && onClearSpotlights && (
+                            <button
+                                type="button"
+                                disabled={isSyncing}
+                                onClick={onClearSpotlights}
+                                className="ops-btn ops-btn--xs ops-btn--red-soft"
+                                title="Bỏ ghim toàn bộ ô để hệ thống tự động sắp xếp"
+                            >
+                                <Trash2 size={11} /> Bỏ ghim{pinnedCount > 0 ? ` (${pinnedCount})` : ''}
+                            </button>
+                        )}
+                    </div>
+                </div>
+            )}
 
         {!compact && isAdaptive && (
             <div className="flex items-center justify-between flex-wrap gap-2 px-3 py-2 bg-[var(--surface-sub)] border border-[var(--border-default)]">
@@ -188,6 +156,7 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
                 document.body
             )}
     </div>
-);
+    );
+};
 
 export const StageKpiBar = memo(StageKpiBarComponent);

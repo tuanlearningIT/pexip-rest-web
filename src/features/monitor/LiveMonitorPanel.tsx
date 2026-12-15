@@ -27,9 +27,6 @@ interface LiveMonitorPanelProps {
     onStop: () => void;
 }
 
-const FRAME_ICON_BTN_CLASS =
-    'w-5 h-5 border-0 bg-transparent text-[var(--rmx-brandbar-muted)] inline-flex items-center justify-center cursor-pointer';
-
 const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
     embedded = false,
     fillHeight = false,
@@ -98,74 +95,6 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                     fillHeight ? 'flex-1 min-h-0 flex flex-col' : ''
                 }`}
             >
-                <div className="flex items-center justify-between gap-1.5 h-6 px-2 shrink-0 text-[10.5px] font-semibold text-[var(--rmx-brandbar-fg)] bg-[var(--rmx-brandbar-bg)] border-b border-[var(--rmx-brandbar-border)]">
-                    <div className="inline-flex items-center gap-[5px] text-[10.5px] font-semibold min-w-0 overflow-hidden">
-                        <span
-                            aria-hidden="true"
-                            className={
-                                !connected
-                                    ? 'ops-dot ops-dot--sm ops-dot--disconnected'
-                                    : status === 'error'
-                                        ? 'ops-dot ops-dot--sm ops-dot--error'
-                                        : status === 'connecting'
-                                            ? 'ops-dot ops-dot--sm ops-dot--connecting'
-                                            : status === 'live'
-                                                ? 'ops-dot ops-dot--sm ops-dot--connected'
-                                                : 'ops-dot ops-dot--sm ops-dot--disconnected'
-                            }
-                        />
-                        <span className="truncate">{embedded ? statusLabel : 'Giám sát trực tiếp'}</span>
-                    </div>
-                    <div className="inline-flex items-center gap-[3px] shrink-0">
-                        {isActive && hasPresentationTrack && (
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    setCameraOverrideKey(showingPresentation ? presenterKey : null)
-                                }
-                                className="h-5 px-1.5 border border-[var(--rmx-brandbar-border)] bg-transparent text-[var(--rmx-brandbar-fg)] text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                                title={
-                                    showingPresentation
-                                        ? 'Chuyển sang xem bố cục Camera'
-                                        : 'Chuyển sang xem màn hình đang chia sẻ'
-                                }
-                            >
-                                {showingPresentation ? (
-                                    <>
-                                        <Video size={11} />
-                                        <span>Camera</span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <Monitor size={11} />
-                                        <span>Trình chiếu</span>
-                                    </>
-                                )}
-                            </button>
-                        )}
-                        <button
-                            type="button"
-                            disabled={!isActive}
-                            onClick={() => setAudioMuted((m) => !m)}
-                            className={FRAME_ICON_BTN_CLASS}
-                            title={audioMuted ? 'Bật tiếng giám sát' : 'Tắt tiếng giám sát'}
-                        >
-                            {audioMuted ? <VolumeX size={12} /> : <Volume2 size={12} />}
-                        </button>
-                        <button
-                            type="button"
-                            disabled={!isActive}
-                            onClick={() =>
-                                void videoRef.current?.requestFullscreen?.()?.catch(() => undefined)
-                            }
-                            className={FRAME_ICON_BTN_CLASS}
-                            title="Phóng to toàn màn hình"
-                        >
-                            <Maximize2 size={11} />
-                        </button>
-                    </div>
-                </div>
-
                 <div className={fillHeight ? 'flex-1 min-h-0 flex flex-col' : 'block'}>
                     {isActive ? (
                         <video
@@ -217,13 +146,63 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                         </div>
                     )}
 
-                    <div className="flex items-center gap-[5px] h-[30px] shrink-0 px-[7px] bg-[var(--surface-panel)] border-t border-[var(--border-subtle)]">
+                    <div className="flex items-center gap-[5px] min-h-[30px] shrink-0 px-[7px] py-[3px] bg-[var(--surface-panel)] border-t border-[var(--border-subtle)] overflow-x-auto overflow-y-hidden">
                         <span
-                            className={`text-[10.5px] font-semibold flex-1 min-w-0 truncate ${statusColorClass}`}
+                            className={`text-[10.5px] font-semibold flex-1 min-w-[52px] truncate ${statusColorClass}`}
                             title={statusLabel}
                         >
                             {statusLabel}
                         </span>
+
+                        {isActive && hasPresentationTrack && (
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    setCameraOverrideKey(showingPresentation ? presenterKey : null)
+                                }
+                                className="ops-btn ops-btn--xs shrink-0"
+                                title={
+                                    showingPresentation
+                                        ? 'Chuyển sang xem bố cục Camera'
+                                        : 'Chuyển sang xem màn hình đang chia sẻ'
+                                }
+                            >
+                                {showingPresentation ? (
+                                    <>
+                                        <Video size={10} />
+                                        <span>Camera</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Monitor size={10} />
+                                        <span>Trình chiếu</span>
+                                    </>
+                                )}
+                            </button>
+                        )}
+
+                        <button
+                            type="button"
+                            disabled={!isActive}
+                            onClick={() => setAudioMuted((m) => !m)}
+                            className="ops-icon-btn w-[22px] h-[22px] shrink-0"
+                            title={audioMuted ? 'Bật tiếng giám sát' : 'Tắt tiếng giám sát'}
+                            aria-label={audioMuted ? 'Bật tiếng giám sát' : 'Tắt tiếng giám sát'}
+                        >
+                            {audioMuted ? <VolumeX size={11} /> : <Volume2 size={11} />}
+                        </button>
+                        <button
+                            type="button"
+                            disabled={!isActive}
+                            onClick={() =>
+                                void videoRef.current?.requestFullscreen?.()?.catch(() => undefined)
+                            }
+                            className="ops-icon-btn w-[22px] h-[22px] shrink-0"
+                            title="Phóng to toàn màn hình"
+                            aria-label="Phóng to toàn màn hình"
+                        >
+                            <Maximize2 size={10} />
+                        </button>
 
                         <button
                             type="button"

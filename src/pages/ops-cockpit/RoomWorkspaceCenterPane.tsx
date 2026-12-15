@@ -92,11 +92,10 @@ const RoomWorkspaceCenterPaneComponent: FC<RoomWorkspaceCenterPaneProps> = ({
     workbenchProps,
 }) => (
     <div
-        className={`cockpit-center relative ${
-            effectiveDragDialOver
+        className={`cockpit-center relative ${effectiveDragDialOver
                 ? 'outline-2 outline-dashed outline-[var(--accent-primary)] -outline-offset-4 bg-[var(--surface-hover-drop)]'
                 : ''
-        }`}
+            }`}
         data-testid="room-drop-zone"
         onDragEnter={onCenterDragEnter}
         onDragOver={onCenterDragOver}
@@ -125,14 +124,12 @@ const RoomWorkspaceCenterPaneComponent: FC<RoomWorkspaceCenterPaneProps> = ({
 
         <section
             ref={heroStageRef}
-            data-rmx-pane="stage"
-            className={`ops-panel pt-1.5 px-2 pb-2 min-w-0 shrink-0 overflow-hidden ${
-                workspaceMode === 'stage'
+            className={`ops-panel border-y-0 pt-1.5 px-2 pb-2 min-w-0 shrink-0 overflow-hidden ${workspaceMode === 'stage'
                     ? 'flex-1 min-h-0 flex flex-col'
                     : workspaceMode === 'balanced' && stageHeight !== null
                         ? 'flex flex-col'
                         : ''
-            }`}
+                }`}
             style={workspaceMode === 'balanced' && stageHeight !== null ? { height: stageHeight } : undefined}
         >
             <SlotStageView

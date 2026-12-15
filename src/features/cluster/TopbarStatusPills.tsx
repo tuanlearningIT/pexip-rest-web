@@ -67,7 +67,7 @@ const AlertsIconTriggerComponent: FC<AlertsIconTriggerProps> = ({
                     setShowAlerts(next);
                     if (next) markAlertsRead();
                 }}
-                className={`relative w-8 h-8 border inline-flex items-center justify-center cursor-pointer shrink-0 ${
+                className={`relative w-[26px] h-[26px] border inline-flex items-center justify-center cursor-pointer shrink-0 ${
                     alertActive
                         ? 'bg-[var(--badge-red-bg)] border-[var(--badge-red-border)] text-[var(--badge-red-text)]'
                         : 'bg-[var(--rmx-brandbar-btn-bg)] border-[var(--rmx-brandbar-btn-border)] text-[var(--rmx-brandbar-fg)]'
@@ -76,7 +76,15 @@ const AlertsIconTriggerComponent: FC<AlertsIconTriggerProps> = ({
                 aria-label="Cảnh báo hệ thống"
                 aria-expanded={showAlerts}
             >
-                <Bell size={16} className="shrink-0" aria-hidden="true" />
+                <Bell
+                    size={14}
+                    className={
+                        alertActive
+                            ? 'shrink-0'
+                            : 'text-[var(--rmx-brandbar-emblem-fg)] shrink-0'
+                    }
+                    aria-hidden="true"
+                />
                 {unreadAlerts > 0 && (
                     <span
                         aria-live="polite"

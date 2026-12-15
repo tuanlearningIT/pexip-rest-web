@@ -135,12 +135,28 @@ textarea::placeholder {
   container-type: inline-size;
 }
 
-@container (max-width: 600px) {
+.rmx-layout-picker-btn {
+  width: 92px;
+  justify-content: space-between;
+}
+
+.rmx-sync-mcu-btn {
+  width: 112px;
+  justify-content: center;
+}
+
+@container (max-width: 640px) {
   .ops-cmd-label {
     display: none;
   }
 
   .ops-cmd-strip .ops-btn--sm {
+    padding: 0 7px;
+  }
+
+  .rmx-layout-picker-btn,
+  .rmx-sync-mcu-btn {
+    width: auto;
     padding: 0 7px;
   }
 }
@@ -243,6 +259,7 @@ textarea::placeholder {
 }
 
 .cockpit-center {
+  flex: 1;
   min-width: 0;
   min-height: 0;
   display: flex;

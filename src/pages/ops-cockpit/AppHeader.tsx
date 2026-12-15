@@ -47,7 +47,7 @@ const ZOOM_OPTIONS = [
 ] as const;
 
 const BRAND_ICON_BTN_CLASS =
-    'w-8 h-8 border border-[var(--rmx-brandbar-btn-border)] bg-[var(--rmx-brandbar-btn-bg)] text-[var(--rmx-brandbar-fg)] inline-flex items-center justify-center cursor-pointer shrink-0';
+    'w-[26px] h-[26px] border border-[var(--rmx-brandbar-btn-border)] bg-[var(--rmx-brandbar-btn-bg)] text-[var(--rmx-brandbar-fg)] inline-flex items-center justify-center cursor-pointer shrink-0';
 const BRAND_DIVIDER_CLASS = 'ops-hide-mobile w-px h-4 bg-[var(--rmx-brandbar-divider)] shrink-0 mx-0.5';
 const DROPDOWN_CLASS =
     'ops-popover absolute left-0 top-[calc(100%+5px)] min-w-[256px] overflow-y-auto p-[5px] flex flex-col gap-0.5';
@@ -173,16 +173,16 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                     <img
                         src={branding.logoUrl}
                         alt={branding.appName}
-                        className="w-[26px] h-[26px] object-contain bg-white/92 p-0.5 shrink-0"
+                        className="w-[22px] h-[22px] object-contain bg-white/92 p-0.5 shrink-0"
                     />
                 ) : (
-                    <div className="w-[26px] h-[26px] bg-[var(--rmx-brandbar-emblem-bg)] border border-[var(--rmx-brandbar-emblem-border)] flex items-center justify-center shrink-0">
-                        <Radio size={12} className="text-[var(--rmx-brandbar-emblem-fg)]" />
+                    <div className="w-[22px] h-[22px] bg-[var(--rmx-brandbar-emblem-bg)] border border-[var(--rmx-brandbar-emblem-border)] flex items-center justify-center shrink-0">
+                        <Radio size={11} className="text-[var(--rmx-brandbar-emblem-fg)]" />
                     </div>
                 )}
 
                 <strong
-                    className="ops-hide-mobile text-[13px] font-extrabold tracking-[-0.01em] text-[var(--rmx-brandbar-fg)] whitespace-nowrap overflow-hidden text-ellipsis max-w-[210px]"
+                    className="ops-hide-mobile text-[12px] font-extrabold tracking-[-0.01em] text-[var(--rmx-brandbar-fg)] whitespace-nowrap overflow-hidden text-ellipsis max-w-[210px]"
                     title={
                         branding.subtitle
                             ? `${branding.appName} — ${branding.subtitle}`
@@ -408,7 +408,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                             title="Thư viện Bản ghi hình Dual-Stream"
                             aria-label="Thư viện Bản ghi hình"
                         >
-                            <Film size={16} className="text-[var(--rmx-brandbar-emblem-fg)] shrink-0" />
+                            <Film size={14} className="text-[var(--rmx-brandbar-emblem-fg)] shrink-0" />
                         </button>
                     )}
                     {onOpenCalendar && (
@@ -419,7 +419,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                             title="Pexip Meeting Calendar (Lịch họp)"
                             aria-label="Mở Lịch họp Pexip"
                         >
-                            <CalendarDays size={16} className="text-[var(--rmx-brandbar-emblem-fg)] shrink-0" />
+                            <CalendarDays size={14} className="text-[var(--rmx-brandbar-emblem-fg)] shrink-0" />
                         </button>
                     )}
                 </div>
@@ -442,9 +442,9 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                     }
                 >
                     {theme === 'dark' ? (
-                        <Sun size={16} className="text-[var(--icon-sun)] shrink-0" aria-hidden="true" />
+                        <Sun size={14} className="text-[var(--icon-sun)] shrink-0" aria-hidden="true" />
                     ) : (
-                        <Moon size={16} className="text-[var(--icon-moon)] shrink-0" aria-hidden="true" />
+                        <Moon size={14} className="text-[var(--icon-moon)] shrink-0" aria-hidden="true" />
                     )}
                 </button>
 
@@ -455,16 +455,16 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                             onClick={() => toggleMenu('user')}
                             aria-haspopup="menu"
                             aria-expanded={openMenu === 'user'}
-                            className="inline-flex items-center gap-1.5 h-8 pl-1.5 pr-2 border border-[var(--rmx-brandbar-btn-border)] bg-[var(--rmx-brandbar-btn-bg)] text-[var(--rmx-brandbar-fg)] cursor-pointer"
+                            className="inline-flex items-center gap-1.5 h-[26px] pl-1 pr-1.5 border border-[var(--rmx-brandbar-btn-border)] bg-[var(--rmx-brandbar-btn-bg)] text-[var(--rmx-brandbar-fg)] cursor-pointer"
                             title={`${user.displayName} (${ROLE_LABELS[user.role]})`}
                         >
-                            <span className="w-6 h-6 bg-[var(--rmx-brandbar-avatar-bg)] border border-[var(--rmx-brandbar-avatar-border)] text-[var(--rmx-brandbar-avatar-fg)] text-[10.5px] font-extrabold inline-flex items-center justify-center">
+                            <span className="w-[18px] h-[18px] bg-[var(--rmx-brandbar-avatar-bg)] border border-[var(--rmx-brandbar-avatar-border)] text-[var(--rmx-brandbar-avatar-fg)] text-[9.5px] font-extrabold inline-flex items-center justify-center">
                                 {initials}
                             </span>
-                            <span className="ops-hide-mobile text-[12px] font-semibold max-w-[120px] whitespace-nowrap overflow-hidden text-ellipsis">
+                            <span className="ops-hide-mobile text-[11px] font-semibold max-w-[120px] whitespace-nowrap overflow-hidden text-ellipsis">
                                 {user.displayName}
                             </span>
-                            <ChevronDown size={11} className="text-[var(--rmx-brandbar-muted)]" />
+                            <ChevronDown size={10} className="text-[var(--rmx-brandbar-muted)]" />
                         </button>
                         {openMenu === 'user' && (
                             <div
