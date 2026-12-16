@@ -1,6 +1,6 @@
 import { memo, type FC, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Clock, Trash2, Tv, X } from 'lucide-react';
+import { Clock, Tv, X } from 'lucide-react';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { RoomSlotsSnapshot } from '@/types/layout';
 import type { StageNotice } from '@/types/pexip';
@@ -29,22 +29,19 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
     snapshot,
     isAdaptive,
     canControl,
-    isSyncing,
-    hasAnySpotlight,
-    pinnedCount = 0,
+    isSyncing: _isSyncing,
+    hasAnySpotlight: _hasAnySpotlight,
+    pinnedCount: _pinnedCount = 0,
     compact = false,
     compactStripSlot,
     liveMonitorActive,
     dragNotice,
     onStartLiveMonitor,
     onSwitchLayout,
-    onClearSpotlights,
+    onClearSpotlights: _onClearSpotlights,
     onDismissNotice,
 }) => {
-    const showTopRow =
-        isAdaptive ||
-        compact ||
-        (!isAdaptive && canControl && hasAnySpotlight && Boolean(onClearSpotlights));
+    const showTopRow = isAdaptive || compact;
 
     if (!showTopRow && !(!compact && isAdaptive) && !dragNotice) {
         return null;
@@ -61,20 +58,6 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
                             </span>
                         )}
                         {compact ? compactStripSlot : null}
-                    </div>
-
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                        {!isAdaptive && canControl && hasAnySpotlight && onClearSpotlights && (
-                            <button
-                                type="button"
-                                disabled={isSyncing}
-                                onClick={onClearSpotlights}
-                                className="ops-btn ops-btn--xs ops-btn--red-soft"
-                                title="Bỏ ghim toàn bộ ô để hệ thống tự động sắp xếp"
-                            >
-                                <Trash2 size={11} /> Bỏ ghim{pinnedCount > 0 ? ` (${pinnedCount})` : ''}
-                            </button>
-                        )}
                     </div>
                 </div>
             )}

@@ -163,6 +163,16 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
         setHoverSlotIndex((prev) => (prev === slotIndex ? null : prev));
     }, []);
 
+    const slotByIndex = useMemo(() => {
+        const map = new Map<number, ActiveSlotItem>();
+        if (snapshot) {
+            for (const item of snapshot.active_slots) {
+                map.set(item.slot, item);
+            }
+        }
+        return map;
+    }, [snapshot]);
+
     const handleDropOnSlot = useCallback(
         (e: DragEvent<HTMLDivElement>, targetSlotIndex: number) => {
             if (isGroupDialDrag()) return;
@@ -188,20 +198,11 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
             if (!canDrag || !onReorderSlot || !UUID_REGEX.test(sourceUuid)) return;
             e.preventDefault();
             e.stopPropagation();
+            if (slotByIndex.get(targetSlotIndex)?.uuid === sourceUuid) return;
             onReorderSlot(sourceUuid, targetSlotIndex);
         },
-        [canDrag, onDialToSlot, onReorderSlot]
+        [canDrag, onDialToSlot, onReorderSlot, slotByIndex]
     );
-
-    const slotByIndex = useMemo(() => {
-        const map = new Map<number, ActiveSlotItem>();
-        if (snapshot) {
-            for (const item of snapshot.active_slots) {
-                map.set(item.slot, item);
-            }
-        }
-        return map;
-    }, [snapshot]);
 
     const handleRequestClearAll = useCallback(() => setConfirmClearAll(true), []);
     const handleCancelClearAll = useCallback(() => setConfirmClearAll(false), []);

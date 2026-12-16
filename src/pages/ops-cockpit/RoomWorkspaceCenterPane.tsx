@@ -7,6 +7,7 @@ import {
     type RefObject,
 } from 'react';
 import { PhoneOutgoing } from 'lucide-react';
+import { isGroupDialDrag } from '@/constants/dnd';
 import type { DialTarget } from '@contracts/cluster';
 import { RaisedHandsQueue } from '@/features/participants/RaisedHandsQueue';
 import { SlotStageView } from '@/features/stage';
@@ -103,10 +104,11 @@ const RoomWorkspaceCenterPaneComponent: FC<RoomWorkspaceCenterPaneProps> = ({
         onDrop={onCenterDrop}
     >
         {effectiveDragDialOver && (
-            <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-[var(--z-popover)] pointer-events-none flex items-center justify-center gap-2 px-4 py-2 bg-[var(--surface-panel)] border-[1.5px] border-dashed border-[var(--accent-primary)] text-[var(--text-accent)] text-[12.5px] font-semibold shadow-[var(--shadow-popover)] whitespace-nowrap">
+            <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-[var(--z-popover)] pointer-events-none opacity-85 flex items-center justify-center gap-2 px-3.5 py-1.5 bg-[var(--surface-panel)] border-[1.5px] border-dashed border-[var(--accent-primary)] text-[var(--text-accent)] text-[12px] font-semibold shadow-[var(--shadow-popover)] whitespace-nowrap">
                 <PhoneOutgoing size={14} className="text-[var(--text-accent)]" aria-hidden="true" />
                 <span>
-                    Thả điểm cầu vào đây để gọi mời ngay vào phòng <strong>{roomTitle}</strong>
+                    {isGroupDialDrag() ? 'Thả nhóm vào đây để gọi mời vào phòng ' : 'Thả điểm cầu vào đây để gọi mời ngay vào phòng '}
+                    <strong>{roomTitle}</strong>
                 </span>
             </div>
         )}

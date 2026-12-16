@@ -375,6 +375,12 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         [canControlSlots, commands.handleQuickLayout, isConnected, isStandby, layoutGeometries, loading, roomStripBusy, standby.currentLayoutValue, standby.handleSelectStandbyLayout, standby.quickLayouts]
     );
 
+    const activeSlots = standby.effectiveStageSnapshot?.active_slots;
+    const pinnedCount = useMemo(
+        () => activeSlots?.filter((s) => s.is_spotlighted).length ?? 0,
+        [activeSlots]
+    );
+
     return (
         <div
             className="cockpit-workspace cockpit-room-grid"
@@ -398,6 +404,8 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                     isSyncingMcu={isConnected && liveMonitor.isSyncingLayout}
                     liveMonitorActive={isConnected && isLiveMonitorActive}
                     onSyncMcuLayout={isConnected ? lifecycle.handleSyncMcuLayoutClick : undefined}
+                    pinnedCount={isConnected ? pinnedCount : 0}
+                    onClearSpotlights={isConnected ? pinning.handleClearSpotlights : undefined}
                     onOpenInvite={handleOpenInvite}
                     onToggleLock={commands.handleToggleLock}
                     onToggleMuteGuests={commands.handleToggleMuteGuests}
