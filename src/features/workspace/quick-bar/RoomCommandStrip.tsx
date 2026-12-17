@@ -15,6 +15,7 @@ import {
     Rows2,
     SlidersHorizontal,
     Square,
+    Trash2,
     UserPlus,
 } from 'lucide-react';
 import type { ConferenceRecordingState } from '@contracts/cluster';
@@ -41,6 +42,8 @@ interface RoomCommandStripProps {
     isSyncingMcu?: boolean;
     liveMonitorActive?: boolean;
     onSyncMcuLayout?: () => void;
+    pinnedCount?: number;
+    onClearSpotlights?: () => void;
     onOpenInvite: () => void;
     onToggleLock: (lock: boolean) => void;
     onToggleMuteGuests: (mute: boolean) => void;
@@ -69,6 +72,8 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
     isSyncingMcu = false,
     liveMonitorActive = false,
     onSyncMcuLayout,
+    pinnedCount = 0,
+    onClearSpotlights,
     onOpenInvite,
     onToggleLock,
     onToggleMuteGuests,
@@ -80,6 +85,7 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
     onStartRoom,
 }) => {
     const [confirmEnd, setConfirmEnd] = useState(false);
+    const [confirmClearPins, setConfirmClearPins] = useState(false);
     const [modeMenuOpen, setModeMenuOpen] = useState(false);
     const modeMenuRef = useRef<HTMLDivElement | null>(null);
     const showConfirmEnd = confirmEnd && isConnected && canControl;
@@ -264,6 +270,19 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                 </span>
                             </button>
                         )}
+                        {isConnected && canControl && pinnedCount > 0 && onClearSpotlights && (
+                            <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => setConfirmClearPins(true)}
+                                className="ops-btn ops-btn--sm ops-btn--red-soft"
+                                title="Bỏ ghim toàn bộ ô để hệ thống tự động sắp xếp"
+                                aria-label={`Bỏ ghim ${pinnedCount} ô`}
+                            >
+                                <Trash2 size={12} />
+                                <span className="ops-cmd-label">Bỏ ghim ({pinnedCount})</span>
+                            </button>
+                        )}
                         <div className="ops-divider-v" />
                     </div>
                 )}
@@ -406,6 +425,24 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                         onEndConference();
                     }}
                     onCancel={() => setConfirmEnd(false)}
+                />
+            )}
+
+            {confirmClearPins && onClearSpotlights && (
+                <ConfirmDialog
+                    title={pinnedCount === 1 ? 'Bỏ ghim ô bố cục' : 'Bỏ ghim tất cả các ô'}
+                    message={
+                        pinnedCount === 1
+                            ? 'Bạn có chắc muốn bỏ ghim ô đang cố định để hệ thống tự động sắp xếp lại bố cục?'
+                            : `Bạn có chắc muốn bỏ ghim tất cả ${pinnedCount} ô đang cố định & Spotlight để hệ thống tự động sắp xếp lại bố cục?`
+                    }
+                    confirmLabel={pinnedCount === 1 ? 'Bỏ ghim' : 'Bỏ ghim tất cả'}
+                    danger
+                    onConfirm={() => {
+                        setConfirmClearPins(false);
+                        onClearSpotlights();
+                    }}
+                    onCancel={() => setConfirmClearPins(false)}
                 />
             )}
         </div>
