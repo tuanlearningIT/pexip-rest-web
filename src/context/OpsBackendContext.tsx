@@ -89,14 +89,14 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
     useEffect(() => {
         if (branding.appName) document.title = branding.appName;
 
-        let iconLink = document.querySelector<HTMLLinkElement>('link[rel*="icon"]');
-        if (!iconLink) {
-            iconLink = document.createElement('link');
-            iconLink.rel = 'icon';
-            document.head.appendChild(iconLink);
-        }
+        const existingIcon = document.querySelector<HTMLLinkElement>('link[rel*="icon"]');
         const customLogo = branding.logoUrl?.trim() ?? '';
         if (customLogo) {
+            const iconLink = existingIcon ?? document.createElement('link');
+            if (!existingIcon) {
+                iconLink.rel = 'icon';
+                document.head.appendChild(iconLink);
+            }
             iconLink.href = customLogo;
             if (customLogo.includes('.svg') || customLogo.startsWith('data:image/svg+xml')) {
                 iconLink.type = 'image/svg+xml';
@@ -107,9 +107,8 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
             } else {
                 iconLink.removeAttribute('type');
             }
-        } else {
-            iconLink.href = '/favicon.svg';
-            iconLink.type = 'image/svg+xml';
+        } else if (existingIcon) {
+            existingIcon.remove();
         }
 
         const raw = branding.accentColor?.trim() ?? '';
