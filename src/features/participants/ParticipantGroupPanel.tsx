@@ -61,6 +61,8 @@ interface ParticipantGroupPanelProps {
     qosByUuid: Record<string, ParticipantQosSummary>;
     availableRooms: ClusterRoomOverview[];
     currentAlias: string;
+    nodeAddress?: string;
+    token?: string;
     onBatchAction: (uuids: string[], action: BatchParticipantAction) => void;
     onBatchTransfer: (uuids: string[], targetAlias: string, role: 'guest' | 'chair') => void;
     onToggleSpotlight?: (uuid: string, enabled: boolean) => void;
@@ -86,6 +88,8 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     qosByUuid,
     availableRooms,
     currentAlias,
+    nodeAddress,
+    token,
     onBatchAction,
     onBatchTransfer,
     onToggleSpotlight,
@@ -536,7 +540,13 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
 
             {propsParticipant && (
                 <ParticipantPropertiesModal
+                    key={`${currentAlias}:${propsParticipant.uuid}`}
                     participant={propsParticipant}
+                    allParticipants={participants}
+                    nodeAddress={nodeAddress}
+                    conferenceAlias={currentAlias}
+                    token={token}
+                    canControl={canControl}
                     opsMeta={opsMetaById.get(propsParticipant.uuid)}
                     qos={qosByUuid[propsParticipant.uuid]}
                     slotItem={slotByUuid.get(propsParticipant.uuid)}

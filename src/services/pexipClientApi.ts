@@ -110,3 +110,87 @@ export async function releaseTokenApi(
         keepalive,
     }).catch(() => undefined);
 }
+
+export interface PersonalLayoutTransform {
+    layout: string;
+    enable_overlay_text?: boolean;
+    enable_active_speaker_indication?: boolean;
+    pinning_config?: string;
+    dynamic_pinning_config?: {
+        name: string;
+        slots: Array<{ layout_groups: string[]; show_reserved: boolean }>;
+        backfill: boolean;
+        remove_self: boolean;
+    };
+}
+
+/**
+ * Chuỗi 3 bước chuẩn Pexip Infinity v42.a cho bố cục riêng từng điểm cầu (Personal Layout):
+ * 1) POST /video_mixes/create { mix_name: "main.!<uuid>" }
+ * 2) POST /video_mixes/<mix_name>/configure { transform_layout: { ... } }
+ * 3) POST /video_mixes/<mix_name>/delete (khi đặt lại về bố cục chung của phòng)
+ */
+export async function applyPersonalVideoMixApi(params: {
+    nodeAddress: string;
+    conferenceAlias: string;
+    token: string;
+    participantUuid: string;
+    transformLayout: PersonalLayoutTransform;
+}): Promise<{ ok: boolean; message?: string }> {
+    const { nodeAddress, conferenceAlias, token, participantUuid, transformLayout } = params;
+    const baseUrl = buildConferenceBaseUrl(nodeAddress, conferenceAlias);
+    const mixName = `main.!${participantUuid.toLowerCase()}`;
+    const headers = { 'Content-Type': 'application/json', token };
+
+    const createRes = await fetch(`${baseUrl}/video_mixes/create`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ mix_name: mixName }),
+    });
+    if (!createRes.ok) {
+        const parsed = await safeParseJsonRecord(createRes);
+        return {
+            ok: false,
+            message: String(parsed?.result ?? `Tạo video_mix thất bại (HTTP ${createRes.status})`),
+        };
+    }
+
+    const cfgRes = await fetch(`${baseUrl}/video_mixes/${encodeURIComponent(mixName)}/configure`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ transform_layout: transformLayout }),
+    });
+    const parsedCfg = await safeParseJsonRecord(cfgRes);
+    if (!cfgRes.ok || parsedCfg?.status !== 'success') {
+        return {
+            ok: false,
+            message: String(parsedCfg?.result ?? `Cấu hình video_mix thất bại (HTTP ${cfgRes.status})`),
+        };
+    }
+    return { ok: true };
+}
+
+export async function deletePersonalVideoMixApi(params: {
+    nodeAddress: string;
+    conferenceAlias: string;
+    token: string;
+    participantUuid: string;
+}): Promise<{ ok: boolean; message?: string }> {
+    const { nodeAddress, conferenceAlias, token, participantUuid } = params;
+    const baseUrl = buildConferenceBaseUrl(nodeAddress, conferenceAlias);
+    const mixName = `main.!${participantUuid.toLowerCase()}`;
+    const res = await fetch(`${baseUrl}/video_mixes/${encodeURIComponent(mixName)}/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', token },
+        body: '{}',
+    });
+    const parsed = await safeParseJsonRecord(res);
+    if (!res.ok) {
+        return {
+            ok: false,
+            message: String(parsed?.result ?? `Xóa video_mix thất bại (HTTP ${res.status})`),
+        };
+    }
+    return { ok: true };
+}
+

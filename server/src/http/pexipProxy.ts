@@ -11,6 +11,7 @@ import type { OpsState } from '../application/opsState.ts';
 import { config } from '../config.ts';
 import { shouldAuditProxyAction } from '../domain/proxyPolicy.ts';
 import { rawRequest, streamSseRequest } from '../infra/pexip/https.ts';
+import { pexipSimulator } from '../infra/pexip/simulator.ts';
 
 export async function handlePexipProxy(
   req: http.IncomingMessage,
@@ -54,9 +55,14 @@ export async function handlePexipProxy(
     if (typeof v === 'string' && v.length > 0) fwd[h] = v;
   }
 
+  const useSimNode = config.pexip.simulator && pexipSimulator.isSimulatorNode(node);
   const targetUrl = `${config.pexip.scheme}://${node}${normalizedRest}`;
 
   if (isSse) {
+    if (useSimNode) {
+      pexipSimulator.handleClientSse(normalizedRest, fwd, res);
+      return;
+    }
     try {
       await streamSseRequest(targetUrl, fwd, res);
     } catch (e) {
@@ -91,7 +97,17 @@ export async function handlePexipProxy(
   }
   let r;
   try {
-    r = await rawRequest(targetUrl, { method, headers: fwd, body, maxBytes: 16 * 1024 * 1024 });
+    if (useSimNode) {
+      r = isAdminApi
+        ? pexipSimulator.handleAdminRequest(
+            method as 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+            normalizedRest,
+            body,
+          )
+        : pexipSimulator.handleClientRequest(method, normalizedRest, fwd, body);
+    } else {
+      r = await rawRequest(targetUrl, { method, headers: fwd, body, maxBytes: 16 * 1024 * 1024 });
+    }
   } catch (e) {
     const m = (e as NodeJS.ErrnoException).message;
     const code = (e as NodeJS.ErrnoException).code ?? '';

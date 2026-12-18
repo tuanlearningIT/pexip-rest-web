@@ -3,8 +3,8 @@ import { ChevronDown, ChevronRight, GripVertical, Search, X } from 'lucide-react
 import type { OverflowParticipantItem } from '@/types/layout';
 import { formatRoleLabel } from '@/utils/formatters';
 
-const AUTO_COLLAPSE_THRESHOLD = 24;
 const CHIP_PAGE_SIZE = 40;
+const RIBBON_PREVIEW_COUNT = 28;
 
 interface OverflowParticipantsBarProps {
     items: OverflowParticipantItem[];
@@ -21,11 +21,9 @@ const OverflowParticipantsBarComponent: FC<OverflowParticipantsBarProps> = ({
     onDragStart,
     onDragEnd,
 }) => {
-    const [manualExpanded, setManualExpanded] = useState<boolean | null>(null);
+    const [expandedDrawer, setExpandedDrawer] = useState(false);
     const [search, setSearch] = useState('');
     const [visibleLimit, setVisibleLimit] = useState(CHIP_PAGE_SIZE);
-
-    const isExpanded = manualExpanded ?? items.length <= AUTO_COLLAPSE_THRESHOLD;
 
     // Ưu tiên đẩy các điểm cầu đang chờ Spotlight / Spotlight / đã Pin lên đầu
     const { prioritizedItems, spotlightQueuedCount } = useMemo(() => {
@@ -58,64 +56,95 @@ const OverflowParticipantsBarComponent: FC<OverflowParticipantsBarProps> = ({
 
     if (items.length === 0) return null;
 
-    const displayedItems = filteredItems.slice(0, visibleLimit);
+    const displayedItems = expandedDrawer
+        ? filteredItems.slice(0, visibleLimit)
+        : prioritizedItems.slice(0, RIBBON_PREVIEW_COUNT);
     const remainingCount = Math.max(0, filteredItems.length - displayedItems.length);
 
     return (
-        <div className="px-2.5 py-1.5 bg-[var(--surface-sub)] border border-[var(--border-subtle)] flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="px-2 py-1 bg-[var(--surface-sub)] border border-[var(--border-subtle)] flex flex-col gap-1.5">
+            {/* Thanh cuộn ngang 1 dòng gọn gàng giống Vinteo Off-stage strip */}
+            <div className="flex items-center gap-1.5 min-w-0">
                 <button
                     type="button"
-                    onClick={() => setManualExpanded(!isExpanded)}
-                    className="inline-flex items-center gap-[5px] border-0 bg-transparent p-0 text-[var(--text-secondary)] text-[11.5px] font-semibold cursor-pointer"
-                    aria-expanded={isExpanded}
+                    onClick={() => setExpandedDrawer((v) => !v)}
+                    className="inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[var(--text-secondary)] text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap"
+                    aria-expanded={expandedDrawer}
+                    title={expandedDrawer ? 'Thu gọn về thanh cuộn ngang' : 'Mở rộng & lọc toàn bộ điểm cầu ngoài khung hình'}
                 >
-                    {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                    {expandedDrawer ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                     <span>
-                        Ngoài khung hình (<span className="ops-tabular">{items.length}</span>)
+                        Ngoài khung hình (<span className="ops-tabular">{items.length}</span>):
                     </span>
-                    {spotlightQueuedCount > 0 && (
-                        <span className="ops-badge ops-badge--orange ops-tabular">
-                            Chờ Spotlight: {spotlightQueuedCount}
-                        </span>
-                    )}
-                    {!isExpanded && (
-                        <span className="text-[11px] font-normal text-[var(--text-dim)]">
-                            — bấm mở hoặc tìm ở bảng Điểm cầu bên dưới
-                        </span>
-                    )}
                 </button>
 
-                {isExpanded && items.length > 12 && (
-                    <div className="ops-search-box inline-flex items-center gap-1 px-1.5 h-[22px] w-[185px] bg-[var(--surface-input)] border border-[var(--border-default)]">
-                        <Search size={11} className="text-[var(--text-dim)] shrink-0" />
-                        <input
-                            className="ops-bare-input border-0 bg-transparent text-[var(--text-primary)] text-[11px] outline-none w-full"
-                            value={search}
-                            onChange={(e) => {
-                                setSearch(e.target.value);
-                                setVisibleLimit(CHIP_PAGE_SIZE);
-                            }}
-                            placeholder="Lọc nhanh để kéo thả..."
-                        />
-                        {search && (
+                {spotlightQueuedCount > 0 && (
+                    <span className="ops-badge ops-badge--orange ops-tabular shrink-0">
+                        Chờ Spotlight: {spotlightQueuedCount}
+                    </span>
+                )}
+
+                {!expandedDrawer ? (
+                    <div className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto pb-0.5">
+                        {displayedItems.map((p) => (
+                            <div
+                                key={p.uuid}
+                                draggable={canDrag}
+                                onDragStart={(e) => onDragStart(e, p.uuid)}
+                                onDragEnd={onDragEnd}
+                                className={`inline-flex items-center gap-1 px-1.5 py-[2px] bg-[var(--surface-card)] border border-[var(--border-default)] text-[var(--text-primary)] text-[11px] shrink-0 whitespace-nowrap ${
+                                    canDrag ? 'cursor-grab' : 'cursor-default'
+                                } ${draggedUuid === p.uuid ? 'opacity-45' : 'opacity-100'}`}
+                                title={`${p.name} (${formatRoleLabel(p.role)}) — kéo thả lên sân khấu để ghim`}
+                            >
+                                <span className="font-medium max-w-[130px] truncate">{p.name}</span>
+                                {p.spotlight_queue_position !== undefined && (
+                                    <span className="ops-badge ops-badge--orange">Q#{p.spotlight_queue_position}</span>
+                                )}
+                            </div>
+                        ))}
+                        {items.length > RIBBON_PREVIEW_COUNT && (
                             <button
                                 type="button"
-                                className="ops-search-clear"
-                                onClick={() => {
-                                    setSearch('');
-                                    setVisibleLimit(CHIP_PAGE_SIZE);
-                                }}
-                                aria-label="Xóa lọc ngoài khung hình"
+                                onClick={() => setExpandedDrawer(true)}
+                                className="ops-btn ops-btn--xs shrink-0 whitespace-nowrap"
                             >
-                                <X size={11} />
+                                +{items.length - RIBBON_PREVIEW_COUNT} khác
                             </button>
                         )}
                     </div>
+                ) : (
+                    items.length > 12 && (
+                        <div className="ops-search-box inline-flex items-center gap-1 px-1.5 h-[22px] w-[195px] ml-auto bg-[var(--surface-input)] border border-[var(--border-default)]">
+                            <Search size={11} className="text-[var(--text-dim)] shrink-0" />
+                            <input
+                                className="ops-bare-input border-0 bg-transparent text-[var(--text-primary)] text-[11px] outline-none w-full"
+                                value={search}
+                                onChange={(e) => {
+                                    setSearch(e.target.value);
+                                    setVisibleLimit(CHIP_PAGE_SIZE);
+                                }}
+                                placeholder="Lọc nhanh để kéo thả..."
+                            />
+                            {search && (
+                                <button
+                                    type="button"
+                                    className="ops-search-clear"
+                                    onClick={() => {
+                                        setSearch('');
+                                        setVisibleLimit(CHIP_PAGE_SIZE);
+                                    }}
+                                    aria-label="Xóa lọc ngoài khung hình"
+                                >
+                                    <X size={11} />
+                                </button>
+                            )}
+                        </div>
+                    )
                 )}
             </div>
 
-            {isExpanded && (
+            {expandedDrawer && (
                 <div className="flex flex-wrap items-center gap-[5px] max-h-[112px] overflow-y-auto pr-0.5">
                     {displayedItems.length === 0 ? (
                         <span className="text-[11px] text-[var(--text-muted)] py-0.5">

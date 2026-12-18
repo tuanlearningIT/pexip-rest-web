@@ -5,9 +5,11 @@ import { randomUUID, sign, type KeyObject } from 'node:crypto';
 import { config } from '../../config.ts';
 import { HttpError, parseJson, rawRequest, type RawResponse } from './https.ts';
 import { loadPrivateKey } from './key.ts';
+import { pexipSimulator } from './simulator.ts';
 
 const base = () => `${config.pexip.scheme}://${config.pexip.host}`;
 const b64url = (b: Buffer | string) => Buffer.from(b).toString('base64url');
+const useSimulator = () => config.pexip.simulator && !config.pexip.host;
 
 interface ListResponse<T> {
   meta?: { next?: string | null; total_count?: number };
@@ -22,7 +24,7 @@ export class PexipManagement {
   private authFailure: { error: Error; until: number } | null = null;
 
   configured(): boolean {
-    return Boolean(config.pexip.host);
+    return Boolean(config.pexip.host) || useSimulator();
   }
 
   private privateKey(): KeyObject {
@@ -104,6 +106,10 @@ export class PexipManagement {
     headers: Record<string, string> = {},
     body?: string | Buffer,
   ): Promise<RawResponse> {
+    if (useSimulator()) {
+      this.track();
+      return pexipSimulator.handleAdminRequest(method, path, body);
+    }
     if (!config.pexip.host) throw new Error('Chưa cấu hình PEXIP_HOST trong server/.env');
     const [p, q] = path.split('?');
     const url = `${base()}${p.endsWith('/') ? p : `${p}/`}${q ? `?${q}` : ''}`;

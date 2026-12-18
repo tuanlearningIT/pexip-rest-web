@@ -83,6 +83,15 @@ function resolveWebDir(raw: string): string {
   return resolve(repoRoot, trimmed);
 }
 
+const isAutomatedTestRun =
+  process.env.NODE_ENV === 'test' ||
+  process.execArgv.some((arg) => arg === '--test' || arg.startsWith('--test-')) ||
+  process.argv.includes('--test');
+const pexipSimulatorEnabled =
+  process.env.PEXIP_SIMULATOR !== undefined && process.env.PEXIP_SIMULATOR.trim() !== ''
+    ? envBool('PEXIP_SIMULATOR', false)
+    : !pexipHost && !isAutomatedTestRun;
+
 export const config = {
   host: env('HOST', '0.0.0.0'),
   port: Number(env('PORT', '3000')),
@@ -92,12 +101,14 @@ export const config = {
   security: {
     trustProxy: envBool('TRUST_PROXY', false),
     allowedOrigins: splitCsv(env('ALLOWED_ORIGINS', '')),
+    allowPrivateWebhookHosts: envBool('ALLOW_PRIVATE_WEBHOOK_HOSTS', false),
   },
 
   pexip: {
     host: pexipHost,
+    simulator: pexipSimulatorEnabled,
     scheme: env('PEXIP_SCHEME', 'https') as 'https' | 'http',
-    name: env('PEXIP_NAME', 'Pexip Infinity'),
+    name: env('PEXIP_NAME', pexipSimulatorEnabled ? 'Pexip Infinity (mô phỏng)' : 'Pexip Infinity'),
     verifyTls: envBool('PEXIP_VERIFY_TLS', true),
     caFile: env('PEXIP_CA_FILE', ''),
     nodeTlsMax: env('PEXIP_NODE_TLS_MAX', 'TLSv1.2') as 'TLSv1.2' | 'TLSv1.3',

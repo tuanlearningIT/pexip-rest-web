@@ -122,3 +122,64 @@ export function shouldAuditProxyAction(actionPath: string): boolean {
     actionPath.endsWith('/calls');
   return !isSilent;
 }
+
+function isPrivateIpv4(nums: number[]): boolean {
+  if (nums[0] === 10) return true;
+  if (nums[0] === 172 && nums[1] >= 16 && nums[1] <= 31) return true;
+  if (nums[0] === 192 && nums[1] === 168) return true;
+  if (nums[0] === 100 && nums[1] >= 64 && nums[1] <= 127) return true; // CGNAT
+  return false;
+}
+
+/**
+ * Kiểm tra URL webhook/Event Sink an toàn chống SSRF:
+ * - Chỉ cho phép http/https.
+ * - Chặn loopback, unspecified, link-local/metadata, IPv4-mapped IPv6, và dải private RFC1918
+ *   trừ khi `allowPrivateHosts = true` (môi trường LAN nội bộ).
+ */
+export function isSafeWebhookUrl(rawUrl: string, allowPrivateHosts = false): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+  const hostname = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (!hostname) return false;
+  if (hostname === 'localhost' || hostname.endsWith('.localhost')) return false;
+  if (/^\d+$/.test(hostname) || /^0x[0-9a-f]+$/i.test(hostname)) return false;
+
+  if (/^[0-9.]+$/.test(hostname)) {
+    const octets = hostname.split('.');
+    if (octets.length !== 4 || octets.some((o) => o === '' || (o.length > 1 && o.startsWith('0')))) {
+      return false;
+    }
+    const nums = octets.map(Number);
+    if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+    if (nums[0] === 127 || nums[0] === 0 || (nums[0] === 169 && nums[1] === 254)) return false;
+    if (!allowPrivateHosts && isPrivateIpv4(nums)) return false;
+    return true;
+  }
+
+  if (isIP(hostname) === 6) {
+    const g = parseIpv6Groups(hostname);
+    if (!g) return false;
+    const allZeroPrefix = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0;
+    if (allZeroPrefix && g[5] === 0 && g[6] === 0 && (g[7] === 0 || g[7] === 1)) return false;
+    if ((g[0] & 0xffc0) === 0xfe80) return false; // link-local
+    if (!allowPrivateHosts && (g[0] & 0xfe00) === 0xfc00) return false; // ULA fc00::/7
+    if (allZeroPrefix && g[5] === 0xffff) {
+      const b0 = (g[6] >> 8) & 0xff;
+      const b1 = g[6] & 0xff;
+      const b2 = (g[7] >> 8) & 0xff;
+      const b3 = g[7] & 0xff;
+      if (b0 === 127 || b0 === 0 || (b0 === 169 && b1 === 254)) return false;
+      if (!allowPrivateHosts && isPrivateIpv4([b0, b1, b2, b3])) return false;
+    }
+    return true;
+  }
+
+  return /^[a-z0-9.-]+$/.test(hostname);
+}
+

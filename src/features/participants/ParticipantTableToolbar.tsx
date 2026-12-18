@@ -1,7 +1,8 @@
-import { memo, type FC, type RefObject } from 'react';
-import { Loader2, RotateCw, Search, X } from 'lucide-react';
+import { memo, useEffect, useRef, useState, type FC, type RefObject } from 'react';
+import { ArrowRightLeft, Loader2, RotateCw, Search, X } from 'lucide-react';
 import type { OpsParticipant, Role } from '@contracts/cluster';
 import type { ParticipantSelectionFlags } from '@/components/context-menu/contextMenuActions';
+import { Z_INDEX } from '@/styles/zIndex';
 import type {
     BatchParticipantAction,
     BatchProgressState,
@@ -63,20 +64,41 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
     onSetRoleParticipants,
     onReconnectParticipants,
 }) => {
+    const [transferOpen, setTransferOpen] = useState(false);
+    const transferAnchorRef = useRef<HTMLDivElement | null>(null);
+    const isTransferOpen = transferOpen && hasSelection;
+
+    useEffect(() => {
+        if (!isTransferOpen) return;
+        const onPointerDown = (e: MouseEvent) => {
+            if (transferAnchorRef.current && !transferAnchorRef.current.contains(e.target as Node)) {
+                setTransferOpen(false);
+            }
+        };
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setTransferOpen(false);
+        };
+        document.addEventListener('mousedown', onPointerDown);
+        document.addEventListener('keydown', onKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', onPointerDown);
+            document.removeEventListener('keydown', onKeyDown);
+        };
+    }, [isTransferOpen]);
+
     const progressPct = batchProgress
         ? Math.min(100, Math.round((batchProgress.completed / Math.max(1, batchProgress.total)) * 100))
         : 0;
 
-    const filterButtons: Array<[FilterChip, string]> = [
-        ['all', `Tất cả ${counts.all}`],
-        ['connected', `Kết nối ${counts.connected}`],
-        ['disconnected', `Ngắt ${counts.disconnected}`],
-        ['muted', `Tắt mic ${counts.muted}`],
-        ['poor', `Kém ${counts.poor}`],
+    // Luôn cố định toàn bộ slot nút lọc kể cả "Đã chọn" để tránh layout shift khi chọn/bỏ chọn dòng
+    const filterButtons: Array<[FilterChip, string, boolean]> = [
+        ['all', `Tất cả ${counts.all}`, false],
+        ['connected', `Kết nối ${counts.connected}`, false],
+        ['disconnected', `Ngắt ${counts.disconnected}`, false],
+        ['muted', `Tắt mic ${counts.muted}`, false],
+        ['poor', `Kém ${counts.poor}`, false],
+        ['selected', `Đã chọn ${counts.selected}`, counts.selected === 0 && filterChip !== 'selected'],
     ];
-    if (counts.selected > 0 || filterChip === 'selected') {
-        filterButtons.push(['selected', `Đã chọn ${counts.selected}`]);
-    }
 
     return (
         <>
@@ -97,6 +119,52 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
                         onBatchAction={onBatchAction}
                         onSetRoleParticipants={onSetRoleParticipants}
                     />
+                )}
+
+                {canControl && (
+                    <div ref={transferAnchorRef} className="relative">
+                        <button
+                            type="button"
+                            disabled={busy || !hasSelection}
+                            onClick={() => setTransferOpen((v) => !v)}
+                            className={`ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0${
+                                isTransferOpen ? ' ops-btn--primary' : ''
+                            }`}
+                            title={
+                                hasSelection
+                                    ? `Điều chuyển ${validSelectedUuids.length} điểm cầu sang phòng khác`
+                                    : 'Chọn điểm cầu để điều chuyển sang phòng khác'
+                            }
+                            aria-label="Điều chuyển điểm cầu sang phòng khác"
+                            aria-haspopup="dialog"
+                            aria-expanded={isTransferOpen}
+                        >
+                            <ArrowRightLeft size={12} aria-hidden="true" />
+                        </button>
+
+                        {isTransferOpen && (
+                            <div
+                                role="dialog"
+                                aria-label="Điều chuyển nhóm điểm cầu"
+                                style={{ zIndex: Z_INDEX.popover }}
+                                className="ops-popover absolute left-0 top-full mt-1 p-2.5 w-[330px] max-w-[90vw]"
+                            >
+                                <TransferBar
+                                    busy={busy}
+                                    selectedUuids={validSelectedUuids}
+                                    otherRooms={otherRooms}
+                                    onBatchTransfer={(uuids, targetAlias, role) => {
+                                        onBatchTransfer(uuids, targetAlias, role);
+                                        setTransferOpen(false);
+                                    }}
+                                    onClearSelection={() => {
+                                        onClearSelection();
+                                        setTransferOpen(false);
+                                    }}
+                                />
+                            </div>
+                        )}
+                    </div>
                 )}
 
                 {disconnectedRows.length > 0 && onReconnectParticipants && (
@@ -139,14 +207,15 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
                 </div>
 
                 <div className="ops-segmented ml-auto">
-                    {filterButtons.map(([id, label]) => (
+                    {filterButtons.map(([id, label, isDisabled]) => (
                         <button
                             key={id}
                             type="button"
+                            disabled={isDisabled}
                             onClick={() => onFilterChange(id)}
                             className={`ops-segmented__btn px-1.5 py-0.5 text-[10.5px]${
                                 filterChip === id ? ' ops-segmented__btn--active' : ''
-                            }`}
+                            }${isDisabled ? ' opacity-50 cursor-default' : ''}`}
                         >
                             {label}
                         </button>
@@ -181,18 +250,6 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
                             style={{ transform: `scaleX(${progressPct / 100})` }}
                         />
                     </div>
-                </div>
-            )}
-
-            {canControl && hasSelection && (
-                <div className="ops-subpanel px-2 py-[5px]">
-                    <TransferBar
-                        busy={busy}
-                        selectedUuids={validSelectedUuids}
-                        otherRooms={otherRooms}
-                        onBatchTransfer={onBatchTransfer}
-                        onClearSelection={onClearSelection}
-                    />
                 </div>
             )}
         </>

@@ -4,6 +4,7 @@
 import { CONTROL_CALL_TAG } from '../../../../shared/constants.ts';
 import { config } from '../../config.ts';
 import { HttpError, parseJson, rawRequest } from './https.ts';
+import { pexipSimulator } from './simulator.ts';
 
 interface ClientResult<T> {
   status: string;
@@ -29,16 +30,25 @@ class ControlSession {
   }
 
   private async raw<T>(path: string, body: unknown = {}, headers: Record<string, string> = {}, method: 'GET' | 'POST' = 'POST'): Promise<T> {
-    const r = await rawRequest(
-      this.url(path),
-      method === 'GET'
-        ? { method: 'GET', headers: { ...(this.token ? { token: this.token } : {}), ...headers } }
-        : {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', ...(this.token ? { token: this.token } : {}), ...headers },
-            body: JSON.stringify(body),
-          },
-    );
+    const mergedHeaders = { ...(this.token ? { token: this.token } : {}), ...headers };
+    const r =
+      config.pexip.simulator && pexipSimulator.isSimulatorNode(this.node)
+        ? pexipSimulator.handleClientRequest(
+            method,
+            `/api/client/v2/conferences/${encodeURIComponent(this.alias)}/${path}`,
+            mergedHeaders,
+            method === 'GET' ? undefined : JSON.stringify(body),
+          )
+        : await rawRequest(
+            this.url(path),
+            method === 'GET'
+              ? { method: 'GET', headers: mergedHeaders }
+              : {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', ...mergedHeaders },
+                  body: JSON.stringify(body),
+                },
+          );
     const j = parseJson<ClientResult<T>>(r, `Client API ${path}`);
     if (j.status !== 'success') throw new HttpError(400, `Client API ${path}: ${JSON.stringify(j.result)}`);
     return j.result;

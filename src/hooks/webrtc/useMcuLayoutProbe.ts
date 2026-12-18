@@ -201,13 +201,33 @@ export function useMcuLayoutProbe({
                 };
             }
 
-            const result = res.data.result as { call_uuid?: string; sdp?: string };
-            if (!result.call_uuid || !result.sdp) {
-                return { ok: false, count: 0, message: 'Pexip không trả về call_uuid / SDP.' };
+            const result = res.data.result as {
+                call_uuid?: string;
+                sdp?: string;
+                simulated?: boolean;
+            };
+            if (!result.call_uuid) {
+                return { ok: false, count: 0, message: 'Pexip không trả về call_uuid.' };
             }
 
             probeCallUuid = result.call_uuid;
             probeCallUuidRef.current = probeCallUuid;
+
+            if (result.simulated) {
+                const captured = getLatestLayoutParticipants?.() ?? [];
+                return {
+                    ok: true,
+                    count: captured.length,
+                    message:
+                        captured.length > 0
+                            ? `Đã đồng bộ chính xác vị trí ${captured.length} điểm cầu từ MCU mô phỏng.`
+                            : 'Đã đồng bộ trạng thái sân khấu từ MCU mô phỏng.',
+                };
+            }
+
+            if (!result.sdp) {
+                return { ok: false, count: 0, message: 'Pexip không trả về SDP answer.' };
+            }
             await probePc.setRemoteDescription({ type: 'answer', sdp: result.sdp });
 
             const pendingProbe = probePendingCandidatesRef.current;

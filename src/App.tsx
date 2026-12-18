@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { ENV_CONFIG } from '@/config/env';
 import { useOpsAuth, useOpsRoomStore } from '@/context/OpsBackendContext';
@@ -123,6 +123,21 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
         [disconnectAllTabs, registerBeforeLogout]
     );
 
+    const autoOpenedInitialRoomRef = useRef(false);
+    const userClosedRoomRef = useRef(false);
+
+    useEffect(() => {
+        if (autoOpenedInitialRoomRef.current || userClosedRoomRef.current) return;
+        if (visibleTabs.length > 0) {
+            autoOpenedInitialRoomRef.current = true;
+            return;
+        }
+        const firstLive = clusterRooms.find((r) => r.isActive);
+        if (!firstLive) return;
+        autoOpenedInitialRoomRef.current = true;
+        handleOpenRoomFromDashboard(firstLive);
+    }, [clusterRooms, handleOpenRoomFromDashboard, visibleTabs.length]);
+
     const handleOpenChangePassword = useCallback(() => setShowChangePw(true), [setShowChangePw]);
     const handleCloseChangePassword = useCallback(() => setShowChangePw(false), [setShowChangePw]);
     const handleCloseAdminModule = useCallback(() => setActiveModule(null), [setActiveModule]);
@@ -183,6 +198,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
 
     const handleCloseTabClick = useCallback(
         (tabId: string) => {
+            userClosedRoomRef.current = true;
             void handleCloseTab(tabId);
         },
         [handleCloseTab]

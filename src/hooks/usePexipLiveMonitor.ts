@@ -6,6 +6,10 @@ import {
 } from '@/services';
 import type { WebRtcSignalHandler } from '@/types/pexip';
 import { getErrorMessage, isPexipApiSuccess } from '@/utils/formatters';
+import {
+    createSimulatedConferenceStream,
+    type SimulatedLiveStreamHandle,
+} from './webrtc/simulatedLiveStream';
 import { useMcuLayoutProbe, type SyncMcuLayoutResult } from './webrtc/useMcuLayoutProbe';
 import {
     disconnectWebRtcCallSilently,
@@ -90,6 +94,7 @@ export function usePexipLiveMonitor({
     const [presentationStream, setPresentationStream] = useState<MediaStream | null>(null);
 
     const pcRef = useRef<RTCPeerConnection | null>(null);
+    const simStreamRef = useRef<SimulatedLiveStreamHandle | null>(null);
     const callUuidRef = useRef<string | null>(null);
     const statusRef = useRef<LiveMonitorStatus>('idle');
     const disconnectGraceTimerRef = useRef<number | null>(null);
@@ -145,6 +150,10 @@ export function usePexipLiveMonitor({
             pcRef.current.onconnectionstatechange = null;
             pcRef.current.close();
             pcRef.current = null;
+        }
+        if (simStreamRef.current) {
+            simStreamRef.current.stop();
+            simStreamRef.current = null;
         }
         pendingRemoteCandidatesRef.current = [];
         setRemoteStream(null);
@@ -412,9 +421,13 @@ export function usePexipLiveMonitor({
                 );
             }
 
-            const result = res.data.result as { call_uuid?: string; sdp?: string };
-            if (!result.call_uuid || !result.sdp) {
-                throw new Error('Pexip không trả về call_uuid hoặc SDP answer.');
+            const result = res.data.result as {
+                call_uuid?: string;
+                sdp?: string;
+                simulated?: boolean;
+            };
+            if (!result.call_uuid) {
+                throw new Error('Pexip không trả về call_uuid.');
             }
 
             createdCallUuid = result.call_uuid;
@@ -422,6 +435,28 @@ export function usePexipLiveMonitor({
                 void disconnectWebRtcCallSilently(creds, createdCallUuid, !mountedRef.current);
                 pc.close();
                 return;
+            }
+
+            if (result.simulated) {
+                pc.ontrack = null;
+                pc.onicecandidate = null;
+                pc.onconnectionstatechange = null;
+                pc.close();
+                pcRef.current = null;
+                callUuidRef.current = createdCallUuid;
+                const sim = createSimulatedConferenceStream({
+                    conferenceAlias: creds.conferenceAlias,
+                });
+                simStreamRef.current = sim;
+                setRemoteStream(sim.stream);
+                setPresentationStream(null);
+                setStatus('live');
+                setError(null);
+                return;
+            }
+
+            if (!result.sdp) {
+                throw new Error('Pexip không trả về SDP answer.');
             }
 
             callUuidRef.current = createdCallUuid;

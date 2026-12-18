@@ -25,6 +25,45 @@ interface ContextMenuProps {
 const MENU_MIN_W = 228;
 const SUBMENU_MIN_W = 200;
 
+export function computeContextMenuCoords(params: {
+    x: number;
+    y: number;
+    zoom: number;
+    viewportWidth: number;
+    viewportHeight: number;
+    menuWidth: number;
+    menuHeight: number;
+    margin: number;
+    submenuWidth?: number;
+}): { left: number; top: number; flipLeft: boolean } {
+    const safeZoom = params.zoom > 0 ? params.zoom : 1;
+    const vw = params.viewportWidth / safeZoom;
+    const vh = params.viewportHeight / safeZoom;
+    const margin = params.margin;
+    const w = params.menuWidth;
+    const h = params.menuHeight;
+    const rawX = params.x / safeZoom;
+    const rawY = params.y / safeZoom;
+
+    const left =
+        rawX + w <= vw - margin
+            ? Math.max(margin, Math.round(rawX))
+            : rawX - w >= margin
+              ? Math.round(rawX - w)
+              : Math.max(margin, Math.round(vw - w - margin));
+
+    // Lật lên trên nếu đủ chỗ; nếu viewport hẹp thì neo sát đáy (vh - h - margin) thay vì bật lên mép trên
+    const top =
+        rawY + h <= vh - margin
+            ? Math.max(margin, Math.round(rawY))
+            : rawY - h >= margin
+              ? Math.round(rawY - h)
+              : Math.max(margin, Math.round(vh - h - margin));
+
+    const flipLeft = left + w + (params.submenuWidth ?? SUBMENU_MIN_W) > vw - margin;
+    return { left, top, flipLeft };
+}
+
 function isActionEntry(entry: ContextMenuEntry): entry is ContextMenuActionItem {
     return !entry.kind || entry.kind === 'action';
 }
@@ -41,29 +80,22 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
         useLayoutEffect(() => {
             const el = menuRef.current;
             if (!el || typeof window === 'undefined') return;
-            const zoom = getCurrentUiZoom();
-            const vw = window.innerWidth / zoom;
-            const vh = window.innerHeight / zoom;
-            const margin = POPOVER_BOUNDS.viewportMargin;
-            const w = el.offsetWidth || MENU_MIN_W;
-            const h = el.offsetHeight || 220;
-            const rawX = x / zoom;
-            const rawY = y / zoom;
-
-            const left =
-                rawX + w <= vw - margin
-                    ? Math.max(margin, Math.round(rawX))
-                    : Math.max(margin, Math.round(Math.min(rawX - w, vw - w - margin)));
-            const top =
-                rawY + h <= vh - margin
-                    ? Math.max(margin, Math.round(rawY))
-                    : Math.max(margin, Math.round(Math.min(rawY - h, vh - h - margin)));
-            const flipLeft = left + w + SUBMENU_MIN_W > vw - margin;
+            const next = computeContextMenuCoords({
+                x,
+                y,
+                zoom: getCurrentUiZoom(),
+                viewportWidth: window.innerWidth,
+                viewportHeight: window.innerHeight,
+                menuWidth: el.offsetWidth || MENU_MIN_W,
+                menuHeight: el.offsetHeight || 220,
+                margin: POPOVER_BOUNDS.viewportMargin,
+                submenuWidth: SUBMENU_MIN_W,
+            });
 
             setCoords((prev) =>
-                prev.left === left && prev.top === top && prev.flipLeft === flipLeft
+                prev.left === next.left && prev.top === next.top && prev.flipLeft === next.flipLeft
                     ? prev
-                    : { left, top, flipLeft }
+                    : next
             );
         }, [items, menuRef, x, y]);
 

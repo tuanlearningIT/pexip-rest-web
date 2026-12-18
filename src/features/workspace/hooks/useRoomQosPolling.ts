@@ -47,12 +47,13 @@ export function useRoomQosPolling({
     mgmtPass,
     participantsRef,
 }: UseRoomQosPollingParams) {
-    const [qosEnabled, setQosEnabled] = useState(false);
+    const [qosEnabled, setQosEnabled] = useState(backendOnline);
     const [qosLoading, setQosLoading] = useState(false);
     const [qosByUuid, setQosByUuid] = useState<Record<string, ParticipantQosSummary>>({});
     const inFlightRef = useRef(false);
     const hasLoadedInitialRef = useRef(false);
-    const qosEnabledRef = useRef(false);
+    const qosEnabledRef = useRef(backendOnline);
+    const manuallyToggledRef = useRef(false);
     const standaloneCredsRef = useRef({ mgmtNode, mgmtUser, mgmtPass });
 
     useEffect(() => {
@@ -62,6 +63,13 @@ export function useRoomQosPolling({
     useEffect(() => {
         qosEnabledRef.current = qosEnabled;
     }, [qosEnabled]);
+
+    useEffect(() => {
+        if (backendOnline && !manuallyToggledRef.current && !qosEnabledRef.current) {
+            qosEnabledRef.current = true;
+            setQosEnabled(true);
+        }
+    }, [backendOnline]);
 
     const hasMgmtAuth = backendOnline || Boolean(mgmtNode.trim() && mgmtUser.trim() && mgmtPass);
     const isConnected = Boolean(token);
@@ -153,6 +161,7 @@ export function useRoomQosPolling({
     }, [backendOnline, hasMgmtAuth, isActive, isConnected, participantsRef, qosEnabled]);
 
     const toggleQos = useCallback(() => {
+        manuallyToggledRef.current = true;
         if (qosEnabledRef.current) {
             qosEnabledRef.current = false;
             setQosEnabled(false);

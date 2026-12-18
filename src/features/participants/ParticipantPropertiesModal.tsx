@@ -8,10 +8,16 @@ import { Z_INDEX } from '@/styles/zIndex';
 import type { ActiveSlotItem, PexipParticipant } from '@/types/layout';
 import type { ParticipantQosSummary } from '@/types/pexip';
 import { formatRoleLabel } from '@/utils/formatters';
+import { ParticipantPersonalLayoutSection } from './ParticipantPersonalLayoutSection';
 import { resolveParticipantQuality } from './participantQuality';
 
 interface ParticipantPropertiesModalProps {
     participant: PexipParticipant;
+    allParticipants?: PexipParticipant[];
+    nodeAddress?: string;
+    conferenceAlias?: string;
+    token?: string;
+    canControl?: boolean;
     opsMeta?: OpsParticipant;
     qos?: ParticipantQosSummary;
     slotItem?: ActiveSlotItem;
@@ -23,6 +29,11 @@ interface ParticipantPropertiesModalProps {
 
 export const ParticipantPropertiesModal: FC<ParticipantPropertiesModalProps> = ({
     participant: p,
+    allParticipants,
+    nodeAddress,
+    conferenceAlias,
+    token,
+    canControl = false,
     opsMeta,
     qos,
     slotItem,
@@ -55,7 +66,7 @@ export const ParticipantPropertiesModal: FC<ParticipantPropertiesModalProps> = (
                 ref={dialogRef}
                 tabIndex={-1}
                 onClick={(e) => e.stopPropagation()}
-                className="ops-panel w-[480px] max-w-[94vw] max-h-[90vh] flex flex-col overflow-hidden outline-none"
+                className="ops-panel w-[520px] max-w-[94vw] max-h-[90vh] flex flex-col overflow-hidden outline-none"
             >
                 <div className="rmx-pane-header h-[34px] px-3 shrink-0">
                     <span className="inline-flex items-center gap-1.5 font-bold truncate">
@@ -194,6 +205,15 @@ export const ParticipantPropertiesModal: FC<ParticipantPropertiesModalProps> = (
                         </div>
                     )}
 
+                    {canControl && token && nodeAddress && conferenceAlias && allParticipants && allParticipants.length > 0 && (
+                        <ParticipantPersonalLayoutSection
+                            participant={p}
+                            allParticipants={allParticipants}
+                            nodeAddress={nodeAddress}
+                            conferenceAlias={conferenceAlias}
+                            token={token}
+                        />
+                    )}
                 </div>
 
                 <div className="rmx-modal-footer justify-end">

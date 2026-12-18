@@ -12,7 +12,7 @@ const DATA_URI_RE = /^data:image\/(png|jpeg|webp|svg\+xml);base64,(.+)$/;
 const MAX_LOGO_BYTES = 512 * 1024;
 const MAX_BACKGROUND_BYTES = 2 * 1024 * 1024;
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const SVG_FORBIDDEN_RE = /<script\b|<foreignobject\b|<iframe\b|<object\b|<embed\b|\bon[a-z]+\s*=|javascript\s*:|vbscript\s*:|data\s*:\s*text\/html/i;
+const SVG_FORBIDDEN_RE = /<!doctype\b|<!entity\b|<script\b|<foreignobject\b|<iframe\b|<object\b|<embed\b|\bon[a-z]+\s*=|javascript\s*:|vbscript\s*:|data\s*:\s*text\/html/i;
 
 export function validateLogoBuffer(
   ext: 'png' | 'jpg' | 'webp' | 'svg',

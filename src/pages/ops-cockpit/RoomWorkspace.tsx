@@ -543,6 +543,8 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                 conferenceStatus,
                                 presenter,
                                 conferenceAlias,
+                                nodeAddress: resolvedNode,
+                                token,
                                 availableRooms,
                                 batchProgress: commands.batchProgress,
                                 qosEnabled: qos.qosEnabled,

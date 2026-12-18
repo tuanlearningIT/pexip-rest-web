@@ -3,7 +3,14 @@ export {
     sendRawPexipRequest,
     setUseBackendProxy,
 } from './pexipTransport';
-export { refreshTokenApi, releaseTokenApi, requestTokenApi } from './pexipClientApi';
+export {
+    applyPersonalVideoMixApi,
+    deletePersonalVideoMixApi,
+    refreshTokenApi,
+    releaseTokenApi,
+    requestTokenApi,
+    type PersonalLayoutTransform,
+} from './pexipClientApi';
 export { fetchClusterRoomsOverviewApi, fetchConferenceQosApi } from './pexipManagementApi';
 export {
     ackWebRtcCallApi,

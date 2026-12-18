@@ -33,6 +33,7 @@ import type { OpsRepository } from '../domain/ports.ts';
 import { recorder } from '../infra/gateways/recorderClient.ts';
 import type { ControlSessions } from '../infra/pexip/clientApi.ts';
 import { mgmt } from '../infra/pexip/mgmt.ts';
+import { pexipSimulator } from '../infra/pexip/simulator.ts';
 
 export interface ClusterSyncHooks {
   onFirstConnected: () => Promise<void>;
@@ -360,6 +361,14 @@ export class ClusterSyncService {
 
     this.store.live = nextLive;
     this.store.livePex = nextPex;
+    if (config.pexip.simulator && !config.pexip.host) {
+      const initialKept = pexipSimulator.consumeInitialKeptParticipants();
+      for (const keptRow of initialKept) {
+        if (!this.store.live.has(keptRow.id) && !this.store.kept.has(keptRow.id)) {
+          this.store.kept.set(keptRow.id, keptRow);
+        }
+      }
+    }
     for (const id of [...this.store.operatorDisconnected]) {
       if (!nextLive.has(id) && !seenConnectingIds.has(id)) {
         this.store.operatorDisconnected.delete(id);

@@ -42,6 +42,8 @@ export interface RoomWorkbenchSectionProps {
     conferenceStatus: OpsToolbarProps['conferenceStatus'];
     presenter: ActivePresenterInfo | null;
     conferenceAlias: string;
+    nodeAddress?: string;
+    token?: string;
     availableRooms: ClusterRoomOverview[];
     batchProgress: BatchProgressState | null;
     qosEnabled: boolean;
@@ -91,6 +93,8 @@ const RoomWorkbenchSectionComponent: FC<RoomWorkbenchSectionProps> = ({
     conferenceStatus,
     presenter,
     conferenceAlias,
+    nodeAddress,
+    token,
     availableRooms,
     batchProgress,
     qosEnabled,
@@ -171,6 +175,8 @@ const RoomWorkbenchSectionComponent: FC<RoomWorkbenchSectionProps> = ({
                     qosByUuid={qosByUuid}
                     availableRooms={availableRooms}
                     currentAlias={conferenceAlias}
+                    nodeAddress={nodeAddress}
+                    token={token}
                     onBatchAction={onBatchAction}
                     onBatchTransfer={onBatchTransfer}
                     onToggleSpotlight={onToggleSpotlight}

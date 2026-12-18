@@ -22,6 +22,7 @@ import { registerDirectoryRoutes } from './http/routes/directoryRoutes.ts';
 import { handleRecordingFileStream, registerRecordingRoutes } from './http/routes/recordingRoutes.ts';
 import { registerScheduleRoutes } from './http/routes/scheduleRoutes.ts';
 import { tryHandleSystemEndpoint } from './http/routes/webhookRoutes.ts';
+import { applySecurityHeaders } from './http/securityHeaders.ts';
 import { serveBrandingLogo, serveStatic } from './http/staticSpa.ts';
 import { DiskBrandingLogoStore } from './infra/storage/brandingStorage.ts';
 import { JsonFileRepository } from './infra/storage/jsonRepository.ts';
@@ -66,6 +67,7 @@ if (!isProd) {
 }
 
 const server = http.createServer(async (req, res) => {
+  applySecurityHeaders(res, isProd);
   let path = '/';
   try {
     const url = new URL(req.url ?? '/', 'http://local');
@@ -158,8 +160,9 @@ const listenPort = !isProd
   : config.port;
 
 server.listen(listenPort, config.host, () => {
+  const pexipMode = config.pexip.host || (config.pexip.simulator ? 'SIMULATOR (258 devices / 195 live)' : 'chưa đặt');
   console.log(
-    `Pexip Ops Unified Backend: http://${config.host}:${listenPort}  (Pexip: ${config.pexip.host || 'chưa đặt'}, Recorder: ${config.recorder.url || 'tắt'}, auth: ${config.auth.disabled ? 'DISABLED' : 'RBAC'})`,
+    `Pexip Ops Unified Backend: http://${config.host}:${listenPort}  (Pexip: ${pexipMode}, Recorder: ${config.recorder.url || 'tắt'}, auth: ${config.auth.disabled ? 'DISABLED' : 'RBAC'})`,
   );
   state.start(wsHub.broadcast);
   scheduler.start();
