@@ -139,7 +139,7 @@ export async function applyPersonalVideoMixApi(params: {
 }): Promise<{ ok: boolean; message?: string }> {
     const { nodeAddress, conferenceAlias, token, participantUuid, transformLayout } = params;
     const baseUrl = buildConferenceBaseUrl(nodeAddress, conferenceAlias);
-    const mixName = `main.!${participantUuid.toLowerCase()}`;
+    const mixName = `main.!${participantUuid.trim().toLowerCase()}`;
     const headers = { 'Content-Type': 'application/json', token };
 
     const createRes = await fetch(`${baseUrl}/video_mixes/create`, {
@@ -149,10 +149,21 @@ export async function applyPersonalVideoMixApi(params: {
     });
     if (!createRes.ok) {
         const parsed = await safeParseJsonRecord(createRes);
-        return {
-            ok: false,
-            message: String(parsed?.result ?? `Tạo video_mix thất bại (HTTP ${createRes.status})`),
-        };
+        const rawMsg = String(parsed?.result ?? '').trim();
+        const alreadyExists = /already\s+exists|duplicate/i.test(rawMsg);
+        if (!alreadyExists) {
+            if (/invalid\s+participant/i.test(rawMsg)) {
+                return {
+                    ok: false,
+                    message:
+                        'Invalid participant — Pexip MCU từ chối tạo bố cục riêng cho điểm cầu này. Nguyên nhân: chính sách Local/External Policy trên Pexip chưa bật can_receive_personal_mix=true cho điểm cầu (mặc định tắt với SIP/H.323 hoặc khách), hoặc điểm cầu chưa kết nối media video.',
+                };
+            }
+            return {
+                ok: false,
+                message: rawMsg || `Tạo video_mix thất bại (HTTP ${createRes.status})`,
+            };
+        }
     }
 
     const cfgRes = await fetch(`${baseUrl}/video_mixes/${encodeURIComponent(mixName)}/configure`, {

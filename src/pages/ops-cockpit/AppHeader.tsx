@@ -33,6 +33,7 @@ import { useViewportTier } from '@/hooks/useViewportTier';
 import { translateUserRole } from '@/i18n';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { AdminModuleKey } from '@/types/pexip';
+import { safeTrim } from '@/utils/formatters';
 
 type MenuKey = 'view' | 'admin' | 'help' | 'user' | null;
 
@@ -102,7 +103,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
     const { backendOnline, authDisabled, recorderEnabled, branding, user, hasPerm, logout } = useOpsAuth();
     const { platforms } = useOpsInfra();
     const { isNarrowViewport, isCompactViewport } = useViewportTier();
-    const mgmtNodeHost = (platforms[0]?.managementNode || ENV_CONFIG.mgmtIp || '').trim();
+    const mgmtNodeHost = safeTrim(platforms[0]?.managementNode) || safeTrim(ENV_CONFIG.mgmtIp);
     const mgmtAdminUrl = mgmtNodeHost
         ? /^https?:\/\//i.test(mgmtNodeHost)
             ? mgmtNodeHost

@@ -200,7 +200,7 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
                             left: popoverPos.left,
                             top: popoverPos.top,
                             bottom: popoverPos.bottom,
-                            zIndex: Z_INDEX.dialog + 20,
+                            zIndex: Z_INDEX.popover + 20,
                             maxWidth: 'calc(100vw - 24px)',
                             maxHeight: '75vh',
                             borderRadius: 0,

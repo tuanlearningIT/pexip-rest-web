@@ -26,13 +26,13 @@ const TRANSFER_VISUAL_LEAD_MS = 220;
 
 function extractPexipErrorText(data: unknown): string {
     if (typeof data === 'string') return data;
-    if (data && typeof data === 'object' && 'result' in data) {
-        const resVal = (data as { result: unknown }).result;
-        if (typeof resVal === 'string') return resVal;
-    }
-    if (data && typeof data === 'object' && 'message' in data) {
-        const msgVal = (data as { message: unknown }).message;
-        if (typeof msgVal === 'string') return msgVal;
+    if (data && typeof data === 'object') {
+        const rec = data as { result?: unknown; message?: unknown };
+        if (typeof rec.result === 'string' && rec.result.trim()) return rec.result;
+        if (rec.result === false) {
+            return 'Pexip từ chối chuyển phòng (result: false) — kiểm tra PIN hoặc quyền Khách của phòng đích';
+        }
+        if (typeof rec.message === 'string' && rec.message.trim()) return rec.message;
     }
     return '';
 }
@@ -230,15 +230,25 @@ export function useRoomBatchCommands({
                 });
             }
 
+            const effectiveRole: 'guest' | 'chair' =
+                matchedRoom?.allowGuests === false && targetRole === 'guest' ? 'chair' : targetRole;
             const body = JSON.stringify({
                 conference_alias: resolvedTargetAlias,
-                role: targetRole,
-                pin: matchedRoom?.hostPin ?? '',
+                role: effectiveRole,
+                ...(effectiveRole === 'chair' && matchedRoom?.hostPin
+                    ? { pin: matchedRoom.hostPin }
+                    : {}),
             });
             let lastProgressTs = 0;
             let succeededCount = 0;
             const failedUuids: string[] = [];
             let firstErrorText = '';
+            let results: Array<{
+                uuid: string;
+                target: string;
+                status: number;
+                data: unknown;
+            }> = [];
 
             try {
                 // Giữ nhịp chuyển tiếp ngắn để hiệu ứng trượt & trạng thái "Đang chuyển" luôn hiển thị mượt mà
@@ -247,80 +257,87 @@ export function useRoomBatchCommands({
                 });
                 if (isStale()) return;
 
-                const results = await runWithConcurrency(
-                    validUuids,
-                    BATCH_CONCURRENCY,
-                    async (uuid) => {
-                        const liveCtx = ctxRef.current;
-                        if (!liveCtx.token) {
-                            failedUuids.push(uuid);
-                            return {
-                                ok: false,
-                                result: { uuid, target: resolvedTargetAlias, status: 0, data: 'Đã ngắt kết nối' },
-                            };
-                        }
-                        try {
-                            const res = await sendRawPexipRequest({
-                                nodeAddress: liveCtx.resolvedNode,
-                                conferenceAlias: targetAliasScope,
-                                token: liveCtx.token,
-                                method: 'POST',
-                                path: `participants/${encodeURIComponent(uuid)}/transfer`,
-                                body,
-                            });
-                            const ok = isPexipApiSuccess(res);
-                            if (ok) {
-                                succeededCount += 1;
-                            } else {
+                let usedBackendAdminTransfer = false;
+                if (ctxRef.current.backendOnline) {
+                    try {
+                        await opsApi.transferParticipants(validUuids, resolvedTargetAlias, effectiveRole);
+                        usedBackendAdminTransfer = true;
+                        succeededCount = validUuids.length;
+                        results = validUuids.map((uuid) => ({
+                            uuid,
+                            target: resolvedTargetAlias,
+                            status: 200,
+                            data: { via: 'management_api', role: effectiveRole },
+                        }));
+                    } catch (mgmtErr: unknown) {
+                        const mgmtMsg = getErrorMessage(mgmtErr);
+                        // Chỉ lùi về Client API khi server/ chưa cấu hình PEXIP_HOST (proxy-only);
+                        // vẫn thử Client API nếu cần nhưng giữ lại lý do lỗi gốc nếu cả hai đều thất bại.
+                        firstErrorText = mgmtMsg;
+                    }
+                }
+
+                if (!usedBackendAdminTransfer && !isStale()) {
+                    results = await runWithConcurrency(
+                        validUuids,
+                        BATCH_CONCURRENCY,
+                        async (uuid) => {
+                            const liveCtx = ctxRef.current;
+                            if (!liveCtx.token) {
                                 failedUuids.push(uuid);
-                                if (!firstErrorText) {
-                                    firstErrorText = extractPexipErrorText(res.data) || `HTTP ${res.status}`;
-                                }
+                                return {
+                                    ok: false,
+                                    result: { uuid, target: resolvedTargetAlias, status: 0, data: 'Đã ngắt kết nối' },
+                                };
                             }
-                            return {
-                                ok,
-                                result: { uuid, target: resolvedTargetAlias, status: res.status, data: res.data },
-                            };
-                        } catch (err: unknown) {
-                            const msg = getErrorMessage(err);
-                            failedUuids.push(uuid);
-                            if (!firstErrorText) firstErrorText = msg;
-                            return {
-                                ok: false,
-                                result: { uuid, target: resolvedTargetAlias, status: 0, data: msg },
-                            };
-                        }
-                    },
-                    {
-                        shouldAbort: isStale,
-                        onProgress: (completed, failed) => {
-                            if (isStale() || validUuids.length <= 1) return;
-                            const now = Date.now();
-                            if (completed === validUuids.length || now - lastProgressTs >= 80) {
-                                lastProgressTs = now;
-                                setBatchProgress({
-                                    label: transferLabel,
-                                    completed,
-                                    total: validUuids.length,
-                                    failed,
+                            try {
+                                const res = await sendRawPexipRequest({
+                                    nodeAddress: liveCtx.resolvedNode,
+                                    conferenceAlias: targetAliasScope,
+                                    token: liveCtx.token,
+                                    method: 'POST',
+                                    path: `participants/${encodeURIComponent(uuid)}/transfer`,
+                                    body,
                                 });
+                                const ok = isPexipApiSuccess(res);
+                                if (ok) {
+                                    succeededCount += 1;
+                                } else {
+                                    failedUuids.push(uuid);
+                                    const errText = extractPexipErrorText(res.data) || `HTTP ${res.status}`;
+                                    if (!firstErrorText) firstErrorText = errText;
+                                }
+                                return {
+                                    ok,
+                                    result: { uuid, target: resolvedTargetAlias, status: res.status, data: res.data },
+                                };
+                            } catch (err: unknown) {
+                                const msg = getErrorMessage(err);
+                                failedUuids.push(uuid);
+                                if (!firstErrorText) firstErrorText = msg;
+                                return {
+                                    ok: false,
+                                    result: { uuid, target: resolvedTargetAlias, status: 0, data: msg },
+                                };
                             }
                         },
-                    }
-                );
-
-                if (isStale()) return;
-
-                // Dự phòng qua Management API backend nếu Client API thất bại (VD: phòng đích cần quyền/PIN hoặc chưa mở)
-                if (failedUuids.length > 0 && ctxRef.current.backendOnline) {
-                    try {
-                        await opsApi.transferParticipants(failedUuids, resolvedTargetAlias, targetRole);
-                        succeededCount += failedUuids.length;
-                        failedUuids.length = 0;
-                        firstErrorText = '';
-                    } catch (fallbackErr: unknown) {
-                        if (!firstErrorText) firstErrorText = getErrorMessage(fallbackErr);
-                    }
+                        {
+                            shouldAbort: isStale,
+                            onProgress: (completed, failed) => {
+                                if (isStale() || validUuids.length <= 1) return;
+                                const now = Date.now();
+                                if (completed === validUuids.length || now - lastProgressTs >= 80) {
+                                    lastProgressTs = now;
+                                    setBatchProgress({
+                                        label: transferLabel,
+                                        completed,
+                                        total: validUuids.length,
+                                        failed,
+                                    });
+                                }
+                            },
+                        }
+                    );
                 }
 
                 if (isStale()) return;
@@ -360,6 +377,9 @@ export function useRoomBatchCommands({
                     });
                 }
                 void refreshParticipants();
+                window.setTimeout(() => {
+                    if (mountedRef.current) void refreshParticipants();
+                }, 400);
             } finally {
                 if (mountedRef.current && batchRunIdRef.current === runId) {
                     setTransferringState(null);

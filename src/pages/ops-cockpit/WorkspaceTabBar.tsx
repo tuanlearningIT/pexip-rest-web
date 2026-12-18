@@ -7,6 +7,7 @@ import { getCurrentUiZoom } from '@/constants/layout';
 import { useOpsStore } from '@/stores';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { RoomTabItem, RoomTabSummary } from '@/types/pexip';
+import { safeTrim } from '@/utils/formatters';
 
 const MAX_RECOMMENDED_SSE_TABS = 4;
 
@@ -42,12 +43,11 @@ function getTabDotClass(summary?: RoomTabSummary): string {
 }
 
 function getTabLabel(tab: RoomTabItem, index: number, t: TFunction, summary?: RoomTabSummary) {
-    const realAlias = (summary?.alias || tab.initialConferenceAlias || '').trim();
-    const displayTitle = (
-        tab.roomLabel ||
+    const realAlias = safeTrim(summary?.alias) || safeTrim(tab.initialConferenceAlias);
+    const displayTitle =
+        safeTrim(tab.roomLabel) ||
         realAlias ||
-        t('room.tabs.roomFallback', { index: index + 1 })
-    ).trim();
+        safeTrim(t('room.tabs.roomFallback', { index: index + 1 }));
     return { realAlias, displayTitle };
 }
 

@@ -68,7 +68,8 @@ export function isPexipApiSuccess(
             res.isJson &&
             typeof res.data === 'object' &&
             res.data !== null &&
-            res.data.status === 'success'
+            res.data.status === 'success' &&
+            res.data.result !== false
     );
 }
 
@@ -88,4 +89,33 @@ export function writeStorageJson(key: string, value: unknown): void {
     } catch {
         // Bỏ qua nếu localStorage bị giới hạn
     }
+}
+
+export function safeTrim(value: unknown, fallback = ''): string {
+    if (typeof value === 'string') return value.trim();
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value).trim();
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+        const obj = value as {
+            resource_uri?: unknown;
+            alias?: unknown;
+            name?: unknown;
+            id?: unknown;
+        };
+        if (typeof obj.resource_uri === 'string') return obj.resource_uri.trim();
+        if (typeof obj.alias === 'string') return obj.alias.trim();
+        if (typeof obj.name === 'string') return obj.name.trim();
+        if (typeof obj.id === 'string') return obj.id.trim();
+        if (typeof obj.id === 'number' && Number.isFinite(obj.id)) return String(obj.id).trim();
+    }
+    return fallback;
+}
+
+export function coerceAliasList(raw: unknown): string[] {
+    if (!Array.isArray(raw)) return [];
+    const out: string[] = [];
+    for (const item of raw) {
+        const clean = safeTrim(item);
+        if (clean) out.push(clean);
+    }
+    return out;
 }

@@ -6,6 +6,7 @@ export interface ContextMenuActionItem {
     label: string;
     icon?: ReactNode;
     hint?: string;
+    hintClassName?: string;
     danger?: boolean;
     disabled?: boolean;
     tooltip?: string;

@@ -4,7 +4,8 @@ export const Z_INDEX = {
     bar: 30,
     footer: 40,
     topbar: 50,
-    popover: 800,
-    modal: 950,
-    dialog: 1000,
+    modal: 900,
+    dialog: 1100,
+    confirm: 1150,
+    popover: 1200,
 } as const;

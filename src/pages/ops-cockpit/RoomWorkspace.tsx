@@ -34,6 +34,7 @@ import type {
     RoomTabSummary,
     RoomWorkspaceHandle,
 } from '@/types/pexip';
+import { coerceAliasList, safeTrim } from '@/utils/formatters';
 import { RightStudioRail } from './RightStudioRail';
 import { RoomWorkspaceCenterPane } from './RoomWorkspaceCenterPane';
 import {
@@ -190,7 +191,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
     }, [participants]);
     const raisedHandsCount = raisedHands.length;
     const isConnected = Boolean(token);
-    const isStandby = !isConnected && Boolean(conferenceAlias.trim());
+    const isStandby = !isConnected && Boolean(safeTrim(conferenceAlias));
     const backendConf = useConferenceByAlias(conferenceAlias, backendOnline && isActive);
     const backendConfId = backendConf?.id;
     const isRecordingActive = Boolean(backendConf?.recording);
@@ -203,12 +204,12 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
     }, [conferenceAlias, isRecordingActive, backendConfId]);
 
     const matchedClusterRoom = useMemo(() => {
-        const normAlias = conferenceAlias.trim().toLowerCase();
+        const normAlias = safeTrim(conferenceAlias).toLowerCase();
         if (!normAlias) return null;
         return availableRooms.find(
             (r) =>
-                r.primaryAlias.trim().toLowerCase() === normAlias ||
-                r.aliases.some((a) => a.trim().toLowerCase() === normAlias)
+                safeTrim(r.primaryAlias).toLowerCase() === normAlias ||
+                coerceAliasList(r.aliases).some((a) => a.toLowerCase() === normAlias)
         ) ?? null;
     }, [availableRooms, conferenceAlias]);
 

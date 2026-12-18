@@ -36,7 +36,7 @@ import { queryClient } from '@/queries/queryClient';
 import { queryKeys } from '@/queries/queryKeys';
 import { opsApi } from '@/services';
 import type { ClusterRoomOverview, RoomTabSummary } from '@/types/pexip';
-import { getErrorMessage } from '@/utils/formatters';
+import { coerceAliasList, getErrorMessage, safeTrim } from '@/utils/formatters';
 import { ClusterMcuPane } from './ClusterMcuPane';
 import {
     ConferenceBannerModal,
@@ -467,8 +467,8 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                                 {renderedRooms.map((room) => {
                                     const isSelected =
                                         Boolean(activeAlias) &&
-                                        (room.primaryAlias.trim().toLowerCase() === activeAlias ||
-                                            room.aliases.some((a) => a.trim().toLowerCase() === activeAlias));
+                                        (safeTrim(room.primaryAlias).toLowerCase() === activeAlias ||
+                                            coerceAliasList(room.aliases).some((a) => a.toLowerCase() === activeAlias));
                                     const dotState: DotState =
                                         room.recordingStatus === 'error'
                                             ? 'error'

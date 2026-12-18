@@ -15,10 +15,11 @@ import type {
     VmrResource,
 } from '@/types/pexipCalendar';
 import { MS_PER_MINUTE } from '@/utils/dateGrid';
+import { coerceAliasList, safeTrim } from '@/utils/formatters';
 import { normalizePexipLayoutCode, syncCustomLayoutsFromBackend } from '@/utils/layout';
 
 export function getPexipMeetDomain(): string {
-    const host = ENV_CONFIG.nodeIp.trim() || ENV_CONFIG.mgmtIp.trim();
+    const host = safeTrim(ENV_CONFIG.nodeIp) || safeTrim(ENV_CONFIG.mgmtIp);
     if (host) return host;
     if (typeof window !== 'undefined' && window.location.hostname) {
         return window.location.hostname;
@@ -200,8 +201,8 @@ export function computeLiveRoomStatus(
     return { status: 'scheduled', liveParticipantCount: 0 };
 }
 
-function mapLayoutToCalendar(layout: string): string {
-    const raw = (layout ?? '').trim();
+function mapLayoutToCalendar(layout: unknown): string {
+    const raw = safeTrim(layout);
     if (!raw) return '1:7';
     if (raw === '1+0') return '1:0';
     if (raw === '1+7') return '1:7';
@@ -217,8 +218,8 @@ function mapProtocol(proto: string): 'sip' | 'h323' {
     return proto === 'h323' ? 'h323' : 'sip';
 }
 
-export function extractCoreAlias(raw: string): string {
-    const trimmed = (raw ?? '').trim();
+export function extractCoreAlias(raw: unknown): string {
+    const trimmed = safeTrim(raw);
     if (!trimmed) return '';
     const afterGate = trimmed.includes('##') ? trimmed.split('##').pop() ?? trimmed : trimmed;
     const beforeDomain = afterGate.includes('@') ? afterGate.split('@')[0] ?? afterGate : afterGate;
@@ -233,11 +234,12 @@ function buildRealVmrs(
 ): VmrResource[] {
     const byAlias = new Map<string, BackendClusterRoom>();
     for (const r of clusterRooms) {
-        const primaryCore = extractCoreAlias(r.primaryAlias);
-        if (r.primaryAlias) byAlias.set(r.primaryAlias.toLowerCase(), r);
+        const primary = safeTrim(r.primaryAlias);
+        const primaryCore = extractCoreAlias(primary);
+        if (primary) byAlias.set(primary.toLowerCase(), r);
         if (primaryCore) byAlias.set(primaryCore, r);
-        for (const a of r.aliases) {
-            if (a) byAlias.set(a.toLowerCase(), r);
+        for (const a of coerceAliasList(r.aliases)) {
+            byAlias.set(a.toLowerCase(), r);
             const core = extractCoreAlias(a);
             if (core) byAlias.set(core, r);
         }
@@ -247,25 +249,27 @@ function buildRealVmrs(
     const seenAliases = new Set<string>();
 
     adminVmrs.forEach((v, idx) => {
-        const plainAlias = v.aliases.find((a) => !a.includes('##') && !a.includes('@'));
-        const fallbackCore = v.aliases[0] ? extractCoreAlias(v.aliases[0]) : '';
-        const cleanAlias = plainAlias ?? (fallbackCore || v.aliases[0] || v.name);
+        const vAliases = coerceAliasList(v.aliases);
+        const vName = safeTrim(v.name);
+        const plainAlias = vAliases.find((a) => !a.includes('##') && !a.includes('@'));
+        const fallbackCore = vAliases[0] ? extractCoreAlias(vAliases[0]) : '';
+        const cleanAlias = plainAlias ?? (fallbackCore || vAliases[0] || vName);
         if (!cleanAlias) return;
-        for (const a of v.aliases) {
-            if (a.trim()) seenAliases.add(a.trim().toLowerCase());
+        for (const a of vAliases) {
+            seenAliases.add(a.toLowerCase());
             const core = extractCoreAlias(a);
             if (core) seenAliases.add(core);
         }
-        if (v.name.trim()) seenAliases.add(v.name.trim().toLowerCase());
+        if (vName) seenAliases.add(vName.toLowerCase());
         const liveRoom =
-            v.aliases
+            vAliases
                 .flatMap((a) => [byAlias.get(a.toLowerCase()), byAlias.get(extractCoreAlias(a))])
-                .find(Boolean) ?? byAlias.get(v.name.toLowerCase());
+                .find(Boolean) ?? byAlias.get(vName.toLowerCase());
         const id = `vmr-${v.id}`;
         const pref = prefs[id] ?? {};
         result.push({
             id,
-            name: pref.name ?? v.name,
+            name: pref.name ?? vName,
             alias: pref.alias ?? cleanAlias,
             type: 'static',
             color: pref.color ?? VMR_COLOR_PALETTE[idx % VMR_COLOR_PALETTE.length],
@@ -274,29 +278,32 @@ function buildRealVmrs(
             systemLocation: pref.systemLocation ?? defaultLocation,
             defaultLayout: pref.defaultLayout ?? mapLayoutToCalendar(v.host_view),
             maxBandwidthKbps: pref.maxBandwidthKbps ?? v.max_callrate_in ?? 2048,
-            description: v.description || undefined,
+            description: safeTrim(v.description) || undefined,
         });
     });
 
     // Include active cluster rooms not returned by /api/admin/vmrs (e.g., non-admin users)
     clusterRooms.forEach((room, idx) => {
+        const rAliases = coerceAliasList(room.aliases);
+        const rPrimary = safeTrim(room.primaryAlias);
+        const rName = safeTrim(room.name);
         const roomKeys = [
-            room.primaryAlias,
-            extractCoreAlias(room.primaryAlias),
-            ...room.aliases,
-            ...room.aliases.map(extractCoreAlias),
-            room.name,
+            rPrimary,
+            extractCoreAlias(rPrimary),
+            ...rAliases,
+            ...rAliases.map(extractCoreAlias),
+            rName,
         ]
-            .map((k) => k?.trim().toLowerCase())
+            .map((k) => safeTrim(k).toLowerCase())
             .filter(Boolean);
         if (roomKeys.some((k) => seenAliases.has(k))) return;
         for (const k of roomKeys) seenAliases.add(k);
-        const id = `vmr-room-${room.primaryAlias}`;
+        const id = `vmr-room-${rPrimary || rName}`;
         const pref = prefs[id] ?? {};
         result.push({
             id,
-            name: pref.name ?? (room.name || room.primaryAlias),
-            alias: pref.alias ?? room.primaryAlias,
+            name: pref.name ?? (rName || rPrimary),
+            alias: pref.alias ?? (rPrimary || rName),
             type: 'static',
             color: pref.color ?? VMR_COLOR_PALETTE[(adminVmrs.length + idx) % VMR_COLOR_PALETTE.length],
             liveStatus: room.isActive ? 'live' : 'idle',

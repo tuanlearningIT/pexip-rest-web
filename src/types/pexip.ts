@@ -106,6 +106,7 @@ export interface ClusterRoomOverview {
     isRecording?: boolean;
     recordingStatus?: 'starting' | 'recording' | 'reconnecting' | 'error';
     hostPin: string;
+    allowGuests?: boolean;
     mediaNodeIp?: string;
     defaultLayout?: string;
     startTime?: string;

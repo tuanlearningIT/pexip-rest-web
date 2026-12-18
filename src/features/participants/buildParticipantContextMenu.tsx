@@ -24,6 +24,7 @@ import type { TFunction } from 'i18next';
 import type { OpsParticipant, Role } from '@contracts/cluster';
 import type { ParticipantSelectionFlags } from '@/components/context-menu/contextMenuActions';
 import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
+import { StatusDot } from '@/components/StatusDot';
 import type { PexipParticipant } from '@/types/layout';
 import type { BatchParticipantAction, ClusterRoomOverview } from '@/types/pexip';
 
@@ -55,6 +56,27 @@ interface BuildParticipantMenuParams {
     onReconnectParticipants?: (uuids: string[]) => void;
     onRemoveKeptParticipants?: (uuids: string[]) => void;
     onOpenProperties: (participant: PexipParticipant) => void;
+}
+
+export function opsRowToFallbackParticipant(row: OpsParticipant): PexipParticipant {
+    return {
+        uuid: row.id,
+        display_name: row.displayName,
+        overlay_text: row.displayName,
+        uri: row.alias,
+        role: row.role,
+        service_type: row.state === 'connecting' ? 'connecting' : 'disconnected',
+        protocol: row.protocol,
+        call_direction: row.direction,
+        is_muted: row.audioMuted ? 'YES' : 'NO',
+        is_client_muted: row.audioMuted,
+        is_video_muted: row.videoMuted,
+        is_presenting: row.presenting ? 'YES' : 'NO',
+        is_streaming_conference: row.isStreaming,
+        spotlight: 0,
+        start_time: row.connectTime ? Math.floor(row.connectTime / 1000) : undefined,
+        vendor: row.vendor,
+    };
 }
 
 export function buildParticipantContextMenu({
@@ -106,6 +128,12 @@ export function buildParticipantContextMenu({
                 onSelect: () => onCancelDialing?.(c.alias),
             },
             {
+                id: 'participant-props',
+                label: t('participants.ctx.properties'),
+                icon: <Info size={13} className="text-[var(--text-accent)]" />,
+                onSelect: () => onOpenProperties(opsRowToFallbackParticipant(c)),
+            },
+            {
                 id: 'copy-conn-alias',
                 label: t('participants.ctx.copyAlias'),
                 icon: <Copy size={13} className="text-[var(--text-muted)]" />,
@@ -124,6 +152,12 @@ export function buildParticipantContextMenu({
                 icon: <RotateCw size={13} className="text-[var(--badge-emerald-text)]" />,
                 disabled: !canControl || busy || !onReconnectParticipants,
                 onSelect: () => onReconnectParticipants?.([d.id]),
+            },
+            {
+                id: 'participant-props',
+                label: t('participants.ctx.properties'),
+                icon: <Info size={13} className="text-[var(--text-accent)]" />,
+                onSelect: () => onOpenProperties(opsRowToFallbackParticipant(d)),
             },
             {
                 id: 'copy-disc-alias',
@@ -158,15 +192,42 @@ export function buildParticipantContextMenu({
               }))
             : [];
 
-    const transferChildren: ContextMenuEntry[] = otherRooms.map((r) => ({
-        id: `tx-${r.key}`,
-        label:
-            r.isActive && r.participantCount > 0
-                ? `${r.name} (${r.primaryAlias}) · ${r.participantCount}`
-                : `${r.name} (${r.primaryAlias})`,
-        icon: <ArrowRightLeft size={12} className="text-[var(--text-accent)]" />,
-        onSelect: () => onBatchTransfer(uuids, r.primaryAlias, 'guest'),
-    }));
+    const sortedOtherRooms = [...otherRooms].sort((a, b) => {
+        if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+        if (a.participantCount !== b.participantCount) return b.participantCount - a.participantCount;
+        return a.name.localeCompare(b.name);
+    });
+
+    const transferChildren: ContextMenuEntry[] = sortedOtherRooms.map((r) => {
+        const liveLabel = t('participants.ctx.roomStatusLive');
+        const standbyLabel = t('participants.ctx.roomStatusStandby');
+        const statusHint = r.isActive
+            ? r.participantCount > 0
+                ? `${liveLabel} · ${r.participantCount}`
+                : liveLabel
+            : standbyLabel;
+        const targetRole: 'guest' | 'chair' = r.allowGuests === false ? 'chair' : 'guest';
+        return {
+            id: `tx-${r.key}`,
+            label: `${r.name} (${r.primaryAlias})`,
+            icon: (
+                <StatusDot
+                    state={r.isActive ? 'online' : 'disconnected'}
+                    size={7}
+                    title={r.isActive ? liveLabel : standbyLabel}
+                />
+            ),
+            hint: statusHint,
+            hintClassName: r.isActive
+                ? 'text-[var(--badge-emerald-text)] font-semibold'
+                : 'text-[var(--text-dim)]',
+            tooltip:
+                r.allowGuests === false
+                    ? `${r.name} (${r.primaryAlias}) · ${statusHint} · ${t('participants.transferHostOnlyBadge')}`
+                    : `${r.name} (${r.primaryAlias}) · ${statusHint}`,
+            onSelect: () => onBatchTransfer(uuids, r.primaryAlias, targetRole),
+        };
+    });
 
     const items: ContextMenuEntry[] = [
         {

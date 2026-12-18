@@ -2,12 +2,49 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useOpsAlerts, useOpsRoomStore } from '@/context/OpsBackendContext';
 import { fetchClusterRoomsOverviewApi, opsApi } from '@/services';
 import type { ClusterRoomOverview, RoomTabSummary } from '@/types/pexip';
-import { getErrorMessage } from '@/utils/formatters';
+import { coerceAliasList, getErrorMessage, safeTrim } from '@/utils/formatters';
 
 import type { Conference, OpsParticipant } from '@contracts/cluster';
 
-const EMPTY_WS_CONFERENCES: Conference[] = [];
-const EMPTY_WS_PARTICIPANTS: OpsParticipant[] = [];
+interface WsRoomSummarySnapshot {
+    confMap: Map<string, Conference>;
+    countByConfId: Map<string, number>;
+}
+
+const EMPTY_WS_ROOM_SUMMARY: WsRoomSummarySnapshot = {
+    confMap: new Map(),
+    countByConfId: new Map(),
+};
+
+function areCountMapsEqual(a: Map<string, number>, b: Map<string, number>): boolean {
+    if (a === b) return true;
+    if (a.size !== b.size) return false;
+    for (const [k, v] of a) {
+        if (b.get(k) !== v) return false;
+    }
+    return true;
+}
+
+function areConferencesEquivalentForSidebar(a: Conference[], b: Conference[]): boolean {
+    if (a === b) return true;
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+        const x = a[i];
+        const y = b[i];
+        if (
+            x.id !== y.id ||
+            x.name !== y.name ||
+            x.alias !== y.alias ||
+            x.locked !== y.locked ||
+            x.startTime !== y.startTime ||
+            Boolean(x.recording) !== Boolean(y.recording) ||
+            x.recording?.status !== y.recording?.status
+        ) {
+            return false;
+        }
+    }
+    return true;
+}
 
 interface UseClusterRoomsParams {
     backendOnline: boolean;
@@ -38,6 +75,7 @@ function areClusterRoomsEqual(a: ClusterRoomOverview[], b: ClusterRoomOverview[]
             x.defaultLayout !== y.defaultLayout ||
             x.mediaNodeIp !== y.mediaNodeIp ||
             x.hostPin !== y.hostPin ||
+            x.allowGuests !== y.allowGuests ||
             x.startTime !== y.startTime ||
             x.aliases.length !== y.aliases.length ||
             x.aliases.some((alias, idx) => alias !== y.aliases[idx])
@@ -83,19 +121,54 @@ export function useClusterRooms({
 
     const { wsConnected } = useOpsAlerts();
     const roomStore = useOpsRoomStore();
+    const wsSummaryCacheRef = useRef<{
+        sourceConfs: Conference[];
+        sourceParts: OpsParticipant[];
+        value: WsRoomSummarySnapshot;
+    } | null>(null);
     const subscribeWsRooms = useCallback(
         (listener: () => void) => (backendOnline && wsConnected ? roomStore.subscribe(listener) : () => {}),
         [backendOnline, roomStore, wsConnected]
     );
-    const wsConferences = useSyncExternalStore(
+    const getWsRoomSummarySnapshot = useCallback((): WsRoomSummarySnapshot => {
+        if (!backendOnline || !wsConnected) return EMPTY_WS_ROOM_SUMMARY;
+        const confs = roomStore.getConferences();
+        const parts = roomStore.getParticipants();
+        const cached = wsSummaryCacheRef.current;
+        if (cached && cached.sourceConfs === confs && cached.sourceParts === parts) {
+            return cached.value;
+        }
+        const countByConfId = new Map<string, number>();
+        for (const p of parts) {
+            if (p.isControlSession) continue;
+            if (p.state === 'connected' || p.state === 'connecting' || p.state === 'waiting') {
+                countByConfId.set(p.conferenceId, (countByConfId.get(p.conferenceId) ?? 0) + 1);
+            }
+        }
+        if (
+            cached &&
+            areConferencesEquivalentForSidebar(cached.sourceConfs, confs) &&
+            areCountMapsEqual(cached.value.countByConfId, countByConfId)
+        ) {
+            cached.sourceConfs = confs;
+            cached.sourceParts = parts;
+            return cached.value;
+        }
+        const confMap = new Map<string, Conference>();
+        for (const c of confs) {
+            const aliasKey = safeTrim(c.alias).toLowerCase();
+            if (aliasKey) confMap.set(aliasKey, c);
+            const nameKey = safeTrim(c.name).toLowerCase();
+            if (nameKey && !confMap.has(nameKey)) confMap.set(nameKey, c);
+        }
+        const nextValue: WsRoomSummarySnapshot = { confMap, countByConfId };
+        wsSummaryCacheRef.current = { sourceConfs: confs, sourceParts: parts, value: nextValue };
+        return nextValue;
+    }, [backendOnline, roomStore, wsConnected]);
+    const wsRoomStateByAlias = useSyncExternalStore(
         subscribeWsRooms,
-        () => (backendOnline && wsConnected ? roomStore.getConferences() : EMPTY_WS_CONFERENCES),
-        () => EMPTY_WS_CONFERENCES
-    );
-    const wsParticipants = useSyncExternalStore(
-        subscribeWsRooms,
-        () => (backendOnline && wsConnected ? roomStore.getParticipants() : EMPTY_WS_PARTICIPANTS),
-        () => EMPTY_WS_PARTICIPANTS
+        getWsRoomSummarySnapshot,
+        () => EMPTY_WS_ROOM_SUMMARY
     );
 
     const authRef = useRef({
@@ -149,6 +222,7 @@ export function useClusterRooms({
                         isRecording: r.isRecording,
                         recordingStatus: r.recordingStatus,
                         hostPin: '',
+                        allowGuests: r.allowGuests !== false,
                         mediaNodeIp: r.mediaNodeIp || undefined,
                         defaultLayout: r.defaultLayout,
                         startTime: r.startTime,
@@ -263,7 +337,7 @@ export function useClusterRooms({
         if (!tabSummaries) return map;
         for (const summary of Object.values(tabSummaries)) {
             if (!summary.connected) continue;
-            const alias = summary.alias.trim().toLowerCase();
+            const alias = safeTrim(summary.alias).toLowerCase();
             if (alias) map.set(alias, summary);
         }
         return map;
@@ -286,43 +360,27 @@ export function useClusterRooms({
         return () => window.clearTimeout(timer);
     }, [backendOnline, connectedAliasesSig, loadRooms, wsConnected]);
 
-    const wsRoomStateByAlias = useMemo(() => {
-        const confMap = new Map<string, (typeof wsConferences)[number]>();
-        if (!backendOnline || !wsConnected) return { confMap, countByConfId: new Map<string, number>() };
-        for (const c of wsConferences) {
-            const aliasKey = c.alias.trim().toLowerCase();
-            if (aliasKey) confMap.set(aliasKey, c);
-            const nameKey = c.name.trim().toLowerCase();
-            if (nameKey && !confMap.has(nameKey)) confMap.set(nameKey, c);
-        }
-        const countByConfId = new Map<string, number>();
-        for (const p of wsParticipants) {
-            if (p.isControlSession) continue;
-            if (p.state === 'connected' || p.state === 'connecting' || p.state === 'waiting') {
-                countByConfId.set(p.conferenceId, (countByConfId.get(p.conferenceId) ?? 0) + 1);
-            }
-        }
-        return { confMap, countByConfId };
-    }, [backendOnline, wsConferences, wsConnected, wsParticipants]);
+    // Trạng thái phòng WS đã được memoize trực tiếp trong wsRoomStateByAlias ở trên.
 
     const mergedRooms = useMemo(() => {
         const useWsLive = backendOnline && wsConnected && rooms.length > 0;
         if (!useWsLive && connectedTabByAlias.size === 0) return rooms;
         let changed = false;
         const next = rooms.map((r) => {
-            const primaryKey = r.primaryAlias.trim().toLowerCase();
+            const primaryKey = safeTrim(r.primaryAlias).toLowerCase();
+            const safeAliases = coerceAliasList(r.aliases);
             const wsConf = useWsLive
                 ? (wsRoomStateByAlias.confMap.get(primaryKey) ??
-                  wsRoomStateByAlias.confMap.get(r.name.trim().toLowerCase()) ??
-                  r.aliases
-                      .map((a) => wsRoomStateByAlias.confMap.get(a.trim().toLowerCase()))
+                  wsRoomStateByAlias.confMap.get(safeTrim(r.name).toLowerCase()) ??
+                  safeAliases
+                      .map((a) => wsRoomStateByAlias.confMap.get(a.toLowerCase()))
                       .find(Boolean))
                 : undefined;
 
             const matchedTab =
                 connectedTabByAlias.get(primaryKey) ??
-                r.aliases
-                    .map((a) => connectedTabByAlias.get(a.trim().toLowerCase()))
+                safeAliases
+                    .map((a) => connectedTabByAlias.get(a.toLowerCase()))
                     .find((s): s is RoomTabSummary => Boolean(s));
 
             let nextActive = useWsLive ? Boolean(wsConf) : r.isActive;

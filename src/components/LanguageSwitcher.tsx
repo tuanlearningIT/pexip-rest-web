@@ -124,7 +124,7 @@ export const LanguageSwitcher: FC<LanguageSwitcherProps> = ({
                         style={{
                             top: menuPos.top,
                             right: menuPos.right,
-                            zIndex: Z_INDEX.dialog + 20,
+                            zIndex: Z_INDEX.popover + 20,
                         }}
                     >
                         {LOCALE_OPTIONS.map(({ code, label }) => {

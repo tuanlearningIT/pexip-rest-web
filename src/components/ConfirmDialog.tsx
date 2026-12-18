@@ -10,6 +10,7 @@ export interface ConfirmDialogProps {
     message: string;
     confirmLabel?: string;
     danger?: boolean;
+    busy?: boolean;
     onConfirm: () => void;
     onCancel: () => void;
 }
@@ -19,18 +20,21 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = ({
     message,
     confirmLabel,
     danger = true,
+    busy = false,
     onConfirm,
     onCancel,
 }) => {
     const { t } = useTranslation();
     const dialogRef = useRef<HTMLDivElement>(null);
-    useModalA11y(dialogRef, onCancel, true);
+    useModalA11y(dialogRef, () => {
+        if (!busy) onCancel();
+    }, true);
     const resolvedConfirmLabel = confirmLabel ?? t('common.confirm');
 
     return createPortal(
         <div
             className="ops-modal-overlay"
-            style={{ zIndex: Z_INDEX.dialog }}
+            style={{ zIndex: Z_INDEX.confirm }}
             role="dialog"
             aria-modal="true"
             aria-label={title}
@@ -53,6 +57,7 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = ({
                     </span>
                     <button
                         type="button"
+                        disabled={busy}
                         className="ops-btn ops-btn--xs ops-btn--ghost"
                         onClick={onCancel}
                         aria-label={t('common.close')}
@@ -64,11 +69,12 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = ({
                     {message}
                 </div>
                 <div className="rmx-modal-footer justify-end gap-2">
-                    <button type="button" className="ops-btn ops-btn--sm" onClick={onCancel}>
+                    <button type="button" disabled={busy} className="ops-btn ops-btn--sm" onClick={onCancel}>
                         {t('common.cancel')}
                     </button>
                     <button
                         type="button"
+                        disabled={busy}
                         className={`ops-btn ops-btn--sm ${danger ? 'ops-btn--danger' : 'ops-btn--primary'}`}
                         onClick={onConfirm}
                         autoFocus

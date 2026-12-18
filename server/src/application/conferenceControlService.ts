@@ -20,6 +20,25 @@ export interface ConferenceControlDeps {
   onConferenceEnded?: (conferenceId: string) => void;
 }
 
+const BULK_COMMAND_CONCURRENCY = 8;
+
+async function runWithConcurrency<T>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  if (items.length === 0) return;
+  const concurrency = Math.max(1, Math.min(limit, items.length));
+  let nextIndex = 0;
+  const runWorker = async () => {
+    while (nextIndex < items.length) {
+      const idx = nextIndex++;
+      await worker(items[idx]);
+    }
+  };
+  await Promise.all(Array.from({ length: concurrency }, runWorker));
+}
+
 export class ConferenceControlService {
   private operatorSessions = new Map<string, { alias: string; participantUuid: string; createdAt: number }>();
 
@@ -377,47 +396,64 @@ export class ConferenceControlService {
       throw new OpsError('Thiếu alias hoặc tên phòng đích để chuyển');
     }
     const resolvedRole = requestedRole === 'chair' || requestedRole === 'guest' ? requestedRole : undefined;
-    for (const id of ids) {
+    let transferredCount = 0;
+    await runWithConcurrency(ids, BULK_COMMAND_CONCURRENCY, async (id) => {
       const p = this.store.live.get(id);
       if (p) {
-        if (p.isControlSession || p.isStreaming) continue;
+        if (p.isControlSession || p.isStreaming) return;
         const sourceConf = this.store.conferences.get(p.conferenceId);
         if (sourceConf && this.isSameConferenceAlias(sourceConf.alias, target.alias)) {
-          continue;
+          return;
         }
         this.store.markTransferred(id, p.alias, target.alias);
       } else {
         this.store.markTransferred(id, '', target.alias);
       }
-      const nextRole: Role = resolvedRole ?? (p?.role === 'chair' ? 'chair' : 'guest');
+      const baseRole: Role = resolvedRole ?? (p?.role === 'chair' ? 'chair' : 'guest');
+      const nextRole: Role = target.allowGuests === false ? 'chair' : baseRole;
       await mgmt.command('participant/transfer', {
         participant_id: id,
         conference_alias: target.alias,
         role: nextRole,
       });
+      transferredCount += 1;
+    });
+    if (transferredCount === 0) {
+      throw new OpsError('Không có điểm cầu hợp lệ nào để chuyển sang phòng đích');
     }
     this.deps.refreshSoon(150);
   }
 
   async setAudioMute(ids: string[], muted: boolean) {
-    for (const id of ids) if (this.store.live.has(id)) await mgmt.command(`participant/${muted ? 'mute' : 'unmute'}`, { participant_id: id });
-    this.deps.refreshSoon(200);
+    const validIds = ids.filter((id) => this.store.live.has(id));
+    await runWithConcurrency(validIds, BULK_COMMAND_CONCURRENCY, async (id) => {
+      await mgmt.command(`participant/${muted ? 'mute' : 'unmute'}`, { participant_id: id });
+    });
+    if (validIds.length > 0) this.deps.refreshSoon(200);
   }
 
   async setVideoMute(ids: string[], muted: boolean) {
-    for (const id of ids) {
-      const p = this.store.live.get(id);
-      if (!p) continue;
-      await this.control(this.store.requireConference(p.conferenceId)).post(`participants/${id}/${muted ? 'video_muted' : 'video_unmuted'}`);
-      if (muted) this.store.videoMuted.add(id); else this.store.videoMuted.delete(id);
+    const targets = ids
+      .map((id) => ({ id, p: this.store.live.get(id) }))
+      .filter((x): x is { id: string; p: OpsParticipant } => Boolean(x.p));
+    await runWithConcurrency(targets, BULK_COMMAND_CONCURRENCY, async ({ id, p }) => {
+      await this.control(this.store.requireConference(p.conferenceId)).post(
+        `participants/${id}/${muted ? 'video_muted' : 'video_unmuted'}`,
+      );
+      if (muted) this.store.videoMuted.add(id);
+      else this.store.videoMuted.delete(id);
       p.videoMuted = muted;
       this.emitter.sendDiff({ type: 'participant_upsert', participant: structuredClone(p) }, `p:${id}`, p);
-    }
+    });
   }
 
   async setRole(ids: string[], role: Role) {
-    for (const id of ids) if (this.store.live.has(id)) await mgmt.command('participant/role', { participant_id: id, role: role === 'chair' ? 'chair' : 'guest' });
-    this.deps.refreshSoon(200);
+    const validIds = ids.filter((id) => this.store.live.has(id));
+    const targetRole = role === 'chair' ? 'chair' : 'guest';
+    await runWithConcurrency(validIds, BULK_COMMAND_CONCURRENCY, async (id) => {
+      await mgmt.command('participant/role', { participant_id: id, role: targetRole });
+    });
+    if (validIds.length > 0) this.deps.refreshSoon(200);
   }
 
   async setLocked(idOrAlias: string, locked: boolean) {

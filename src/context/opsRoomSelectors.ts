@@ -15,6 +15,7 @@ import type {
 } from '@contracts/cluster';
 import type { Permission, UserInfo } from '@contracts/recording';
 import { DEFAULT_STORE_BRANDING, EMPTY_STORE_LICENSE, useOpsStore } from '@/stores';
+import { safeTrim } from '@/utils/formatters';
 
 export const DEFAULT_BRANDING: BrandingConfig = DEFAULT_STORE_BRANDING;
 export const EMPTY_LICENSE: LicenseStatus = EMPTY_STORE_LICENSE;
@@ -117,10 +118,13 @@ export function upsertById<T extends { id: string }>(list: T[], item: T): T[] {
 }
 
 export function findConfInList(conferences: Conference[], alias: string): Conference | undefined {
-    const norm = alias.trim().toLowerCase();
+    const norm = safeTrim(alias).toLowerCase();
     if (!norm) return undefined;
     return conferences.find(
-        (c) => c.alias.toLowerCase() === norm || c.name.toLowerCase() === norm || c.id === alias
+        (c) =>
+            safeTrim(c.alias).toLowerCase() === norm ||
+            safeTrim(c.name).toLowerCase() === norm ||
+            c.id === alias
     );
 }
 
@@ -206,18 +210,18 @@ export function useParticipantsForConference(alias: string, enabled = true): Ops
     const lastRef = useRef<OpsParticipant[]>(EMPTY_OPS_PARTICIPANTS);
     return useOpsStore((s) => {
         if (!enabled) return EMPTY_OPS_PARTICIPANTS;
-        const norm = alias.trim().toLowerCase();
+        const norm = safeTrim(alias).toLowerCase();
         if (!norm) {
             if (lastRef.current.length === 0) return lastRef.current;
             lastRef.current = EMPTY_OPS_PARTICIPANTS;
             return EMPTY_OPS_PARTICIPANTS;
         }
         const conf = findConfInList(s.conferences, alias);
-        const confAliasLower = conf?.alias.trim().toLowerCase();
+        const confAliasLower = conf ? safeTrim(conf.alias).toLowerCase() : undefined;
         const next = s.clusterParticipants.filter((p) => {
             if (p.isControlSession) return false;
             if (conf && p.conferenceId === conf.id) return true;
-            const pConfAlias = p.conferenceAlias?.trim().toLowerCase();
+            const pConfAlias = safeTrim(p.conferenceAlias).toLowerCase();
             if (!pConfAlias) return false;
             return pConfAlias === norm || (confAliasLower !== undefined && pConfAlias === confAliasLower);
         });
@@ -241,7 +245,7 @@ export function useNodeParticipantCounts(enabled = true): NodeParticipantCounts 
             if (p.isControlSession) continue;
             if (p.state !== 'connected' && p.state !== 'connecting' && p.state !== 'waiting') continue;
             total += 1;
-            const key = (p.node || '').trim().toLowerCase();
+            const key = safeTrim(p.node).toLowerCase();
             if (key) byNode[key] = (byNode[key] ?? 0) + 1;
         }
         const prev = lastRef.current;

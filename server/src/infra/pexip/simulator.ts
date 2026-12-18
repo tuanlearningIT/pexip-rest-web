@@ -299,7 +299,9 @@ export class PexipSimulator {
       is_client_muted: p.isMuted,
       is_video_muted: p.isVideoMuted,
       is_video_call: true,
+      is_audio_only_call: 'NO',
       has_media: true,
+      can_receive_personal_mix: true,
       is_presenting: p.isPresenting ? 'YES' : 'NO',
       is_streaming_conference: p.isStreaming,
       spotlight: p.spotlightOrder,
@@ -1081,6 +1083,15 @@ export class PexipSimulator {
     if (upperMethod === 'POST' && action === '/video_mixes/create') {
       const mixName = String(json.mix_name ?? '').trim();
       if (!mixName) return jsonResponse(400, { status: 'failed', result: 'Thiếu mix_name' });
+      if (mixName.startsWith('main.!')) {
+        const targetUuid = mixName.slice('main.!'.length).trim().toLowerCase();
+        const owner = this.participantsInConference(conf.id).find(
+          (p) => p.uuid.toLowerCase() === targetUuid,
+        );
+        if (!owner || owner.serviceType !== 'conference') {
+          return jsonResponse(400, { status: 'failed', result: 'Invalid participant' });
+        }
+      }
       let mixes = this.videoMixesByConf.get(conf.id);
       if (!mixes) {
         mixes = new Map();

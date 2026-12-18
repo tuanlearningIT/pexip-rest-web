@@ -21,6 +21,7 @@ export interface ServerClusterRoomOverview {
   isRecording: boolean;
   recordingStatus?: ConferenceRecordingState['status'];
   hasHostPin: boolean;
+  allowGuests?: boolean;
   mediaNodeIp: string;
   defaultLayout?: string;
   startTime?: string;
@@ -40,12 +41,37 @@ export interface ServerQosSummary {
 
 export class ClusterQueryService {
   private locationsCache: { items: string[]; fetchedAt: number } | null = null;
+  private mediaStreamsCache: { items: PexMediaStream[]; fetchedAt: number } | null = null;
+  private mediaStreamsInFlight: Promise<PexMediaStream[]> | null = null;
 
   constructor(
     private readonly repo: OpsRepository,
     private readonly store: ClusterRuntimeStore,
     private readonly ensureConnected: () => Promise<void>,
   ) {}
+
+  private listMediaStreams(): Promise<PexMediaStream[]> {
+    const now = Date.now();
+    if (this.mediaStreamsCache && now - this.mediaStreamsCache.fetchedAt < 2_000) {
+      return Promise.resolve(this.mediaStreamsCache.items);
+    }
+    if (this.mediaStreamsInFlight) {
+      return this.mediaStreamsInFlight;
+    }
+    const req = mgmt
+      .list<PexMediaStream>('/api/admin/status/v1/media_stream/')
+      .then((items) => {
+        this.mediaStreamsCache = { items, fetchedAt: Date.now() };
+        return items;
+      })
+      .finally(() => {
+        if (this.mediaStreamsInFlight === req) {
+          this.mediaStreamsInFlight = null;
+        }
+      });
+    this.mediaStreamsInFlight = req;
+    return req;
+  }
 
   async listSystemLocations(): Promise<string[]> {
     const out = new Set<string>();
@@ -115,6 +141,7 @@ export class ClusterQueryService {
         isRecording: Boolean(active?.recording),
         recordingStatus: active?.recording?.status,
         hasHostPin: Boolean(cfg.pin),
+        allowGuests: cfg.allow_guests !== false,
         mediaNodeIp: active
           ? (() => { try { return this.store.nodeForConference(active); } catch { return defaultNodeIp; } })()
           : defaultNodeIp,
@@ -139,6 +166,7 @@ export class ClusterQueryService {
         isRecording: Boolean(active.recording),
         recordingStatus: active.recording?.status,
         hasHostPin: false,
+        allowGuests: true,
         mediaNodeIp: (() => { try { return this.store.nodeForConference(active); } catch { return defaultNodeIp; } })(),
         defaultLayout: (active.layout || '').trim() || undefined,
         startTime: new Date(active.startTime).toISOString(),
@@ -156,7 +184,7 @@ export class ClusterQueryService {
 
   async fetchConferenceQos(participantUuids: string[]): Promise<Record<string, ServerQosSummary>> {
     if (!mgmt.configured()) return {};
-    const streams = await mgmt.list<PexMediaStream>('/api/admin/status/v1/media_stream/');
+    const streams = await this.listMediaStreams();
     const targetMap = new Map(participantUuids.map((u) => [u.toLowerCase(), u]));
     const acc = new Map<string, { tx: number; rx: number; loss: number; jitter: number; res: string; codec: string; count: number }>();
 

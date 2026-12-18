@@ -10,6 +10,7 @@ import type {
     QosQualityLevel,
     RawPexipResponse,
 } from '../types/pexip';
+import { safeTrim } from '../utils/formatters';
 import { sendRawPexipRequest } from './pexipTransport';
 
 async function sendPexipManagementRequest(params: {
@@ -84,7 +85,7 @@ export async function fetchClusterRoomsOverviewApi(
     );
 
     const [activeData, participantsData, configData] = await Promise.all([
-        listMgmtObjects<PexipActiveConference>(auth, '/api/admin/status/v1/conference/?limit=100'),
+        listMgmtObjects<PexipActiveConference>(auth, '/api/admin/status/v1/conference/?limit=500'),
         listMgmtObjects<PexipActiveParticipantStatus>(
             auth,
             '/api/admin/status/v1/participant/?limit=500'
@@ -93,7 +94,7 @@ export async function fetchClusterRoomsOverviewApi(
             ? Promise.resolve({ res: null, objects: cachedConfig.objects })
             : listMgmtObjects<PexipConfiguredConference>(
                   auth,
-                  '/api/admin/configuration/v1/conference/?limit=100'
+                  '/api/admin/configuration/v1/conference/?limit=500'
               ),
     ]);
 
@@ -115,7 +116,7 @@ export async function fetchClusterRoomsOverviewApi(
         const protocol = String(p.protocol ?? '').toLowerCase();
         const serviceType = String(p.service_type ?? '').toLowerCase();
         if (protocol === 'api' || serviceType === 'api') continue;
-        const confName = (p.conference ?? '').trim();
+        const confName = safeTrim(p.conference);
         if (!confName) continue;
         participantCountByConf.set(confName, (participantCountByConf.get(confName) ?? 0) + 1);
         totalParticipants += 1;
@@ -123,7 +124,7 @@ export async function fetchClusterRoomsOverviewApi(
 
     const activeByName = new Map<string, PexipActiveConference>();
     for (const active of activeData.objects) {
-        const name = (active.name ?? '').trim();
+        const name = safeTrim(active.name);
         if (name) activeByName.set(name, active);
     }
 
@@ -131,7 +132,7 @@ export async function fetchClusterRoomsOverviewApi(
     const seenNames = new Set<string>();
 
     for (const cfg of configData.objects) {
-        const name = (cfg.name ?? '').trim();
+        const name = safeTrim(cfg.name);
         if (!name) continue;
         seenNames.add(name);
         const aliases = extractConfiguredAliases(cfg.aliases);
@@ -148,13 +149,14 @@ export async function fetchClusterRoomsOverviewApi(
             participantCount,
             isLocked: Boolean(active?.is_locked),
             hostPin: typeof cfg.pin === 'string' ? cfg.pin : '',
-            defaultLayout: (cfg.host_view || cfg.guest_view || '').trim() || undefined,
+            allowGuests: cfg.allow_guests !== false,
+            defaultLayout: (safeTrim(cfg.host_view) || safeTrim(cfg.guest_view)) || undefined,
             startTime: active?.start_time,
         });
     }
 
     for (const active of activeData.objects) {
-        const name = (active.name ?? '').trim();
+        const name = safeTrim(active.name);
         if (!name || seenNames.has(name)) continue;
         const participantCount = participantCountByConf.get(name) ?? 0;
 
@@ -168,6 +170,7 @@ export async function fetchClusterRoomsOverviewApi(
             participantCount,
             isLocked: Boolean(active.is_locked),
             hostPin: '',
+            allowGuests: true,
             startTime: active.start_time,
         });
     }
@@ -193,9 +196,9 @@ function classifyPacketLoss(lossPct: number): QosQualityLevel {
     return 'good';
 }
 
-function extractParticipantIdFromStreamRef(ref?: string): string {
-    if (!ref) return '';
-    const trimmed = ref.trim();
+function extractParticipantIdFromStreamRef(ref?: unknown): string {
+    const trimmed = safeTrim(ref);
+    if (!trimmed) return '';
     const match = trimmed.match(/\/participant\/([^/]+)\/?$/);
     return match?.[1] ?? trimmed;
 }
@@ -220,9 +223,9 @@ export async function fetchConferenceQosApi(
     }
 
     const uuidByRef = new Map<string, string>();
-    const targetSet = new Set(participantUuids.map((u) => u.toLowerCase()));
+    const targetSet = new Set(participantUuids.map((u) => safeTrim(u).toLowerCase()).filter(Boolean));
     for (const p of participantsData.objects) {
-        const realUuid = (p.uuid || p.id || '').trim();
+        const realUuid = safeTrim(p.uuid) || safeTrim(p.id);
         if (!realUuid) continue;
         if (targetSet.size > 0 && !targetSet.has(realUuid.toLowerCase())) continue;
         uuidByRef.set(realUuid.toLowerCase(), realUuid);

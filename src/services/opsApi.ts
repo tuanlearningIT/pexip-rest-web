@@ -66,6 +66,7 @@ export interface BackendClusterRoom {
     isRecording: boolean;
     recordingStatus?: 'starting' | 'recording' | 'reconnecting' | 'error';
     hasHostPin: boolean;
+    allowGuests?: boolean;
     mediaNodeIp: string;
     defaultLayout?: string;
     startTime?: string;

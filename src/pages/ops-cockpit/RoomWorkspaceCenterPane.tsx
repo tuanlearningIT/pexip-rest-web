@@ -107,9 +107,9 @@ const RoomWorkspaceCenterPaneComponent: FC<RoomWorkspaceCenterPaneProps> = ({
                 <>
                     <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-[1px] border-2 border-dashed border-[var(--accent-primary)] z-[var(--z-popover)]"
+                        className="pointer-events-none absolute inset-[1px] border-2 border-dashed border-[var(--accent-primary)] z-[var(--z-bar)]"
                     />
-                    <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-[var(--z-popover)] pointer-events-none flex items-center justify-center gap-2 px-4 py-1.5 bg-[var(--surface-panel)] border-[1.5px] border-dashed border-[var(--accent-primary)] text-[var(--text-accent)] text-[12px] font-semibold shadow-[var(--shadow-popover)] max-w-[calc(100%-24px)] whitespace-nowrap">
+                    <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-[var(--z-bar)] pointer-events-none flex items-center justify-center gap-2 px-4 py-1.5 bg-[var(--surface-panel)] border-[1.5px] border-dashed border-[var(--accent-primary)] text-[var(--text-accent)] text-[12px] font-semibold shadow-[var(--shadow-popover)] max-w-[calc(100%-24px)] whitespace-nowrap">
                         <PhoneOutgoing size={14} className="text-[var(--text-accent)] shrink-0" aria-hidden="true" />
                         <span className="truncate">
                             {isGroupDialDrag() ? t('room.dropGroupBanner') : t('room.dropSingleBanner')}

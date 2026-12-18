@@ -50,11 +50,21 @@ export const ParticipantPropertiesModal: FC<ParticipantPropertiesModalProps> = (
     const displayName = p.overlay_text || p.display_name || p.uri || t('participants.endpointFallback');
     const isMuted = p.is_muted === 'YES' || Boolean(p.is_client_muted);
     const isVideoMuted = Boolean(p.is_video_muted);
+    const effectiveState =
+        opsMeta?.state ??
+        (p.service_type === 'connecting'
+            ? 'connecting'
+            : p.service_type === 'disconnected'
+              ? 'disconnected'
+              : 'connected');
+    const isLive = effectiveState === 'connected' || effectiveState === 'waiting';
     const qualityLevel = resolveParticipantQuality(qos, opsMeta?.packetLoss);
     const qualityStyle = qualityLevel ? QOS_BADGE_STYLES[qualityLevel] : null;
     const txKbps = qos?.txBitrateKbps ?? opsMeta?.txBitrate ?? 0;
     const rxKbps = qos?.rxBitrateKbps ?? opsMeta?.rxBitrate ?? 0;
     const lossPct = qos?.maxPacketLossPct ?? opsMeta?.packetLoss ?? 0;
+    const endedAtLabel =
+        opsMeta?.endedAt && opsMeta.endedAt > 0 ? new Date(opsMeta.endedAt).toLocaleString() : '';
 
     return createPortal(
         <div
@@ -119,6 +129,47 @@ export const ParticipantPropertiesModal: FC<ParticipantPropertiesModalProps> = (
                                 : t('participants.props.dialIn')}
                         </span>
 
+                        <span className="text-[var(--text-muted)]">{t('participants.props.statusLabel')}</span>
+                        <span className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                                className={`ops-badge ${
+                                    effectiveState === 'disconnected' || effectiveState === 'failed'
+                                        ? 'ops-badge--red'
+                                        : effectiveState === 'connecting'
+                                          ? 'ops-badge--sky'
+                                          : 'ops-badge--emerald'
+                                }`}
+                            >
+                                {effectiveState === 'disconnected'
+                                    ? t('participants.props.statusDisconnected')
+                                    : effectiveState === 'failed'
+                                      ? t('participants.props.statusFailed')
+                                      : effectiveState === 'connecting'
+                                        ? t('participants.props.statusConnecting')
+                                        : t('participants.props.statusLive')}
+                            </span>
+                        </span>
+
+                        {opsMeta?.failReason && (
+                            <>
+                                <span className="text-[var(--text-muted)]">
+                                    {t('participants.props.disconnectReason')}
+                                </span>
+                                <span className="text-[var(--badge-red-text)] font-medium break-words">
+                                    {opsMeta.failReason}
+                                </span>
+                            </>
+                        )}
+
+                        {endedAtLabel && (
+                            <>
+                                <span className="text-[var(--text-muted)]">{t('participants.props.endedAt')}</span>
+                                <span className="ops-mono text-[11px] text-[var(--text-secondary)]">
+                                    {endedAtLabel}
+                                </span>
+                            </>
+                        )}
+
                         <span className="text-[var(--text-muted)]">{t('participants.props.node')}</span>
                         <span className="ops-mono text-[var(--text-secondary)]">
                             {opsMeta?.node || '—'}
@@ -126,7 +177,7 @@ export const ParticipantPropertiesModal: FC<ParticipantPropertiesModalProps> = (
 
                         <span className="text-[var(--text-muted)]">{t('participants.props.vendor')}</span>
                         <span className="text-[var(--text-secondary)] break-all">
-                            {opsMeta?.vendor || '—'}
+                            {opsMeta?.vendor || (typeof p.vendor === 'string' ? p.vendor : '') || '—'}
                         </span>
                     </div>
 
@@ -134,7 +185,9 @@ export const ParticipantPropertiesModal: FC<ParticipantPropertiesModalProps> = (
                         <div className="flex items-center justify-between">
                             <strong className="inline-flex items-center gap-1.5 text-[var(--text-primary)]">
                                 <Activity size={13} className="text-[var(--text-accent)]" />
-                                {t('participants.props.mediaTitle')}
+                                {isLive
+                                    ? t('participants.props.mediaTitle')
+                                    : t('participants.props.mediaHistoryTitle')}
                             </strong>
                             {qualityStyle && qualityLevel && (
                                 <span
@@ -179,7 +232,7 @@ export const ParticipantPropertiesModal: FC<ParticipantPropertiesModalProps> = (
                         </div>
                     </div>
 
-                    {canPinSlot && totalSlots > 0 && onPinSlot && (
+                    {isLive && canPinSlot && totalSlots > 0 && onPinSlot && (
                         <div className="ops-subpanel p-2.5 flex items-center justify-between gap-2 flex-wrap">
                             <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-secondary)]">
                                 <Pin size={12} className="text-[var(--text-accent)]" />
@@ -209,15 +262,21 @@ export const ParticipantPropertiesModal: FC<ParticipantPropertiesModalProps> = (
                         </div>
                     )}
 
-                    {canControl && token && nodeAddress && conferenceAlias && allParticipants && allParticipants.length > 0 && (
-                        <ParticipantPersonalLayoutSection
-                            participant={p}
-                            allParticipants={allParticipants}
-                            nodeAddress={nodeAddress}
-                            conferenceAlias={conferenceAlias}
-                            token={token}
-                        />
-                    )}
+                    {isLive &&
+                        canControl &&
+                        token &&
+                        nodeAddress &&
+                        conferenceAlias &&
+                        allParticipants &&
+                        allParticipants.length > 0 && (
+                            <ParticipantPersonalLayoutSection
+                                participant={p}
+                                allParticipants={allParticipants}
+                                nodeAddress={nodeAddress}
+                                conferenceAlias={conferenceAlias}
+                                token={token}
+                            />
+                        )}
                 </div>
 
                 <div className="rmx-modal-footer justify-end">

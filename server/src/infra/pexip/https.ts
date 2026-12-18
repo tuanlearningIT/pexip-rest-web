@@ -107,5 +107,5 @@ export function parseJson<T>(r: RawResponse, what: string): T {
     }
     throw new HttpError(r.status, msg, text);
   }
-  return (text ? JSON.parse(text) : {}) as T;
+  return (text.trim() ? JSON.parse(text) : {}) as T;
 }

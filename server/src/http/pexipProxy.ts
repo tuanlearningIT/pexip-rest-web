@@ -116,13 +116,17 @@ export async function handlePexipProxy(
             parsed.conference_alias = target.alias;
             mutated = true;
           }
+          if (target.allowGuests === false && String(parsed.role ?? '').trim().toLowerCase() !== 'chair' && String(parsed.role ?? '').trim().toLowerCase() !== 'host') {
+            parsed.role = 'chair';
+            mutated = true;
+          }
           const reqPin = typeof parsed.pin === 'string' ? parsed.pin : '';
           if (!reqPin) {
             const roleNorm = String(parsed.role ?? '').trim().toLowerCase();
             const inferredPin =
               roleNorm === 'chair' || roleNorm === 'host'
-                ? (target.pin || target.guestPin || '')
-                : (target.guestPin || target.pin || '');
+                ? (target.pin || '')
+                : (target.guestPin || '');
             if (inferredPin) {
               parsed.pin = inferredPin;
               mutated = true;
@@ -198,8 +202,8 @@ export async function handlePexipProxy(
           } catch { /* ignore */ }
         } else if (transferRequestInfo) {
           try {
-            const resJson = JSON.parse(r.body.toString('utf8')) as { status?: string };
-            if (resJson.status === 'success') {
+            const resJson = JSON.parse(r.body.toString('utf8')) as { status?: string; result?: unknown };
+            if (resJson.status === 'success' && resJson.result !== false) {
               state.noteProxyParticipantTransferred(
                 transferRequestInfo.participantId,
                 transferRequestInfo.targetAlias,

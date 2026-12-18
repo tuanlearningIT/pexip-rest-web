@@ -24,11 +24,18 @@ const CURSOR_BY_DIR: Record<Exclude<ResizeDir, ''>, string> = {
     se: 'nwse-resize',
 };
 
-let modalTopZ = 950;
+const MODAL_Z_BASE = 900;
+const MODAL_Z_MAX = 999;
 
 function bringToFront(overlay: HTMLElement) {
-    modalTopZ += 1;
-    overlay.style.zIndex = String(modalTopZ);
+    const openOverlays = Array.from(document.querySelectorAll<HTMLElement>(MODAL_OVERLAY_SELECTOR));
+    const ordered = openOverlays
+        .filter((el) => el !== overlay)
+        .sort((a, b) => (Number(a.style.zIndex) || MODAL_Z_BASE) - (Number(b.style.zIndex) || MODAL_Z_BASE));
+    ordered.push(overlay);
+    ordered.forEach((el, idx) => {
+        el.style.zIndex = String(Math.min(MODAL_Z_BASE + idx, MODAL_Z_MAX));
+    });
 }
 
 function setActivePane(pane: HTMLElement | null) {

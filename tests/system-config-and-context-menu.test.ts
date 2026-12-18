@@ -15,7 +15,15 @@ import {
   resolveRightClickSelection,
 } from '../src/components/context-menu/contextMenuActions.ts';
 import { PEXIP_DEVICES_GROUP_ID } from '../shared/constants.ts';
+import type { OpsParticipant } from '../shared/cluster.ts';
+import {
+  buildParticipantContextMenu,
+  opsRowToFallbackParticipant,
+} from '../src/features/participants/buildParticipantContextMenu.tsx';
+import { Z_INDEX } from '../src/styles/zIndex.ts';
 import type { PexipParticipant } from '../src/types/layout.ts';
+import type { ClusterRoomOverview } from '../src/types/pexip.ts';
+import { isPexipApiSuccess } from '../src/utils/formatters.ts';
 
 function makeTestConfig(overrides: Partial<Config> = {}): Config {
   return {
@@ -252,3 +260,147 @@ test('isReadOnlyAddressEntry identifies Pexip-synced read-only directory entries
   assert.equal(isReadOnlyAddressEntry({ source: 'local', groupId: 'grp-1' }), false);
   assert.equal(isReadOnlyAddressEntry({ source: 'guest', groupId: 'grp-guest' }), false);
 });
+
+test('disconnected and connecting participant context menus include properties inspection and Z_INDEX orders confirm above modal', () => {
+  assert.ok(Z_INDEX.modal < Z_INDEX.dialog);
+  assert.ok(Z_INDEX.dialog < Z_INDEX.confirm);
+  assert.ok(Z_INDEX.confirm < Z_INDEX.popover);
+
+  const row: OpsParticipant = {
+    id: 'disc-uuid-1',
+    conferenceId: 'conf-1',
+    displayName: 'TUANNV',
+    alias: '192.168.100.64',
+    protocol: 'h323',
+    role: 'guest',
+    state: 'disconnected',
+    direction: 'in',
+    audioMuted: false,
+    videoMuted: false,
+    presenting: false,
+    isStreaming: false,
+    connectTime: 1_700_000_000_000,
+    endedAt: 1_700_000_300_000,
+    failReason: 'Rời cuộc họp',
+    rxBitrate: 1024,
+    txBitrate: 1024,
+    packetLoss: 0.2,
+    vendor: 'Polycom Group 500',
+    node: 'MCU_1',
+  };
+
+  const noopT = ((key: string) => key) as unknown as import('i18next').TFunction;
+
+  for (const kind of ['disconnected', 'connecting'] as const) {
+    let opened: PexipParticipant | null = null;
+    const entries = buildParticipantContextMenu({
+      target: { kind, row: { ...row, state: kind === 'connecting' ? 'connecting' : 'disconnected' } },
+      selectedParticipants: [],
+      flags: resolveParticipantSelectionFlags([]),
+      canControl: true,
+      canDragToSlot: false,
+      totalSlots: 8,
+      busy: false,
+      otherRooms: [],
+      t: noopT,
+      onBatchAction: () => {},
+      onRequestDisconnect: () => {},
+      onBatchTransfer: () => {},
+      onOpenProperties: (p) => {
+        opened = p;
+      },
+    });
+    const propItem = entries.find((e) => e.id === 'participant-props');
+    assert.ok(propItem && propItem.kind !== 'header' && propItem.kind !== 'divider');
+    assert.equal(propItem.disabled, undefined);
+    propItem.onSelect();
+    assert.equal(opened?.uuid, row.id);
+    assert.equal(opened?.uri, row.alias);
+    assert.equal(opened?.vendor, row.vendor);
+  }
+
+  const fallback = opsRowToFallbackParticipant(row);
+  assert.equal(fallback.service_type, 'disconnected');
+  assert.equal(fallback.display_name, 'TUANNV');
+});
+
+test('isPexipApiSuccess rejects result=false and transfer submenu sorts active rooms first with chair fallback for host-only rooms', () => {
+  assert.equal(
+    isPexipApiSuccess({ status: 200, isJson: true, data: { status: 'success', result: false } }),
+    false,
+  );
+  assert.equal(
+    isPexipApiSuccess({ status: 200, isJson: true, data: { status: 'success', result: true } }),
+    true,
+  );
+
+  const liveP: PexipParticipant = {
+    uuid: 'u-live-1',
+    display_name: 'TUANNV',
+    role: 'guest',
+    spotlight: 0,
+    is_muted: 'NO',
+    is_video_muted: false,
+  };
+  const rooms: ClusterRoomOverview[] = [
+    {
+      key: 'standby-1',
+      name: 'VMR_3',
+      primaryAlias: '20500202',
+      aliases: ['20500202'],
+      serviceType: 'conference',
+      isActive: false,
+      participantCount: 0,
+      isLocked: false,
+      hostPin: '',
+      allowGuests: true,
+    },
+    {
+      key: 'active-hostonly',
+      name: 'VMR_2',
+      primaryAlias: '20500201',
+      aliases: ['20500201'],
+      serviceType: 'conference',
+      isActive: true,
+      participantCount: 2,
+      isLocked: false,
+      hostPin: '',
+      allowGuests: false,
+    },
+  ];
+
+  const transfers: Array<{ uuids: string[]; alias: string; role: string }> = [];
+  const noopT = ((key: string) => key) as unknown as import('i18next').TFunction;
+  const entries = buildParticipantContextMenu({
+    target: { kind: 'live', clickedUuid: liveP.uuid },
+    selectedParticipants: [liveP],
+    flags: resolveParticipantSelectionFlags([liveP]),
+    canControl: true,
+    canDragToSlot: false,
+    totalSlots: 8,
+    busy: false,
+    otherRooms: rooms,
+    t: noopT,
+    onBatchAction: () => {},
+    onRequestDisconnect: () => {},
+    onBatchTransfer: (uuids, alias, role) => {
+      transfers.push({ uuids, alias, role });
+    },
+    onOpenProperties: () => {},
+  });
+
+  const moveSub = entries.find((e) => e.id === 'move-conf-sub');
+  assert.ok(moveSub && moveSub.kind !== 'header' && moveSub.kind !== 'divider');
+  assert.equal(moveSub.children?.length, 2);
+
+  const firstChild = moveSub.children![0];
+  assert.ok(firstChild && firstChild.kind !== 'header' && firstChild.kind !== 'divider');
+  // Active room VMR_2 must sort ahead of standby VMR_3
+  assert.equal(firstChild.id, 'tx-active-hostonly');
+  assert.ok(firstChild.hint?.includes('participants.ctx.roomStatusLive'));
+  assert.ok(firstChild.hint?.includes('2'));
+  firstChild.onSelect?.();
+  assert.deepEqual(transfers[0], { uuids: ['u-live-1'], alias: '20500201', role: 'chair' });
+});
+
+

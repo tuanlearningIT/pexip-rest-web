@@ -629,6 +629,8 @@ export const enCommon: DeepTranslationShape<typeof viCommon> = {
         transferringStatus: 'Transferring → {{target}}',
         arrivedStatus: 'Just transferred',
         transferNoOtherRoomsHint: 'No other VMR rooms in cluster list — enter the destination room alias directly.',
+        transferHostOnlyBadge: 'Target VMR is Host-only (automatically transfers as Host)',
+        transferHostOnlyShort: 'Host-only',
         pinMenuHeader: 'Pin {{label}} to slot:',
         cancelDialTitle: 'Cancel outgoing call',
         cancelDialBtn: 'Cancel',
@@ -665,6 +667,8 @@ export const enCommon: DeepTranslationShape<typeof viCommon> = {
             pinSlotAdaptiveTip: 'Adaptive layout arranges slots automatically',
             moveConfSub: 'Transfer to another room{{suffix}}',
             moveConfEmptyTip: 'No other VMR rooms available for transfer',
+            roomStatusLive: 'Live',
+            roomStatusStandby: 'Standby',
             copyUri: 'Copy Address / URI{{suffix}}',
             sendDm: 'Send private message to participant',
             sendDmTip: 'Pexip only supports sending Banner/Messages conference-wide',
@@ -700,6 +704,14 @@ export const enCommon: DeepTranslationShape<typeof viCommon> = {
             pinCurrentSlot: 'Currently at Slot #{{slot}}',
             pinSelectSlot: '-- Select stage slot --',
             pinIntoSlot: 'Pin to Slot #{{slot}}',
+            statusLabel: 'Status:',
+            statusLive: 'Connected',
+            statusConnecting: 'Dialing...',
+            statusDisconnected: 'Disconnected',
+            statusFailed: 'Connection Error',
+            disconnectReason: 'Reason / Note:',
+            endedAt: 'Disconnected At:',
+            mediaHistoryTitle: 'Last Recorded Media Metrics',
         },
         personalLayout: {
             title: 'Participant Personal Layout (v42)',
@@ -718,6 +730,12 @@ export const enCommon: DeepTranslationShape<typeof viCommon> = {
             saveError: 'Unable to save personal layout.',
             resetSuccess: 'Reset to conference main layout.',
             resetError: 'Unable to reset personal layout.',
+            unsupportedPolicyNotice:
+                'Pexip MCU policy has not enabled personal video mixes (can_receive_personal_mix=false) for this participant.',
+            waitingNotice:
+                'Participant is in waiting room, IVR, or still connecting — personal layout cannot be applied yet.',
+            audioOnlyNotice:
+                'Audio-only or no-video endpoint — personal video layout is unavailable.',
             presets: {
                 '1:0': '1:0 (Full Screen)',
                 '1:1': '1:1 (2 Equal)',

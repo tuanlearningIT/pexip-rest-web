@@ -4,7 +4,7 @@ import type { OpsState } from '../../application/opsState.ts';
 import { BadRequestError } from '../../domain/errors.ts';
 import type { ApiRouter } from '../router.ts';
 
-const MAX_QOS_UUIDS = 500;
+const MAX_QOS_UUIDS = 5000;
 
 export function registerClusterRoutes(router: ApiRouter, state: OpsState) {
   router.route('GET', '/api/cluster/rooms', 'console', () => state.fetchClusterRoomsOverview());

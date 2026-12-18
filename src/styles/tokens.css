@@ -49,9 +49,10 @@
   --z-bar: 30;
   --z-footer: 40;
   --z-topbar: 50;
-  --z-popover: 800;
-  --z-modal: 950;
-  --z-dialog: 1000;
+  --z-modal: 900;
+  --z-dialog: 1100;
+  --z-confirm: 1150;
+  --z-popover: 1200;
 
   /* Layer 3: Cockpit Component Dimensions (Vinteo / RMX Precision) */
   --topbar-h: 34px;

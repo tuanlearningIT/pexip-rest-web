@@ -7,6 +7,44 @@ import { extractAliasStrings, type PexConferenceConfig } from '../domain/pexipMa
 import { mgmt } from '../infra/pexip/mgmt.ts';
 import { publishBrandingIvrTheme } from './pexipThemePublisher.ts';
 
+function stripControlChars(raw: string): string {
+  let out = '';
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f || code === 0x200b || code === 0x200c || code === 0x200d || code === 0xfeff) {
+      continue;
+    }
+    out += raw[i];
+  }
+  return out;
+}
+
+export function normalizeIvrThemeUri(raw: unknown): string | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  let candidate = '';
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    candidate = String(Math.trunc(raw));
+  } else if (typeof raw === 'string') {
+    candidate = stripControlChars(raw).trim();
+  } else if (typeof raw === 'object') {
+    const obj = raw as { resource_uri?: unknown; id?: unknown };
+    if (typeof obj.resource_uri === 'string' && obj.resource_uri.trim()) {
+      candidate = stripControlChars(obj.resource_uri).trim();
+    } else if (obj.id !== undefined && obj.id !== null) {
+      candidate = String(obj.id).trim();
+    }
+  }
+  if (!candidate) return null;
+  if (/^\d+$/.test(candidate)) {
+    return `/api/admin/configuration/v1/ivr_theme/${candidate}/`;
+  }
+  const m = candidate.match(/\/api\/admin\/configuration\/v1\/ivr_theme\/(\d+)\/?$/i);
+  if (m) {
+    return `/api/admin/configuration/v1/ivr_theme/${m[1]}/`;
+  }
+  return candidate;
+}
+
 function parseOptionalCallRate(raw: unknown, field: string): number | null | undefined {
   if (raw === undefined) return undefined;
   if (raw === null || raw === '') return null;
@@ -19,30 +57,33 @@ function parseOptionalCallRate(raw: unknown, field: string): number | null | und
 
 function parseAliases(raw: unknown, fallbackName?: string): { alias: string }[] {
   if (!Array.isArray(raw)) {
-    return fallbackName ? [{ alias: fallbackName }] : [];
+    return fallbackName ? [{ alias: stripControlChars(fallbackName).trim() }].filter((x) => Boolean(x.alias)) : [];
   }
   const out: { alias: string }[] = [];
   const seen = new Set<string>();
   for (const item of raw) {
-    const val = typeof item === 'string' ? item.trim() : '';
-    if (!val || val.length > 200) continue;
-    const key = val.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ alias: val });
+    const rawStr = typeof item === 'string' ? item : '';
+    const parts = rawStr.split(/[\r\n,;]+/);
+    for (const part of parts) {
+      const val = stripControlChars(part).trim();
+      if (!val || val.length > 200) continue;
+      const key = val.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ alias: val });
+    }
   }
   return out;
 }
 
 export function normalizeVmrCreatePayload(payload: Record<string, unknown>): Record<string, unknown> {
-  const name = typeof payload.name === 'string' ? payload.name.trim() : '';
+  const name = typeof payload.name === 'string' ? stripControlChars(payload.name).trim() : '';
   if (!name || name.length > 200) throw new BadRequestError('Tên phòng VMR không hợp lệ');
   const aliases = parseAliases(payload.aliases, name);
   if (aliases.length === 0) throw new BadRequestError('Cần ít nhất một alias hợp lệ cho VMR');
   const maxIn = parseOptionalCallRate(payload.max_callrate_in, 'max_callrate_in');
   const maxOut = parseOptionalCallRate(payload.max_callrate_out, 'max_callrate_out');
-  const ivrTheme =
-    typeof payload.ivr_theme === 'string' && payload.ivr_theme.trim() ? payload.ivr_theme.trim() : undefined;
+  const ivrTheme = normalizeIvrThemeUri(payload.ivr_theme);
 
   return {
     name,
@@ -64,10 +105,10 @@ export function normalizeVmrCreatePayload(payload: Record<string, unknown>): Rec
 export function normalizeVmrUpdatePayload(payload: Record<string, unknown>): Record<string, unknown> {
   const body: Record<string, unknown> = {};
   if (payload.name !== undefined) {
-    if (typeof payload.name !== 'string' || !payload.name.trim() || payload.name.trim().length > 200) {
+    if (typeof payload.name !== 'string' || !stripControlChars(payload.name).trim() || stripControlChars(payload.name).trim().length > 200) {
       throw new BadRequestError('Tên phòng VMR không hợp lệ');
     }
-    body.name = payload.name.trim();
+    body.name = stripControlChars(payload.name).trim();
   }
   if (payload.description !== undefined) {
     if (typeof payload.description !== 'string') throw new BadRequestError('description phải là chuỗi');
@@ -120,8 +161,8 @@ export function normalizeVmrUpdatePayload(payload: Record<string, unknown>): Rec
   if (payload.ivr_theme !== undefined) {
     if (payload.ivr_theme === null || payload.ivr_theme === '') {
       body.ivr_theme = null;
-    } else if (typeof payload.ivr_theme === 'string') {
-      body.ivr_theme = payload.ivr_theme.trim();
+    } else if (typeof payload.ivr_theme === 'string' || typeof payload.ivr_theme === 'number' || typeof payload.ivr_theme === 'object') {
+      body.ivr_theme = normalizeIvrThemeUri(payload.ivr_theme);
     } else {
       throw new BadRequestError('ivr_theme không hợp lệ');
     }
@@ -154,7 +195,7 @@ export class VmrCdrService {
       enable_chat: c.enable_chat ?? 'default',
       max_callrate_in: c.max_callrate_in ?? null,
       max_callrate_out: c.max_callrate_out ?? null,
-      ivr_theme: c.ivr_theme ?? null,
+      ivr_theme: normalizeIvrThemeUri(c.ivr_theme),
       tag: c.tag ?? '',
     }));
   }

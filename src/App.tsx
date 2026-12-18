@@ -10,6 +10,7 @@ import { useThemeMode } from '@/hooks/useThemeMode';
 import { AppHeader } from '@/pages/ops-cockpit/AppHeader';
 import { useCockpitUiState, useOpsStore } from '@/stores';
 import type { ClusterRoomOverview } from '@/types/pexip';
+import { coerceAliasList, safeTrim } from '@/utils/formatters';
 import { installRmxWindowManager } from '@/utils/rmxModalWindows';
 
 async function retryImport<T>(importer: () => Promise<T>, retries = 2): Promise<T> {
@@ -200,11 +201,11 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
     const handleOpenOpsConsoleFromCalendar = useCallback(
         (vmrAlias: string) => {
             handleCloseCalendar();
-            const normalized = vmrAlias.trim();
+            const normalized = safeTrim(vmrAlias);
             if (!normalized) return;
             const existing = roomStore
                 .getConferences()
-                .find((c) => c.alias.toLowerCase() === normalized.toLowerCase());
+                .find((c) => safeTrim(c.alias).toLowerCase() === normalized.toLowerCase());
             handleOpenRoomFromDashboard({
                 key: existing?.id ?? `cal-${normalized}`,
                 name: existing?.name ?? normalized,
@@ -222,13 +223,14 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
 
     const handleOpenRoomByAlias = useCallback(
         (targetAlias: string) => {
-            const needle = targetAlias.trim().toLowerCase();
+            const safeTarget = safeTrim(targetAlias);
+            const needle = safeTarget.toLowerCase();
             if (!needle) return;
             const matchedCluster = clusterRooms.find(
                 (r) =>
-                    r.primaryAlias.trim().toLowerCase() === needle ||
-                    r.name.trim().toLowerCase() === needle ||
-                    r.aliases.some((a) => a.trim().toLowerCase() === needle)
+                    safeTrim(r.primaryAlias).toLowerCase() === needle ||
+                    safeTrim(r.name).toLowerCase() === needle ||
+                    coerceAliasList(r.aliases).some((a) => a.toLowerCase() === needle)
             );
             if (matchedCluster) {
                 handleOpenRoomFromDashboard(matchedCluster);
@@ -238,14 +240,14 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                 .getConferences()
                 .find(
                     (c) =>
-                        c.alias.trim().toLowerCase() === needle ||
-                        c.name.trim().toLowerCase() === needle
+                        safeTrim(c.alias).toLowerCase() === needle ||
+                        safeTrim(c.name).toLowerCase() === needle
                 );
             handleOpenRoomFromDashboard({
                 key: existing?.id ?? `transfer-${needle}`,
-                name: existing?.name ?? targetAlias.trim(),
-                primaryAlias: existing?.alias ?? targetAlias.trim(),
-                aliases: [existing?.alias ?? targetAlias.trim()],
+                name: existing?.name ?? safeTarget,
+                primaryAlias: existing?.alias ?? safeTarget,
+                aliases: [existing?.alias ?? safeTarget],
                 serviceType: existing?.serviceType ?? 'conference',
                 isActive: true,
                 participantCount: 0,
@@ -277,12 +279,9 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
 
     const activeTab = visibleTabs.find((t) => t.id === effectiveActiveTabId);
     const activeAlias = (
-        tabSummaries[effectiveActiveTabId]?.alias ||
-        activeTab?.initialConferenceAlias ||
-        ''
-    )
-        .trim()
-        .toLowerCase();
+        safeTrim(tabSummaries[effectiveActiveTabId]?.alias) ||
+        safeTrim(activeTab?.initialConferenceAlias)
+    ).toLowerCase();
 
     return (
         <>

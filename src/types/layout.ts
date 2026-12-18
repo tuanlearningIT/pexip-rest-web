@@ -19,6 +19,8 @@ export interface PexipParticipant {
     is_presenting?: string;
     is_streaming_conference?: boolean;
     is_on_hold?: boolean;
+    can_receive_personal_mix?: boolean;
+    receive_from_video_mix?: string;
     spotlight: number;
     vad?: number;
     buzz_time?: number;

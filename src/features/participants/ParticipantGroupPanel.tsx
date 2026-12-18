@@ -30,6 +30,7 @@ import type {
 import { isAdaptiveLayout } from '@/utils/layout';
 import {
     buildParticipantContextMenu,
+    opsRowToFallbackParticipant,
     type ParticipantMenuTarget,
 } from './buildParticipantContextMenu';
 import { ParticipantPinMenu } from './ParticipantPinMenu';
@@ -108,7 +109,11 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     const [expanded, setExpanded] = useState(false);
     const [selectedSet, setSelectedSet] = useState<Set<string>>(() => new Set());
     const [pinMenu, setPinMenu] = useState<PinMenuState | null>(null);
-    const [propsUuid, setPropsUuid] = useState<string | null>(null);
+    const [propsTarget, setPropsTarget] = useState<{
+        uuid: string;
+        fallback?: PexipParticipant;
+        opsFallback?: OpsParticipant;
+    } | null>(null);
     const [pendingDisconnectUuids, setPendingDisconnectUuids] = useState<string[] | null>(null);
     const [pendingTransfer, setPendingTransfer] = useState<{
         uuids: string[];
@@ -342,7 +347,13 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
             onCancelDialing,
             onReconnectParticipants,
             onRemoveKeptParticipants,
-            onOpenProperties: (p) => setPropsUuid(p.uuid),
+            onOpenProperties: (p) => {
+                const opsFallback =
+                    ctxMenu.target.kind === 'connecting' || ctxMenu.target.kind === 'disconnected'
+                        ? ctxMenu.target.row
+                        : undefined;
+                setPropsTarget({ uuid: p.uuid, fallback: p, opsFallback });
+            },
         });
     }, [
         busy,
@@ -367,7 +378,15 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
         totalSlots,
     ]);
 
-    const propsParticipant = propsUuid ? participantByUuid.get(propsUuid) ?? null : null;
+    const propsLiveParticipant = propsTarget ? participantByUuid.get(propsTarget.uuid) ?? null : null;
+    const propsOpsMeta = propsTarget
+        ? opsMetaById.get(propsTarget.uuid) ?? propsTarget.opsFallback
+        : undefined;
+    const propsParticipant =
+        propsLiveParticipant ??
+        (propsOpsMeta
+            ? opsRowToFallbackParticipant(propsOpsMeta)
+            : propsTarget?.fallback ?? null);
 
     if (!loading && participants.length === 0 && connectingRows.length === 0 && disconnectedRows.length === 0) {
         if (!embedded) return null;
@@ -454,7 +473,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                 onToggleRole={handleToggleSingleRole}
                 onToggleSpotlight={onToggleSpotlight}
                 onOpenPinMenu={onQuickPinSlot ? handleOpenPinMenu : undefined}
-                onOpenProperties={setPropsUuid}
+                onOpenProperties={(uuid) => setPropsTarget({ uuid })}
                 onCancelDialing={onCancelDialing}
                 onReconnectParticipants={onReconnectParticipants}
                 onRemoveKeptParticipants={onRemoveKeptParticipants}
@@ -494,13 +513,13 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                     conferenceAlias={currentAlias}
                     token={token}
                     canControl={canControl}
-                    opsMeta={opsMetaById.get(propsParticipant.uuid)}
+                    opsMeta={propsOpsMeta}
                     qos={qosByUuid[propsParticipant.uuid]}
                     slotItem={slotByUuid.get(propsParticipant.uuid)}
                     totalSlots={totalSlots}
                     canPinSlot={canDragToSlot}
                     onPinSlot={onQuickPinSlot}
-                    onClose={() => setPropsUuid(null)}
+                    onClose={() => setPropsTarget(null)}
                 />
             )}
 

@@ -220,15 +220,21 @@ export class ClusterSyncService {
   private async doRefresh() {
     const now = Date.now();
     const slow = now - this.store.workersAt > 60_000;
+    const slowStatus = this.store.slowStatusAt === 0 || now - this.store.slowStatusAt >= 15_000;
     const [confs, parts, workers, lic, regs, mgr, workerCfg] = await Promise.all([
       mgmt.list<PexConference>('/api/admin/status/v1/conference/'),
       mgmt.list<PexParticipant>('/api/admin/status/v1/participant/'),
       mgmt.list<PexWorker>('/api/admin/status/v1/worker_vm/'),
-      mgmt.request<Record<string, unknown>>('GET', '/api/admin/status/v1/licensing/').catch(() => null),
-      mgmt.list<PexRegistration>('/api/admin/status/v1/registration_alias/').catch(() => []),
+      slowStatus
+        ? mgmt.request<Record<string, unknown>>('GET', '/api/admin/status/v1/licensing/').catch(() => null)
+        : Promise.resolve(null),
+      slowStatus
+        ? mgmt.list<PexRegistration>('/api/admin/status/v1/registration_alias/').catch(() => null)
+        : Promise.resolve(null),
       slow ? mgmt.list<Record<string, unknown>>('/api/admin/status/v1/management_vm/').catch(() => []) : Promise.resolve(null),
       slow ? mgmt.list<{ name: string; address?: string }>('/api/admin/configuration/v1/worker_vm/').catch(() => []) : Promise.resolve(null),
     ]);
+    if (slowStatus) this.store.slowStatusAt = now;
 
     if (workerCfg) {
       for (const w of workerCfg) if (w.address) this.store.workerIps.set(w.name, w.address);
@@ -510,8 +516,10 @@ export class ClusterSyncService {
       }
     }
 
-    this.store.registrations = regs.map((r) => mapRegistration(r, this.store.nodeName));
-    this.emitter.sendDiff({ type: 'registrations', registrations: this.store.registrations }, 'registrations', this.store.registrations);
+    if (regs !== null) {
+      this.store.registrations = regs.map((r) => mapRegistration(r, this.store.nodeName));
+      this.emitter.sendDiff({ type: 'registrations', registrations: this.store.registrations }, 'registrations', this.store.registrations);
+    }
 
     if (devices) {
       const byAlias = new Map(this.store.registrations.map((r) => [r.alias, r]));

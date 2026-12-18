@@ -626,6 +626,8 @@ export const viCommon = {
         transferringStatus: 'Đang chuyển → {{target}}',
         arrivedStatus: 'Vừa chuyển vào',
         transferNoOtherRoomsHint: 'Chưa có phòng VMR khác trong danh sách — hãy nhập trực tiếp mã phòng đích.',
+        transferHostOnlyBadge: 'Phòng đích chỉ cho phép Chủ tọa (tự động chuyển vai trò Chủ tọa)',
+        transferHostOnlyShort: 'Chủ tọa',
         pinMenuHeader: 'Ghim {{label}} vào ô:',
         cancelDialTitle: 'Hủy cuộc gọi đang thực hiện',
         cancelDialBtn: 'Hủy',
@@ -662,6 +664,8 @@ export const viCommon = {
             pinSlotAdaptiveTip: 'Bố cục tự thích ứng sẽ tự động sắp xếp ô',
             moveConfSub: 'Chuyển sang phòng khác{{suffix}}',
             moveConfEmptyTip: 'Chưa có phòng họp khác trong danh sách để chuyển',
+            roomStatusLive: 'Đang họp',
+            roomStatusStandby: 'Chờ',
             copyUri: 'Sao chép địa chỉ điểm cầu{{suffix}}',
             sendDm: 'Gửi tin nhắn riêng tới điểm cầu',
             sendDmTip: 'Hệ thống chỉ hỗ trợ gửi thông báo tới toàn bộ phòng họp',
@@ -697,6 +701,14 @@ export const viCommon = {
             pinCurrentSlot: 'Đang ở ô #{{slot}}',
             pinSelectSlot: '-- Chọn ô trên sân khấu --',
             pinIntoSlot: 'Ghim vào ô #{{slot}}',
+            statusLabel: 'Trạng thái:',
+            statusLive: 'Đang kết nối',
+            statusConnecting: 'Đang quay số...',
+            statusDisconnected: 'Đã ngắt kết nối',
+            statusFailed: 'Lỗi kết nối',
+            disconnectReason: 'Lý do / Ghi chú:',
+            endedAt: 'Thời điểm ngắt:',
+            mediaHistoryTitle: 'Thông số kênh truyền ghi nhận cuối',
         },
         personalLayout: {
             title: 'Bố cục riêng điểm cầu',
@@ -715,6 +727,12 @@ export const viCommon = {
             saveError: 'Không thể lưu bố cục riêng.',
             resetSuccess: 'Đã đặt lại về bố cục tự động của phòng.',
             resetError: 'Không thể đặt lại bố cục.',
+            unsupportedPolicyNotice:
+                'Chính sách trên Pexip MCU chưa bật quyền nhận bố cục riêng (can_receive_personal_mix=false) cho điểm cầu này.',
+            waitingNotice:
+                'Điểm cầu đang ở phòng chờ, IVR hoặc chưa kết nối hoàn tất nên chưa thể áp dụng bố cục riêng.',
+            audioOnlyNotice:
+                'Điểm cầu chỉ kết nối âm thanh (audio-only) hoặc chưa có luồng video để cấu hình bố cục riêng.',
             presets: {
                 '1:0': '1:0 (Toàn màn hình)',
                 '1:1': '1:1 (2 ô ngang)',

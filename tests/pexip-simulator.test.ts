@@ -11,6 +11,10 @@ import {
 import { validateLogoBuffer } from '../server/src/infra/storage/brandingStorage.ts';
 import { computeContextMenuCoords } from '../src/components/context-menu/contextMenuCoords.ts';
 import {
+  normalizeIvrThemeUri,
+  normalizeVmrUpdatePayload,
+} from '../server/src/application/vmrCdrService.ts';
+import {
   assignUniquePersonalSlot,
   sanitizeSlotMapForHideSelf,
 } from '../src/features/participants/personalLayoutHelpers.ts';
@@ -139,6 +143,26 @@ test('PexipSimulator Client REST API v2 token lifecycle, role vs spotlight, pinn
       { token: refreshedToken },
     );
     assert.equal(delMix.status, 200);
+
+    // 5b. v42 main.!<uuid> validates active participant UUID & rejects invalid participant
+    assert.equal((target as { can_receive_personal_mix?: boolean }).can_receive_personal_mix, true);
+    const mainMixName = `main.!${target.uuid}`;
+    const validMainMix = sim.handleClientRequest(
+      'POST',
+      `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/video_mixes/create`,
+      { token: refreshedToken },
+      JSON.stringify({ mix_name: mainMixName }),
+    );
+    assert.equal(validMainMix.status, 200);
+
+    const invalidMainMix = sim.handleClientRequest(
+      'POST',
+      `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/video_mixes/create`,
+      { token: refreshedToken },
+      JSON.stringify({ mix_name: 'main.!00000000-0000-0000-0000-000000000000' }),
+    );
+    assert.equal(invalidMainMix.status, 400);
+    assert.equal(JSON.parse(invalidMainMix.body.toString('utf8')).result, 'Invalid participant');
 
     // 6. release_token
     const relRes = sim.handleClientRequest(
@@ -420,4 +444,37 @@ test('ConferenceControlService.dialOne resolves participant_uuid returned by Pex
     config.pexip.simulator = prevSim;
   }
 });
+
+test('normalizeIvrThemeUri and normalizeVmrUpdatePayload sanitize aliases, preserve host_view, and canonicalize theme URIs', () => {
+  assert.equal(normalizeIvrThemeUri(7), '/api/admin/configuration/v1/ivr_theme/7/');
+  assert.equal(normalizeIvrThemeUri('12'), '/api/admin/configuration/v1/ivr_theme/12/');
+  assert.equal(
+    normalizeIvrThemeUri('/api/admin/configuration/v1/ivr_theme/15'),
+    '/api/admin/configuration/v1/ivr_theme/15/',
+  );
+  assert.equal(
+    normalizeIvrThemeUri({ resource_uri: '/api/admin/configuration/v1/ivr_theme/21/' }),
+    '/api/admin/configuration/v1/ivr_theme/21/',
+  );
+  assert.equal(normalizeIvrThemeUri(null), null);
+
+  const patchedWithoutAliases = normalizeVmrUpdatePayload({
+    name: 'VMR_1',
+    host_view: 'executive_surround',
+    ivr_theme: '9',
+  });
+  assert.equal(patchedWithoutAliases.aliases, undefined);
+  assert.equal(patchedWithoutAliases.host_view, 'executive_surround');
+  assert.equal(patchedWithoutAliases.ivr_theme, '/api/admin/configuration/v1/ivr_theme/9/');
+
+  const patchedWithDirtyAliases = normalizeVmrUpdatePayload({
+    aliases: ['20500200\u200b, 10.9.30.12##20500200', '20500200', '20500200@10.9.30.12\n'],
+  });
+  assert.deepEqual(patchedWithDirtyAliases.aliases, [
+    { alias: '20500200' },
+    { alias: '10.9.30.12##20500200' },
+    { alias: '20500200@10.9.30.12' },
+  ]);
+});
+
 

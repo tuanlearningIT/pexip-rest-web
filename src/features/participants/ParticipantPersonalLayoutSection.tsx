@@ -38,6 +38,23 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
         [layout]
     );
 
+    const eligibilityBlockReason = useMemo(() => {
+        if (participant.can_receive_personal_mix === false) {
+            return t('participants.personalLayout.unsupportedPolicyNotice');
+        }
+        if (
+            participant.service_type === 'waiting_room' ||
+            participant.service_type === 'ivr' ||
+            participant.service_type === 'connecting'
+        ) {
+            return t('participants.personalLayout.waitingNotice');
+        }
+        if (participant.is_audio_only_call === 'YES' || participant.has_media === false) {
+            return t('participants.personalLayout.audioOnlyNotice');
+        }
+        return null;
+    }, [participant.can_receive_personal_mix, participant.has_media, participant.is_audio_only_call, participant.service_type, t]);
+
     const selectableParticipants = useMemo(
         () =>
             hideSelf
@@ -77,7 +94,7 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
     };
 
     const handleSave = async () => {
-        if (!token || !nodeAddress || !conferenceAlias || saving) return;
+        if (!token || !nodeAddress || !conferenceAlias || saving || eligibilityBlockReason) return;
         setSaving(true);
         setFeedback(null);
         try {
@@ -110,7 +127,7 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
     };
 
     const handleResetAuto = async () => {
-        if (!token || !nodeAddress || !conferenceAlias || saving) return;
+        if (!token || !nodeAddress || !conferenceAlias || saving || eligibilityBlockReason) return;
         setSaving(true);
         setFeedback(null);
         try {
@@ -141,6 +158,8 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
                 ? 'grid-cols-3'
                 : 'grid-cols-4';
 
+    const controlsDisabled = saving || Boolean(eligibilityBlockReason);
+
     return (
         <div className="ops-subpanel p-2.5 flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -151,7 +170,7 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
                 <select
                     className="ops-select ops-select--sm"
                     value={layout}
-                    disabled={saving}
+                    disabled={controlsDisabled}
                     onChange={(e) => handleChangeLayout(e.target.value)}
                     aria-label={t('participants.personalLayout.selectAria')}
                 >
@@ -162,6 +181,12 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
                     ))}
                 </select>
             </div>
+
+            {eligibilityBlockReason && (
+                <div className="px-2 py-1.5 text-[11px] border bg-[var(--badge-amber-bg)] border-[var(--badge-amber-border)] text-[var(--badge-amber-text)] leading-relaxed">
+                    {eligibilityBlockReason}
+                </div>
+            )}
 
             {/* Bản đồ lưới mini #1..#N tương tác: bấm để chọn nhanh ô cấu hình */}
             <div
@@ -177,9 +202,11 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
                         <button
                             key={idx}
                             type="button"
-                            disabled={saving}
+                            disabled={controlsDisabled}
                             onClick={() => setFocusedSlot(idx)}
-                            className={`px-1.5 py-1 border text-left text-[10.5px] cursor-pointer transition-colors ${
+                            className={`px-1.5 py-1 border text-left text-[10.5px] transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                                controlsDisabled ? '' : 'cursor-pointer'
+                            } ${
                                 isFocused
                                     ? 'bg-[var(--badge-sky-bg)] border-[var(--accent-primary)] text-[var(--text-primary)]'
                                     : assignedUuid
@@ -214,7 +241,7 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
                 </label>
                 <select
                     className="ops-select ops-select--sm flex-1 min-w-[160px]"
-                    disabled={saving}
+                    disabled={controlsDisabled}
                     value={slotMap[focusedSlot] ?? ''}
                     onChange={(e) => {
                         setSlotMap((prev) => assignUniquePersonalSlot(prev, focusedSlot, e.target.value));
@@ -237,11 +264,15 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
             </div>
 
             <div className="flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-[var(--border-subtle)]">
-                <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
+                <label
+                    className={`inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] select-none ${
+                        controlsDisabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                    }`}
+                >
                     <input
                         type="checkbox"
                         checked={hideSelf}
-                        disabled={saving}
+                        disabled={controlsDisabled}
                         onChange={(e) => handleToggleHideSelf(e.target.checked)}
                         className="w-[13px] h-[13px] accent-[var(--accent-primary)]"
                     />
@@ -251,7 +282,7 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
                 <div className="inline-flex items-center gap-1.5">
                     <button
                         type="button"
-                        disabled={saving}
+                        disabled={controlsDisabled}
                         onClick={() => void handleResetAuto()}
                         className="ops-btn ops-btn--xs"
                     >
@@ -260,7 +291,7 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
                     </button>
                     <button
                         type="button"
-                        disabled={saving || !token}
+                        disabled={controlsDisabled || !token}
                         onClick={() => void handleSave()}
                         className="ops-btn ops-btn--xs ops-btn--primary"
                     >

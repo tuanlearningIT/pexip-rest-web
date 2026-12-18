@@ -8,6 +8,7 @@ import { StatusDot, type DotState } from '@/components/StatusDot';
 import { TableSkeletonRows } from '@/components/TableSkeletonRows';
 import { VirtualSpacerRow } from '@/components/VirtualSpacerRow';
 import { useListVirtualizer } from '@/hooks/useListVirtualizer';
+import { safeTrim } from '@/utils/formatters';
 
 function getLoadStyle(loadPct: number, backendOnline: boolean, maintenance: boolean) {
     const isCritical = loadPct > LOAD_THRESHOLDS.criticalPct;
@@ -153,8 +154,8 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                                 <VirtualSpacerRow height={mcuTopPad} colSpan={6} rowHeight={26} />
                                 {renderedNodes.map((n) => {
                                     const onNodeCount =
-                                        nodeParticipantCounts[n.name.trim().toLowerCase()] ??
-                                        (n.ip ? nodeParticipantCounts[n.ip.trim().toLowerCase()] : undefined) ??
+                                        nodeParticipantCounts[safeTrim(n.name).toLowerCase()] ??
+                                        (safeTrim(n.ip) ? nodeParticipantCounts[safeTrim(n.ip).toLowerCase()] : undefined) ??
                                         0;
                                     const loadPct = Math.max(0, Math.min(100, Math.round(n.mediaLoad)));
                                     const loadStyle = getLoadStyle(

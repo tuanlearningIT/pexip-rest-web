@@ -193,7 +193,11 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                                 </span>
                                 <span className="inline-flex items-center gap-1 shrink-0">
                                     {entry.hint && (
-                                        <span className="ops-tabular text-[10px] font-semibold text-[var(--text-dim)]">
+                                        <span
+                                            className={`ops-tabular text-[10px] font-semibold ${
+                                                entry.hintClassName || 'text-[var(--text-dim)]'
+                                            }`}
+                                        >
                                             {entry.hint}
                                         </span>
                                     )}
@@ -271,7 +275,11 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                                                     <span className="truncate">{sub.label}</span>
                                                 </span>
                                                 {sub.hint && (
-                                                    <span className="ops-tabular text-[10px] text-[var(--text-dim)] shrink-0">
+                                                    <span
+                                                        className={`ops-tabular text-[10px] shrink-0 ${
+                                                            sub.hintClassName || 'text-[var(--text-dim)]'
+                                                        }`}
+                                                    >
                                                         {sub.hint}
                                                     </span>
                                                 )}

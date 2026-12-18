@@ -86,6 +86,7 @@ export class ClusterRuntimeStore {
   workers: PexWorker[] = [];
   workerIps = new Map<string, string>();
   workersAt = 0;
+  slowStatusAt = 0;
   lastError = '';
 
   constructor(private readonly init: ClusterStoreInit) {
@@ -158,6 +159,7 @@ export class ClusterRuntimeStore {
     name?: string;
     pin?: string;
     guestPin?: string;
+    allowGuests?: boolean;
   } {
     const raw = idOrAliasOrName.trim();
     const active = this.findConference(raw);
@@ -168,6 +170,7 @@ export class ClusterRuntimeStore {
         name: active.name,
         pin: cfg?.pin,
         guestPin: cfg?.guest_pin,
+        allowGuests: cfg?.allow_guests,
       };
     }
     const cfg = this.findConfigByAliasOrName(raw);
@@ -177,6 +180,7 @@ export class ClusterRuntimeStore {
         name: cfg.name,
         pin: cfg.pin,
         guestPin: cfg.guest_pin,
+        allowGuests: cfg.allow_guests,
       };
     }
     return { alias: raw };

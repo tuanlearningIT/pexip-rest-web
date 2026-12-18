@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { ClusterQueryService } from '../server/src/application/clusterQueryService.ts';
 import { ClusterSyncService } from '../server/src/application/clusterSyncService.ts';
 import { ConferenceControlService } from '../server/src/application/conferenceControlService.ts';
 import { ClusterRuntimeStore } from '../server/src/domain/clusterStore.ts';
 import { DiffEmitter } from '../server/src/domain/diffEmitter.ts';
 import type { OpsRepository } from '../server/src/domain/ports.ts';
 import type { ControlSessions } from '../server/src/infra/pexip/clientApi.ts';
+import { mgmt } from '../server/src/infra/pexip/mgmt.ts';
 import type { OpsParticipant } from '../shared/cluster.ts';
 
 function createControlHarness() {
@@ -250,4 +252,118 @@ test('ClusterSyncService does not mark recently transferred or transfer-reason d
   sync.endParticipant(ordinaryDrop);
   assert.equal(store.kept.has('p-drop-1'), true);
   assert.equal(store.kept.get('p-drop-1')?.state, 'disconnected');
+});
+
+test('ClusterQueryService coalesces concurrent and burst QoS media_stream queries within 2s cache window', async (t) => {
+  const { store } = createSyncHarness();
+  const query = new ClusterQueryService({} as OpsRepository, store, async () => {});
+  let listCalls = 0;
+
+  t.mock.method(mgmt, 'configured', () => true);
+  t.mock.method(mgmt, 'list', async () => {
+    listCalls += 1;
+    await new Promise((r) => setTimeout(r, 15));
+    return [
+      {
+        participant: '/api/admin/status/v1/participant/uuid-1/',
+        stream_type: 'video',
+        tx_bitrate: 1500,
+        rx_bitrate: 1400,
+        tx_packet_loss: 0.2,
+        rx_packet_loss: 0.1,
+        tx_jitter: 2,
+        rx_jitter: 3,
+        rx_resolution: '1920x1080',
+        rx_codec: 'H264',
+      },
+      {
+        participant: '/api/admin/status/v1/participant/uuid-2/',
+        stream_type: 'video',
+        tx_bitrate: 900,
+        rx_bitrate: 850,
+        tx_packet_loss: 4.5,
+        rx_packet_loss: 1.0,
+        tx_jitter: 5,
+        rx_jitter: 4,
+        rx_resolution: '1280x720',
+        rx_codec: 'VP8',
+      },
+    ];
+  });
+
+  const [a, b] = await Promise.all([
+    query.fetchConferenceQos(['uuid-1']),
+    query.fetchConferenceQos(['uuid-2']),
+  ]);
+  const c = await query.fetchConferenceQos(['uuid-1', 'uuid-2']);
+
+  assert.equal(listCalls, 1);
+  assert.equal(a['uuid-1']?.quality, 'good');
+  assert.equal(b['uuid-2']?.quality, 'bad');
+  assert.equal(c['uuid-1']?.txBitrateKbps, 1500);
+  assert.equal(c['uuid-2']?.rxBitrateKbps, 850);
+});
+
+test('ConferenceControlService executes bulk setAudioMute and transfer concurrently up to bounded limit', async (t) => {
+  const { svc, store } = createControlHarness();
+  store.conferences.set('conf-2', {
+    id: 'conf-2',
+    platformId: 'pexip',
+    name: 'VMR_2',
+    alias: '10002000',
+    serviceType: 'conference',
+    startTime: Date.now(),
+    locked: false,
+    guestsMuted: false,
+    layout: '1:7',
+    pins: [],
+    recording: null,
+  });
+  store.confByName.set('VMR_2', store.conferences.get('conf-2')!);
+
+  for (let i = 0; i < 12; i++) {
+    const id = `p-${i}`;
+    store.live.set(id, {
+      id,
+      conferenceId: 'conf-1',
+      conferenceAlias: '10001000',
+      displayName: `EP ${i}`,
+      alias: `sip:ep${i}@lab`,
+      protocol: 'sip',
+      role: 'guest',
+      state: 'connected',
+      direction: 'out',
+      audioMuted: false,
+      videoMuted: false,
+      presenting: false,
+      isStreaming: false,
+      connectTime: Date.now(),
+      rxBitrate: 1000,
+      txBitrate: 1000,
+      packetLoss: 0,
+    });
+  }
+
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const commands: string[] = [];
+  t.mock.method(mgmt, 'command', async (path: string, body: Record<string, unknown>) => {
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await new Promise((r) => setTimeout(r, 10));
+    commands.push(`${path}:${String(body.participant_id)}`);
+    inFlight -= 1;
+    return {};
+  });
+
+  const ids = Array.from({ length: 12 }, (_, i) => `p-${i}`);
+  await svc.setAudioMute(ids, true);
+  assert.equal(commands.length, 12);
+  assert.ok(maxInFlight > 1 && maxInFlight <= 8);
+
+  commands.length = 0;
+  maxInFlight = 0;
+  await svc.transfer(ids, '10002000');
+  assert.equal(commands.length, 12);
+  assert.ok(maxInFlight > 1 && maxInFlight <= 8);
 });
