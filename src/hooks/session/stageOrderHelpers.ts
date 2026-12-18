@@ -165,12 +165,16 @@ export function deriveOverflowParticipants(
         }
     }
     const queuedPosByUuid = new Map<string, number>();
-    snapshot.queued_spotlight_uuids.forEach((uuid, idx) => {
-        queuedPosByUuid.set(uuid, idx + 1);
-    });
-    return participantList
-        .filter((p) => !activeSet.has(p.uuid) && isEligibleParticipant(p, selfUuid, botDisplayName))
-        .map((p) => ({
+    for (let idx = 0; idx < snapshot.queued_spotlight_uuids.length; idx++) {
+        queuedPosByUuid.set(snapshot.queued_spotlight_uuids[idx], idx + 1);
+    }
+    const result: OverflowParticipantItem[] = [];
+    for (let i = 0; i < participantList.length; i++) {
+        const p = participantList[i];
+        if (activeSet.has(p.uuid) || !isEligibleParticipant(p, selfUuid, botDisplayName)) {
+            continue;
+        }
+        result.push({
             uuid: p.uuid,
             name: p.overlay_text || p.display_name,
             role: p.role,
@@ -178,5 +182,7 @@ export function deriveOverflowParticipants(
             pinnedSlot: pinnedSlotByUuid.get(p.uuid),
             is_spotlighted: getSpotlightTimestamp(p) > 0,
             spotlight_queue_position: queuedPosByUuid.get(p.uuid),
-        }));
+        });
+    }
+    return result;
 }

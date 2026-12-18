@@ -4,6 +4,28 @@ import type { ParticipantQosSummary } from '@/types/pexip';
 import { resolveParticipantQuality } from './participantQuality';
 import type { FilterChip, ParticipantCounts } from './participantTableTypes';
 
+interface ParticipantLowerCache {
+    nameLower: string;
+    uriLower: string;
+    protoLower: string;
+    sortLabel: string;
+}
+
+const participantLowerCache = new WeakMap<PexipParticipant, ParticipantLowerCache>();
+
+function getParticipantLower(p: PexipParticipant): ParticipantLowerCache {
+    let cached = participantLowerCache.get(p);
+    if (!cached) {
+        const nameLower = (p.overlay_text || p.display_name || '').toLowerCase();
+        const uriLower = (p.uri || '').toLowerCase();
+        const protoLower = (p.protocol || '').toLowerCase();
+        const sortLabel = nameLower || uriLower || (p.uuid || '').toLowerCase();
+        cached = { nameLower, uriLower, protoLower, sortLabel };
+        participantLowerCache.set(p, cached);
+    }
+    return cached;
+}
+
 export function isParticipantAudioMuted(p: PexipParticipant): boolean {
     return p.is_muted === 'YES' || Boolean(p.is_client_muted);
 }
@@ -35,7 +57,7 @@ export function computeParticipantCounts(params: {
     slotByUuid: ReadonlyMap<string, ActiveSlotItem>;
     qosByUuid: Readonly<Record<string, ParticipantQosSummary>>;
     opsMetaById: ReadonlyMap<string, OpsParticipant>;
-    selectedSet: ReadonlySet<string>;
+    selectedSet?: ReadonlySet<string>;
 }): ParticipantCounts {
     const {
         participants,
@@ -62,10 +84,10 @@ export function computeParticipantCounts(params: {
             muted++;
         } else {
             unmuted++;
-            if (isParticipantSpeaking(p, slot)) speaking++;
+            if (Boolean(slot?.is_speaking) || Number(p.vad ?? 0) > 0) speaking++;
         }
         if (slot !== undefined) onstage++;
-        if (selectedSet.has(p.uuid)) selected++;
+        if (selectedSet && selectedSet.has(p.uuid)) selected++;
         if (isParticipantPoorQuality(p, qosByUuid, opsMetaById)) poor++;
     }
 
@@ -112,38 +134,35 @@ export function filterAndSortLiveParticipants(params: {
     if (filterChip === 'disconnected') return [];
 
     const q = searchText.trim().toLowerCase();
-    const filtered: PexipParticipant[] = [];
+    const keyed: Array<{ p: PexipParticipant; tier: number; slotOrder: number; label: string }> = [];
 
     for (let i = 0; i < participants.length; i++) {
         const p = participants[i];
         const slot = slotByUuid.get(p.uuid);
         const isMuted = isParticipantAudioMuted(p);
+        const speaking = !isMuted && (Boolean(slot?.is_speaking) || Number(p.vad ?? 0) > 0);
 
         if (filterChip === 'selected' && !selectedSet.has(p.uuid)) continue;
         if (filterChip === 'onstage' && slot === undefined) continue;
-        if (filterChip === 'speaking' && !isParticipantSpeaking(p, slot)) continue;
+        if (filterChip === 'speaking' && !speaking) continue;
         if (filterChip === 'unmuted' && isMuted) continue;
         if (filterChip === 'muted' && !isMuted) continue;
         if (filterChip === 'poor' && !isParticipantPoorQuality(p, qosByUuid, opsMetaById)) continue;
 
+        const cached = getParticipantLower(p);
         if (q) {
-            const op = opsMetaById.get(p.uuid);
-            const nameHit = (p.overlay_text || p.display_name || '').toLowerCase().includes(q);
-            const uriHit = !nameHit && (p.uri || '').toLowerCase().includes(q);
-            const protoHit = !nameHit && !uriHit && (p.protocol || '').toLowerCase().includes(q);
-            const nodeHit = !nameHit && !uriHit && !protoHit && (op?.node || '').toLowerCase().includes(q);
-            if (!nameHit && !uriHit && !protoHit && !nodeHit) continue;
+            const nameHit = cached.nameLower.includes(q);
+            const uriHit = !nameHit && cached.uriLower.includes(q);
+            const protoHit = !nameHit && !uriHit && cached.protoLower.includes(q);
+            if (!nameHit && !uriHit && !protoHit) {
+                const op = opsMetaById.get(p.uuid);
+                if (!(op?.node || '').toLowerCase().includes(q)) continue;
+            }
         }
 
-        filtered.push(p);
-    }
-
-    const keyed = filtered.map((p) => {
-        const slotItem = slotByUuid.get(p.uuid);
-        const hasSlot = slotItem !== undefined;
-        const isWaiting = String(p.service_type ?? '').toLowerCase() === 'waiting_room';
+        const hasSlot = slot !== undefined;
+        const isWaiting = p.service_type === 'waiting_room' || String(p.service_type ?? '').toLowerCase() === 'waiting_room';
         const isHost = p.role === 'chair';
-        const speaking = isParticipantSpeaking(p, slotItem);
 
         const tier = hasSlot
             ? 0
@@ -154,10 +173,13 @@ export function filterAndSortLiveParticipants(params: {
                     : speaking
                         ? 3
                         : 4;
-        const slotOrder = hasSlot ? slotItem.slot : 999999;
-        const label = (p.overlay_text || p.display_name || p.uri || p.uuid || '').toLowerCase();
-        return { p, tier, slotOrder, label };
-    });
+        keyed.push({
+            p,
+            tier,
+            slotOrder: hasSlot ? slot.slot : 999999,
+            label: cached.sortLabel,
+        });
+    }
 
     keyed.sort((a, b) => {
         if (a.tier !== b.tier) return a.tier - b.tier;
@@ -167,5 +189,9 @@ export function filterAndSortLiveParticipants(params: {
         return 0;
     });
 
-    return keyed.map((k) => k.p);
+    const result = new Array<PexipParticipant>(keyed.length);
+    for (let i = 0; i < keyed.length; i++) {
+        result[i] = keyed[i].p;
+    }
+    return result;
 }

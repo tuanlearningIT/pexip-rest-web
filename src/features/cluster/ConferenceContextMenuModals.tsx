@@ -1,7 +1,9 @@
 import { useRef, useState, type FC, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Info, Lock, MessageSquare, Radio, Trash2, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useModalA11y } from '@/hooks/useModalA11y';
+import { getIntlLocale } from '@/i18n';
 import { opsApi } from '@/services';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { ClusterRoomOverview } from '@/types/pexip';
@@ -18,12 +20,13 @@ export const ConferencePropertiesModal: FC<ConferencePropertiesModalProps> = ({
     onOpenRoom,
     onClose,
 }) => {
+    const { t } = useTranslation();
     const dialogRef = useRef<HTMLDivElement | null>(null);
     useModalA11y(dialogRef, onClose, true);
 
     const startText = room.startTime
-        ? new Date(room.startTime).toLocaleString('vi-VN', { hour12: false })
-        : 'Chưa hoạt động';
+        ? new Date(room.startTime).toLocaleString(getIntlLocale(), { hour12: false })
+        : t('cluster.propsModal.notActive');
 
     return createPortal(
         <div
@@ -31,7 +34,7 @@ export const ConferencePropertiesModal: FC<ConferencePropertiesModalProps> = ({
             style={{ zIndex: Z_INDEX.dialog }}
             role="dialog"
             aria-modal="true"
-            aria-label={`Thông tin phòng họp ${room.name}`}
+            aria-label={t('cluster.propsModal.dialogAria', { name: room.name })}
         >
             <div
                 ref={dialogRef}
@@ -42,13 +45,13 @@ export const ConferencePropertiesModal: FC<ConferencePropertiesModalProps> = ({
                 <div className="rmx-pane-header h-[34px] px-3 shrink-0">
                     <span className="inline-flex items-center gap-1.5 font-bold">
                         <Info size={13} className="text-[var(--text-accent)]" />
-                        Thông tin Phòng họp (Conference Properties)
+                        {t('cluster.propsModal.headerTitle')}
                     </span>
                     <button
                         type="button"
                         className="ops-btn ops-btn--xs ops-btn--ghost"
                         onClick={onClose}
-                        aria-label="Đóng"
+                        aria-label={t('common.close')}
                     >
                         <X size={13} />
                     </button>
@@ -56,47 +59,49 @@ export const ConferencePropertiesModal: FC<ConferencePropertiesModalProps> = ({
 
                 <div className="flex-1 min-h-0 overflow-y-auto p-3.5 flex flex-col gap-2.5 text-xs">
                     <div className="grid grid-cols-[125px_1fr] gap-y-1.5 gap-x-2">
-                        <span className="text-[var(--text-muted)]">Tên phòng họp:</span>
+                        <span className="text-[var(--text-muted)]">{t('cluster.propsModal.roomName')}</span>
                         <strong className="text-[var(--text-primary)]">{room.name}</strong>
 
-                        <span className="text-[var(--text-muted)]">Alias chính:</span>
+                        <span className="text-[var(--text-muted)]">{t('cluster.propsModal.primaryAlias')}</span>
                         <span className="ops-mono text-[var(--text-accent)]">{room.primaryAlias}</span>
 
-                        <span className="text-[var(--text-muted)]">Danh sách Alias:</span>
+                        <span className="text-[var(--text-muted)]">{t('cluster.propsModal.aliasesList')}</span>
                         <span className="ops-mono text-[var(--text-secondary)] break-all">
                             {room.aliases.length > 0 ? room.aliases.join(', ') : room.primaryAlias}
                         </span>
 
-                        <span className="text-[var(--text-muted)]">Trạng thái:</span>
+                        <span className="text-[var(--text-muted)]">{t('cluster.propsModal.status')}</span>
                         <span className="inline-flex items-center gap-1.5">
                             <span
                                 className={`ops-badge ${
                                     room.isActive ? 'ops-badge--emerald' : ''
                                 }`}
                             >
-                                {room.isActive ? 'Đang họp (Ongoing)' : 'Chờ kết nối (Idle)'}
+                                {room.isActive
+                                    ? t('cluster.propsModal.statusOngoing')
+                                    : t('cluster.propsModal.statusIdle')}
                             </span>
                             {room.isLocked && (
                                 <span className="ops-badge ops-badge--amber inline-flex items-center gap-1">
-                                    <Lock size={10} /> Đã khóa
+                                    <Lock size={10} /> {t('cluster.propsModal.lockedBadge')}
                                 </span>
                             )}
                             {room.isRecording && (
                                 <span className="ops-badge ops-badge--red inline-flex items-center gap-1">
-                                    <Radio size={10} /> Đang ghi
+                                    <Radio size={10} /> {t('cluster.propsModal.recordingBadge')}
                                 </span>
                             )}
                         </span>
 
-                        <span className="text-[var(--text-muted)]">Số điểm cầu:</span>
+                        <span className="text-[var(--text-muted)]">{t('cluster.propsModal.participantCount')}</span>
                         <strong className="ops-tabular text-[var(--text-primary)]">
                             {room.participantCount}
                         </strong>
 
-                        <span className="text-[var(--text-muted)]">Thời điểm mở:</span>
+                        <span className="text-[var(--text-muted)]">{t('cluster.propsModal.startedAt')}</span>
                         <span className="ops-tabular text-[var(--text-secondary)]">{startText}</span>
 
-                        <span className="text-[var(--text-muted)]">Loại dịch vụ:</span>
+                        <span className="text-[var(--text-muted)]">{t('cluster.propsModal.serviceType')}</span>
                         <span className="ops-mono text-[var(--text-secondary)]">
                             {room.serviceType || 'conference'}
                         </span>
@@ -105,7 +110,7 @@ export const ConferencePropertiesModal: FC<ConferencePropertiesModalProps> = ({
 
                 <div className="rmx-modal-footer justify-end gap-2">
                     <button type="button" className="ops-btn ops-btn--sm" onClick={onClose}>
-                        Đóng
+                        {t('common.close')}
                     </button>
                     <button
                         type="button"
@@ -115,7 +120,7 @@ export const ConferencePropertiesModal: FC<ConferencePropertiesModalProps> = ({
                             onClose();
                         }}
                     >
-                        Vào Bàn điều hành
+                        {t('cluster.propsModal.openConsoleBtn')}
                     </button>
                 </div>
             </div>
@@ -135,6 +140,7 @@ export const ConferenceBannerModal: FC<ConferenceBannerModalProps> = ({
     onClose,
     onSuccess,
 }) => {
+    const { t } = useTranslation();
     const dialogRef = useRef<HTMLFormElement | null>(null);
     useModalA11y(dialogRef, onClose, true);
     const [text, setText] = useState('');
@@ -148,8 +154,8 @@ export const ConferenceBannerModal: FC<ConferenceBannerModalProps> = ({
             await opsApi.setConferenceBanner(room.primaryAlias, nextText);
             onSuccess?.(
                 nextText
-                    ? `Đã gửi Banner tới phòng ${room.name}`
-                    : `Đã xóa Banner trên phòng ${room.name}`
+                    ? t('cluster.bannerModal.sentToast', { name: room.name })
+                    : t('cluster.bannerModal.clearedToast', { name: room.name })
             );
             onClose();
         } catch (err) {
@@ -170,7 +176,7 @@ export const ConferenceBannerModal: FC<ConferenceBannerModalProps> = ({
             style={{ zIndex: Z_INDEX.dialog }}
             role="dialog"
             aria-modal="true"
-            aria-label={`Gửi tin nhắn Banner phòng ${room.name}`}
+            aria-label={t('cluster.bannerModal.dialogAria', { name: room.name })}
         >
             <form
                 ref={dialogRef}
@@ -182,13 +188,13 @@ export const ConferenceBannerModal: FC<ConferenceBannerModalProps> = ({
                 <div className="rmx-pane-header h-[34px] px-3 shrink-0">
                     <span className="inline-flex items-center gap-1.5 font-bold">
                         <MessageSquare size={13} className="text-[var(--text-accent)]" />
-                        Tin nhắn / Banner Overlay — {room.name}
+                        {t('cluster.bannerModal.headerTitle', { name: room.name })}
                     </span>
                     <button
                         type="button"
                         className="ops-btn ops-btn--xs ops-btn--ghost"
                         onClick={onClose}
-                        aria-label="Đóng"
+                        aria-label={t('common.close')}
                     >
                         <X size={13} />
                     </button>
@@ -200,7 +206,7 @@ export const ConferenceBannerModal: FC<ConferenceBannerModalProps> = ({
                         value={text}
                         onChange={(e) => setText(e.target.value)}
                         autoFocus
-                        placeholder="Nhập nội dung tin nhắn hiển thị trên layout toàn bộ cuộc họp..."
+                        placeholder={t('cluster.bannerModal.placeholder')}
                         className="w-full px-2.5 py-2 border border-[var(--border-default)] bg-[var(--surface-input)] text-[var(--text-primary)] resize-y outline-none"
                     />
                     {error && <div className="ops-error-box">{error}</div>}
@@ -213,18 +219,18 @@ export const ConferenceBannerModal: FC<ConferenceBannerModalProps> = ({
                         onClick={() => void send('')}
                         className="ops-btn ops-btn--sm ops-btn--danger"
                     >
-                        <Trash2 size={12} /> Xóa Banner đang hiện
+                        <Trash2 size={12} /> {t('cluster.bannerModal.clearCurrentBtn')}
                     </button>
                     <div className="flex gap-2">
                         <button type="button" className="ops-btn ops-btn--sm" onClick={onClose}>
-                            Hủy
+                            {t('common.cancel')}
                         </button>
                         <button
                             type="submit"
                             disabled={busy || !text.trim()}
                             className="ops-btn ops-btn--sm ops-btn--primary"
                         >
-                            Hiển thị lên Layout
+                            {t('cluster.bannerModal.showOnLayoutBtn')}
                         </button>
                     </div>
                 </div>

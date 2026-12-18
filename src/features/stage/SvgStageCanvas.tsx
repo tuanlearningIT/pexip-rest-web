@@ -169,7 +169,7 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
     const totalSlots = flushedRects.length;
     const canvasHeight = expanded
         ? '100%'
-        : Math.min(320, Math.max(205, Math.round(52 / Math.max(0.08, minHFrac))));
+        : Math.min(320, Math.max(205, Math.round(28 / Math.max(0.05, minHFrac))));
 
     const stageBgStyle = branding.backgroundUrl
         ? {
@@ -179,7 +179,7 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
 
     return (
         <div
-            className={`p-3 bg-[var(--surface-stage)] bg-cover bg-center bg-no-repeat flex items-center justify-center ${
+            className={`p-1 bg-[var(--surface-stage)] bg-cover bg-center bg-no-repeat flex items-center justify-center ${
                 expanded ? 'flex-1 min-h-0 overflow-hidden' : ''
             }`}
             style={stageBgStyle}
@@ -187,7 +187,7 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
         >
             <div
                 className={`relative w-full max-h-full overflow-hidden ${
-                    expanded ? 'ops-stage-canvas--expanded' : 'max-w-[1440px] mx-auto'
+                    expanded ? 'ops-stage-canvas--expanded' : 'mx-auto'
                 }`}
                 style={{ height: canvasHeight }}
             >

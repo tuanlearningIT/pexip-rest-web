@@ -39,15 +39,22 @@ export function useParticipantSelection({
         quickContextRef.current = { filteredLive, opsMetaById, qosByUuid, slotByUuid };
     }, [filteredLive, opsMetaById, qosByUuid, slotByUuid]);
 
+    const filteredLiveIdSet = useMemo(() => {
+        const set = new Set<string>();
+        for (let i = 0; i < filteredLive.length; i++) {
+            set.add(filteredLive[i].uuid);
+        }
+        return set;
+    }, [filteredLive]);
+
     const validSelectedUuids = useMemo(() => {
-        if (selectedSet.size === 0) return EMPTY_UUIDS;
-        const visibleIds = new Set(filteredLive.map((p) => p.uuid));
+        if (selectedSet.size === 0 || filteredLiveIdSet.size === 0) return EMPTY_UUIDS;
         const valid: string[] = [];
         for (const id of selectedSet) {
-            if (visibleIds.has(id)) valid.push(id);
+            if (filteredLiveIdSet.has(id)) valid.push(id);
         }
         return valid.length > 0 ? valid : EMPTY_UUIDS;
-    }, [filteredLive, selectedSet]);
+    }, [filteredLiveIdSet, selectedSet]);
 
     const toggleOne = useCallback(
         (uuid: string, shiftKey = false) => {
@@ -139,7 +146,7 @@ export function useParticipantSelection({
 
     const hasSelection = validSelectedUuids.length > 0;
     const allFilteredSelected =
-        filteredLive.length > 0 && filteredLive.every((p) => selectedSet.has(p.uuid));
+        filteredLiveIdSet.size > 0 && validSelectedUuids.length === filteredLiveIdSet.size;
 
     useEffect(() => {
         if (headerCheckboxRef.current) {

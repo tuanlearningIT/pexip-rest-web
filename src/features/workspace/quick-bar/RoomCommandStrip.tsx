@@ -18,6 +18,7 @@ import {
     Trash2,
     UserPlus,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { ConferenceRecordingState } from '@contracts/cluster';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Z_INDEX } from '@/styles/zIndex';
@@ -84,6 +85,7 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
     onEditConnection,
     onStartRoom,
 }) => {
+    const { t } = useTranslation();
     const [confirmEnd, setConfirmEnd] = useState(false);
     const [confirmClearPins, setConfirmClearPins] = useState(false);
     const [modeMenuOpen, setModeMenuOpen] = useState(false);
@@ -118,10 +120,10 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
 
     return (
         <div
-            className="ops-cmd-strip relative flex items-center justify-end gap-1.5 px-2 h-[32px] border-b border-[var(--border-default)] bg-[var(--surface-sub)] shrink-0 flex-nowrap overflow-visible"
+            className="ops-cmd-strip min-h-[var(--cmdbar-h)] bg-[var(--surface-sub)] border-b border-[var(--border-default)] px-2 py-[3px] flex items-center justify-end gap-1.5 flex-wrap shrink-0 overflow-visible"
             style={{ zIndex: Z_INDEX.bar }}
         >
-            <div className="flex items-center gap-1 shrink-0 flex-nowrap">
+            <div className="flex items-center justify-end gap-1 flex-wrap w-full min-w-0">
                 {!isEnding && !isConnected && isStandby && onStartRoom && (
                     <>
                         {!isRoomActiveOnCluster ? (
@@ -130,14 +132,16 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                 disabled={busy || isConnecting}
                                 onClick={onStartRoom}
                                 className="ops-btn ops-btn--sm ops-btn--success"
-                                title="Bật phòng họp và kết nối điều hành"
+                                title={t('room.startRoomTitle')}
                             >
                                 {isConnecting ? (
                                     <Loader2 size={12} className="ops-spin" />
                                 ) : (
                                     <Play size={12} />
                                 )}
-                                <span className="ops-cmd-label">{isConnecting ? 'Đang bật phòng...' : 'Bật phòng'}</span>
+                                <span className="ops-cmd-label">
+                                    {isConnecting ? t('room.startingRoomBtn') : t('room.startRoomBtn')}
+                                </span>
                             </button>
                         ) : isConnecting ? (
                             <span
@@ -145,7 +149,7 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                 style={{ height: 'var(--ctrl-sm)', padding: '0 8px', gap: 5 }}
                             >
                                 <Loader2 size={12} className="ops-spin" />
-                                <span className="ops-cmd-label">Đang kết nối...</span>
+                                <span className="ops-cmd-label">{t('common.connecting')}</span>
                             </span>
                         ) : (
                             <button
@@ -153,10 +157,10 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                 disabled={busy}
                                 onClick={onStartRoom}
                                 className="ops-btn ops-btn--sm ops-btn--success"
-                                title="Kết nối vào phiên điều hành phòng họp"
+                                title={t('room.connectSessionTitle')}
                             >
                                 <Play size={12} />
-                                <span className="ops-cmd-label">Kết nối</span>
+                                <span className="ops-cmd-label">{t('room.connectBtn')}</span>
                             </button>
                         )}
                         <button
@@ -164,8 +168,8 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                             disabled={busy}
                             onClick={onEditConnection}
                             className="ops-icon-btn"
-                            title="Chỉnh thông số kết nối (Node IP, PIN, Tên hiển thị)"
-                            aria-label="Chỉnh thông số kết nối"
+                            title={t('room.editConnectionTitle')}
+                            aria-label={t('room.editConnectionBtn')}
                         >
                             <SlidersHorizontal size={14} />
                         </button>
@@ -179,10 +183,10 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                             disabled={busy}
                             onClick={onOpenInvite}
                             className="ops-btn ops-btn--sm ops-btn--primary"
-                            title="Mời điểm cầu (Ctrl+I)"
-                            aria-label="Mời điểm cầu"
+                            title={t('room.inviteTitleShortcut')}
+                            aria-label={t('room.inviteAria')}
                         >
-                            <UserPlus size={12} /> <span className="ops-cmd-label">Mời</span>
+                            <UserPlus size={12} /> <span className="ops-cmd-label">{t('room.inviteShort')}</span>
                         </button>
 
                         <button
@@ -190,11 +194,13 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                             disabled={busy}
                             onClick={() => onToggleLock(!isLocked)}
                             className={`ops-btn ops-btn--sm ${isLocked ? 'ops-btn--amber' : ''}`}
-                            title={isLocked ? 'Phòng đang khóa — bấm để mở khóa' : 'Khóa phòng họp'}
-                            aria-label={isLocked ? 'Mở khóa phòng họp' : 'Khóa phòng họp'}
+                            title={isLocked ? t('room.lockTitleLocked') : t('room.lockTitleOpen')}
+                            aria-label={isLocked ? t('room.lockAriaUnlock') : t('room.lockAriaLock')}
                         >
                             {isLocked ? <Lock size={12} /> : <LockOpen size={12} />}
-                            <span className="ops-cmd-label">{isLocked ? 'Đã khóa' : 'Khóa'}</span>
+                            <span className="ops-cmd-label">
+                                {isLocked ? t('room.lockedBtn') : t('room.lockPinBtn')}
+                            </span>
                         </button>
 
                         <button
@@ -202,11 +208,13 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                             disabled={busy}
                             onClick={() => onToggleMuteGuests(!guestsMuted)}
                             className={`ops-btn ops-btn--sm ${guestsMuted ? 'ops-btn--amber' : ''}`}
-                            title={guestsMuted ? 'Đang tắt tiếng tất cả Guest — bấm để mở lại' : 'Tắt tiếng tất cả Guest'}
-                            aria-label={guestsMuted ? 'Mở tiếng tất cả Guest' : 'Tắt tiếng tất cả Guest'}
+                            title={guestsMuted ? t('room.unmuteGuestsTitle') : t('room.muteGuestsTitle')}
+                            aria-label={guestsMuted ? t('room.muteGuestsAriaUnmute') : t('room.muteGuestsAriaMute')}
                         >
                             {guestsMuted ? <MicOff size={12} /> : <Mic size={12} />}
-                            <span className="ops-cmd-label">{guestsMuted ? 'Mở khách' : 'Tắt khách'}</span>
+                            <span className="ops-cmd-label">
+                                {guestsMuted ? t('room.unmuteGuestsShort') : t('room.muteGuestsShort')}
+                            </span>
                         </button>
 
                         {backendOnline && (
@@ -215,13 +223,13 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                 disabled={busy || (!isRecActive && !recorderEnabled)}
                                 onClick={isRecActive ? onStopRecording : onStartRecording}
                                 className={`ops-btn ops-btn--sm ${isRecActive ? 'ops-btn--danger' : ''}`}
-                                aria-label={isRecActive ? 'Dừng ghi hình' : 'Bắt đầu ghi hình REC'}
+                                aria-label={isRecActive ? t('room.recStopAria') : t('room.recStartAria')}
                                 title={
                                     !recorderEnabled && !isRecActive
-                                        ? 'Chưa cấu hình RECORDER_URL / RECORDER_API_TOKEN'
+                                        ? t('room.recNoTokenTitle')
                                         : isRecActive
-                                            ? 'Dừng ghi hình Dual-Stream & chốt MP4'
-                                            : 'Bắt đầu ghi hình Dual-Stream'
+                                            ? t('room.stopRecordingTitle')
+                                            : t('room.startRecordingTitle')
                                 }
                             >
                                 {isRecActive ? (
@@ -229,17 +237,17 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                         <Square size={10} />
                                         <span className="ops-cmd-label">
                                             {recording?.status === 'starting'
-                                                ? 'Đang gọi REC...'
+                                                ? t('room.recStarting')
                                                 : recording?.status === 'reconnecting'
-                                                    ? 'REC nối lại...'
-                                                    : 'Dừng REC'}
+                                                    ? t('room.recReconnecting')
+                                                    : t('room.recordingActiveShort')}
                                             {recording?.hasSlides ? ' +Slide' : ''}
                                         </span>
                                     </>
                                 ) : (
                                     <>
                                         <CircleDot size={12} color="var(--status-danger)" />
-                                        <span className="ops-cmd-label">REC</span>
+                                        <span className="ops-cmd-label">{t('room.recordShort')}</span>
                                     </>
                                 )}
                             </button>
@@ -250,10 +258,10 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                             disabled={busy}
                             onClick={() => setConfirmEnd(true)}
                             className="ops-btn ops-btn--sm ops-btn--red-soft"
-                            title="Ngắt toàn bộ điểm cầu & kết thúc cuộc họp"
-                            aria-label="Kết thúc cuộc họp"
+                            title={t('room.stopRoomTitle')}
+                            aria-label={t('room.stopRoomAria')}
                         >
-                            <PhoneOff size={12} /> <span className="ops-cmd-label">Kết thúc</span>
+                            <PhoneOff size={12} /> <span className="ops-cmd-label">{t('room.stopRoomShort')}</span>
                         </button>
 
                         <div className="ops-divider-v" />
@@ -271,13 +279,13 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                 className="ops-btn ops-btn--sm rmx-sync-mcu-btn"
                                 title={
                                     liveMonitorActive
-                                        ? 'Live Monitor đang bật — vị trí đang đồng bộ trực tiếp từ MCU'
-                                        : 'Đồng bộ vị trí thật từ MCU (1-shot, tự ngắt WebRTC ngay)'
+                                        ? t('room.syncMcuLiveTitle')
+                                        : t('room.syncMcuTitle')
                                 }
                             >
                                 <Radio size={12} />
                                 <span className="ops-cmd-label">
-                                    {isSyncingMcu ? 'Đang đồng bộ...' : 'Đồng bộ MCU'}
+                                    {isSyncingMcu ? t('room.syncingMcuBtn') : t('room.syncMcuBtn')}
                                 </span>
                             </button>
                         )}
@@ -287,11 +295,11 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                 disabled={busy}
                                 onClick={() => setConfirmClearPins(true)}
                                 className="ops-btn ops-btn--sm ops-btn--red-soft"
-                                title="Bỏ ghim toàn bộ ô để hệ thống tự động sắp xếp"
-                                aria-label={`Bỏ ghim ${pinnedCount} ô`}
+                                title={t('room.clearAllPinsTitle')}
+                                aria-label={t('room.clearAllPinsAria', { count: pinnedCount })}
                             >
                                 <Trash2 size={12} />
-                                <span className="ops-cmd-label">Bỏ ghim ({pinnedCount})</span>
+                                <span className="ops-cmd-label">{t('room.clearAllPinsBtn', { count: pinnedCount })}</span>
                             </button>
                         )}
                         <div className="ops-divider-v" />
@@ -303,26 +311,28 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                         <button
                             type="button"
                             disabled={busy}
-                            className="ops-icon-btn"
+                            className="ops-btn ops-btn--sm w-[28px] p-0 justify-center"
                             aria-haspopup="menu"
                             aria-expanded={modeMenuOpen && !busy && !isEnding}
-                            aria-label="Chế độ hiển thị phòng họp"
+                            aria-label={t('room.workspaceModeMenuAria')}
                             onClick={() => {
                                 if (!busy && !isEnding) setModeMenuOpen((v) => !v);
                             }}
-                            title={`Chế độ hiển thị: ${workspaceMode === 'list'
-                                ? 'Danh sách'
-                                : workspaceMode === 'stage'
-                                    ? 'Sân khấu'
-                                    : 'Cân bằng'
-                                }`}
+                            title={t('room.workspaceModes.ariaPrefix', {
+                                mode:
+                                    workspaceMode === 'list'
+                                        ? t('room.workspaceModes.listLabel')
+                                        : workspaceMode === 'stage'
+                                            ? t('room.workspaceModes.stageLabel')
+                                            : t('room.workspaceModes.balancedLabel'),
+                            })}
                         >
                             {workspaceMode === 'list' ? (
-                                <List size={14} />
+                                <List size={13} />
                             ) : workspaceMode === 'stage' ? (
-                                <LayoutTemplate size={14} />
+                                <LayoutTemplate size={13} />
                             ) : (
-                                <Rows2 size={14} />
+                                <Rows2 size={13} />
                             )}
                         </button>
 
@@ -347,20 +357,20 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                     [
                                         {
                                             id: 'list',
-                                            label: 'Danh sách',
-                                            desc: 'Thu gọn sân khấu thành 1 dòng',
+                                            label: t('room.workspaceModes.listLabel'),
+                                            desc: t('room.workspaceModes.listDesc'),
                                             icon: List,
                                         },
                                         {
                                             id: 'balanced',
-                                            label: 'Cân bằng',
-                                            desc: 'Sân khấu + Bảng điểm cầu',
+                                            label: t('room.workspaceModes.balancedLabel'),
+                                            desc: t('room.workspaceModes.balancedDesc'),
                                             icon: Rows2,
                                         },
                                         {
                                             id: 'stage',
-                                            label: 'Sân khấu',
-                                            desc: 'Mở rộng toàn bộ sân khấu',
+                                            label: t('room.workspaceModes.stageLabel'),
+                                            desc: t('room.workspaceModes.stageDesc'),
                                             icon: LayoutTemplate,
                                         },
                                     ] as const
@@ -427,9 +437,9 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
 
             {showConfirmEnd && (
                 <ConfirmDialog
-                    title="Kết thúc cuộc họp"
-                    message="Ngắt toàn bộ điểm cầu và kết thúc cuộc họp đang diễn ra? Thao tác này sẽ đóng phiên họp của tất cả thành viên."
-                    confirmLabel="Kết thúc cuộc họp"
+                    title={t('room.endConfirmTitle')}
+                    message={t('room.endConfirmMsg')}
+                    confirmLabel={t('room.endConfirmBtn')}
                     danger
                     onConfirm={() => {
                         setConfirmEnd(false);
@@ -441,13 +451,13 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
 
             {confirmClearPins && onClearSpotlights && (
                 <ConfirmDialog
-                    title={pinnedCount === 1 ? 'Bỏ ghim ô bố cục' : 'Bỏ ghim tất cả các ô'}
+                    title={pinnedCount === 1 ? t('room.unpinOneTitle') : t('room.unpinAllTitle')}
                     message={
                         pinnedCount === 1
-                            ? 'Bạn có chắc muốn bỏ ghim ô đang cố định để hệ thống tự động sắp xếp lại bố cục?'
-                            : `Bạn có chắc muốn bỏ ghim tất cả ${pinnedCount} ô đang cố định & Spotlight để hệ thống tự động sắp xếp lại bố cục?`
+                            ? t('room.unpinOneMsg')
+                            : t('room.unpinAllMsg', { count: pinnedCount })
                     }
-                    confirmLabel={pinnedCount === 1 ? 'Bỏ ghim' : 'Bỏ ghim tất cả'}
+                    confirmLabel={pinnedCount === 1 ? t('room.unpinOneBtn') : t('room.unpinAllBtn')}
                     danger
                     onConfirm={() => {
                         setConfirmClearPins(false);

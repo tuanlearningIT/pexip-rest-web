@@ -7,6 +7,7 @@ import {
     type RefObject,
 } from 'react';
 import { PhoneOutgoing } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { isGroupDialDrag } from '@/constants/dnd';
 import type { DialTarget } from '@contracts/cluster';
 import { PaneRowResizer } from '@/components/PaneRowResizer';
@@ -92,86 +93,90 @@ const RoomWorkspaceCenterPaneComponent: FC<RoomWorkspaceCenterPaneProps> = ({
     onClearSpotlights,
     onDismissNotice,
     workbenchProps,
-}) => (
-    <div
-        className={`cockpit-center relative ${effectiveDragDialOver
-                ? 'outline-2 outline-dashed outline-[var(--accent-primary)] -outline-offset-4 bg-[var(--surface-hover-drop)]'
-                : ''
-            }`}
-        data-testid="room-drop-zone"
-        onDragEnter={onCenterDragEnter}
-        onDragOver={onCenterDragOver}
-        onDragLeave={onCenterDragLeave}
-        onDrop={onCenterDrop}
-    >
-        {effectiveDragDialOver && (
-            <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-[var(--z-popover)] pointer-events-none opacity-85 flex items-center justify-center gap-2 px-3.5 py-1.5 bg-[var(--surface-panel)] border-[1.5px] border-dashed border-[var(--accent-primary)] text-[var(--text-accent)] text-[12px] font-semibold shadow-[var(--shadow-popover)] whitespace-nowrap">
-                <PhoneOutgoing size={14} className="text-[var(--text-accent)]" aria-hidden="true" />
-                <span>
-                    {isGroupDialDrag() ? 'Thả nhóm vào đây để gọi mời vào phòng ' : 'Thả điểm cầu vào đây để gọi mời ngay vào phòng '}
-                    <strong>{roomTitle}</strong>
-                </span>
-            </div>
-        )}
+}) => {
+    const { t } = useTranslation();
 
-        {isConnected && (
-            <RaisedHandsQueue
-                participants={participants}
-                canControl={canControlSlots}
-                busy={participantsBusy}
-                onGrantFloor={onGrantFloor}
-                onLowerHand={onLowerHand}
-                onLowerAllHands={onLowerAllHands}
-            />
-        )}
-
-        <section
-            ref={heroStageRef}
-            className={`ops-panel border-y-0 pt-1.5 px-2 pb-2 min-w-0 shrink-0 overflow-hidden ${workspaceMode === 'stage'
-                    ? 'flex-1 min-h-0 flex flex-col'
-                    : workspaceMode === 'balanced' && stageHeight !== null
-                        ? 'flex flex-col'
-                        : ''
+    return (
+        <div
+            className={`cockpit-center relative ${effectiveDragDialOver
+                    ? 'outline-2 outline-dashed outline-[var(--accent-primary)] -outline-offset-4 bg-[var(--surface-hover-drop)]'
+                    : ''
                 }`}
-            style={workspaceMode === 'balanced' && stageHeight !== null ? { height: stageHeight } : undefined}
+            data-testid="room-drop-zone"
+            onDragEnter={onCenterDragEnter}
+            onDragOver={onCenterDragOver}
+            onDragLeave={onCenterDragLeave}
+            onDrop={onCenterDrop}
         >
-            <SlotStageView
-                snapshot={effectiveStageSnapshot}
-                geometry={effectiveStageGeometry}
-                compact={workspaceMode === 'list'}
-                expanded={workspaceMode === 'stage' || (workspaceMode === 'balanced' && stageHeight !== null)}
-                canControl={canControlSlots}
-                isSyncing={isSyncing}
-                isLayoutSyncing={isLayoutSyncing}
-                isSyncingMcu={isSyncingMcu}
-                dragNotice={dragNotice}
-                overflowParticipants={overflowParticipants}
-                liveMonitorActive={liveMonitorActive}
-                layoutPickerSlot={stageLayoutPickerSlot}
-                onSyncMcuLayout={onSyncMcuLayout}
-                onStartLiveMonitor={onStartLiveMonitor}
-                onSwitchLayout={onSwitchLayout}
-                onReorderSlot={onReorderSlot}
-                onDialToSlot={onDialToSlot}
-                onUnpinSlot={onUnpinSlot}
-                onClearSpotlights={onClearSpotlights}
-                onDismissNotice={onDismissNotice}
-            />
-        </section>
+            {effectiveDragDialOver && (
+                <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-[var(--z-popover)] pointer-events-none opacity-85 flex items-center justify-center gap-2 px-3.5 py-1.5 bg-[var(--surface-panel)] border-[1.5px] border-dashed border-[var(--accent-primary)] text-[var(--text-accent)] text-[12px] font-semibold shadow-[var(--shadow-popover)] whitespace-nowrap">
+                    <PhoneOutgoing size={14} className="text-[var(--text-accent)]" aria-hidden="true" />
+                    <span>
+                        {isGroupDialDrag() ? t('room.dropGroupBanner') : t('room.dropSingleBanner')}
+                        <strong>{roomTitle}</strong>
+                    </span>
+                </div>
+            )}
 
-        {workspaceMode !== 'stage' && (
-            <>
-                {workspaceMode === 'balanced' && (
-                    <PaneRowResizer
-                        label="Kéo để thay đổi chiều cao sân khấu và danh sách Điểm cầu"
-                        onPointerDown={onStartResizeStage}
-                        onReset={onResetStageHeight}
-                    />
-                )}
-                <RoomWorkbenchSection {...workbenchProps} />
-            </>
-        )}
-    </div>
-);
+            {isConnected && (
+                <RaisedHandsQueue
+                    participants={participants}
+                    canControl={canControlSlots}
+                    busy={participantsBusy}
+                    onGrantFloor={onGrantFloor}
+                    onLowerHand={onLowerHand}
+                    onLowerAllHands={onLowerAllHands}
+                />
+            )}
+
+            <section
+                ref={heroStageRef}
+                className={`min-w-0 shrink-0 overflow-hidden ${workspaceMode === 'stage'
+                        ? 'flex-1 min-h-0 flex flex-col'
+                        : workspaceMode === 'balanced' && stageHeight !== null
+                            ? 'flex flex-col'
+                            : ''
+                    }`}
+                style={workspaceMode === 'balanced' && stageHeight !== null ? { height: stageHeight } : undefined}
+            >
+                <SlotStageView
+                    snapshot={effectiveStageSnapshot}
+                    geometry={effectiveStageGeometry}
+                    compact={workspaceMode === 'list'}
+                    expanded={workspaceMode === 'stage' || (workspaceMode === 'balanced' && stageHeight !== null)}
+                    canControl={canControlSlots}
+                    isSyncing={isSyncing}
+                    isLayoutSyncing={isLayoutSyncing}
+                    isSyncingMcu={isSyncingMcu}
+                    dragNotice={dragNotice}
+                    overflowParticipants={overflowParticipants}
+                    liveMonitorActive={liveMonitorActive}
+                    layoutPickerSlot={stageLayoutPickerSlot}
+                    onSyncMcuLayout={onSyncMcuLayout}
+                    onStartLiveMonitor={onStartLiveMonitor}
+                    onSwitchLayout={onSwitchLayout}
+                    onReorderSlot={onReorderSlot}
+                    onDialToSlot={onDialToSlot}
+                    onUnpinSlot={onUnpinSlot}
+                    onClearSpotlights={onClearSpotlights}
+                    onDismissNotice={onDismissNotice}
+                />
+            </section>
+
+            {workspaceMode !== 'stage' && (
+                <>
+                    {workspaceMode === 'balanced' && (
+                        <PaneRowResizer
+                            label={t('room.resizeStageAria')}
+                            onPointerDown={onStartResizeStage}
+                            onReset={onResetStageHeight}
+                        />
+                    )}
+                    <RoomWorkbenchSection {...workbenchProps} />
+                </>
+            )}
+        </div>
+    );
+};
 
 export const RoomWorkspaceCenterPane = memo(RoomWorkspaceCenterPaneComponent);

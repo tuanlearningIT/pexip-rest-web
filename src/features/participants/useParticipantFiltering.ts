@@ -28,6 +28,9 @@ interface UseParticipantFilteringParams {
     embedded: boolean;
 }
 
+const EMPTY_SELECTED_SET: ReadonlySet<string> = new Set();
+const EMPTY_QOS_RECORD: Readonly<Record<string, ParticipantQosSummary>> = {};
+
 export function useParticipantFiltering({
     participants,
     opsParticipants,
@@ -58,16 +61,31 @@ export function useParticipantFiltering({
         return m;
     }, [opsParticipants]);
 
-    const liveParticipantLookup = useMemo(() => {
+    const { participantByUuid, liveParticipantLookup, waitingCount } = useMemo(() => {
+        const byUuid = new Map<string, PexipParticipant>();
         const ids = new Set<string>();
         const aliases: string[] = [];
-        for (const p of participants) {
+        let waiting = 0;
+        for (let i = 0; i < participants.length; i++) {
+            const p = participants[i];
+            byUuid.set(p.uuid, p);
             ids.add(p.uuid);
             const raw = p.uri || p.display_name;
             if (raw) aliases.push(raw);
+            if (
+                !embedded &&
+                (p.service_type === 'waiting_room' ||
+                    String(p.service_type ?? '').toLowerCase() === 'waiting_room')
+            ) {
+                waiting += 1;
+            }
         }
-        return { ids, aliasIndex: buildAliasIndex(aliases) };
-    }, [participants]);
+        return {
+            participantByUuid: byUuid,
+            liveParticipantLookup: { ids, aliasIndex: buildAliasIndex(aliases) },
+            waitingCount: waiting,
+        };
+    }, [embedded, participants]);
 
     const connectingRows = useMemo(() => {
         const backendConnecting = opsParticipants.filter(
@@ -136,7 +154,7 @@ export function useParticipantFiltering({
         return out;
     }, [connectingRows, liveParticipantLookup, opsParticipants]);
 
-    const counts = useMemo<ParticipantCounts>(
+    const baseCounts = useMemo<ParticipantCounts>(
         () =>
             computeParticipantCounts({
                 participants,
@@ -145,7 +163,6 @@ export function useParticipantFiltering({
                 slotByUuid,
                 qosByUuid,
                 opsMetaById,
-                selectedSet,
             }),
         [
             connectingRows.length,
@@ -153,10 +170,35 @@ export function useParticipantFiltering({
             opsMetaById,
             participants,
             qosByUuid,
-            selectedSet,
             slotByUuid,
         ]
     );
+
+    const selectedCount = useMemo(() => {
+        if (selectedSet.size === 0 || participants.length === 0) return 0;
+        let count = 0;
+        if (selectedSet.size <= participants.length) {
+            for (const id of selectedSet) {
+                if (participantByUuid.has(id)) count += 1;
+            }
+        } else {
+            for (let i = 0; i < participants.length; i++) {
+                if (selectedSet.has(participants[i].uuid)) count += 1;
+            }
+        }
+        return count;
+    }, [participantByUuid, participants, selectedSet]);
+
+    const counts = useMemo<ParticipantCounts>(
+        () =>
+            selectedCount === baseCounts.selected
+                ? baseCounts
+                : { ...baseCounts, selected: selectedCount },
+        [baseCounts, selectedCount]
+    );
+
+    const effectiveSelectedSet = filterChip === 'selected' ? selectedSet : EMPTY_SELECTED_SET;
+    const effectiveQosForFilter = filterChip === 'poor' ? qosByUuid : EMPTY_QOS_RECORD;
 
     const filteredLive = useMemo(
         () =>
@@ -164,18 +206,18 @@ export function useParticipantFiltering({
                 participants,
                 filterChip,
                 searchText: deferredSearchText,
-                selectedSet,
+                selectedSet: effectiveSelectedSet,
                 slotByUuid,
-                qosByUuid,
+                qosByUuid: effectiveQosForFilter,
                 opsMetaById,
             }),
         [
             deferredSearchText,
+            effectiveQosForFilter,
+            effectiveSelectedSet,
             filterChip,
             opsMetaById,
             participants,
-            qosByUuid,
-            selectedSet,
             slotByUuid,
         ]
     );
@@ -210,7 +252,8 @@ export function useParticipantFiltering({
         let unmuted = 0;
         let poor = 0;
         let raisedHand = 0;
-        for (const p of filteredLive) {
+        for (let i = 0; i < filteredLive.length; i++) {
+            const p = filteredLive[i];
             if (p.role === 'chair') hosts++;
             else guests++;
             if (p.is_muted !== 'YES' && !p.is_client_muted) unmuted++;
@@ -234,14 +277,8 @@ export function useParticipantFiltering({
         return list;
     }, [filteredConnecting, filteredDisconnected, filteredLive]);
 
-    const waitingCount = useMemo(() => {
-        if (embedded) return 0;
-        return participants.filter(
-            (p) => String(p.service_type ?? '').toLowerCase() === 'waiting_room'
-        ).length;
-    }, [embedded, participants]);
-
     return {
+        participantByUuid,
         slotByUuid,
         opsMetaById,
         connectingRows,

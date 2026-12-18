@@ -374,13 +374,12 @@
 /* Segmented Control */
 .ops-segmented {
   display: inline-flex;
-  align-items: stretch;
-  padding: 0;
-  border-radius: 0;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--radius-md);
   background-color: var(--surface-sub);
-  border: none;
-  border-bottom: 1px solid var(--border-subtle);
-  gap: 0;
+  border: 1px solid var(--border-subtle);
+  gap: 2px;
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
@@ -392,18 +391,16 @@
 
 .ops-segmented__btn {
   position: relative;
-  padding: 5px var(--space-2);
-  border-radius: 0;
+  padding: 3px var(--space-2);
+  border-radius: var(--radius-sm);
   border: none;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
   background: transparent;
   color: var(--text-muted);
   font-size: var(--text-xs);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+  transition: color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
 
 .ops-segmented__btn:hover:not(.ops-segmented__btn--active) {
@@ -413,11 +410,10 @@
 }
 
 .ops-segmented__btn--active {
-  background-color: color-mix(in srgb, var(--accent-primary) 9%, var(--surface-panel));
-  color: var(--text-accent);
-  border-bottom-color: var(--accent-primary);
+  background-color: var(--surface-panel);
+  color: var(--text-primary);
   font-weight: 700;
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px var(--border-default);
 }
 
 .ops-part-filters {
@@ -639,15 +635,17 @@
   gap: 6px;
   height: var(--rmx-pane-head-h);
   min-height: var(--rmx-pane-head-h);
-  padding: 0 7px;
+  padding: 0 8px;
   background: var(--rmx-pane-head-bg);
   color: var(--rmx-pane-head-fg);
   border-bottom: 1px solid var(--border-default);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.01em;
   user-select: none;
   flex-shrink: 0;
+  white-space: nowrap;
+  overflow: hidden;
   transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
@@ -803,14 +801,14 @@
 }
 
 .rmx-menu-trigger {
-  height: 22px;
-  padding: 0 7px;
+  height: 24px;
+  padding: 0 8px;
   border-radius: var(--radius-xs);
   border: 1px solid transparent;
   background: transparent;
   color: var(--rmx-brandbar-fg);
   opacity: 0.86;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -875,22 +873,21 @@
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
-  height: 22px;
-  background: var(--table-head-bg);
+  background: var(--rmx-table-head-bg);
   background-clip: padding-box;
-  color: var(--table-head-fg);
-  font-size: var(--text-xs);
-  font-weight: 400;
-  padding: 0 6px;
-  border: 1px solid var(--table-head-border);
-  border-right: 0;
-  box-shadow: 0 -1px 0 0 var(--table-head-border);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 4px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--border-default);
+  border-right: 1px solid var(--border-subtle);
   white-space: nowrap;
   user-select: none;
 }
 
 .rmx-table thead th:last-child {
-  border-right: 1px solid var(--table-head-border);
+  border-right: none;
 }
 
 .rmx-table tbody tr {
@@ -899,7 +896,7 @@
 }
 
 .rmx-table tbody tr:nth-child(even) {
-  background-color: var(--table-body-bg);
+  background-color: var(--rmx-table-stripe);
 }
 
 .rmx-table tbody tr:hover {
@@ -923,10 +920,9 @@
 }
 
 .rmx-table tbody td {
-  padding: 2px 6px;
+  padding: 3px 6px;
   vertical-align: middle;
-  border: 0;
-  border-bottom: 1px solid var(--table-row-border);
+  border: none;
   color: var(--table-body-fg);
 }
 
@@ -961,10 +957,14 @@
 
 .rmx-table--vrow-26 tbody tr:not(.rmx-virtual-spacer-row) {
   height: 26px;
+  contain: layout style;
+  transition: none;
 }
 
 .rmx-table--vrow-participants tbody tr:not(.rmx-virtual-spacer-row) {
   height: 31px;
+  contain: layout style;
+  transition: none;
 }
 
 .rmx-grid tbody tr.rmx-virtual-spacer-row,
@@ -1009,12 +1009,11 @@
 .rmx-grid th,
 .rmx-grid td {
   height: 22px;
-  padding: 0 6px;
+  padding: 3px 6px;
   white-space: nowrap;
   text-align: left;
   vertical-align: middle;
   font-size: var(--text-xs);
-  font-weight: 400;
   color: var(--table-body-fg);
   border: 0;
 }
@@ -1023,17 +1022,20 @@
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
-  background: var(--table-head-bg);
+  background: var(--rmx-table-head-bg);
   background-clip: padding-box;
-  color: var(--table-head-fg);
-  border: 1px solid var(--table-head-border);
-  border-right: 0;
-  box-shadow: 0 -1px 0 0 var(--table-head-border);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 4px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--border-default);
+  border-right: 1px solid var(--border-subtle);
   user-select: none;
 }
 
 .rmx-grid thead th:last-child {
-  border-right: 1px solid var(--table-head-border);
+  border-right: none;
 }
 
 .rmx-grid tbody tr {
@@ -1041,7 +1043,7 @@
 }
 
 .rmx-grid tbody td {
-  border-bottom: 1px solid var(--table-row-border);
+  border-bottom: none;
 }
 
 .rmx-grid tbody tr:hover {

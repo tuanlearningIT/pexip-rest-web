@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
     VIRTUAL_OVERSCAN,
     VIRTUAL_ROW_HEIGHT,
@@ -17,6 +17,7 @@ export function useTableVirtualizer(
     const [viewportHeight, setViewportHeight] = useState(380);
     const tableWrapRef = useRef<HTMLDivElement | null>(null);
     const scrollRafRef = useRef<number | null>(null);
+    const prevResetKeyRef = useRef(`${filterChip}:${searchText}`);
 
     const isVirtualized = isBodyOpen && tableRows.length > VIRTUAL_THRESHOLD;
 
@@ -26,6 +27,15 @@ export function useTableVirtualizer(
         },
         []
     );
+
+    useLayoutEffect(() => {
+        const el = tableWrapRef.current;
+        if (!el || !isVirtualized) return;
+        const h = Math.round(el.clientHeight);
+        if (h > 0) {
+            setViewportHeight((prev) => (Math.abs(prev - h) >= 2 ? h : prev));
+        }
+    }, [isVirtualized]);
 
     useEffect(() => {
         const el = tableWrapRef.current;
@@ -42,17 +52,21 @@ export function useTableVirtualizer(
     }, [isVirtualized]);
 
     useEffect(() => {
-        if (tableWrapRef.current) {
+        const nextKey = `${filterChip}:${searchText}`;
+        if (prevResetKeyRef.current === nextKey) return;
+        prevResetKeyRef.current = nextKey;
+        if (tableWrapRef.current && tableWrapRef.current.scrollTop !== 0) {
             tableWrapRef.current.scrollTop = 0;
         }
-        queueMicrotask(() => setScrollTop(0));
+        queueMicrotask(() => setScrollTop((prev) => (prev === 0 ? prev : 0)));
     }, [filterChip, searchText]);
 
     const handleTableScroll = useCallback(() => {
         if (scrollRafRef.current !== null) return;
         scrollRafRef.current = window.requestAnimationFrame(() => {
             scrollRafRef.current = null;
-            setScrollTop(tableWrapRef.current?.scrollTop ?? 0);
+            const nextTop = tableWrapRef.current?.scrollTop ?? 0;
+            setScrollTop((prev) => (prev === nextTop ? prev : nextTop));
         });
     }, []);
 

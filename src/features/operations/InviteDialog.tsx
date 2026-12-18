@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FC } from 'react';
+import { useTranslation } from 'react-i18next';
 import { PhoneOutgoing, Plus, Search, Trash2, UserPlus, X } from 'lucide-react';
 import type { DialTarget, Protocol, Role } from '@contracts/cluster';
 import { isSameEndpointAlias } from '@contracts/constants';
@@ -48,6 +49,7 @@ export const InviteDialog: FC<InviteDialogProps> = ({
     onClose,
     onSubmit,
 }) => {
+    const { t } = useTranslation();
     const { registrations } = useOpsDirectory();
     const [tab, setTab] = useState<InviteTab>('alias');
     const [rows, setRows] = useState<DraftRow[]>(() => [makeRow('sip')]);
@@ -103,19 +105,19 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                     callType: 'video' as const,
                 }));
             if (targets.length === 0) {
-                setError('Hãy chọn ít nhất 1 đầu cuối chưa có mặt trong phòng.');
+                setError(t('invite.errSelectRegistered'));
                 return;
             }
         } else {
             const filled = rows.filter((r) => r.alias.trim());
             if (filled.length === 0) {
-                setError('Vui lòng nhập ít nhất 1 địa chỉ IP hoặc Alias / URI.');
+                setError(t('invite.errEmptyAlias'));
                 return;
             }
             if (tab === 'ip') {
                 const bad = filled.find((r) => !/^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/.test(r.alias.trim()));
                 if (bad) {
-                    setError(`Địa chỉ IP không hợp lệ: "${bad.alias}" (VD: 192.168.1.50 hoặc 192.168.1.50:1720).`);
+                    setError(t('invite.errInvalidIp', { alias: bad.alias }));
                     return;
                 }
             }
@@ -126,7 +128,9 @@ export const InviteDialog: FC<InviteDialogProps> = ({
             );
             if (alreadyActive) {
                 setError(
-                    `Đầu cuối "${alreadyActive.displayName.trim() || alreadyActive.alias.trim()}" đã có mặt hoặc đang được gọi trong phòng — chỉ gọi lại được khi đã ngắt kết nối.`
+                    t('invite.errAlreadyActive', {
+                        name: alreadyActive.displayName.trim() || alreadyActive.alias.trim(),
+                    })
                 );
                 return;
             }
@@ -163,7 +167,7 @@ export const InviteDialog: FC<InviteDialogProps> = ({
             style={{ zIndex: Z_INDEX.dialog }}
             role="dialog"
             aria-modal="true"
-            aria-label={`Mời điểm cầu vào phòng ${conferenceAlias}`}
+            aria-label={t('invite.dialogAria', { alias: conferenceAlias })}
         >
             <div
                 className="ops-panel w-full max-w-[740px] flex flex-col overflow-hidden"
@@ -173,9 +177,9 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                 <div className="rmx-pane-header h-[34px] px-3 shrink-0">
                     <span className="inline-flex items-center gap-1.5 font-bold">
                         <UserPlus size={14} className="text-[var(--text-accent)]" />
-                        Mời điểm cầu vào phòng <span className="ops-badge ops-badge--sky">{conferenceAlias}</span>
+                        {t('invite.headerTitle')} <span className="ops-badge ops-badge--sky">{conferenceAlias}</span>
                     </span>
-                    <button type="button" onClick={onClose} className="ops-btn ops-btn--xs ops-btn--ghost" aria-label="Đóng">
+                    <button type="button" onClick={onClose} className="ops-btn ops-btn--xs ops-btn--ghost" aria-label={t('common.close')}>
                         <X size={13} />
                     </button>
                 </div>
@@ -188,21 +192,21 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                         onClick={() => setTab('alias')}
                         className={`ops-segmented__btn${tab === 'alias' ? ' ops-segmented__btn--active' : ''}`}
                     >
-                        Theo Alias / URI
+                        {t('invite.tabAlias')}
                     </button>
                     <button
                         type="button"
                         onClick={() => setTab('ip')}
                         className={`ops-segmented__btn${tab === 'ip' ? ' ops-segmented__btn--active' : ''}`}
                     >
-                        Gọi thẳng IP (SIP / H.323)
+                        {t('invite.tabIp')}
                     </button>
                     <button
                         type="button"
                         onClick={() => setTab('registered')}
                         className={`ops-segmented__btn${tab === 'registered' ? ' ops-segmented__btn--active' : ''}`}
                     >
-                        Đầu cuối đã đăng ký ({registrations.length})
+                        {t('invite.tabRegistered', { count: registrations.length })}
                     </button>
                 </div>
 
@@ -216,7 +220,7 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                                     className="ops-bare-input border-0 bg-transparent text-[var(--text-primary)] text-[12.5px] outline-none w-full"
                                     value={regSearch}
                                     onChange={(e) => setRegSearch(e.target.value)}
-                                    placeholder="Tìm thiết bị đang đăng ký..."
+                                    placeholder={t('invite.regSearchPlaceholder')}
                                     autoFocus
                                 />
                                 {regSearch && (
@@ -227,8 +231,8 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                                             setRegSearch('');
                                             regSearchRef.current?.focus();
                                         }}
-                                        title="Xóa từ khóa tìm kiếm"
-                                        aria-label="Xóa tìm kiếm thiết bị đăng ký"
+                                        title={t('common.clearSearch')}
+                                        aria-label={t('invite.regSearchClearAria')}
                                     >
                                         <X size={11} />
                                     </button>
@@ -239,19 +243,19 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                                 value={regRole}
                                 onChange={(e) => setRegRole(e.target.value as Role)}
                             >
-                                <option value="guest">Vai trò: Guest</option>
-                                <option value="chair">Vai trò: Host</option>
+                                <option value="guest">{t('invite.roleGuest')}</option>
+                                <option value="chair">{t('invite.roleHost')}</option>
                             </select>
                             <span className="text-[11.5px] text-[var(--text-muted)]">
-                                Đã chọn: <b>{selectedRegs.size}</b>
+                                {t('invite.selectedCount')} <b>{selectedRegs.size}</b>
                             </span>
                         </div>
                         <div className="max-h-[260px] overflow-y-auto flex flex-col gap-1.5 p-1.5 bg-[var(--surface-sub)] border border-[var(--border-subtle)]">
                             {filteredRegs.length === 0 ? (
                                 <div className="p-[18px] text-center text-[12px] text-[var(--text-muted)]">
                                     {backendOnline
-                                        ? 'Không có đầu cuối nào đang đăng ký khớp bộ lọc.'
-                                        : 'Cần bật Backend server/ để đồng bộ danh sách đầu cuối đã đăng ký.'}
+                                        ? t('invite.emptyRegsOnline')
+                                        : t('invite.emptyRegsOffline')}
                                 </div>
                             ) : (
                                 filteredRegs.map((r) => {
@@ -268,9 +272,9 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                                             }`}
                                             title={
                                                 inRoom
-                                                    ? 'Đầu cuối đã có mặt trong phòng'
+                                                    ? t('invite.regInRoomTitle')
                                                     : isDialing
-                                                        ? 'Đang gọi tới đầu cuối này...'
+                                                        ? t('invite.regDialingTitle')
                                                         : undefined
                                             }
                                         >
@@ -290,12 +294,12 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                                             {r.node && <span className="ops-badge ops-badge--sky">{r.node}</span>}
                                             {inRoom && (
                                                 <span className="ops-badge ops-badge--emerald ml-auto">
-                                                    Trong phòng
+                                                    {t('invite.regInRoomBadge')}
                                                 </span>
                                             )}
                                             {isDialing && (
                                                 <span className="ops-badge ops-badge--sky ml-auto">
-                                                    Đang gọi...
+                                                    {t('invite.regDialingBadge')}
                                                 </span>
                                             )}
                                         </label>
@@ -323,13 +327,13 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                                     className="ops-input ops-input--sm flex-[1_1_180px]"
                                     value={r.alias}
                                     onChange={(e) => updateRow(r.id, { alias: e.target.value })}
-                                    placeholder={tab === 'ip' ? 'VD: 192.168.100.94:1720' : 'VD: 1001@domain.com'}
+                                    placeholder={tab === 'ip' ? t('invite.ipPlaceholder') : t('invite.aliasPlaceholder')}
                                 />
                                 <input
                                     className="ops-input ops-input--sm w-[130px]"
                                     value={r.displayName}
                                     onChange={(e) => updateRow(r.id, { displayName: e.target.value })}
-                                    placeholder="Tên hiển thị"
+                                    placeholder={t('invite.namePlaceholder')}
                                 />
                                 <select
                                     className="ops-select ops-select--sm w-[82px]"
@@ -344,7 +348,7 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                                     value={r.dtmf}
                                     onChange={(e) => updateRow(r.id, { dtmf: e.target.value })}
                                     placeholder="DTMF"
-                                    title="Chuỗi DTMF gửi tự động sau khi kết nối (VD: 1234#)"
+                                    title={t('invite.dtmfTitle')}
                                 />
                                 {rows.length > 1 && (
                                     <button
@@ -362,7 +366,7 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                             onClick={() => setRows((prev) => [...prev, makeRow(tab === 'ip' ? 'sip' : 'auto')])}
                             className="ops-btn ops-btn--xs self-start"
                         >
-                            <Plus size={12} /> Thêm dòng đầu cuối
+                            <Plus size={12} /> {t('invite.addRowBtn')}
                         </button>
                     </div>
                 )}
@@ -378,14 +382,14 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                                 checked={saveToGuests}
                                 onChange={(e) => setSaveToGuests(e.target.checked)}
                             />
-                            Lưu vào danh bạ nhóm Khách mời
+                            {t('invite.saveToGuests')}
                         </label>
                     ) : (
                         <span />
                     )}
                     <div className="flex gap-2">
                         <button type="button" onClick={onClose} className="ops-btn ops-btn--sm">
-                            Đóng
+                            {t('common.close')}
                         </button>
                         <button
                             type="button"
@@ -394,7 +398,7 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                             className="ops-btn ops-btn--sm ops-btn--success"
                         >
                             <PhoneOutgoing size={13} />
-                            {busy ? 'Đang gọi...' : 'Gọi mời ngay'}
+                            {busy ? t('invite.dialingBtn') : t('invite.dialNowBtn')}
                         </button>
                     </div>
                 </div>

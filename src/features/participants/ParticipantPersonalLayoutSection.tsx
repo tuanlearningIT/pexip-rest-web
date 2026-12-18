@@ -1,5 +1,6 @@
 import { memo, useMemo, useState, type FC } from 'react';
 import { Grid2x2, Loader2, RotateCcw, Save } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { applyPersonalVideoMixApi, deletePersonalVideoMixApi } from '@/services';
 import type { PexipParticipant } from '@/types/layout';
 import { buildDynamicPinningPayload } from '@/utils/layout';
@@ -24,6 +25,7 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
     conferenceAlias,
     token,
 }) => {
+    const { t } = useTranslation();
     const [layout, setLayout] = useState<string>('2x2');
     const [hideSelf, setHideSelf] = useState<boolean>(true);
     const [slotMap, setSlotMap] = useState<Record<number, string>>({});
@@ -99,8 +101,8 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
             });
             setFeedback(
                 res.ok
-                    ? { kind: 'ok', text: `Đã áp dụng bố cục riêng ${layout} (video_mixes v42).` }
-                    : { kind: 'err', text: res.message || 'Không thể lưu bố cục riêng.' }
+                    ? { kind: 'ok', text: t('participants.personalLayout.appliedSuccess', { layout }) }
+                    : { kind: 'err', text: res.message || t('participants.personalLayout.saveError') }
             );
         } finally {
             setSaving(false);
@@ -122,8 +124,8 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
             setFocusedSlot(0);
             setFeedback(
                 res.ok
-                    ? { kind: 'ok', text: 'Đã đặt lại về bố cục tự động của phòng (main).' }
-                    : { kind: 'err', text: res.message || 'Không thể đặt lại bố cục.' }
+                    ? { kind: 'ok', text: t('participants.personalLayout.resetSuccess') }
+                    : { kind: 'err', text: res.message || t('participants.personalLayout.resetError') }
             );
         } finally {
             setSaving(false);
@@ -144,25 +146,29 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
             <div className="flex items-center justify-between gap-2 flex-wrap">
                 <strong className="inline-flex items-center gap-1.5 text-[var(--text-primary)]">
                     <Grid2x2 size={13} className="text-[var(--text-accent)]" aria-hidden="true" />
-                    Bố cục riêng điểm cầu (Personal Layout · v42)
+                    {t('participants.personalLayout.title')}
                 </strong>
                 <select
                     className="ops-select ops-select--sm"
                     value={layout}
                     disabled={saving}
                     onChange={(e) => handleChangeLayout(e.target.value)}
-                    aria-label="Chọn bố cục riêng cho điểm cầu"
+                    aria-label={t('participants.personalLayout.selectAria')}
                 >
                     {PERSONAL_LAYOUT_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
-                            {opt.label}
+                            {t(`participants.personalLayout.presets.${opt.value}`, opt.label)}
                         </option>
                     ))}
                 </select>
             </div>
 
             {/* Bản đồ lưới mini #1..#N tương tác: bấm để chọn nhanh ô cấu hình */}
-            <div className={`grid ${gridColsClass} gap-1`} role="group" aria-label="Bản đồ lưới bố cục riêng">
+            <div
+                className={`grid ${gridColsClass} gap-1`}
+                role="group"
+                aria-label={t('participants.personalLayout.gridAria')}
+            >
                 {Array.from({ length: activeOption.slots }, (_, idx) => {
                     const assignedUuid = slotMap[idx];
                     const assignedName = assignedUuid ? nameByUuid.get(assignedUuid) : '';
@@ -180,12 +186,23 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
                                       ? 'bg-[var(--surface-card)] border-[var(--border-strong)] text-[var(--text-primary)]'
                                       : 'bg-[var(--surface-sub)] border-[var(--border-subtle)] text-[var(--text-muted)]'
                             }`}
-                            title={assignedName ? `Ô #${idx + 1}: ${assignedName}` : `Ô #${idx + 1}: Tự động`}
+                            title={
+                                assignedName
+                                    ? t('participants.personalLayout.slotAssignedTitle', {
+                                          slot: idx + 1,
+                                          name: assignedName,
+                                      })
+                                    : t('participants.personalLayout.slotAutoTitle', {
+                                          slot: idx + 1,
+                                      })
+                            }
                         >
                             <div className="font-bold ops-tabular text-[10px] text-[var(--text-accent)]">
                                 #{idx + 1}
                             </div>
-                            <div className="truncate">{assignedName || 'Tự động'}</div>
+                            <div className="truncate">
+                                {assignedName || t('participants.personalLayout.autoShort')}
+                            </div>
                         </button>
                     );
                 })}
@@ -193,7 +210,7 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
 
             <div className="flex items-center gap-2 flex-wrap">
                 <label className="text-[11px] font-semibold text-[var(--text-secondary)] shrink-0">
-                    Ô #{focusedSlot + 1}:
+                    {t('participants.personalLayout.slotLabel', { slot: focusedSlot + 1 })}
                 </label>
                 <select
                     className="ops-select ops-select--sm flex-1 min-w-[160px]"
@@ -203,9 +220,11 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
                         setSlotMap((prev) => assignUniquePersonalSlot(prev, focusedSlot, e.target.value));
                         setFeedback(null);
                     }}
-                    aria-label={`Chọn điểm cầu hiển thị ở ô #${focusedSlot + 1}`}
+                    aria-label={t('participants.personalLayout.slotSelectAria', {
+                        slot: focusedSlot + 1,
+                    })}
                 >
-                    <option value="">-- Tự động theo Active Speaker --</option>
+                    <option value="">{t('participants.personalLayout.autoSpeakerOption')}</option>
                     {selectableParticipants.map((item) => {
                         const label = item.overlay_text || item.display_name || item.uri || item.uuid;
                         return (
@@ -226,7 +245,7 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
                         onChange={(e) => handleToggleHideSelf(e.target.checked)}
                         className="w-[13px] h-[13px] accent-[var(--accent-primary)]"
                     />
-                    Ẩn hình chính điểm cầu này (remove_self)
+                    {t('participants.personalLayout.hideSelfLabel')}
                 </label>
 
                 <div className="inline-flex items-center gap-1.5">
@@ -237,7 +256,7 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
                         className="ops-btn ops-btn--xs"
                     >
                         <RotateCcw size={11} aria-hidden="true" />
-                        Đặt lại tự động
+                        {t('participants.personalLayout.resetAutoBtn')}
                     </button>
                     <button
                         type="button"
@@ -250,7 +269,7 @@ const ParticipantPersonalLayoutSectionComponent: FC<ParticipantPersonalLayoutSec
                         ) : (
                             <Save size={11} aria-hidden="true" />
                         )}
-                        Lưu bố cục riêng
+                        {t('participants.personalLayout.saveBtn')}
                     </button>
                 </div>
             </div>

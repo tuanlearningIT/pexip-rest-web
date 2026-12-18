@@ -246,7 +246,9 @@ export class ClusterSyncService {
       nodes: workers.map((w) => mapNode(w, this.store.workerIps.get(w.name))),
     };
     this.store.lastError = '';
-    this.emitter.sendDiff({ type: 'platform_upsert', platform: structuredClone(this.store.platform) }, 'platform', this.store.platform);
+    if (this.emitter.hasChanged('platform', this.store.platform)) {
+      this.emitter.emit({ type: 'platform_upsert', platform: structuredClone(this.store.platform) });
+    }
 
     const nextConfs = new Map<string, Conference>();
     for (const c of confs) {
@@ -403,7 +405,9 @@ export class ClusterSyncService {
     this.hooks.onReconcileWowza();
 
     for (const c of this.store.conferences.values()) {
-      this.emitter.sendDiff({ type: 'conference_upsert', conference: structuredClone(c) }, `c:${c.id}`, c);
+      if (this.emitter.hasChanged(`c:${c.id}`, c)) {
+        this.emitter.emit({ type: 'conference_upsert', conference: structuredClone(c) });
+      }
     }
     const liveIds = new Set<string>();
     const changedUpserts: OpsParticipant[] = [];

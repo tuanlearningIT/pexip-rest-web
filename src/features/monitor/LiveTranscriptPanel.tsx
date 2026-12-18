@@ -2,6 +2,7 @@
 // (chỉ chạy khi phòng đang ghi hình REC).
 
 import { memo, useEffect, useMemo, useRef, useState, type FC } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
     ArrowDown,
     Captions,
@@ -55,6 +56,7 @@ const LiveTranscriptPanelComponent: FC<Props> = ({
     canControl,
     fillHeight = false,
 }) => {
+    const { t } = useTranslation();
     const conf = useConferenceByAlias(conferenceAlias, Boolean(conferenceAlias));
     const room = useLiveTranscript(conf?.id, conferenceAlias);
     const [follow, setFollow] = useState(true);
@@ -121,7 +123,7 @@ const LiveTranscriptPanelComponent: FC<Props> = ({
                     setLiveInfo(
                         h.transcription?.live ?? {
                             enabled: false,
-                            reason: 'recorder chưa bật transcript trực tiếp',
+                            reason: t('monitor.transcript.recorderDisabledReason'),
                         }
                     );
                 }
@@ -130,7 +132,7 @@ const LiveTranscriptPanelComponent: FC<Props> = ({
         return () => {
             alive = false;
         };
-    }, [isRecording, recorderEnabled, recording?.sessionId]);
+    }, [isRecording, recorderEnabled, recording?.sessionId, t]);
 
     useEffect(() => {
         if (!follow || search.trim()) return;
@@ -186,32 +188,36 @@ const LiveTranscriptPanelComponent: FC<Props> = ({
 
     const st = room.status;
     const statusBadge = !isRecording
-        ? { text: 'Chưa ghi', cls: 'ops-badge' }
+        ? { text: t('monitor.transcript.badgeOff'), cls: 'ops-badge' }
         : st.state === 'on'
             ? {
-                  text: st.latencyMs ? `LIVE · ${Math.max(1, Math.round(st.latencyMs / 1000))}s` : 'LIVE',
+                  text: st.latencyMs
+                      ? `${t('monitor.statusLive')} · ${Math.max(1, Math.round(st.latencyMs / 1000))}s`
+                      : t('monitor.statusLive'),
                   cls: 'ops-badge ops-badge--emerald',
               }
             : st.state === 'starting'
-                ? { text: 'Đang nạp…', cls: 'ops-badge ops-badge--amber' }
+                ? { text: t('monitor.transcript.badgeStarting'), cls: 'ops-badge ops-badge--amber' }
                 : st.state === 'lagging'
-                    ? { text: 'Trễ', cls: 'ops-badge ops-badge--amber' }
+                    ? { text: t('monitor.transcript.badgeLagging'), cls: 'ops-badge ops-badge--amber' }
                     : st.state === 'error'
-                        ? { text: 'Lỗi', cls: 'ops-badge ops-badge--red' }
+                        ? { text: t('monitor.transcript.badgeError'), cls: 'ops-badge ops-badge--red' }
                         : liveInfo && !liveInfo.enabled
-                            ? { text: 'Chưa bật', cls: 'ops-badge' }
-                            : { text: 'Chờ tiếng', cls: 'ops-badge ops-badge--sky' };
+                            ? { text: t('monitor.transcript.badgeDisabled'), cls: 'ops-badge' }
+                            : { text: t('monitor.transcript.badgeListening'), cls: 'ops-badge ops-badge--sky' };
 
     let empty: string | null = null;
     if (!lines.length) {
-        if (!recorderEnabled) empty = 'Hệ thống chưa cấu hình máy chủ Recorder.';
-        else if (!conf) empty = 'Phòng họp chưa diễn ra.';
-        else if (!isRecording) empty = 'Bấm REC để tự động nhận dạng giọng nói trực tiếp theo từng câu.';
+        if (!recorderEnabled) empty = t('monitor.transcript.recorderNotConfigured');
+        else if (!conf) empty = t('monitor.transcript.roomNotLive');
+        else if (!isRecording) empty = t('monitor.transcript.startRecPrompt');
         else if (liveInfo && !liveInfo.enabled)
-            empty = `Recorder chưa bật transcript trực tiếp (${liveInfo.reason ?? 'thiếu whisper-server'}).`;
-        else if (st.state === 'starting') empty = 'Đang nạp model nhận dạng tiếng Việt…';
-        else if (st.state === 'error') empty = st.message ?? 'Lỗi nhận dạng giọng nói.';
-        else empty = 'Đang lắng nghe… nội dung sẽ hiện sau mỗi câu nói.';
+            empty = t('monitor.transcript.recorderLiveDisabled', {
+                reason: liveInfo.reason ?? t('monitor.transcript.missingWhisperReason'),
+            });
+        else if (st.state === 'starting') empty = t('monitor.transcript.loadingModel');
+        else if (st.state === 'error') empty = st.message ?? t('monitor.transcript.recognitionError');
+        else empty = t('monitor.transcript.listeningPrompt');
     }
 
     return (
@@ -219,7 +225,7 @@ const LiveTranscriptPanelComponent: FC<Props> = ({
             <div className="rmx-pane-header h-7 pl-2 pr-1.5 gap-1 shrink-0">
                 <div className="inline-flex items-center gap-1 text-[var(--text-primary)] text-[11.5px] font-bold min-w-0 overflow-hidden">
                     <Captions size={12} className="text-[var(--text-accent)]" />
-                    <span className="truncate">Transcript trực tiếp</span>
+                    <span className="truncate">{t('monitor.transcript.header')}</span>
                     {lines.length > 0 && (
                         <span className="ops-tabular text-[10px] font-semibold text-[var(--text-muted)] shrink-0">
                             ({lines.length})
@@ -240,7 +246,7 @@ const LiveTranscriptPanelComponent: FC<Props> = ({
                                 type="button"
                                 className={`ops-icon-btn w-5 h-5 border-0 ${copied ? 'text-[var(--badge-emerald-text)]' : ''}`}
                                 onClick={handleCopy}
-                                title={copied ? 'Đã sao chép toàn bộ' : 'Sao chép toàn bộ transcript'}
+                                title={copied ? t('monitor.transcript.copiedAllTitle') : t('monitor.transcript.copyAllTitle')}
                             >
                                 {copied ? <Check size={11} /> : <Copy size={11} />}
                             </button>
@@ -248,8 +254,8 @@ const LiveTranscriptPanelComponent: FC<Props> = ({
                                 type="button"
                                 className="ops-icon-btn w-5 h-5 border-0"
                                 onClick={download}
-                                title="Tải file .txt"
-                                aria-label="Tải transcript file .txt"
+                                title={t('monitor.transcript.downloadTxtTitle')}
+                                aria-label={t('monitor.transcript.downloadTxtAria')}
                             >
                                 <Download size={11} />
                             </button>
@@ -270,19 +276,23 @@ const LiveTranscriptPanelComponent: FC<Props> = ({
                                 className={`ops-btn ops-btn--xs h-[22px] px-1.5 text-[10.5px] ${room.captions.enabled ? 'ops-btn--red-soft' : ''}`}
                                 title={
                                     room.captions.enabled
-                                        ? 'Tắt phụ đề đang hiện trên layout cuộc họp'
-                                        : 'Bật phụ đề trực tiếp lên layout cuộc họp'
+                                        ? t('monitor.transcript.captionHideTitle')
+                                        : t('monitor.transcript.captionShowTitle')
                                 }
                                 aria-pressed={room.captions.enabled}
                             >
                                 <MonitorPlay size={11} />
-                                <span>{room.captions.enabled ? 'Đang hiện phụ đề' : 'Phụ đề layout'}</span>
+                                <span>
+                                    {room.captions.enabled
+                                        ? t('monitor.transcript.captionShowingBtn')
+                                        : t('monitor.transcript.captionLayoutBtn')}
+                                </span>
                             </button>
                             <button
                                 type="button"
                                 className={`ops-icon-btn w-[22px] h-[22px]${showCaptionOpts ? ' ops-icon-btn--active' : ''}`}
                                 onClick={() => setShowCaptionOpts((v) => !v)}
-                                title="Cài đặt phụ đề trên layout"
+                                title={t('monitor.transcript.captionSettingsTitle')}
                                 aria-expanded={showCaptionOpts}
                             >
                                 <Settings2 size={11} />
@@ -297,15 +307,15 @@ const LiveTranscriptPanelComponent: FC<Props> = ({
                                 className="ops-bare-input text-[11px]"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Lọc nội dung..."
-                                aria-label="Lọc nội dung transcript"
+                                placeholder={t('monitor.transcript.filterPlaceholder')}
+                                aria-label={t('monitor.transcript.filterAria')}
                             />
                             {search && (
                                 <button
                                     type="button"
                                     className="ops-search-clear"
                                     onClick={() => setSearch('')}
-                                    title="Xóa từ khóa lọc"
+                                    title={t('monitor.transcript.clearFilterTitle')}
                                 >
                                     <X size={10} />
                                 </button>
@@ -347,7 +357,7 @@ const LiveTranscriptPanelComponent: FC<Props> = ({
                             >
                                 {filteredLines.length === 0 ? (
                                     <div className="p-2.5 text-[11px] leading-[1.45] text-[var(--text-muted)] text-center">
-                                        Không tìm thấy câu khớp "{search.trim()}".
+                                        {t('monitor.transcript.noMatch', { query: search.trim() })}
                                     </div>
                                 ) : (
                                     filteredLines.map((l, i) => (
@@ -371,9 +381,9 @@ const LiveTranscriptPanelComponent: FC<Props> = ({
                                     type="button"
                                     className="ops-btn ops-btn--xs ops-btn--primary absolute right-2.5 bottom-1.5 h-[21px] px-[7px] text-[10px] shadow-[var(--shadow-popover)]"
                                     onClick={() => setFollow(true)}
-                                    title="Cuộn xuống câu mới nhất"
+                                    title={t('monitor.transcript.scrollLatestTitle')}
                                 >
-                                    <ArrowDown size={10} /> Mới nhất
+                                    <ArrowDown size={10} /> {t('monitor.transcript.latestBtn')}
                                 </button>
                             )}
                         </div>
@@ -392,6 +402,7 @@ const Line = memo(function LiveTranscriptLine({
     fresh: boolean;
     onPickSpeaker: (name: string) => void;
 }) {
+    const { t } = useTranslation();
     return (
         <div
             className={`flex items-baseline gap-1.5 px-2 py-[3px] border-l-2 transition-[background-color,border-color] duration-400 ease-in-out ${
@@ -410,7 +421,7 @@ const Line = memo(function LiveTranscriptLine({
                         onClick={() => onPickSpeaker(line.speaker!)}
                         className="inline border-0 bg-transparent p-0 mr-[5px] text-[length:inherit] font-bold cursor-pointer"
                         style={{ color: colorOf(line.speaker) }}
-                        title={`Lọc các câu nói của ${line.speaker}`}
+                        title={t('monitor.transcript.filterSpeakerTitle', { speaker: line.speaker })}
                     >
                         {line.speaker}:
                     </button>

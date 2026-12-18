@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type FC, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { Folder, Monitor, Pencil, Save, X } from 'lucide-react';
 import type { AddressEntry, AddressGroup, Protocol, Role } from '@contracts/cluster';
 import { GUEST_GROUP_ID, PEXIP_DEVICES_GROUP_ID } from '@contracts/constants';
@@ -27,6 +28,7 @@ export const AddressEntryModal: FC<AddressEntryModalProps> = ({
     onSaved,
     onClose,
 }) => {
+    const { t } = useTranslation();
     const dialogRef = useRef<HTMLDivElement>(null);
     useModalA11y(dialogRef, onClose, true);
 
@@ -63,14 +65,14 @@ export const AddressEntryModal: FC<AddressEntryModalProps> = ({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const title = mode === 'edit' ? 'Sửa điểm cầu danh bạ' : 'Thêm điểm cầu vào danh bạ';
+    const title = mode === 'edit' ? t('directory.modal.editEntryTitle') : t('directory.modal.addEntryTitle');
 
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
         const trimmedName = name.trim();
         const trimmedAlias = alias.trim();
         if (!trimmedName || !trimmedAlias) {
-            setError('Tên hiển thị và Alias / IP không được để trống.');
+            setError(t('directory.modal.entryValidation'));
             return;
         }
         setBusy(true);
@@ -123,7 +125,7 @@ export const AddressEntryModal: FC<AddressEntryModalProps> = ({
                         className="ops-btn ops-btn--xs ops-btn--ghost"
                         onClick={onClose}
                         disabled={busy}
-                        aria-label="Đóng"
+                        aria-label={t('common.close')}
                     >
                         <X size={13} />
                     </button>
@@ -133,13 +135,13 @@ export const AddressEntryModal: FC<AddressEntryModalProps> = ({
                     <div className="flex-1 min-h-0 overflow-y-auto p-3.5 flex flex-col gap-3">
                     <div className="flex flex-col gap-1">
                         <label className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
-                            Tên hiển thị <span className="text-[var(--status-danger)]">*</span>
+                            {t('directory.modal.displayNameLabel')} <span className="text-[var(--status-danger)]">*</span>
                         </label>
                         <input
                             className="ops-input ops-input--sm w-full"
                             value={name}
                             onChange={(e) => setName(e.target.value)}
-                            placeholder="VD: Phòng họp Trụ sở chính"
+                            placeholder={t('directory.modal.displayNamePlaceholder')}
                             disabled={busy}
                             autoFocus
                         />
@@ -147,13 +149,13 @@ export const AddressEntryModal: FC<AddressEntryModalProps> = ({
 
                     <div className="flex flex-col gap-1">
                         <label className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
-                            Alias / Địa chỉ IP <span className="text-[var(--status-danger)]">*</span>
+                            {t('directory.modal.aliasLabel')} <span className="text-[var(--status-danger)]">*</span>
                         </label>
                         <input
                             className="ops-input ops-input--sm ops-mono w-full"
                             value={alias}
                             onChange={(e) => setAlias(e.target.value)}
-                            placeholder="VD: 192.168.100.134 hoặc phonghop@company.vn"
+                            placeholder={t('directory.modal.aliasPlaceholder')}
                             disabled={busy}
                         />
                     </div>
@@ -161,7 +163,7 @@ export const AddressEntryModal: FC<AddressEntryModalProps> = ({
                     <div className="grid grid-cols-2 gap-2.5">
                         <div className="flex flex-col gap-1">
                             <label className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
-                                Giao thức
+                                {t('directory.modal.protocolLabel')}
                             </label>
                             <select
                                 className="ops-select ops-select--sm w-full"
@@ -180,7 +182,7 @@ export const AddressEntryModal: FC<AddressEntryModalProps> = ({
 
                         <div className="flex flex-col gap-1">
                             <label className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
-                                Vai trò mặc định
+                                {t('directory.modal.defaultRoleLabel')}
                             </label>
                             <select
                                 className="ops-select ops-select--sm w-full"
@@ -188,8 +190,8 @@ export const AddressEntryModal: FC<AddressEntryModalProps> = ({
                                 onChange={(e) => setDefaultRole(e.target.value as Role)}
                                 disabled={busy}
                             >
-                                <option value="guest">Khách mời (Guest)</option>
-                                <option value="chair">Chủ trì (Host)</option>
+                                <option value="guest">{t('directory.modal.roleGuest')}</option>
+                                <option value="chair">{t('directory.modal.roleHost')}</option>
                             </select>
                         </div>
                     </div>
@@ -197,7 +199,7 @@ export const AddressEntryModal: FC<AddressEntryModalProps> = ({
                     <div className="grid grid-cols-[1fr_110px] gap-2.5">
                         <div className="flex flex-col gap-1 min-w-0">
                             <label className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
-                                Nhóm danh bạ
+                                {t('directory.modal.groupLabel')}
                             </label>
                             <select
                                 className="ops-select ops-select--sm w-full"
@@ -221,7 +223,7 @@ export const AddressEntryModal: FC<AddressEntryModalProps> = ({
                                 className="ops-input ops-input--sm ops-mono w-full"
                                 value={dtmf}
                                 onChange={(e) => setDtmf(e.target.value)}
-                                placeholder="VD: 1234#"
+                                placeholder={t('directory.modal.dtmfPlaceholder')}
                                 disabled={busy}
                             />
                         </div>
@@ -241,7 +243,7 @@ export const AddressEntryModal: FC<AddressEntryModalProps> = ({
                             onClick={onClose}
                             disabled={busy}
                         >
-                            Hủy
+                            {t('common.cancel')}
                         </button>
                         <button
                             type="submit"
@@ -249,7 +251,7 @@ export const AddressEntryModal: FC<AddressEntryModalProps> = ({
                             disabled={busy}
                         >
                             <Save size={12} />
-                            {busy ? 'Đang lưu...' : mode === 'edit' ? 'Lưu thay đổi' : 'Thêm điểm cầu'}
+                            {busy ? t('common.saving') : mode === 'edit' ? t('directory.modal.saveChanges') : t('directory.modal.addContact')}
                         </button>
                     </div>
                 </form>
@@ -272,6 +274,7 @@ export const AddressGroupModal: FC<AddressGroupModalProps> = ({
     onSaved,
     onClose,
 }) => {
+    const { t } = useTranslation();
     const dialogRef = useRef<HTMLDivElement>(null);
     useModalA11y(dialogRef, onClose, true);
 
@@ -279,13 +282,13 @@ export const AddressGroupModal: FC<AddressGroupModalProps> = ({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const title = mode === 'edit' ? 'Sửa tên nhóm danh bạ' : 'Thêm nhóm danh bạ mới';
+    const title = mode === 'edit' ? t('directory.modal.editGroupTitle') : t('directory.modal.addGroupTitle');
 
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
         const trimmedName = name.trim();
         if (!trimmedName) {
-            setError('Tên nhóm không được để trống.');
+            setError(t('directory.modal.groupValidation'));
             return;
         }
         setBusy(true);
@@ -332,7 +335,7 @@ export const AddressGroupModal: FC<AddressGroupModalProps> = ({
                         className="ops-btn ops-btn--xs ops-btn--ghost"
                         onClick={onClose}
                         disabled={busy}
-                        aria-label="Đóng"
+                        aria-label={t('common.close')}
                     >
                         <X size={13} />
                     </button>
@@ -342,13 +345,13 @@ export const AddressGroupModal: FC<AddressGroupModalProps> = ({
                     <div className="flex-1 min-h-0 overflow-y-auto p-3.5 flex flex-col gap-3">
                     <div className="flex flex-col gap-1">
                         <label className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
-                            Tên nhóm <span className="text-[var(--status-danger)]">*</span>
+                            {t('directory.modal.groupNameLabel')} <span className="text-[var(--status-danger)]">*</span>
                         </label>
                         <input
                             className="ops-input ops-input--sm w-full"
                             value={name}
                             onChange={(e) => setName(e.target.value)}
-                            placeholder="VD: Miền Nam, Chi nhánh Hà Nội, Phòng họp..."
+                            placeholder={t('directory.modal.groupNamePlaceholder')}
                             disabled={busy}
                             autoFocus
                         />
@@ -368,7 +371,7 @@ export const AddressGroupModal: FC<AddressGroupModalProps> = ({
                             onClick={onClose}
                             disabled={busy}
                         >
-                            Hủy
+                            {t('common.cancel')}
                         </button>
                         <button
                             type="submit"
@@ -376,7 +379,7 @@ export const AddressGroupModal: FC<AddressGroupModalProps> = ({
                             disabled={busy}
                         >
                             <Save size={12} />
-                            {busy ? 'Đang lưu...' : mode === 'edit' ? 'Lưu thay đổi' : 'Tạo nhóm'}
+                            {busy ? t('common.saving') : mode === 'edit' ? t('directory.modal.saveChanges') : t('directory.modal.createGroup')}
                         </button>
                     </div>
                 </form>

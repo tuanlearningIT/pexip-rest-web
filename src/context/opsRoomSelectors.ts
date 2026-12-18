@@ -93,7 +93,16 @@ export interface OpsAuthActionsValue {
 export const OpsAuthActionsContext = createContext<OpsAuthActionsValue | null>(null);
 
 const zustandOpsRoomStore: OpsRoomStore = {
-    subscribe: (listener) => useOpsStore.subscribe(listener),
+    subscribe: (listener) =>
+        useOpsStore.subscribe((state, prevState) => {
+            if (
+                state.conferences !== prevState.conferences ||
+                state.clusterParticipants !== prevState.clusterParticipants ||
+                state.platforms !== prevState.platforms
+            ) {
+                listener();
+            }
+        }),
     getConferences: () => useOpsStore.getState().conferences,
     getParticipants: () => useOpsStore.getState().clusterParticipants,
     getPlatforms: () => useOpsStore.getState().platforms,

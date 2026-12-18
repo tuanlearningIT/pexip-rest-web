@@ -1,6 +1,7 @@
 import { useRef, type FC } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useModalA11y } from '@/hooks/useModalA11y';
 import { Z_INDEX } from '@/styles/zIndex';
 
@@ -16,13 +17,15 @@ export interface ConfirmDialogProps {
 export const ConfirmDialog: FC<ConfirmDialogProps> = ({
     title,
     message,
-    confirmLabel = 'Xác nhận',
+    confirmLabel,
     danger = true,
     onConfirm,
     onCancel,
 }) => {
+    const { t } = useTranslation();
     const dialogRef = useRef<HTMLDivElement>(null);
     useModalA11y(dialogRef, onCancel, true);
+    const resolvedConfirmLabel = confirmLabel ?? t('common.confirm');
 
     return createPortal(
         <div
@@ -52,7 +55,7 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = ({
                         type="button"
                         className="ops-btn ops-btn--xs ops-btn--ghost"
                         onClick={onCancel}
-                        aria-label="Đóng"
+                        aria-label={t('common.close')}
                     >
                         <X size={13} />
                     </button>
@@ -62,7 +65,7 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = ({
                 </div>
                 <div className="rmx-modal-footer justify-end gap-2">
                     <button type="button" className="ops-btn ops-btn--sm" onClick={onCancel}>
-                        Hủy
+                        {t('common.cancel')}
                     </button>
                     <button
                         type="button"
@@ -70,7 +73,7 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = ({
                         onClick={onConfirm}
                         autoFocus
                     >
-                        {confirmLabel}
+                        {resolvedConfirmLabel}
                     </button>
                 </div>
             </div>

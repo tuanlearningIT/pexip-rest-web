@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { i18n } from '@/i18n';
 
 interface ErrorBoundaryProps {
     children: ReactNode;
@@ -16,7 +17,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     static getDerivedStateFromError(error: Error): ErrorBoundaryState {
         return {
             hasError: true,
-            errorMessage: error?.message || 'Đã xảy ra lỗi không mong muốn trên giao diện.',
+            errorMessage: error?.message || i18n.t('errorBoundary.unknownUiError'),
         };
     }
 
@@ -44,17 +45,17 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             >
                 <div className="ops-panel max-w-[460px] w-full p-5 flex flex-col gap-2.5">
                     <h2 className="m-0 text-[15px] font-bold text-[var(--badge-red-text)]">
-                        {this.props.fallbackTitle ?? 'Giao diện gặp sự cố hiển thị'}
+                        {this.props.fallbackTitle ?? i18n.t('errorBoundary.title')}
                     </h2>
                     <p className="m-0 text-[12.5px] text-[var(--text-secondary)] break-words">
                         {this.state.errorMessage}
                     </p>
                     <div className="flex gap-2 mt-1.5">
                         <button type="button" className="ops-btn ops-btn--primary" onClick={this.handleReload}>
-                            Tải lại trang
+                            {i18n.t('errorBoundary.reload')}
                         </button>
                         <button type="button" className="ops-btn" onClick={this.handleReset}>
-                            Thử khôi phục
+                            {i18n.t('errorBoundary.recover')}
                         </button>
                     </div>
                 </div>

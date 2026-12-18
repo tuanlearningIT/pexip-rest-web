@@ -1,5 +1,6 @@
 import type { FC } from 'react';
 import { AlertCircle, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { ConnectionBar } from '@/features/workspace/connection/ConnectionBar';
 import type {
     ParticipantSyncState,
@@ -49,22 +50,25 @@ export const RoomConnectionEditorBanner: FC<
     onResyncSSE,
     onReleaseToken,
     onClose,
-}) => (
-    <div className="flex flex-col gap-1.5 pt-1.5 px-3 pb-1 bg-[var(--surface-sub)] border-b border-[var(--border-subtle)]">
-        <div className="flex items-center justify-between gap-2">
-            <span className="text-[length:var(--text-xs)] font-bold text-[var(--text-secondary)]">
-                Chỉnh sửa thông số kết nối phòng
-            </span>
-            <button
-                type="button"
-                onClick={onClose}
-                className="ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)]"
-                title="Đóng form sửa kết nối"
-                aria-label="Đóng form sửa kết nối"
-            >
-                <X size={13} />
-            </button>
-        </div>
+}) => {
+    const { t } = useTranslation();
+
+    return (
+        <div className="flex flex-col gap-1.5 pt-1.5 px-3 pb-1 bg-[var(--surface-sub)] border-b border-[var(--border-subtle)]">
+            <div className="flex items-center justify-between gap-2">
+                <span className="text-[length:var(--text-xs)] font-bold text-[var(--text-secondary)]">
+                    {t('room.connectionFormHeader')}
+                </span>
+                <button
+                    type="button"
+                    onClick={onClose}
+                    className="ops-icon-btn w-[var(--ctrl-xs)] h-[var(--ctrl-xs)]"
+                    title={t('room.closeConnEditor')}
+                    aria-label={t('room.closeConnEditor')}
+                >
+                    <X size={13} />
+                </button>
+            </div>
         <ConnectionBar
             nodeAddress={draftNode}
             setNodeAddress={setDraftNode}
@@ -86,8 +90,9 @@ export const RoomConnectionEditorBanner: FC<
             onResyncSSE={onResyncSSE}
             onReleaseToken={onReleaseToken}
         />
-    </div>
-);
+        </div>
+    );
+};
 
 export const RoomDisconnectedConnectView: FC<
     SharedConnectionEditorProps & {
@@ -127,31 +132,36 @@ export const RoomDisconnectedConnectView: FC<
     onToggleSSE,
     onResyncSSE,
     onReleaseToken,
-}) => (
-    <div className="flex-1 flex items-center justify-center p-5 overflow-y-auto">
-        <div className="w-full max-w-[880px] flex flex-col gap-2.5">
-            <div className="flex flex-col gap-[3px] pl-0.5">
-                <strong className="text-[15px] text-[var(--text-primary)]">
-                    Kết nối Phòng họp Pexip
-                </strong>
-                <span className="text-[12px] text-[var(--text-muted)]">
-                    Chọn nhanh phòng đang họp ở cột bên trái hoặc nhập thông tin kết nối bên dưới.
-                </span>
-            </div>
-            {connectError && (
-                <div className="flex items-center gap-2 px-2.5 py-[7px] bg-[var(--badge-amber-bg)] border border-[var(--badge-amber-border)] text-[var(--badge-amber-text)] text-[11.5px] font-medium shrink-0">
-                    <AlertCircle size={14} className="shrink-0" />
-                    <span className="flex-1 min-w-0">Không thể kết nối: {connectError}</span>
-                    <button
-                        type="button"
-                        onClick={onDismissConnectError}
-                        className="ops-icon-btn w-5 h-5 border-0"
-                        title="Đóng thông báo"
-                    >
-                        <X size={12} />
-                    </button>
+}) => {
+    const { t } = useTranslation();
+
+    return (
+        <div className="flex-1 flex items-center justify-center p-5 overflow-y-auto">
+            <div className="w-full max-w-[880px] flex flex-col gap-2.5">
+                <div className="flex flex-col gap-[3px] pl-0.5">
+                    <strong className="text-[15px] text-[var(--text-primary)]">
+                        {t('room.disconnectedTitle')}
+                    </strong>
+                    <span className="text-[12px] text-[var(--text-muted)]">
+                        {t('room.disconnectedSubtitle')}
+                    </span>
                 </div>
-            )}
+                {connectError && (
+                    <div className="flex items-center gap-2 px-2.5 py-[7px] bg-[var(--badge-amber-bg)] border border-[var(--badge-amber-border)] text-[var(--badge-amber-text)] text-[11.5px] font-medium shrink-0">
+                        <AlertCircle size={14} className="shrink-0" />
+                        <span className="flex-1 min-w-0">
+                            {t('room.connectErrorPrefix', { error: connectError })}
+                        </span>
+                        <button
+                            type="button"
+                            onClick={onDismissConnectError}
+                            className="ops-icon-btn w-5 h-5 border-0"
+                            title={t('common.closeNotification')}
+                        >
+                            <X size={12} />
+                        </button>
+                    </div>
+                )}
             <ConnectionBar
                 nodeAddress={draftNode}
                 setNodeAddress={setDraftNode}
@@ -178,6 +188,7 @@ export const RoomDisconnectedConnectView: FC<
                 onResyncSSE={onResyncSSE}
                 onReleaseToken={onReleaseToken}
             />
+            </div>
         </div>
-    </div>
-);
+    );
+};

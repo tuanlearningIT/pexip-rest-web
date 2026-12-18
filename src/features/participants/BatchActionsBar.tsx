@@ -14,6 +14,7 @@ import {
     VideoOff,
     X,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { Role } from '@contracts/cluster';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import type { ParticipantSelectionFlags } from '@/components/context-menu/contextMenuActions';
@@ -55,6 +56,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
         onBatchAction,
         onSetRoleParticipants,
     }) => {
+        const { t } = useTranslation();
         const [menuOpen, setMenuOpen] = useState(false);
         const [menuPos, setMenuPos] = useState<{
             left: number;
@@ -160,9 +162,9 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
             const snapshotUuids = [...selectedUuids];
             if (action === 'disconnect') {
                 setPendingConfirm({
-                    title: 'Ngắt kết nối hàng loạt',
-                    message: `Ngắt kết nối ${snapshotUuids.length} điểm cầu đang chọn?`,
-                    confirmLabel: 'Ngắt kết nối',
+                    title: t('participants.batchDisconnectTitle'),
+                    message: t('participants.batchDisconnectMsg', { count: snapshotUuids.length }),
+                    confirmLabel: t('participants.disconnectConfirmBtn'),
                     danger: true,
                     action: () => {
                         onBatchAction(snapshotUuids, action);
@@ -173,9 +175,12 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
             }
             if (snapshotUuids.length >= LARGE_BATCH_CONFIRM_THRESHOLD) {
                 setPendingConfirm({
-                    title: 'Xác nhận thao tác hàng loạt',
-                    message: `Xác nhận "${label}" cho ${snapshotUuids.length} điểm cầu đang chọn?`,
-                    confirmLabel: 'Xác nhận',
+                    title: t('participants.batchConfirmTitle'),
+                    message: t('participants.batchConfirmMsg', {
+                        label,
+                        count: snapshotUuids.length,
+                    }),
+                    confirmLabel: t('common.confirm'),
                     danger: false,
                     action: () => onBatchAction(snapshotUuids, action),
                 });
@@ -189,9 +194,12 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
             const snapshotUuids = [...selectedUuids];
             if (snapshotUuids.length >= LARGE_BATCH_CONFIRM_THRESHOLD) {
                 setPendingConfirm({
-                    title: 'Xác nhận đổi vai trò hàng loạt',
-                    message: `Xác nhận "${label}" cho ${snapshotUuids.length} điểm cầu đang chọn?`,
-                    confirmLabel: 'Xác nhận',
+                    title: t('participants.batchRoleConfirmTitle'),
+                    message: t('participants.batchConfirmMsg', {
+                        label,
+                        count: snapshotUuids.length,
+                    }),
+                    confirmLabel: t('common.confirm'),
                     danger: false,
                     action: () => onSetRoleParticipants(snapshotUuids, role),
                 });
@@ -209,17 +217,17 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
             <div
                 className="inline-flex items-center gap-[3px] flex-wrap"
                 role="toolbar"
-                aria-label="Thao tác nhanh điểm cầu"
+                aria-label={t('participants.batchToolbarAria')}
             >
-                <div className="relative inline-flex">
+                <div className="relative inline-flex items-center gap-[2px]">
                     <button
                         ref={triggerBtnRef}
                         type="button"
                         disabled={filteredCount === 0}
                         onClick={handleToggleMenu}
-                        className={`ops-btn ops-btn--xs h-[var(--ctrl-xs)] px-[7px] gap-1 ${menuOpen ? 'ops-btn--sky-soft' : ''}`}
-                        title="Tùy chọn chọn nhanh (Guest, Đang mở mic, Kém, Đảo chọn...)"
-                        aria-label="Chọn nhanh điểm cầu"
+                        className={`ops-btn ops-btn--xs h-[21px] px-1.5 gap-1 ${menuOpen ? 'ops-btn--sky-soft' : ''}`}
+                        title={t('participants.quickSelectTitle')}
+                        aria-label={t('participants.quickSelectAria')}
                         aria-expanded={menuOpen}
                         aria-haspopup="menu"
                     >
@@ -250,7 +258,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                                     onClick={() => pickQuickOption('all')}
                                     className="ops-menu-item flex items-center justify-between gap-2.5 w-full px-2 py-1.5 border-0 bg-transparent text-[var(--text-primary)] text-[length:var(--text-sm)] font-medium text-left cursor-pointer"
                                 >
-                                    <span>Chọn tất cả đang lọc</span>
+                                    <span>{t('participants.quickSelectAll')}</span>
                                     <span className="ops-tabular text-[10.5px] font-bold text-[var(--text-muted)]">
                                         {filteredCount}
                                     </span>
@@ -262,7 +270,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                                     onClick={() => pickQuickOption('guests')}
                                     className="ops-menu-item flex items-center justify-between gap-2.5 w-full px-2 py-1.5 border-0 bg-transparent text-[var(--text-primary)] text-[length:var(--text-sm)] font-medium text-left cursor-pointer"
                                 >
-                                    <span>Chỉ chọn Guest</span>
+                                    <span>{t('participants.quickSelectGuests')}</span>
                                     <span className="ops-tabular text-[10.5px] font-bold text-[var(--text-muted)]">
                                         {guestCount}
                                     </span>
@@ -274,7 +282,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                                     onClick={() => pickQuickOption('hosts')}
                                     className="ops-menu-item flex items-center justify-between gap-2.5 w-full px-2 py-1.5 border-0 bg-transparent text-[var(--text-primary)] text-[length:var(--text-sm)] font-medium text-left cursor-pointer"
                                 >
-                                    <span>Chỉ chọn Host</span>
+                                    <span>{t('participants.quickSelectHosts')}</span>
                                     <span className="ops-tabular text-[10.5px] font-bold text-[var(--text-muted)]">
                                         {hostCount}
                                     </span>
@@ -286,7 +294,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                                     onClick={() => pickQuickOption('unmuted')}
                                     className="ops-menu-item flex items-center justify-between gap-2.5 w-full px-2 py-1.5 border-0 bg-transparent text-[var(--text-primary)] text-[length:var(--text-sm)] font-medium text-left cursor-pointer"
                                 >
-                                    <span>Đang mở mic (chưa tắt tiếng)</span>
+                                    <span>{t('participants.quickSelectUnmuted')}</span>
                                     <span className="ops-tabular text-[10.5px] font-bold text-[var(--text-muted)]">
                                         {unmutedCount}
                                     </span>
@@ -298,7 +306,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                                     onClick={() => pickQuickOption('poor')}
                                     className="ops-menu-item flex items-center justify-between gap-2.5 w-full px-2 py-1.5 border-0 bg-transparent text-[var(--text-primary)] text-[length:var(--text-sm)] font-medium text-left cursor-pointer"
                                 >
-                                    <span>Chất lượng kém</span>
+                                    <span>{t('participants.quickSelectPoor')}</span>
                                     <span className="ops-tabular text-[10.5px] font-bold text-[var(--text-muted)]">
                                         {poorCount}
                                     </span>
@@ -310,7 +318,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                                     onClick={() => pickQuickOption('raised_hand')}
                                     className="ops-menu-item flex items-center justify-between gap-2.5 w-full px-2 py-1.5 border-0 bg-transparent text-[var(--text-primary)] text-[length:var(--text-sm)] font-medium text-left cursor-pointer"
                                 >
-                                    <span>Đang giơ tay</span>
+                                    <span>{t('participants.quickSelectRaisedHand')}</span>
                                     <span className="ops-tabular text-[10.5px] font-bold text-[var(--text-muted)]">
                                         {raisedHandCount}
                                     </span>
@@ -323,7 +331,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                                     onClick={() => pickQuickOption('invert')}
                                     className="ops-menu-item flex items-center justify-between gap-2.5 w-full px-2 py-1.5 border-0 bg-transparent text-[var(--text-primary)] text-[length:var(--text-sm)] font-medium text-left cursor-pointer"
                                 >
-                                    <span>Đảo ngược lựa chọn</span>
+                                    <span>{t('participants.quickSelectInvert')}</span>
                                 </button>
                                 <button
                                     type="button"
@@ -335,131 +343,133 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                                     }}
                                     className="ops-menu-item flex items-center justify-between gap-2.5 w-full px-2 py-1.5 border-0 bg-transparent text-[var(--badge-red-text)] text-[length:var(--text-sm)] font-medium text-left cursor-pointer"
                                 >
-                                    <span>Bỏ chọn tất cả</span>
+                                    <span>{t('participants.quickSelectClear')}</span>
                                 </button>
                             </div>,
                             document.body
                         )}
+                    <button
+                        type="button"
+                        disabled={!hasSelection}
+                        onClick={onClearSelection}
+                        className={`ops-btn ops-btn--xs w-[21px] h-[21px] p-0 ${hasSelection ? 'ops-btn--sky-soft' : ''}`}
+                        title={t('participants.batchClearSelectionTitle')}
+                        aria-label={t('participants.quickSelectClear')}
+                    >
+                        <X size={11} />
+                    </button>
                 </div>
 
-                {hasSelection && (
-                    <div className="inline-flex items-center gap-[3px] flex-wrap">
-                        <span className="w-px h-3.5 bg-[var(--border-default)] mx-0.5" />
-                        <button
-                            type="button"
-                            disabled={busy || (selectionFlags ? !selectionFlags.canMute : false)}
-                            onClick={() => triggerAction('mute', 'Tắt tiếng nhóm')}
-                            className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
-                            title="Tắt tiếng nhóm"
-                            aria-label="Tắt tiếng nhóm"
-                        >
-                            <MicOff size={12} />
-                        </button>
-                        <button
-                            type="button"
-                            disabled={busy || (selectionFlags ? !selectionFlags.canUnmute : false)}
-                            onClick={() => triggerAction('unmute', 'Mở tiếng nhóm')}
-                            className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
-                            title="Mở tiếng nhóm"
-                            aria-label="Mở tiếng nhóm"
-                        >
-                            <Mic size={12} />
-                        </button>
-                        <button
-                            type="button"
-                            disabled={busy || (selectionFlags ? !selectionFlags.canMuteVideo : false)}
-                            onClick={() => triggerAction('video_muted', 'Tắt hình nhóm')}
-                            className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
-                            title="Tắt hình nhóm"
-                            aria-label="Tắt hình nhóm"
-                        >
-                            <VideoOff size={12} />
-                        </button>
-                        <button
-                            type="button"
-                            disabled={busy || (selectionFlags ? !selectionFlags.canUnmuteVideo : false)}
-                            onClick={() => triggerAction('video_unmuted', 'Mở hình nhóm')}
-                            className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
-                            title="Mở hình nhóm"
-                            aria-label="Mở hình nhóm"
-                        >
-                            <Video size={12} />
-                        </button>
+                <span className="ops-divider-v" />
 
-                        <span className="w-px h-3.5 bg-[var(--border-default)] mx-0.5" />
+                <div className="inline-flex items-center gap-[2px]">
+                    <button
+                        type="button"
+                        disabled={busy || !hasSelection || (selectionFlags ? !selectionFlags.canMute : false)}
+                        onClick={() => triggerAction('mute', t('participants.batchMuteLabel'))}
+                        className="ops-icon-btn w-[21px] h-[21px] p-0"
+                        title={t('participants.batchMuteLabel')}
+                        aria-label={t('participants.batchMuteLabel')}
+                    >
+                        <MicOff size={12} />
+                    </button>
+                    <button
+                        type="button"
+                        disabled={busy || !hasSelection || (selectionFlags ? !selectionFlags.canUnmute : false)}
+                        onClick={() => triggerAction('unmute', t('participants.batchUnmuteLabel'))}
+                        className="ops-icon-btn w-[21px] h-[21px] p-0"
+                        title={t('participants.batchUnmuteLabel')}
+                        aria-label={t('participants.batchUnmuteLabel')}
+                    >
+                        <Mic size={12} />
+                    </button>
+                    <button
+                        type="button"
+                        disabled={busy || !hasSelection || (selectionFlags ? !selectionFlags.canMuteVideo : false)}
+                        onClick={() => triggerAction('video_muted', t('participants.batchMuteVideoLabel'))}
+                        className="ops-icon-btn w-[21px] h-[21px] p-0"
+                        title={t('participants.batchMuteVideoLabel')}
+                        aria-label={t('participants.batchMuteVideoLabel')}
+                    >
+                        <VideoOff size={12} />
+                    </button>
+                    <button
+                        type="button"
+                        disabled={busy || !hasSelection || (selectionFlags ? !selectionFlags.canUnmuteVideo : false)}
+                        onClick={() => triggerAction('video_unmuted', t('participants.batchUnmuteVideoLabel'))}
+                        className="ops-icon-btn w-[21px] h-[21px] p-0"
+                        title={t('participants.batchUnmuteVideoLabel')}
+                        aria-label={t('participants.batchUnmuteVideoLabel')}
+                    >
+                        <Video size={12} />
+                    </button>
+                </div>
 
-                        <button
-                            type="button"
-                            disabled={busy || (selectionFlags ? !selectionFlags.canAllowRxPresentation : false)}
-                            onClick={() => triggerAction('allowrxpresentation', 'Cho phép nhóm nhận chia sẻ')}
-                            className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
-                            title="Cho phép nhóm nhận nội dung chia sẻ"
-                            aria-label="Cho phép nhóm nhận chia sẻ"
-                        >
-                            <Monitor size={12} />
-                        </button>
-                        <button
-                            type="button"
-                            disabled={busy || (selectionFlags ? !selectionFlags.canDenyRxPresentation : false)}
-                            onClick={() => triggerAction('denyrxpresentation', 'Chặn nhóm nhận chia sẻ')}
-                            className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
-                            title="Chặn nhóm nhận nội dung chia sẻ"
-                            aria-label="Chặn nhóm nhận chia sẻ"
-                        >
-                            <MonitorOff size={12} />
-                        </button>
+                <span className="ops-divider-v" />
 
-                        {onSetRoleParticipants && (
-                            <>
-                                <span className="w-px h-3.5 bg-[var(--border-default)] mx-0.5" />
-                                <button
-                                    type="button"
-                                    disabled={busy || (selectionFlags ? !selectionFlags.canPromoteHost : false)}
-                                    onClick={() => triggerRoleChange('chair', 'Nâng nhóm đã chọn lên Host')}
-                                    className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
-                                    title="Nâng nhóm đã chọn lên Host"
-                                    aria-label="Nâng lên Host"
-                                >
-                                    <ShieldCheck size={12} />
-                                </button>
-                                <button
-                                    type="button"
-                                    disabled={busy || (selectionFlags ? !selectionFlags.canDemoteGuest : false)}
-                                    onClick={() => triggerRoleChange('guest', 'Chuyển nhóm đã chọn thành Guest')}
-                                    className="ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
-                                    title="Chuyển nhóm đã chọn thành Guest"
-                                    aria-label="Chuyển thành Guest"
-                                >
-                                    <User size={12} />
-                                </button>
-                            </>
-                        )}
+                <div className="inline-flex items-center gap-[2px]">
+                    <button
+                        type="button"
+                        disabled={busy || !hasSelection || (selectionFlags ? !selectionFlags.canAllowRxPresentation : false)}
+                        onClick={() => triggerAction('allowrxpresentation', t('participants.batchAllowRxLabel'))}
+                        className="ops-icon-btn w-[21px] h-[21px] p-0"
+                        title={t('participants.batchAllowRxTitle')}
+                        aria-label={t('participants.batchAllowRxLabel')}
+                    >
+                        <Monitor size={12} />
+                    </button>
+                    <button
+                        type="button"
+                        disabled={busy || !hasSelection || (selectionFlags ? !selectionFlags.canDenyRxPresentation : false)}
+                        onClick={() => triggerAction('denyrxpresentation', t('participants.batchDenyRxLabel'))}
+                        className="ops-icon-btn w-[21px] h-[21px] p-0"
+                        title={t('participants.batchDenyRxTitle')}
+                        aria-label={t('participants.batchDenyRxLabel')}
+                    >
+                        <MonitorOff size={12} />
+                    </button>
+                </div>
 
-                        <span className="w-px h-3.5 bg-[var(--border-default)] mx-0.5" />
-
-                        <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => triggerAction('disconnect', 'Ngắt kết nối nhóm')}
-                            className="ops-btn ops-btn--xs ops-btn--red-soft w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
-                            title="Ngắt kết nối nhóm đã chọn"
-                            aria-label="Ngắt nhóm"
-                        >
-                            <PhoneOff size={12} />
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={onClearSelection}
-                            className="ops-btn ops-btn--xs ops-btn--sky-soft h-6 px-1.5 gap-1 ml-0.5 text-[11px] font-bold"
-                            title="Bỏ chọn tất cả điểm cầu đang chọn (Esc)"
-                            aria-label="Bỏ chọn tất cả"
-                        >
-                            <span className="ops-tabular">Chọn {selectedUuids.length}</span>
-                            <X size={11} />
-                        </button>
-                    </div>
+                {onSetRoleParticipants && (
+                    <>
+                        <span className="ops-divider-v" />
+                        <div className="inline-flex items-center gap-[2px]">
+                            <button
+                                type="button"
+                                disabled={busy || !hasSelection || (selectionFlags ? !selectionFlags.canPromoteHost : false)}
+                                onClick={() => triggerRoleChange('chair', t('participants.batchPromoteHostTitle'))}
+                                className="ops-icon-btn w-[21px] h-[21px] p-0"
+                                title={t('participants.batchPromoteHostTitle')}
+                                aria-label={t('participants.batchPromoteHostAria')}
+                            >
+                                <ShieldCheck size={12} />
+                            </button>
+                            <button
+                                type="button"
+                                disabled={busy || !hasSelection || (selectionFlags ? !selectionFlags.canDemoteGuest : false)}
+                                onClick={() => triggerRoleChange('guest', t('participants.batchDemoteGuestTitle'))}
+                                className="ops-icon-btn w-[21px] h-[21px] p-0"
+                                title={t('participants.batchDemoteGuestTitle')}
+                                aria-label={t('participants.batchDemoteGuestAria')}
+                            >
+                                <User size={12} />
+                            </button>
+                        </div>
+                    </>
                 )}
+
+                <span className="ops-divider-v" />
+
+                <button
+                    type="button"
+                    disabled={busy || !hasSelection}
+                    onClick={() => triggerAction('disconnect', t('participants.batchDisconnectGroupLabel'))}
+                    className="ops-btn ops-btn--xs ops-btn--red-soft w-[21px] h-[21px] p-0"
+                    title={t('participants.batchDisconnectGroupTitle')}
+                    aria-label={t('participants.batchDisconnectGroupAria')}
+                >
+                    <PhoneOff size={12} />
+                </button>
                 {pendingConfirm && (
                     <ConfirmDialog
                         title={pendingConfirm.title}

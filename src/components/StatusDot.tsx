@@ -1,4 +1,5 @@
 import type { CSSProperties, FC } from 'react';
+import { useTranslation } from 'react-i18next';
 
 export type DotState = 'online' | 'connecting' | 'warning' | 'error' | 'disconnected';
 
@@ -11,28 +12,28 @@ export interface StatusDotProps {
     style?: CSSProperties;
 }
 
-const DOT_STYLES: Record<DotState, { bg: string; ring?: string; defaultTitle: string }> = {
+const DOT_STYLES: Record<DotState, { bg: string; ring?: string; titleKey: `statusDot.${DotState}` }> = {
     online: {
         bg: 'var(--status-success)',
-        defaultTitle: 'Đang hoạt động / Trực tuyến',
+        titleKey: 'statusDot.online',
     },
     connecting: {
         bg: 'var(--status-info)',
         ring: 'var(--accent-ring)',
-        defaultTitle: 'Đang kết nối...',
+        titleKey: 'statusDot.connecting',
     },
     warning: {
         bg: 'var(--status-warning)',
-        defaultTitle: 'Cảnh báo',
+        titleKey: 'statusDot.warning',
     },
     error: {
         bg: 'var(--status-danger)',
         ring: 'var(--status-danger-ring)',
-        defaultTitle: 'Lỗi kết nối',
+        titleKey: 'statusDot.error',
     },
     disconnected: {
         bg: 'var(--text-dim)',
-        defaultTitle: 'Ngoại tuyến / Chờ',
+        titleKey: 'statusDot.disconnected',
     },
 };
 
@@ -44,6 +45,7 @@ export const StatusDot: FC<StatusDotProps> = ({
     className,
     style,
 }) => {
+    const { t } = useTranslation();
     const cfg = DOT_STYLES[state] ?? DOT_STYLES.disconnected;
     const shouldPulse = pulse ?? state === 'connecting';
 
@@ -51,7 +53,7 @@ export const StatusDot: FC<StatusDotProps> = ({
         <span
             aria-hidden="true"
             className={`${shouldPulse ? 'ops-live-dot ' : ''}${className ?? ''}`.trim() || undefined}
-            title={title || cfg.defaultTitle}
+            title={title || t(cfg.titleKey)}
             style={{
                 display: 'inline-block',
                 width: size,

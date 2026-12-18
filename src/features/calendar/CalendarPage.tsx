@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo, useRef, useState, type FC } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CheckCircle2, Info, X, AlertTriangle } from 'lucide-react';
 import { useViewportTier } from '@/hooks/useViewportTier';
 import type {
@@ -86,6 +87,7 @@ export const CalendarPage: FC<CalendarPageProps> = ({
     onExitCalendar,
     onOpenOpsConsole,
 }) => {
+    const { t } = useTranslation();
     const searchInputRef = useRef<HTMLInputElement | null>(null);
     const { isCompactViewport } = useViewportTier();
     const [sidebarOpen, setSidebarOpen] = useState(() => !isCompactViewport);
@@ -604,7 +606,7 @@ export const CalendarPage: FC<CalendarPageProps> = ({
 
                 {pendingRecurrence && (
                     <RecurrenceScopeDialog
-                        actionLabel={pendingRecurrence.kind === 'edit' ? 'Sửa' : 'Xóa'}
+                        actionLabel={pendingRecurrence.kind === 'edit' ? t('calendar.recurrenceEdit') : t('calendar.recurrenceDelete')}
                         eventTitle={pendingRecurrence.event.title}
                         onConfirm={handleConfirmRecurrenceScope}
                         onCancel={() => setPendingRecurrence(null)}
@@ -637,7 +639,7 @@ export const CalendarPage: FC<CalendarPageProps> = ({
                         type="button"
                         onClick={() => setToast(null)}
                         className="w-7 h-7 p-0 inline-flex items-center justify-center border-0 bg-transparent text-[var(--cal-text-muted)] hover:text-[var(--cal-text)] hover:bg-[var(--cal-hover)] cursor-pointer shrink-0"
-                        aria-label="Đóng thông báo"
+                        aria-label={t('calendar.closeToastAria')}
                     >
                         <X size={16} />
                     </button>

@@ -22,6 +22,7 @@ import {
     VolumeX,
     X,
 } from 'lucide-react';
+import type { TFunction } from 'i18next';
 import type { OpsParticipant, Role } from '@contracts/cluster';
 import type { ParticipantSelectionFlags } from '@/components/context-menu/contextMenuActions';
 import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
@@ -43,6 +44,7 @@ interface BuildParticipantMenuParams {
     totalSlots: number;
     busy: boolean;
     otherRooms: ClusterRoomOverview[];
+    t: TFunction;
     onOpenInvite?: () => void;
     onGrantFloor?: (uuid: string) => void;
     onBatchAction: (uuids: string[], action: BatchParticipantAction) => void;
@@ -66,6 +68,7 @@ export function buildParticipantContextMenu({
     totalSlots,
     busy,
     otherRooms,
+    t,
     onOpenInvite,
     onGrantFloor,
     onBatchAction,
@@ -83,7 +86,7 @@ export function buildParticipantContextMenu({
         return [
             {
                 id: 'new-participant',
-                label: 'Mời điểm cầu mới (New Participant)...',
+                label: t('participants.ctx.inviteNew'),
                 icon: <UserPlus size={13} />,
                 hint: 'Ctrl+I',
                 disabled: !canControl || !onOpenInvite,
@@ -95,10 +98,10 @@ export function buildParticipantContextMenu({
     if (target.kind === 'connecting') {
         const c = target.row;
         return [
-            { kind: 'header', id: 'hdr-conn', label: `Đang gọi: ${c.displayName}` },
+            { kind: 'header', id: 'hdr-conn', label: t('participants.ctx.dialingHeader', { name: c.displayName }) },
             {
                 id: 'cancel-dial',
-                label: 'Hủy cuộc gọi đang quay số',
+                label: t('participants.ctx.cancelDialing'),
                 icon: <X size={13} />,
                 danger: true,
                 disabled: !canControl || !onCancelDialing,
@@ -106,7 +109,7 @@ export function buildParticipantContextMenu({
             },
             {
                 id: 'copy-conn-alias',
-                label: 'Sao chép Địa chỉ (Copy Alias)',
+                label: t('participants.ctx.copyAlias'),
                 icon: <Copy size={13} />,
                 onSelect: () => void navigator.clipboard?.writeText(c.alias),
             },
@@ -116,24 +119,24 @@ export function buildParticipantContextMenu({
     if (target.kind === 'disconnected') {
         const d = target.row;
         return [
-            { kind: 'header', id: 'hdr-disc', label: `Đã ngắt: ${d.displayName}` },
+            { kind: 'header', id: 'hdr-disc', label: t('participants.ctx.disconnectedHeader', { name: d.displayName }) },
             {
                 id: 'reconnect',
-                label: 'Kết nối lại (Connect / Dial-out)',
+                label: t('participants.ctx.reconnect'),
                 icon: <RotateCw size={13} />,
                 disabled: !canControl || busy || !onReconnectParticipants,
                 onSelect: () => onReconnectParticipants?.([d.id]),
             },
             {
                 id: 'copy-disc-alias',
-                label: 'Sao chép Địa chỉ (Copy Alias)',
+                label: t('participants.ctx.copyAlias'),
                 icon: <Copy size={13} />,
                 onSelect: () => void navigator.clipboard?.writeText(d.alias),
             },
             { kind: 'divider', id: 'div-disc' },
             {
                 id: 'remove-kept',
-                label: 'Xóa khỏi danh sách (Delete)',
+                label: t('participants.ctx.deleteFromList'),
                 icon: <Trash2 size={13} />,
                 danger: true,
                 disabled: !canControl || !onRemoveKeptParticipants,
@@ -147,14 +150,14 @@ export function buildParticipantContextMenu({
     const single = selectedParticipants.length === 1 ? selectedParticipants[0] : null;
     const countSuffix = uuids.length > 1 ? ` (${uuids.length})` : '';
     const headerTitle = single
-        ? single.overlay_text || single.display_name || single.uri || 'Điểm cầu'
-        : `Đang chọn ${uuids.length} điểm cầu`;
+        ? single.overlay_text || single.display_name || single.uri || t('participants.endpointFallback')
+        : t('participants.ctx.selectedHeader', { count: uuids.length });
 
     const slotChildren: ContextMenuEntry[] =
         single && canDragToSlot && totalSlots > 0 && onQuickPinSlot
             ? Array.from({ length: totalSlots }, (_, idx) => ({
                   id: `pin-slot-${idx}`,
-                  label: `Ô hiển thị #${idx + 1}`,
+                  label: t('participants.ctx.slotLabel', { slot: idx + 1 }),
                   onSelect: () => onQuickPinSlot(single.uuid, idx),
               }))
             : [];
@@ -173,7 +176,7 @@ export function buildParticipantContextMenu({
         items.push(
             {
                 id: 'admit-waiting',
-                label: `Duyệt vào phòng họp${countSuffix}`,
+                label: t('participants.ctx.admitWaiting', { suffix: countSuffix }),
                 icon: <Unlock size={13} />,
                 disabled: !canControl || busy,
                 onSelect: () => onBatchAction(uuids, 'unlock'),
@@ -185,7 +188,7 @@ export function buildParticipantContextMenu({
     if (single && flags.hasRaisedHand && onGrantFloor) {
         items.push({
             id: 'grant-floor',
-            label: 'Cho phát biểu (Mở mic + Spotlight + Hạ tay)',
+            label: t('participants.ctx.grantFloor'),
             icon: <Hand size={13} />,
             disabled: !canControl || busy,
             onSelect: () => onGrantFloor(single.uuid),
@@ -195,35 +198,35 @@ export function buildParticipantContextMenu({
     items.push(
         {
             id: 'mute-audio',
-            label: `Tắt tiếng (Mute Audio)${countSuffix}`,
+            label: t('participants.ctx.muteAudio', { suffix: countSuffix }),
             icon: <MicOff size={13} />,
             disabled: !canControl || busy || !flags.canMute,
             onSelect: () => onBatchAction(uuids, 'mute'),
         },
         {
             id: 'unmute-audio',
-            label: `Mở tiếng (Unmute Audio)${countSuffix}`,
+            label: t('participants.ctx.unmuteAudio', { suffix: countSuffix }),
             icon: <Mic size={13} />,
             disabled: !canControl || busy || !flags.canUnmute,
             onSelect: () => onBatchAction(uuids, 'unmute'),
         },
         {
             id: 'block-audio',
-            label: 'Chặn chiều nghe (Block Audio)',
+            label: t('participants.ctx.blockAudio'),
             icon: <VolumeX size={13} />,
             disabled: true,
-            tooltip: 'Pexip Client API chỉ hỗ trợ Tắt/Mở micro (Mute/Unmute)',
+            tooltip: t('participants.ctx.blockAudioTip'),
         },
         {
             id: 'suspend-video',
-            label: `Tắt hình (Suspend Video)${countSuffix}`,
+            label: t('participants.ctx.suspendVideo', { suffix: countSuffix }),
             icon: <VideoOff size={13} />,
             disabled: !canControl || busy || !flags.canMuteVideo,
             onSelect: () => onBatchAction(uuids, 'video_muted'),
         },
         {
             id: 'resume-video',
-            label: `Mở hình (Resume Video)${countSuffix}`,
+            label: t('participants.ctx.resumeVideo', { suffix: countSuffix }),
             icon: <Video size={13} />,
             disabled: !canControl || busy || !flags.canUnmuteVideo,
             onSelect: () => onBatchAction(uuids, 'video_unmuted'),
@@ -231,14 +234,14 @@ export function buildParticipantContextMenu({
         { kind: 'divider', id: 'div-role' },
         {
             id: 'role-chair',
-            label: `Chuyển thành Chủ tọa (Host)${countSuffix}`,
+            label: t('participants.ctx.roleChair', { suffix: countSuffix }),
             icon: <ShieldCheck size={13} />,
             disabled: !canControl || busy || !onSetRoleParticipants || !flags.canPromoteHost,
             onSelect: () => onSetRoleParticipants?.(uuids, 'chair'),
         },
         {
             id: 'role-guest',
-            label: `Chuyển thành Thành viên (Guest)${countSuffix}`,
+            label: t('participants.ctx.roleGuest', { suffix: countSuffix }),
             icon: <User size={13} />,
             disabled: !canControl || busy || !onSetRoleParticipants || !flags.canDemoteGuest,
             onSelect: () => onSetRoleParticipants?.(uuids, 'guest'),
@@ -247,8 +250,8 @@ export function buildParticipantContextMenu({
             id: 'spotlight-toggle',
             label:
                 single && (single.spotlight ?? 0) > 0
-                    ? 'Hủy Spotlight (Cancel Lecturer)'
-                    : `Đặt làm Tiêu điểm / Spotlight${countSuffix}`,
+                    ? t('participants.ctx.cancelSpotlight')
+                    : t('participants.ctx.setSpotlight', { suffix: countSuffix }),
             icon: <Star size={13} />,
             disabled: !canControl || busy || !onToggleSpotlight,
             onSelect: () => {
@@ -259,14 +262,14 @@ export function buildParticipantContextMenu({
         },
         {
             id: 'allow-rx-pres',
-            label: `Cho phép nhận Trình chiếu${countSuffix}`,
+            label: t('participants.ctx.allowRxPres', { suffix: countSuffix }),
             icon: <Monitor size={13} />,
             disabled: !canControl || busy || !flags.canAllowRxPresentation,
             onSelect: () => onBatchAction(uuids, 'allowrxpresentation'),
         },
         {
             id: 'deny-rx-pres',
-            label: `Chặn nhận Trình chiếu${countSuffix}`,
+            label: t('participants.ctx.denyRxPres', { suffix: countSuffix }),
             icon: <MonitorOff size={13} />,
             disabled: !canControl || busy || !flags.canDenyRxPresentation,
             onSelect: () => onBatchAction(uuids, 'denyrxpresentation'),
@@ -274,24 +277,24 @@ export function buildParticipantContextMenu({
         { kind: 'divider', id: 'div-move' },
         {
             id: 'pin-slot-sub',
-            label: 'Ấn định Ô hiển thị (Video Forcing)',
+            label: t('participants.ctx.pinSlotSub'),
             icon: <Pin size={13} />,
             disabled: slotChildren.length === 0 || busy,
             tooltip: !single
-                ? 'Chỉ ghim ô layout khi chọn 1 điểm cầu'
+                ? t('participants.ctx.pinSlotSingleTip')
                 : slotChildren.length === 0
-                  ? 'Bố cục Adaptive tự động sắp xếp ô'
+                  ? t('participants.ctx.pinSlotAdaptiveTip')
                   : undefined,
             children: slotChildren.length > 0 ? slotChildren : undefined,
         },
         {
             id: 'move-conf-sub',
-            label: `Điều chuyển sang phòng khác${countSuffix}`,
+            label: t('participants.ctx.moveConfSub', { suffix: countSuffix }),
             icon: <ArrowRightLeft size={13} />,
             disabled: !canControl || busy || transferChildren.length === 0,
             tooltip:
                 transferChildren.length === 0
-                    ? 'Chưa có phòng VMR khác trong danh sách để điều chuyển'
+                    ? t('participants.ctx.moveConfEmptyTip')
                     : undefined,
             children: transferChildren.length > 0 ? transferChildren : undefined,
         },
@@ -299,7 +302,7 @@ export function buildParticipantContextMenu({
             ? [
                   {
                       id: 'invite-more',
-                      label: 'Mời điểm cầu mới (New Participant)...',
+                      label: t('participants.ctx.inviteNew'),
                       icon: <UserPlus size={13} />,
                       hint: 'Ctrl+I',
                       disabled: !canControl,
@@ -309,7 +312,7 @@ export function buildParticipantContextMenu({
             : []),
         {
             id: 'copy-uri',
-            label: `Sao chép Địa chỉ / URI${countSuffix}`,
+            label: t('participants.ctx.copyUri', { suffix: countSuffix }),
             icon: <Copy size={13} />,
             onSelect: () => {
                 const text = selectedParticipants
@@ -320,17 +323,17 @@ export function buildParticipantContextMenu({
         },
         {
             id: 'send-dm',
-            label: 'Gửi tin nhắn riêng tới Điểm cầu',
+            label: t('participants.ctx.sendDm'),
             icon: <MessageSquareOff size={13} />,
             disabled: true,
-            tooltip: 'Pexip chỉ hỗ trợ gửi Tin nhắn / Banner tới toàn bộ phòng họp',
+            tooltip: t('participants.ctx.sendDmTip'),
         },
         {
             id: 'participant-props',
-            label: 'Thông số kỹ thuật (Participant Properties)...',
+            label: t('participants.ctx.properties'),
             icon: <Info size={13} />,
             disabled: !single,
-            tooltip: !single ? 'Chọn 1 điểm cầu để xem thông số kênh truyền chi tiết' : undefined,
+            tooltip: !single ? t('participants.ctx.propertiesTip') : undefined,
             onSelect: () => {
                 if (single) onOpenProperties(single);
             },
@@ -338,7 +341,7 @@ export function buildParticipantContextMenu({
         { kind: 'divider', id: 'div-disc-live' },
         {
             id: 'disconnect-live',
-            label: `Ngắt kết nối (Disconnect)${countSuffix}`,
+            label: t('participants.ctx.disconnect', { suffix: countSuffix }),
             icon: <PhoneOff size={13} />,
             danger: true,
             disabled: !canControl || busy,

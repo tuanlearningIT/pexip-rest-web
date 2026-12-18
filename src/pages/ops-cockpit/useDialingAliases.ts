@@ -20,6 +20,16 @@ export function useDialingAliases({
     optimisticCancelled,
 }: UseDialingAliasesParams) {
     const visibleParticipants = useMemo(() => {
+        if (cancellingAliases.length === 0) {
+            let hasConnecting = false;
+            for (let i = 0; i < participants.length; i++) {
+                if (participants[i].service_type === 'connecting') {
+                    hasConnecting = true;
+                    break;
+                }
+            }
+            if (!hasConnecting) return participants;
+        }
         return participants.filter((p) => {
             if (p.service_type === 'connecting') return false;
             if (
@@ -36,12 +46,19 @@ export function useDialingAliases({
 
     const connectedAliasesKey = useMemo(() => {
         const list: string[] = [];
+        const seen = new Set<string>();
         for (const p of visibleParticipants) {
-            if (p.uri) list.push(p.uri);
-            else if (p.display_name) list.push(p.display_name);
+            const raw = p.uri || p.display_name;
+            if (raw && !seen.has(raw)) {
+                seen.add(raw);
+                list.push(raw);
+            }
         }
         for (const op of opsParticipants) {
-            if (op.state === 'connected' && op.alias) list.push(op.alias);
+            if (op.state === 'connected' && op.alias && !seen.has(op.alias)) {
+                seen.add(op.alias);
+                list.push(op.alias);
+            }
         }
         return list.join('\u0001');
     }, [opsParticipants, visibleParticipants]);

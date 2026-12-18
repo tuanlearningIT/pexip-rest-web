@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState, type FC, type RefObject } from 'react';
 import { ArrowRightLeft, Loader2, RotateCw, Search, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { OpsParticipant, Role } from '@contracts/cluster';
 import type { ParticipantSelectionFlags } from '@/components/context-menu/contextMenuActions';
 import { Z_INDEX } from '@/styles/zIndex';
@@ -64,6 +65,7 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
     onSetRoleParticipants,
     onReconnectParticipants,
 }) => {
+    const { t } = useTranslation();
     const [transferOpen, setTransferOpen] = useState(false);
     const transferAnchorRef = useRef<HTMLDivElement | null>(null);
     const isTransferOpen = transferOpen && hasSelection;
@@ -96,38 +98,38 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
         disabled?: boolean;
         toneClass?: string;
     }> = [
-        { id: 'all', label: `Tất cả (${counts.all})` },
-        { id: 'connected', label: `Kết nối (${counts.connected})` },
+        { id: 'all', label: t('participants.filterAll', { count: counts.all }) },
+        { id: 'connected', label: t('participants.filterConnected', { count: counts.connected }) },
         ...(counts.onstage > 0 || filterChip === 'onstage'
-            ? [{ id: 'onstage' as const, label: `Trên sân khấu (${counts.onstage})` }]
+            ? [{ id: 'onstage' as const, label: t('participants.filterOnstage', { count: counts.onstage }) }]
             : []),
         ...(counts.speaking > 0 || filterChip === 'speaking'
-            ? [{ id: 'speaking' as const, label: `Đang nói (${counts.speaking})` }]
+            ? [{ id: 'speaking' as const, label: t('participants.filterSpeaking', { count: counts.speaking }) }]
             : []),
         ...(counts.unmuted > 0 || filterChip === 'unmuted'
-            ? [{ id: 'unmuted' as const, label: `Mở mic (${counts.unmuted})` }]
+            ? [{ id: 'unmuted' as const, label: t('participants.filterUnmuted', { count: counts.unmuted }) }]
             : []),
         ...(counts.poor > 0 || filterChip === 'poor'
             ? [
                   {
                       id: 'poor' as const,
-                      label: `Kém (${counts.poor})`,
+                      label: t('participants.filterPoor', { count: counts.poor }),
                       toneClass: 'text-[var(--badge-amber-text)]',
                   },
               ]
             : []),
-        { id: 'muted', label: `Tắt mic (${counts.muted})` },
-        { id: 'disconnected', label: `Ngắt (${counts.disconnected})` },
+        { id: 'muted', label: t('participants.filterMuted', { count: counts.muted }) },
+        { id: 'disconnected', label: t('participants.filterDisconnected', { count: counts.disconnected }) },
         {
             id: 'selected',
-            label: `Đã chọn (${counts.selected})`,
+            label: t('participants.filterSelected', { count: counts.selected }),
             disabled: counts.selected === 0 && filterChip !== 'selected',
         },
     ];
 
     return (
         <>
-            <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+            <div className="flex items-center gap-1.5 flex-wrap px-2 py-1.5 border-b border-[var(--border-subtle)] shrink-0">
                 {canControl && (
                     <BatchActionsBar
                         busy={busy}
@@ -152,15 +154,15 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
                             type="button"
                             disabled={busy || !hasSelection}
                             onClick={() => setTransferOpen((v) => !v)}
-                            className={`ops-btn ops-btn--xs w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0${
-                                isTransferOpen ? ' ops-btn--primary' : ''
+                            className={`ops-icon-btn w-[21px] h-[21px] p-0${
+                                isTransferOpen ? ' ops-icon-btn--active' : ''
                             }`}
                             title={
                                 hasSelection
-                                    ? `Điều chuyển ${validSelectedUuids.length} điểm cầu sang phòng khác`
-                                    : 'Chọn điểm cầu để điều chuyển sang phòng khác'
+                                    ? t('participants.transferTitleCount', { count: validSelectedUuids.length })
+                                    : t('participants.transferTitleNone')
                             }
-                            aria-label="Điều chuyển điểm cầu sang phòng khác"
+                            aria-label={t('participants.transferAria')}
                             aria-haspopup="dialog"
                             aria-expanded={isTransferOpen}
                         >
@@ -170,7 +172,7 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
                         {isTransferOpen && (
                             <div
                                 role="dialog"
-                                aria-label="Điều chuyển nhóm điểm cầu"
+                                aria-label={t('participants.transferDialogAria')}
                                 style={{ zIndex: Z_INDEX.popover }}
                                 className="ops-popover absolute left-0 top-full mt-1 p-2.5 w-[330px] max-w-[90vw]"
                             >
@@ -192,28 +194,28 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
                     </div>
                 )}
 
-                {disconnectedRows.length > 0 && onReconnectParticipants && (
+                {onReconnectParticipants && (
                     <button
                         type="button"
-                        disabled={busy}
+                        disabled={busy || disconnectedRows.length === 0}
                         onClick={() => onReconnectParticipants(disconnectedRows.map((d) => d.id))}
-                        className="ops-btn ops-btn--xs ops-btn--emerald-soft w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
-                        title="Gọi lại tất cả điểm cầu đã ngắt (F5)"
-                        aria-label="Gọi lại tất cả đã ngắt"
+                        className="ops-icon-btn w-[21px] h-[21px] p-0"
+                        title={t('participants.redialAllTitle')}
+                        aria-label={t('participants.redialAllAria')}
                     >
                         <RotateCw size={12} aria-hidden="true" />
                     </button>
                 )}
 
-                <div className="ops-search-box inline-flex items-center gap-[5px] px-[7px] h-[var(--ctrl-xs)] bg-[var(--surface-input)] border border-[var(--border-default)] flex-[1_1_155px] max-w-[240px]">
+                <div className="ops-search-box inline-flex items-center gap-[5px] px-[7px] h-6 bg-[var(--surface-input)] border border-[var(--border-default)] flex-[1_1_155px] max-w-[240px]">
                     <Search size={11} className="text-[var(--text-dim)] shrink-0" aria-hidden="true" />
                     <input
                         ref={searchInputRef}
                         className="ops-bare-input border-0 bg-transparent text-[var(--text-primary)] text-[11.5px] outline-none w-full"
                         value={searchText}
                         onChange={(e) => onSearchChange(e.target.value)}
-                        placeholder="Tìm tên, alias, node... (Ctrl+F)"
-                        aria-label="Tìm điểm cầu theo tên, alias hoặc node"
+                        placeholder={t('participants.searchPlaceholder')}
+                        aria-label={t('participants.searchAria')}
                     />
                     {searchText && (
                         <button
@@ -223,8 +225,8 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
                                 onSearchChange('');
                                 searchInputRef.current?.focus();
                             }}
-                            title="Xóa từ khóa tìm kiếm"
-                            aria-label="Xóa tìm kiếm điểm cầu"
+                            title={t('common.clearSearch')}
+                            aria-label={t('participants.searchClearAria')}
                         >
                             <X size={11} aria-hidden="true" />
                         </button>
@@ -261,11 +263,14 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
                             <Loader2 size={11} className="ops-spin text-[var(--text-accent)]" aria-hidden="true" />
                             <strong>{batchProgress.label}:</strong>
                             <span className="ops-tabular">
-                                {batchProgress.completed}/{batchProgress.total} điểm cầu
+                                {t('participants.batchProgressCount', {
+                                    completed: batchProgress.completed,
+                                    total: batchProgress.total,
+                                })}
                             </span>
                             {batchProgress.failed > 0 && (
                                 <span className="text-[var(--badge-red-text)]">
-                                    ({batchProgress.failed} lỗi)
+                                    {t('participants.batchProgressFailed', { failed: batchProgress.failed })}
                                 </span>
                             )}
                         </span>

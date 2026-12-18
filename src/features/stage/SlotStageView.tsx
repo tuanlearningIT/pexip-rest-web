@@ -10,6 +10,7 @@ import {
     type ReactNode,
 } from 'react';
 import { AudioLines, Loader2, Pin, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { DIAL_DRAG_MIME } from '@contracts/constants';
 import type { DialTarget } from '@contracts/cluster';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -87,6 +88,7 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
     onClearSpotlights,
     onDismissNotice,
 }) => {
+    const { t } = useTranslation();
     const [draggedUuid, setDraggedUuid] = useState<string | null>(null);
     const [hoverSlotIndex, setHoverSlotIndex] = useState<number | null>(null);
     const [confirmClearAll, setConfirmClearAll] = useState(false);
@@ -214,7 +216,7 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
     if (!snapshot) {
         return (
             <div className="px-3.5 py-5 text-center border border-dashed border-[var(--border-default)] bg-[var(--surface-sub)] text-[var(--text-muted)] text-[12.5px]">
-                Chưa có dữ liệu phòng. Hãy kết nối phòng để mở luồng SSE và dựng sơ đồ vị trí điểm cầu realtime.
+                {t('room.stage.emptySnapshot')}
             </div>
         );
     }
@@ -286,7 +288,7 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
                             title={
                                 occupant
                                     ? `#${rect.slot + 1}: ${occupant.name}`
-                                    : `Ô #${rect.slot + 1} trống — thả điểm cầu vào để ghim`
+                                    : t('room.stage.compactEmptySlotTitle', { slot: rect.slot + 1 })
                             }
                         >
                             <span
@@ -297,7 +299,7 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
                                     color: rect.slot < snapshot.main_slot_count ? 'var(--badge-sky-text)' : 'var(--text-muted)',
                                 }}
                             >
-                                #{rect.slot + 1}
+                                {t('room.stage.slotNumber', { slot: rect.slot + 1 })}
                             </span>
                             {isSpeaking && <AudioLines size={10} color="var(--badge-emerald-text)" />}
                             {isPinned && <Pin size={9} color="var(--accent-primary)" />}
@@ -310,7 +312,7 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
                                     textOverflow: 'ellipsis',
                                 }}
                             >
-                                {occupant ? occupant.name : 'Trống'}
+                                {occupant ? occupant.name : t('room.stage.emptyTile')}
                             </span>
                             {canUnpin && (
                                 <button
@@ -323,8 +325,8 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
                                         padding: 0,
                                         display: 'inline-flex',
                                     }}
-                                    title={`Bỏ ghim ô #${rect.slot + 1}`}
-                                    aria-label={`Bỏ ghim ô #${rect.slot + 1}`}
+                                    title={t('room.stage.unpinSlotTitle', { slot: rect.slot + 1 })}
+                                    aria-label={t('room.stage.unpinSlotTitle', { slot: rect.slot + 1 })}
                                     onMouseDown={(e) => e.stopPropagation()}
                                     onClick={(e) => {
                                         e.stopPropagation();
@@ -339,14 +341,14 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
                 })
             ) : (
                 <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                    Bố cục tự động ({snapshot.active_slots.length} trên sân khấu)
+                    {t('room.stage.compactAutoLayout', { count: snapshot.active_slots.length })}
                 </span>
             )}
         </div>
     ) : null;
 
     return (
-        <div className={`flex flex-col gap-[5px]${expanded ? ' flex-1 min-h-0' : ''}`}>
+        <div className={`flex flex-col${expanded ? ' flex-1 min-h-0' : ''}`}>
             <StageKpiBar
                 snapshot={snapshot}
                 isAdaptive={isAdaptive}
@@ -376,30 +378,32 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
                     >
                         <Loader2 size={22} color="var(--text-accent)" className="ops-spin" />
                         <div className="text-[13.5px] font-bold text-[var(--text-primary)]">
-                            Đang đồng bộ vị trí chính xác từ Pexip MCU...
+                            {t('room.stage.syncingMcuTitle')}
                         </div>
                         <div className="text-[11.5px] text-[var(--text-muted)] max-w-[460px]">
-                            Tự động lấy thứ tự slot thật từ MCU rồi ngắt WebRTC ngay (không chiếm slot).
+                            {t('room.stage.syncingMcuSubtitle')}
                         </div>
                     </div>
                 ) : (
                     <>
                         {!isAdaptive && geometry && (
-                            <SvgStageCanvas
-                                geometry={geometry}
-                                mainSlotCount={snapshot.main_slot_count}
-                                slotByIndex={slotByIndex}
-                                expanded={expanded}
-                                canDrag={canDrag}
-                                hoverSlotIndex={effectiveHoverSlot}
-                                draggedUuid={effectiveDraggedUuid}
-                                onDragStart={handleDragStart}
-                                onDragEnd={handleDragEnd}
-                                onDragOverSlot={handleDragOverSlot}
-                                onDragLeaveSlot={handleDragLeaveSlot}
-                                onDropOnSlot={handleDropOnSlot}
-                                onUnpinSlot={onUnpinSlot}
-                            />
+                            <div className={`p-[5px_6px_6px]${expanded ? ' flex-1 min-h-0 flex flex-col' : ''}`}>
+                                <SvgStageCanvas
+                                    geometry={geometry}
+                                    mainSlotCount={snapshot.main_slot_count}
+                                    slotByIndex={slotByIndex}
+                                    expanded={expanded}
+                                    canDrag={canDrag}
+                                    hoverSlotIndex={effectiveHoverSlot}
+                                    draggedUuid={effectiveDraggedUuid}
+                                    onDragStart={handleDragStart}
+                                    onDragEnd={handleDragEnd}
+                                    onDragOverSlot={handleDragOverSlot}
+                                    onDragLeaveSlot={handleDragLeaveSlot}
+                                    onDropOnSlot={handleDropOnSlot}
+                                    onUnpinSlot={onUnpinSlot}
+                                />
+                            </div>
                         )}
 
                         {overflowParticipants.length > 0 && (
@@ -416,13 +420,13 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
 
             {confirmClearAll && (
                 <ConfirmDialog
-                    title={pinnedOrSpotCount === 1 ? 'Bỏ ghim ô bố cục' : 'Bỏ ghim tất cả các ô'}
+                    title={pinnedOrSpotCount === 1 ? t('room.unpinOneTitle') : t('room.unpinAllTitle')}
                     message={
                         pinnedOrSpotCount === 1
-                            ? 'Bạn có chắc muốn bỏ ghim ô đang cố định để hệ thống tự động sắp xếp lại bố cục?'
-                            : `Bạn có chắc muốn bỏ ghim tất cả ${pinnedOrSpotCount} ô đang cố định & Spotlight để hệ thống tự động sắp xếp lại bố cục?`
+                            ? t('room.unpinOneMsg')
+                            : t('room.unpinAllMsg', { count: pinnedOrSpotCount })
                     }
-                    confirmLabel={pinnedOrSpotCount === 1 ? 'Bỏ ghim' : 'Bỏ ghim tất cả'}
+                    confirmLabel={pinnedOrSpotCount === 1 ? t('room.unpinOneBtn') : t('room.unpinAllBtn')}
                     danger
                     onCancel={handleCancelClearAll}
                     onConfirm={handleConfirmClearAll}

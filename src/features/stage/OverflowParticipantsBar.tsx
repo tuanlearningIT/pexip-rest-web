@@ -1,5 +1,6 @@
 import { memo, useMemo, useState, type DragEvent, type FC } from 'react';
 import { ChevronDown, ChevronRight, GripVertical, Search, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { OverflowParticipantItem } from '@/types/layout';
 import { formatRoleLabel } from '@/utils/formatters';
 
@@ -21,6 +22,7 @@ const OverflowParticipantsBarComponent: FC<OverflowParticipantsBarProps> = ({
     onDragStart,
     onDragEnd,
 }) => {
+    const { t } = useTranslation();
     const [expandedDrawer, setExpandedDrawer] = useState(false);
     const [search, setSearch] = useState('');
     const [visibleLimit, setVisibleLimit] = useState(CHIP_PAGE_SIZE);
@@ -62,40 +64,45 @@ const OverflowParticipantsBarComponent: FC<OverflowParticipantsBarProps> = ({
     const remainingCount = Math.max(0, filteredItems.length - displayedItems.length);
 
     return (
-        <div className="px-2 py-1 bg-[var(--surface-sub)] border border-[var(--border-subtle)] flex flex-col gap-1.5">
+        <div className="px-2 py-[5px] bg-[var(--surface-sub)] border-t border-[var(--border-subtle)] flex flex-col gap-1.5">
             {/* Thanh cuộn ngang 1 dòng gọn gàng giống Vinteo Off-stage strip */}
-            <div className="flex items-center gap-1.5 min-w-0">
+            <div className="flex items-center gap-[5px] min-w-0">
                 <button
                     type="button"
                     onClick={() => setExpandedDrawer((v) => !v)}
-                    className="inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[var(--text-secondary)] text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap"
+                    className="inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[var(--text-muted)] text-[10.5px] font-bold cursor-pointer shrink-0 whitespace-nowrap"
                     aria-expanded={expandedDrawer}
-                    title={expandedDrawer ? 'Thu gọn về thanh cuộn ngang' : 'Mở rộng & lọc toàn bộ điểm cầu ngoài khung hình'}
+                    title={
+                        expandedDrawer
+                            ? t('room.stage.offStageCollapseTitle')
+                            : t('room.stage.offStageExpandTitle')
+                    }
                 >
-                    {expandedDrawer ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                    <span>
-                        Ngoài khung hình (<span className="ops-tabular">{items.length}</span>):
-                    </span>
+                    {expandedDrawer ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+                    <span>{t('room.stage.offStageLabel', { count: items.length })}</span>
                 </button>
 
                 {spotlightQueuedCount > 0 && (
                     <span className="ops-badge ops-badge--orange ops-tabular shrink-0">
-                        Chờ Spotlight: {spotlightQueuedCount}
+                        {t('room.stage.queuedSpotlightCount', { count: spotlightQueuedCount })}
                     </span>
                 )}
 
                 {!expandedDrawer ? (
-                    <div className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto pb-0.5">
+                    <div className="flex-1 min-w-0 flex items-center gap-[5px] overflow-x-auto">
                         {displayedItems.map((p) => (
                             <div
                                 key={p.uuid}
                                 draggable={canDrag}
                                 onDragStart={(e) => onDragStart(e, p.uuid)}
                                 onDragEnd={onDragEnd}
-                                className={`inline-flex items-center gap-1 px-1.5 py-[2px] bg-[var(--surface-card)] border border-[var(--border-default)] text-[var(--text-primary)] text-[11px] shrink-0 whitespace-nowrap ${
+                                className={`ops-btn ops-btn--xs max-w-[160px] shrink-0 select-none ${
                                     canDrag ? 'cursor-grab' : 'cursor-default'
                                 } ${draggedUuid === p.uuid ? 'opacity-45' : 'opacity-100'}`}
-                                title={`${p.name} (${formatRoleLabel(p.role)}) — kéo thả lên sân khấu để ghim`}
+                                title={t('room.stage.offStageOverflowChipTitle', {
+                                    name: p.name,
+                                    role: formatRoleLabel(p.role),
+                                })}
                             >
                                 <span className="font-medium max-w-[130px] truncate">{p.name}</span>
                                 {p.spotlight_queue_position !== undefined && (
@@ -109,7 +116,7 @@ const OverflowParticipantsBarComponent: FC<OverflowParticipantsBarProps> = ({
                                 onClick={() => setExpandedDrawer(true)}
                                 className="ops-btn ops-btn--xs shrink-0 whitespace-nowrap"
                             >
-                                +{items.length - RIBBON_PREVIEW_COUNT} khác
+                                {t('room.stage.offStageMore', { count: items.length - RIBBON_PREVIEW_COUNT })}
                             </button>
                         )}
                     </div>
@@ -124,7 +131,7 @@ const OverflowParticipantsBarComponent: FC<OverflowParticipantsBarProps> = ({
                                     setSearch(e.target.value);
                                     setVisibleLimit(CHIP_PAGE_SIZE);
                                 }}
-                                placeholder="Lọc nhanh để kéo thả..."
+                                placeholder={t('room.stage.offStageFilterPlaceholder')}
                             />
                             {search && (
                                 <button
@@ -134,7 +141,7 @@ const OverflowParticipantsBarComponent: FC<OverflowParticipantsBarProps> = ({
                                         setSearch('');
                                         setVisibleLimit(CHIP_PAGE_SIZE);
                                     }}
-                                    aria-label="Xóa lọc ngoài khung hình"
+                                    aria-label={t('room.stage.offStageClearAria')}
                                 >
                                     <X size={11} />
                                 </button>
@@ -148,7 +155,7 @@ const OverflowParticipantsBarComponent: FC<OverflowParticipantsBarProps> = ({
                 <div className="flex flex-wrap items-center gap-[5px] max-h-[112px] overflow-y-auto pr-0.5">
                     {displayedItems.length === 0 ? (
                         <span className="text-[11px] text-[var(--text-muted)] py-0.5">
-                            Không tìm thấy điểm cầu khớp "{search}".
+                            {t('room.stage.offStageNoMatch', { query: search })}
                         </span>
                     ) : (
                         <>
@@ -169,7 +176,7 @@ const OverflowParticipantsBarComponent: FC<OverflowParticipantsBarProps> = ({
                                     {p.spotlight_queue_position !== undefined ? (
                                         <span
                                             className="ops-badge ops-badge--orange"
-                                            title="Đã bật Spotlight — đang ở hàng đợi chờ lên ô chính"
+                                            title={t('room.stage.offStageQueueTitle')}
                                         >
                                             Q#{p.spotlight_queue_position}
                                         </span>
@@ -177,15 +184,15 @@ const OverflowParticipantsBarComponent: FC<OverflowParticipantsBarProps> = ({
                                         p.is_spotlighted && (
                                             <span
                                                 className="ops-badge ops-badge--amber"
-                                                title="Đang bật cờ Spotlight trên Pexip"
+                                                title={t('room.stage.offStageSpotlightTitle')}
                                             >
-                                                Spotlight
+                                                {t('room.stage.spotlightTag')}
                                             </span>
                                         )
                                     )}
                                     {p.pinnedSlot !== undefined && (
                                         <span className="ops-badge ops-badge--indigo">
-                                            Pin #{p.pinnedSlot + 1}
+                                            {t('room.stage.offStagePinBadge', { slot: p.pinnedSlot + 1 })}
                                         </span>
                                     )}
                                     <span className="ops-badge">{formatRoleLabel(p.role)}</span>
@@ -197,7 +204,10 @@ const OverflowParticipantsBarComponent: FC<OverflowParticipantsBarProps> = ({
                                     onClick={() => setVisibleLimit((v) => v + CHIP_PAGE_SIZE)}
                                     className="ops-btn ops-btn--xs"
                                 >
-                                    +{Math.min(CHIP_PAGE_SIZE, remainingCount)} / còn {remainingCount} điểm cầu
+                                    {t('room.stage.offStageShowMore', {
+                                        step: Math.min(CHIP_PAGE_SIZE, remainingCount),
+                                        remaining: remainingCount,
+                                    })}
                                 </button>
                             )}
                         </>

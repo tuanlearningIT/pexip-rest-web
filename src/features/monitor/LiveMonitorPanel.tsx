@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState, type FC } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
     Maximize2,
     Monitor,
@@ -41,6 +42,7 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
     onStart,
     onStop,
 }) => {
+    const { t } = useTranslation();
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const [audioMuted, setAudioMuted] = useState(true);
     // Lưu presenterKey nếu người vận hành chủ động bấm xem lại Camera trong khi có trình chiếu
@@ -65,20 +67,20 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
     }, [activeStream, isActive]);
 
     const statusLabel = !connected
-        ? 'Chờ kết nối'
+        ? t('monitor.statusWaitingConnect')
         : status === 'live'
             ? showingPresentation && presenter
-                ? `Trình chiếu · ${presenter.name}`
+                ? t('monitor.statusPresenting', { name: presenter.name })
                 : presenter
-                    ? `Camera · ${presenter.name} đang chia sẻ`
-                    : 'LIVE'
+                    ? t('monitor.statusCameraWithPresenter', { name: presenter.name })
+                    : t('monitor.statusLive')
             : status === 'connecting'
-                ? 'Đang nối...'
+                ? t('monitor.connectingState')
                 : status === 'error'
-                    ? 'Lỗi WebRTC'
+                    ? t('monitor.statusWebRtcError')
                     : presenter
-                        ? `Đang chia sẻ · ${presenter.name}`
-                        : 'Sẵn sàng';
+                        ? t('monitor.statusSharing', { name: presenter.name })
+                        : t('monitor.readyState');
 
     const statusColorClass =
         connected && status === 'live'
@@ -92,7 +94,7 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                     : 'text-[var(--text-muted)]';
 
     const content = (
-        <div className={`flex flex-col gap-[5px] ${fillHeight ? 'h-full min-h-0' : ''}`}>
+        <div className={`flex flex-col gap-0 ${fillHeight ? 'h-full min-h-0' : ''}`}>
             <div
                 className={`overflow-hidden border-0 bg-[var(--surface-media)] ${
                     fillHeight ? 'flex-1 min-h-0 flex flex-col' : ''
@@ -113,122 +115,122 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                                     ? 'w-full flex-1 min-h-0 object-contain block bg-[var(--surface-video)] cursor-zoom-in'
                                     : 'w-full aspect-video h-auto max-h-[260px] object-contain block bg-[var(--surface-video)] cursor-zoom-in'
                             }
-                            title="Nháy đúp để phóng to toàn màn hình"
+                            title={t('monitor.videoDblClickTitle')}
                         />
                     ) : (
                         <div
-                            className={`w-full box-border flex flex-col items-center justify-center gap-1.5 px-3 py-2 text-center overflow-hidden ${
-                                fillHeight ? 'flex-1 min-h-0' : 'min-h-[148px] py-3.5'
+                            className={`w-full box-border flex flex-col items-center justify-center px-3 py-2.5 text-center overflow-hidden ${
+                                fillHeight ? 'flex-1 min-h-0' : 'min-h-[156px]'
                             }`}
                             style={{
                                 background:
                                     'radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--accent-primary) 10%, var(--surface-media)) 0%, var(--surface-media) 78%)',
                             }}
                         >
-                            <div className="w-7 h-7 flex items-center justify-center bg-[var(--badge-sky-bg)] border border-[var(--badge-sky-border)]">
-                                <MonitorPlay size={16} className="text-[var(--text-accent)]" />
-                            </div>
-                            <div className="text-[11.5px] font-medium text-[var(--text-on-media)] leading-[1.4]">
+                            <MonitorPlay size={20} className="text-[var(--text-accent)] shrink-0" />
+                            <div className="text-[11.5px] font-bold text-[var(--text-on-media)] leading-[1.35] mt-1">
                                 {connected
                                     ? presenter
-                                        ? `${presenter.name} đang chia sẻ màn hình.`
-                                        : 'Bấm Giám sát để xem hình ảnh trực tiếp.'
+                                        ? t('monitor.presenterSharingMsg', { name: presenter.name })
+                                        : t('monitor.standbyPrompt')
                                     : conferenceAlias.trim()
-                                        ? 'Chưa kết nối phiên điều hành.'
-                                        : 'Chọn phòng bên trái, kết nối rồi bấm Giám sát.'}
+                                        ? t('monitor.notConnectedPrompt')
+                                        : t('monitor.selectRoomPrompt')}
                             </div>
-                            <div className="text-[10.5px] text-[var(--text-on-media-muted)] leading-[1.35] opacity-80">
+                            <div className="text-[10.5px] text-[var(--text-on-media-muted)] leading-[1.35] mt-0.5">
                                 {connected && presenter
-                                    ? 'Bấm Giám sát để xem màn hình chia sẻ kèm âm thanh (1 luồng WebRTC duy nhất).'
+                                    ? t('monitor.presenterSharingDesc')
                                     : !connected && conferenceAlias.trim()
                                         ? isRoomActiveOnCluster
-                                            ? `Hội nghị ${conferenceAlias.trim()} đang họp — đang tự động kết nối...`
-                                            : `Hội nghị ${conferenceAlias.trim()} chưa bật`
-                                        : 'Gộp camera, trình chiếu và âm thanh trên 1 luồng WebRTC duy nhất.'}
+                                            ? t('monitor.roomActiveAutoConnect', { alias: conferenceAlias.trim() })
+                                            : t('monitor.roomInactive', { alias: conferenceAlias.trim() })
+                                        : t('monitor.singleStreamDesc')}
                             </div>
                         </div>
                     )}
 
-                    <div className="flex items-center gap-[5px] min-h-[30px] shrink-0 px-[7px] py-[3px] bg-[var(--surface-panel)] border-t border-[var(--border-subtle)] overflow-x-auto overflow-y-hidden">
+                    <div className="flex items-center justify-between gap-2 min-h-8 shrink-0 px-2 py-1 bg-[var(--surface-sub)] border-t border-[var(--border-subtle)] overflow-x-auto overflow-y-hidden">
                         <span
-                            className={`text-[10.5px] font-semibold flex-1 min-w-[52px] truncate ${statusColorClass}`}
+                            className={`text-[11px] font-semibold flex-1 min-w-[52px] truncate ${statusColorClass}`}
                             title={statusLabel}
                         >
                             {statusLabel}
                         </span>
 
-                        {isActive && hasPresentationTrack && (
+                        <div className="inline-flex items-center gap-[3px] shrink-0">
+                            {isActive && hasPresentationTrack && (
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setCameraOverrideKey(showingPresentation ? presenterKey : null)
+                                    }
+                                    className="ops-btn ops-btn--xs shrink-0"
+                                    title={
+                                        showingPresentation
+                                            ? t('monitor.switchToCameraTitle')
+                                            : t('monitor.switchToPresentationTitle')
+                                    }
+                                >
+                                    {showingPresentation ? (
+                                        <>
+                                            <Video size={10} />
+                                            <span>{t('monitor.cameraBtn')}</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Monitor size={10} />
+                                            <span>{t('monitor.presentationBtn')}</span>
+                                        </>
+                                    )}
+                                </button>
+                            )}
+
                             <button
                                 type="button"
+                                disabled={!isActive}
+                                onClick={() => setAudioMuted((m) => !m)}
+                                className="ops-btn ops-btn--xs w-[22px] h-[22px] p-0 shrink-0"
+                                title={audioMuted ? t('monitor.unmuteMonitorTitle') : t('monitor.muteMonitorTitle')}
+                                aria-label={audioMuted ? t('monitor.unmuteMonitorTitle') : t('monitor.muteMonitorTitle')}
+                            >
+                                {audioMuted ? <VolumeX size={11} /> : <Volume2 size={11} />}
+                            </button>
+                            <button
+                                type="button"
+                                disabled={!isActive}
                                 onClick={() =>
-                                    setCameraOverrideKey(showingPresentation ? presenterKey : null)
+                                    void videoRef.current?.requestFullscreen?.()?.catch(() => undefined)
                                 }
-                                className="ops-btn ops-btn--xs shrink-0"
+                                className="ops-btn ops-btn--xs w-[22px] h-[22px] p-0 shrink-0"
+                                title={t('monitor.fullscreenTitle')}
+                                aria-label={t('monitor.fullscreenTitle')}
+                            >
+                                <Maximize2 size={10} />
+                            </button>
+
+                            <button
+                                type="button"
+                                disabled={!connected || isActive}
+                                onClick={onStart}
+                                className="ops-btn ops-btn--xs ops-btn--primary shrink-0"
                                 title={
-                                    showingPresentation
-                                        ? 'Chuyển sang xem bố cục Camera'
-                                        : 'Chuyển sang xem màn hình đang chia sẻ'
+                                    connected
+                                        ? t('monitor.startMonitorTitle')
+                                        : t('monitor.connectBeforeMonitorTitle')
                                 }
                             >
-                                {showingPresentation ? (
-                                    <>
-                                        <Video size={10} />
-                                        <span>Camera</span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <Monitor size={10} />
-                                        <span>Trình chiếu</span>
-                                    </>
-                                )}
+                                <Play size={10} /> {t('monitor.startBtn')}
                             </button>
-                        )}
-
-                        <button
-                            type="button"
-                            disabled={!isActive}
-                            onClick={() => setAudioMuted((m) => !m)}
-                            className="ops-icon-btn w-[22px] h-[22px] shrink-0"
-                            title={audioMuted ? 'Bật tiếng giám sát' : 'Tắt tiếng giám sát'}
-                            aria-label={audioMuted ? 'Bật tiếng giám sát' : 'Tắt tiếng giám sát'}
-                        >
-                            {audioMuted ? <VolumeX size={11} /> : <Volume2 size={11} />}
-                        </button>
-                        <button
-                            type="button"
-                            disabled={!isActive}
-                            onClick={() =>
-                                void videoRef.current?.requestFullscreen?.()?.catch(() => undefined)
-                            }
-                            className="ops-icon-btn w-[22px] h-[22px] shrink-0"
-                            title="Phóng to toàn màn hình"
-                            aria-label="Phóng to toàn màn hình"
-                        >
-                            <Maximize2 size={10} />
-                        </button>
-
-                        <button
-                            type="button"
-                            disabled={!connected || isActive}
-                            onClick={onStart}
-                            className="ops-btn ops-btn--xs ops-btn--primary shrink-0"
-                            title={
-                                connected
-                                    ? 'Bắt đầu giám sát trực tiếp (Camera + Trình chiếu + Âm thanh)'
-                                    : 'Hãy kết nối vào phòng họp trước khi bật giám sát'
-                            }
-                        >
-                            <Play size={10} /> Giám sát
-                        </button>
-                        <button
-                            type="button"
-                            disabled={!isActive}
-                            onClick={onStop}
-                            className={`ops-btn ops-btn--xs shrink-0 ${isActive ? 'ops-btn--danger' : ''}`}
-                            title="Dừng giám sát"
-                        >
-                            <Square size={9} /> Dừng
-                        </button>
+                            <button
+                                type="button"
+                                disabled={!isActive}
+                                onClick={onStop}
+                                className="ops-btn ops-btn--xs ops-btn--danger shrink-0"
+                                title={t('monitor.stopMonitorTitle')}
+                            >
+                                <Square size={9} /> {t('monitor.stopBtn')}
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>

@@ -1,6 +1,7 @@
 import { memo, type FC, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Clock, Tv, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { RoomSlotsSnapshot } from '@/types/layout';
 import type { StageNotice } from '@/types/pexip';
@@ -41,6 +42,7 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
     onClearSpotlights: _onClearSpotlights,
     onDismissNotice,
 }) => {
+    const { t } = useTranslation();
     const showTopRow = isAdaptive || compact;
 
     if (!showTopRow && !(!compact && isAdaptive) && !dragNotice) {
@@ -54,7 +56,7 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
                     <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
                         {isAdaptive && (
                             <span className="ops-tabular text-xs text-[var(--text-secondary)]">
-                                AI Adaptive · <b>{snapshot.active_slots.length}</b> điểm cầu
+                                {t('room.stage.adaptiveCount', { count: snapshot.active_slots.length })}
                             </span>
                         )}
                         {compact ? compactStripSlot : null}
@@ -66,10 +68,10 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
             <div className="flex items-center justify-between flex-wrap gap-2 px-3 py-2 bg-[var(--surface-sub)] border border-[var(--border-default)]">
                 <div className="flex flex-col gap-0.5 flex-[1_1_300px]">
                     <strong className="text-xs text-[var(--text-primary)]">
-                        Chế độ AI Adaptive Composition ({snapshot.layout})
+                        {t('room.stage.adaptiveBannerTitle', { layout: snapshot.layout })}
                     </strong>
                     <span className="text-[11.5px] text-[var(--text-secondary)]">
-                        Pexip tự chia khung hình riêng cho từng điểm cầu. Chọn layout cố định nếu cần kéo thả Pin &amp; Spotlight đồng nhất.
+                        {t('room.stage.adaptiveBannerDesc')}
                     </span>
                 </div>
                 <div className="flex items-center gap-1.5 flex-wrap">
@@ -79,7 +81,7 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
                             onClick={onStartLiveMonitor}
                             className="ops-btn ops-btn--xs ops-btn--primary"
                         >
-                            <Tv size={11} /> Bật Giám sát
+                            <Tv size={11} /> {t('room.stage.startMonitorBtn')}
                         </button>
                     )}
                     {canControl &&
@@ -91,7 +93,7 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
                                 onClick={() => onSwitchLayout(fixedLayout)}
                                 className="ops-btn ops-btn--xs ops-btn--sky-soft"
                             >
-                                Đổi {fixedLayout}
+                                {t('room.stage.switchLayoutBtn', { layout: fixedLayout })}
                             </button>
                         ))}
                 </div>
@@ -102,8 +104,14 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
             <div className="flex items-center gap-2 px-2.5 py-1.5 bg-[var(--badge-orange-bg)] border border-[var(--badge-orange-border)] text-[var(--badge-orange-text)] text-[11.5px]">
                 <Clock size={12} color="var(--badge-orange-text)" className="shrink-0" />
                 <span>
-                    <b>Hàng đợi Spotlight ({snapshot.queued_spotlight_uuids.length}):</b> Cả{' '}
-                    <b>{snapshot.main_slot_count}</b> ô chính đã đầy — điểm cầu chờ sẽ tự lên ô chính khi tắt bớt 1 Spotlight.
+                    <b>
+                        {t('room.stage.spotlightQueuePrefix', {
+                            count: snapshot.queued_spotlight_uuids.length,
+                        })}
+                    </b>{' '}
+                    {t('room.stage.spotlightQueueBody', {
+                        mainCount: snapshot.main_slot_count,
+                    })}
                 </span>
             </div>
         )}
@@ -128,8 +136,8 @@ const StageKpiBarComponent: FC<StageKpiBarProps> = ({
                         <button
                             type="button"
                             onClick={onDismissNotice}
-                            aria-label="Đóng thông báo"
-                            title="Đóng thông báo"
+                            aria-label={t('common.closeNotification')}
+                            title={t('common.closeNotification')}
                             className="border-0 bg-transparent text-inherit opacity-75 p-0.5 inline-flex items-center justify-center cursor-pointer shrink-0"
                         >
                             <X size={13} />

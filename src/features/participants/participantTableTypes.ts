@@ -49,6 +49,6 @@ export interface ParticipantQuickStats {
 export const EMPTY_OPS_PARTICIPANTS: OpsParticipant[] = [];
 export const EMPTY_OPTIMISTIC_DIALING: readonly DialTarget[] = [];
 export const EMPTY_UUIDS: string[] = [];
-export const VIRTUAL_THRESHOLD = 50;
+export const VIRTUAL_THRESHOLD = 40;
 export const VIRTUAL_ROW_HEIGHT = 31;
-export const VIRTUAL_OVERSCAN = 10;
+export const VIRTUAL_OVERSCAN = 5;

@@ -65,28 +65,32 @@ export function calculateRoomSlots({
     lastLayoutTriggeredBy,
 }: CalculateRoomSlotsParams): RoomSlotsSnapshot {
     const maxSlots = geometry.maxSlots || 8;
-    const allParticipants = Array.from(participants);
     const adaptive = isAdaptiveLayout(currentView);
     const mainSlotCount = Math.min(maxSlots, getMainSlotCount(currentView, geometry));
 
-    const eligible = allParticipants.filter((p) =>
-        isEligibleParticipant(p, selfUuid, botDisplayName)
-    );
-
+    const eligible: PexipParticipant[] = [];
     const eligibleByUuid = new Map<string, PexipParticipant>();
     const eligibleByLowerUuid = new Map<string, PexipParticipant>();
-    for (const p of eligible) {
+    const spotlitParticipants: PexipParticipant[] = [];
+
+    for (const p of participants) {
+        if (!isEligibleParticipant(p, selfUuid, botDisplayName)) continue;
+        eligible.push(p);
         eligibleByUuid.set(p.uuid, p);
         eligibleByLowerUuid.set(p.uuid.toLowerCase(), p);
+        if (getSpotlightTimestamp(p) > 0) {
+            spotlitParticipants.push(p);
+        }
     }
 
     // Chuẩn hóa mảng `stage` thật từ SSE theo đúng `stage_index` tăng dần (0 -> N-1 -> N...)
-    const sortedStage = [...stageList]
+    const sortedStage = stageList
         .filter((item) => eligibleByLowerUuid.has(item.participant_uuid.trim().toLowerCase()))
         .sort((a, b) => (a.stage_index ?? Number.MAX_SAFE_INTEGER) - (b.stage_index ?? Number.MAX_SAFE_INTEGER));
 
     const stageMap = new Map<string, { item: PexipStageItem; rank: number }>();
-    sortedStage.forEach((item, idx) => {
+    for (let idx = 0; idx < sortedStage.length; idx++) {
+        const item = sortedStage[idx];
         const matched = eligibleByLowerUuid.get(item.participant_uuid.trim().toLowerCase());
         if (matched && !stageMap.has(matched.uuid)) {
             stageMap.set(matched.uuid, {
@@ -94,43 +98,53 @@ export function calculateRoomSlots({
                 rank: item.stage_index ?? idx,
             });
         }
-    });
+    }
 
     const demotedRankMap = new Map<string, number>();
-    videoDemotedUuids.forEach((uuid, idx) => {
-        demotedRankMap.set(uuid, idx);
-    });
+    for (let idx = 0; idx < videoDemotedUuids.length; idx++) {
+        demotedRankMap.set(videoDemotedUuids[idx], idx);
+    }
 
     const restoredRankMap = new Map<string, number>();
-    restoredOrderUuids.forEach((rawUuid, idx) => {
-        const lower = rawUuid.trim().toLowerCase();
-        if (!lower) return;
+    for (let idx = 0; idx < restoredOrderUuids.length; idx++) {
+        const lower = restoredOrderUuids[idx].trim().toLowerCase();
+        if (!lower) continue;
         const matched = eligibleByLowerUuid.get(lower);
         if (matched && !restoredRankMap.has(matched.uuid)) {
             restoredRankMap.set(matched.uuid, idx);
         }
-    });
+    }
+
+    const hasStageRanks = stageMap.size > 0;
+    const hasDemotedRanks = demotedRankMap.size > 0;
+    const hasRestoredRanks = restoredRankMap.size > 0;
 
     // Thứ tự nền từ MCU: `stage` live -> `demoted` -> vị trí MCU đã lưu của phòng (`restoredOrderUuids`) -> `last_spoken_time` (>= 0) -> `start_time` mới nhất
     const sortByMcuStageOrder = (a: PexipParticipant, b: PexipParticipant): number => {
-        const rankA = stageMap.get(a.uuid)?.rank ?? Number.MAX_SAFE_INTEGER;
-        const rankB = stageMap.get(b.uuid)?.rank ?? Number.MAX_SAFE_INTEGER;
-        if (rankA !== rankB) return rankA - rankB;
-
-        const aDemoted = demotedRankMap.get(a.uuid);
-        const bDemoted = demotedRankMap.get(b.uuid);
-        if (aDemoted !== undefined || bDemoted !== undefined) {
-            if (aDemoted === undefined) return -1;
-            if (bDemoted === undefined) return 1;
-            if (aDemoted !== bDemoted) return aDemoted - bDemoted;
+        if (hasStageRanks) {
+            const rankA = stageMap.get(a.uuid)?.rank ?? Number.MAX_SAFE_INTEGER;
+            const rankB = stageMap.get(b.uuid)?.rank ?? Number.MAX_SAFE_INTEGER;
+            if (rankA !== rankB) return rankA - rankB;
         }
 
-        const restoredA = restoredRankMap.get(a.uuid);
-        const restoredB = restoredRankMap.get(b.uuid);
-        if (restoredA !== undefined || restoredB !== undefined) {
-            if (restoredA === undefined) return 1;
-            if (restoredB === undefined) return -1;
-            if (restoredA !== restoredB) return restoredA - restoredB;
+        if (hasDemotedRanks) {
+            const aDemoted = demotedRankMap.get(a.uuid);
+            const bDemoted = demotedRankMap.get(b.uuid);
+            if (aDemoted !== undefined || bDemoted !== undefined) {
+                if (aDemoted === undefined) return -1;
+                if (bDemoted === undefined) return 1;
+                if (aDemoted !== bDemoted) return aDemoted - bDemoted;
+            }
+        }
+
+        if (hasRestoredRanks) {
+            const restoredA = restoredRankMap.get(a.uuid);
+            const restoredB = restoredRankMap.get(b.uuid);
+            if (restoredA !== undefined || restoredB !== undefined) {
+                if (restoredA === undefined) return 1;
+                if (restoredB === undefined) return -1;
+                if (restoredA !== restoredB) return restoredA - restoredB;
+            }
         }
 
         const spokenA =
@@ -224,23 +238,13 @@ export function calculateRoomSlots({
         }
     } else {
         // Realtime 0ms cho mọi layout có 1..N ô chính khi chạy API-only (chưa bật Live Monitor WebRTC):
-        // - Khởi tạo vị trí gốc từ SSE `stage` (và `last_spoken_time` / `start_time`).
-        // - Khi có Spotlight (theo thứ tự thời điểm bật cũ -> mới):
-        //   1. Nếu người đó ĐANG nằm ở 1 ô chính chưa khóa (0 .. N-1) -> giữ nguyên ô chính đó và khóa lại.
-        //   2. Nếu người đó đang ở ô phụ (>= N):
-        //      - Còn ô chính chưa khóa -> chọn ô chính "sạch" (không sticky) có chỉ số NHỎ NHẤT (Slot 1 -> Slot 2 -> ... -> Slot N);
-        //        nếu mọi ô chính chưa khóa đều đang sticky thì chọn ô sticky cũ nhất.
-        //        Giữ yên các ô chính khác và đẩy người bị thay xuống đầu vùng ô phụ (index N).
-        //      - Cả N ô chính đã kín Spotlight -> KHÔNG đẩy người cũ ra theo FIFO;
-        //        đưa người thứ N+1 lên đầu vùng ô phụ (N, N+1...) với trạng thái "Đang chờ Spotlight (Queued)".
-        const baseOrder = [...eligible].sort(sortByMcuStageOrder);
-        const currentSlots: PexipParticipant[] = [...baseOrder];
+        const currentSlots = [...eligible].sort(sortByMcuStageOrder);
 
-        if (!adaptive) {
+        if (!adaptive && spotlitParticipants.length > 0) {
             const lockedSlotIndices = new Set<number>();
-            const spotlitInOrder = eligible
-                .filter((p) => getSpotlightTimestamp(p) > 0)
-                .sort((a, b) => getSpotlightTimestamp(a) - getSpotlightTimestamp(b));
+            const spotlitInOrder = [...spotlitParticipants].sort(
+                (a, b) => getSpotlightTimestamp(a) - getSpotlightTimestamp(b)
+            );
 
             for (const sp of spotlitInOrder) {
                 const curIdx = currentSlots.findIndex((p) => p.uuid === sp.uuid);
@@ -259,8 +263,6 @@ export function calculateRoomSlots({
                 }
 
                 if (unlockedMainIndices.length > 0) {
-                    // Ưu tiên ô chính "sạch" (stickySeq === 0) có chỉ số nhỏ nhất (Slot 1 -> Slot 2 -> ... -> Slot N);
-                    // nếu tất cả đều sticky thì chọn ô có stickySeq nhỏ nhất (sticky cũ nhất), tie-break theo chỉ số nhỏ nhất.
                     let targetIdx = unlockedMainIndices[0];
                     let bestSticky = stickyRecencyMap[currentSlots[targetIdx].uuid] ?? 0;
 
@@ -280,8 +282,6 @@ export function calculateRoomSlots({
                     currentSlots.splice(insertThumbIdx, 0, displaced);
                     lockedSlotIndices.add(targetIdx);
                 } else {
-                    // Cả N ô chính đều đã kín Spotlight -> giữ nguyên N ô chính (không FIFO),
-                    // xếp người thứ N+1 vào hàng đợi ở ô phụ đầu tiên chưa khóa (N, N+1...)
                     let targetIdx = mainSlotCount;
                     while (lockedSlotIndices.has(targetIdx)) {
                         targetIdx += 1;
@@ -309,8 +309,6 @@ export function calculateRoomSlots({
     }
 
     // Bước 2: Tách bạch vị trí ô với trạng thái Spotlight & tính hàng đợi Spotlight (Queued Spotlight)
-    // Chỉ coi điểm cầu ở ô phụ/ngoài khung có `spotlight > 0` là "Hàng đợi Spotlight (Queued)"
-    // KHI VÀ CHỈ KHI cả N ô chính (0 .. mainSlotCount - 1) đều thực sự đang có Spotlight chiếm chỗ.
     const mainSlotUuidSet = new Set<string>();
     let mainSpotlitCount = 0;
     for (let idx = 0; idx < mainSlotCount; idx++) {
@@ -326,17 +324,18 @@ export function calculateRoomSlots({
     const allMainSlotsSpotlit =
         !adaptive && mainSlotCount > 0 && mainSpotlitCount >= mainSlotCount;
 
-    const queuedSpotlitParticipants = allMainSlotsSpotlit
-        ? eligible
-            .filter((p) => getSpotlightTimestamp(p) > 0 && !mainSlotUuidSet.has(p.uuid))
-            .sort((a, b) => getSpotlightTimestamp(a) - getSpotlightTimestamp(b))
-        : [];
+    const queuedSpotlitParticipants =
+        allMainSlotsSpotlit && spotlitParticipants.length > 0
+            ? spotlitParticipants
+                  .filter((p) => !mainSlotUuidSet.has(p.uuid))
+                  .sort((a, b) => getSpotlightTimestamp(a) - getSpotlightTimestamp(b))
+            : [];
 
     const queuedSpotlightUuids = queuedSpotlitParticipants.map((p) => p.uuid);
     const queuedSpotlightPosByUuid = new Map<string, number>();
-    queuedSpotlitParticipants.forEach((p, idx) => {
-        queuedSpotlightPosByUuid.set(p.uuid, idx + 1);
-    });
+    for (let idx = 0; idx < queuedSpotlitParticipants.length; idx++) {
+        queuedSpotlightPosByUuid.set(queuedSpotlitParticipants[idx].uuid, idx + 1);
+    }
 
     // Bước 3: Dựng danh sách `active_slots`, `main_slots`, `pip_slots`
     const active_slots: ActiveSlotItem[] = [];

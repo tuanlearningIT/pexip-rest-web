@@ -173,28 +173,30 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
             }}
         >
             <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                {branding.logoUrl ? (
-                    <img
-                        src={branding.logoUrl}
-                        alt={branding.appName}
-                        className="w-[22px] h-[22px] object-contain bg-white/92 p-0.5 shrink-0"
-                    />
-                ) : (
-                    <div className="w-[22px] h-[22px] bg-[var(--rmx-brandbar-emblem-bg)] border border-[var(--rmx-brandbar-emblem-border)] flex items-center justify-center shrink-0">
-                        <Radio size={11} className="text-[var(--rmx-brandbar-emblem-fg)]" />
-                    </div>
-                )}
+                <div className="flex items-center gap-[7px] shrink-0 min-w-0">
+                    {branding.logoUrl ? (
+                        <img
+                            src={branding.logoUrl}
+                            alt={branding.appName}
+                            className="w-6 h-6 object-contain bg-white/92 p-0.5 shrink-0"
+                        />
+                    ) : (
+                        <div className="w-6 h-6 bg-[var(--rmx-brandbar-emblem-bg)] border border-[var(--rmx-brandbar-emblem-border)] inline-flex items-center justify-center shrink-0">
+                            <Radio size={13} className="text-[var(--rmx-brandbar-emblem-fg)]" />
+                        </div>
+                    )}
 
-                <strong
-                    className="ops-hide-mobile text-[12px] font-extrabold tracking-[-0.01em] text-[var(--rmx-brandbar-fg)] whitespace-nowrap overflow-hidden text-ellipsis max-w-[210px]"
-                    title={
-                        branding.subtitle
-                            ? `${branding.appName} — ${branding.subtitle}`
-                            : branding.appName
-                    }
-                >
-                    {branding.appName || t('app.defaultName')}
-                </strong>
+                    <strong
+                        className="ops-hide-mobile text-[12.5px] font-extrabold tracking-[-0.01em] text-[var(--rmx-brandbar-fg)] whitespace-nowrap overflow-hidden text-ellipsis max-w-[210px]"
+                        title={
+                            branding.subtitle
+                                ? `${branding.appName} — ${branding.subtitle}`
+                                : branding.appName
+                        }
+                    >
+                        {branding.appName || t('app.defaultName')}
+                    </strong>
+                </div>
 
                 <span className={BRAND_DIVIDER_CLASS} />
 

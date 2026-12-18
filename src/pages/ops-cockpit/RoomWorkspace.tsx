@@ -11,6 +11,7 @@ import {
     type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { SmartLayoutPicker } from '@/components/SmartLayoutPicker';
 import {
     useConferenceByAlias,
@@ -27,6 +28,7 @@ import { RoomCommandStrip } from '@/features/workspace/quick-bar/RoomCommandStri
 import { usePexipRestSession } from '@/hooks/session/usePexipRestSession';
 import { usePexipLiveMonitor } from '@/hooks/usePexipLiveMonitor';
 import { useOpsStore, type StageViewMode } from '@/stores';
+import type { PexipParticipant } from '@/types/layout';
 import type {
     ClusterRoomOverview,
     RoomTabSummary,
@@ -48,6 +50,9 @@ import { useStandbyStagePreview } from './useStandbyStagePreview';
 const LazyInviteDialog = lazy(() =>
     import('@/features/operations/InviteDialog').then((m) => ({ default: m.InviteDialog }))
 );
+
+const EMPTY_RAISED_HANDS: PexipParticipant[] = [];
+const EMPTY_SPOTLIGHT_QUEUE: string[] = [];
 
 const NOOP_SYNC_ENDPOINT = () => undefined;
 const NOOP_SET_LAST_RESPONSE = () => undefined;
@@ -91,6 +96,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
     onResizeRightStart,
     onResetRightWidth,
 }) => {
+    const { t } = useTranslation();
     const { backendOnline, recorderEnabled } = useOpsAuth();
     const [nodeAddress, setNodeAddress] = useState(initialNodeAddress);
     const [conferenceAlias, setConferenceAlias] = useState(initialConferenceAlias);
@@ -151,22 +157,36 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
     });
 
     const activeLayoutName = snapshot?.layout ?? '';
-    const raisedHands = useMemo(
-        () =>
-            participants
-                .filter((p) => (p.buzz_time ?? 0) > 0)
-                .sort((a, b) => (a.buzz_time ?? 0) - (b.buzz_time ?? 0)),
-        [participants]
-    );
+    const { raisedHands, spotlightQueue } = useMemo(() => {
+        let hands: PexipParticipant[] | null = null;
+        let spotlit: PexipParticipant[] | null = null;
+        for (let i = 0; i < participants.length; i++) {
+            const p = participants[i];
+            if ((p.buzz_time ?? 0) > 0) {
+                if (!hands) hands = [p];
+                else hands.push(p);
+            }
+            if ((p.spotlight ?? 0) > 0) {
+                if (!spotlit) spotlit = [p];
+                else spotlit.push(p);
+            }
+        }
+        if (hands && hands.length > 1) {
+            hands.sort((a, b) => (a.buzz_time ?? 0) - (b.buzz_time ?? 0));
+        }
+        let queue = EMPTY_SPOTLIGHT_QUEUE;
+        if (spotlit) {
+            if (spotlit.length > 1) {
+                spotlit.sort((a, b) => (a.spotlight ?? 0) - (b.spotlight ?? 0));
+            }
+            queue = spotlit.map((p) => p.uuid);
+        }
+        return {
+            raisedHands: hands ?? EMPTY_RAISED_HANDS,
+            spotlightQueue: queue,
+        };
+    }, [participants]);
     const raisedHandsCount = raisedHands.length;
-    const spotlightQueue = useMemo(
-        () =>
-            participants
-                .filter((p) => (p.spotlight ?? 0) > 0)
-                .sort((a, b) => (a.spotlight ?? 0) - (b.spotlight ?? 0))
-                .map((p) => p.uuid),
-        [participants]
-    );
     const isConnected = Boolean(token);
     const isStandby = !isConnected && Boolean(conferenceAlias.trim());
     const backendConf = useConferenceByAlias(conferenceAlias, backendOnline && isActive);
@@ -451,7 +471,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                         >
                             <div className="flex items-center gap-2.5 px-4 py-2.5 bg-[var(--surface-panel)] border border-[var(--border-strong)] shadow-[var(--shadow-popover)] text-[var(--text-primary)] text-[12.5px] font-semibold">
                                 <Loader2 size={15} className="ops-spin text-[var(--status-danger)]" aria-hidden="true" />
-                                <span>Đang kết thúc phòng họp {roomLabel || conferenceAlias}...</span>
+                                <span>{t('room.endingRoom', { room: roomLabel || conferenceAlias })}</span>
                             </div>
                         </div>
                     )}
@@ -581,17 +601,17 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                 className="cockpit-resizer"
                 role="separator"
                 aria-orientation="vertical"
-                aria-label="Kéo để thay đổi độ rộng cột bên phải"
-                title="Kéo để đổi độ rộng cột phải (Nháy đúp để khôi phục mặc định)"
+                aria-label={t('app.resizeRightAria')}
+                title={t('app.resizeWidthTitle')}
                 onPointerDown={onResizeRightStart}
                 onDoubleClick={onResetRightWidth}
             />
             <RightStudioRail
+                tabId={tabId}
                 backendOnline={backendOnline}
                 recorderEnabled={recorderEnabled}
                 isConnected={isConnected}
                 canControl={canControlSlots}
-                participants={participants}
                 liveMonitorStatus={liveMonitor.status}
                 liveMonitorError={liveMonitor.error}
                 remoteStream={liveMonitor.remoteStream}

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useRef, type FC, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
     BookUser,
     CalendarClock,
@@ -53,81 +54,22 @@ const LazySystemConfigView = lazy(() =>
 );
 
 interface NavModuleDef {
-    key: AdminModuleKey;
-    label: string;
-    title: string;
+    key: Exclude<AdminModuleKey, 'settings'>;
     icon: ReactNode;
     perm?: 'recordings.view' | 'audit.view' | 'admin';
 }
 
 const NAV_MODULES: ReadonlyArray<NavModuleDef> = [
-    {
-        key: 'recordings',
-        label: 'Bản ghi hình',
-        title: 'Thư viện Bản ghi hình Dual-Stream & Phát lại đồng bộ',
-        icon: <Film size={14} />,
-        perm: 'recordings.view',
-    },
-    {
-        key: 'schedule',
-        label: 'Lịch họp tự động',
-        title: 'Đăng ký Lịch họp & Tự động Mở phòng (Scheduler)',
-        icon: <CalendarClock size={14} />,
-    },
-    {
-        key: 'addressbook',
-        label: 'Danh bạ dùng chung',
-        title: 'Quản trị Danh bạ Điểm cầu Dùng chung',
-        icon: <BookUser size={14} />,
-    },
-    {
-        key: 'templates',
-        label: 'Mẫu cuộc họp',
-        title: 'Quản trị Mẫu cuộc họp Dùng chung',
-        icon: <FileText size={14} />,
-    },
-    {
-        key: 'vmr',
-        label: 'Phòng họp (VMR)',
-        title: 'Quản trị Phòng họp VMR (Pexip Configuration)',
-        icon: <Server size={14} />,
-        perm: 'admin',
-    },
-    {
-        key: 'audit',
-        label: 'Nhật ký kiểm toán',
-        title: 'Nhật ký Kiểm toán Hoạt động (Audit Log)',
-        icon: <FileClock size={14} />,
-        perm: 'audit.view',
-    },
-    {
-        key: 'cdr',
-        label: 'Lịch sử CDR',
-        title: 'Lịch sử Cuộc họp & Báo cáo CDR',
-        icon: <History size={14} />,
-        perm: 'audit.view',
-    },
-    {
-        key: 'users',
-        label: 'Người dùng & RBAC',
-        title: 'Quản lý Người dùng & Phân quyền (RBAC)',
-        icon: <Shield size={14} />,
-        perm: 'admin',
-    },
-    {
-        key: 'branding',
-        label: 'Nhận diện thương hiệu',
-        title: 'Nhận diện Thương hiệu Khách hàng (Branding)',
-        icon: <Palette size={14} />,
-        perm: 'admin',
-    },
-    {
-        key: 'system',
-        label: 'Cấu hình hệ thống',
-        title: 'Cấu hình Môi trường & Chẩn đoán Hạ tầng (.env)',
-        icon: <SlidersHorizontal size={14} />,
-        perm: 'admin',
-    },
+    { key: 'recordings', icon: <Film size={14} />, perm: 'recordings.view' },
+    { key: 'schedule', icon: <CalendarClock size={14} /> },
+    { key: 'addressbook', icon: <BookUser size={14} /> },
+    { key: 'templates', icon: <FileText size={14} /> },
+    { key: 'vmr', icon: <Server size={14} />, perm: 'admin' },
+    { key: 'audit', icon: <FileClock size={14} />, perm: 'audit.view' },
+    { key: 'cdr', icon: <History size={14} />, perm: 'audit.view' },
+    { key: 'users', icon: <Shield size={14} />, perm: 'admin' },
+    { key: 'branding', icon: <Palette size={14} />, perm: 'admin' },
+    { key: 'system', icon: <SlidersHorizontal size={14} />, perm: 'admin' },
 ];
 
 interface AdminModalShellProps {
@@ -145,6 +87,7 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
     onOpenOpsConsole,
     onClose,
 }) => {
+    const { t } = useTranslation();
     const { hasPerm } = useOpsAuth();
     const dialogRef = useRef<HTMLDivElement>(null);
     useModalA11y(dialogRef, onClose, moduleKey !== 'settings');
@@ -167,7 +110,7 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
             style={{ zIndex: Z_INDEX.modal }}
             role="dialog"
             aria-modal="true"
-            aria-label="Trung tâm Quản trị"
+            aria-label={t('admin.shellTitle')}
         >
             <div
                 ref={dialogRef}
@@ -179,14 +122,14 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
                 <div className="rmx-pane-header h-11 px-3.5 justify-between gap-2 text-xs font-bold shrink-0">
                     <div className="flex items-center gap-2 min-w-0">
                         <Settings size={14} className="shrink-0 text-[var(--text-accent)]" />
-                        <span className="truncate">Trung tâm Quản trị</span>
+                        <span className="truncate">{t('admin.shellTitle')}</span>
                     </div>
                     <button
                         type="button"
                         onClick={onClose}
                         className="ops-btn ops-btn--xs ops-btn--ghost shrink-0"
-                        title="Đóng (Esc)"
-                        aria-label="Đóng"
+                        title={t('admin.closeTitle')}
+                        aria-label={t('common.close')}
                     >
                         <X size={14} />
                     </button>
@@ -215,7 +158,7 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
                                         >
                                             {m.icon}
                                         </span>
-                                        <span>{m.label}</span>
+                                        <span>{t(`admin.modules.${m.key}.label`)}</span>
                                     </button>
                                 );
                             })}
@@ -228,7 +171,7 @@ export const AdminModalShell: FC<AdminModalShellProps> = ({
                                 {currentDef?.icon}
                             </span>
                             <strong className="text-sm text-[var(--text-primary)] truncate">
-                                {currentDef?.title}
+                                {currentDef ? t(`admin.modules.${currentDef.key}.title`) : ''}
                             </strong>
                         </div>
                         <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col">

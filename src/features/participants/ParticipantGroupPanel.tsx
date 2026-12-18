@@ -9,6 +9,7 @@ import {
     type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { ChevronDown, ChevronUp, Users } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { DialTarget, OpsParticipant, Role } from '@contracts/cluster';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { VirtualSpacerRow } from '@/components/VirtualSpacerRow';
@@ -103,6 +104,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     onOpenInvite,
     onGrantFloor,
 }) => {
+    const { t } = useTranslation();
     const [expanded, setExpanded] = useState(false);
     const [selectedSet, setSelectedSet] = useState<Set<string>>(() => new Set());
     const [pinMenu, setPinMenu] = useState<PinMenuState | null>(null);
@@ -176,6 +178,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     const isAdaptive = Boolean(snapshot && isAdaptiveLayout(snapshot.layout));
 
     const {
+        participantByUuid,
         slotByUuid,
         opsMetaById,
         connectingRows,
@@ -244,10 +247,10 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
         [availableRooms, currentAlias]
     );
 
-    const participantByUuid = useMemo(
-        () => new Map(participants.map((p) => [p.uuid, p])),
-        [participants]
-    );
+    const selectedSetRef = useRef(selectedSet);
+    useEffect(() => {
+        selectedSetRef.current = selectedSet;
+    }, [selectedSet]);
 
     const selectedParticipants = useMemo(
         () =>
@@ -264,13 +267,14 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
 
     const handleLiveRowContextMenu = useCallback(
         (e: ReactMouseEvent<HTMLTableRowElement>, uuid: string) => {
-            const nextIds = resolveRightClickSelection(selectedSet, uuid);
-            if (!selectedSet.has(uuid)) {
+            const currentSelected = selectedSetRef.current;
+            const nextIds = resolveRightClickSelection(currentSelected, uuid);
+            if (!currentSelected.has(uuid)) {
                 setSelectedSet(new Set(nextIds));
             }
             openCtxMenu(e, { kind: 'live', clickedUuid: uuid });
         },
-        [openCtxMenu, selectedSet]
+        [openCtxMenu]
     );
 
     const handleConnectingRowContextMenu = useCallback(
@@ -315,6 +319,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
             totalSlots,
             busy,
             otherRooms,
+            t,
             onOpenInvite,
             onGrantFloor,
             onBatchAction,
@@ -347,6 +352,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
         participantByUuid,
         selectedParticipants,
         selectionFlags,
+        t,
         totalSlots,
     ]);
 
@@ -361,7 +367,11 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                     className="flex-1 min-h-0 flex items-center justify-center px-3 py-[18px] text-center text-[12px] text-[var(--text-muted)] select-none"
                 >
                     <span>
-                        Chưa có điểm cầu nào trong phòng họp. Bấm <b>Mời (Ctrl+I)</b>, click chuột phải hoặc kéo thả điểm cầu từ <b>Danh bạ</b> bên phải vào đây.
+                        {t('participants.emptyEmbeddedPrefix')}
+                        <b>{t('participants.inviteShortcutText')}</b>
+                        {t('participants.emptyEmbeddedMiddle')}
+                        <b>{t('participants.directoryStrong')}</b>
+                        {t('participants.emptyEmbeddedSuffix')}
                     </span>
                 </div>
                 {ctxMenu && (
@@ -371,7 +381,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                         items={ctxMenuItems}
                         menuRef={ctxMenuRef}
                         onClose={closeCtxMenu}
-                        ariaLabel="Menu ngữ cảnh điểm cầu"
+                        ariaLabel={t('participants.ctxMenuAria')}
                     />
                 )}
             </>
@@ -381,7 +391,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     const totalColCount = canControl ? 10 : 8;
 
     const bodyNode = (
-        <div className={`flex flex-col gap-1.5 ${embedded ? 'flex-1 min-h-0 mt-0' : 'mt-2'}`}>
+        <div className={`flex flex-col ${embedded ? 'gap-0 flex-1 min-h-0 mt-0' : 'gap-1.5 mt-2'}`}>
             <ParticipantTableToolbar
                 canControl={canControl}
                 busy={busy}
@@ -413,7 +423,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                 className={`rmx-table-wrap overflow-y-auto ${embedded ? 'flex-1 min-h-0' : ''}`}
                 style={embedded ? undefined : { maxHeight: 'calc(50vh / var(--ui-zoom, 1))' }}
             >
-                <table className="rmx-table rmx-table--vrow-participants" aria-label="Bảng điểm cầu trong phòng họp">
+                <table className="rmx-table rmx-grid rmx-table--vrow-participants" aria-label={t('participants.tableAria')}>
                     <thead>
                         <tr>
                             {canControl && (
@@ -425,20 +435,20 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                                         checked={allFilteredSelected}
                                         onChange={() => (allFilteredSelected ? clearSelection() : selectAll())}
                                         className="w-[13px] h-[13px] accent-[var(--accent-primary)] cursor-pointer align-middle"
-                                        title="Chọn / bỏ chọn tất cả đang hiển thị (giữ Shift khi tick để chọn theo dải)"
-                                        aria-label="Chọn tất cả điểm cầu đang hiển thị"
+                                        title={t('participants.selectAllTitle')}
+                                        aria-label={t('participants.selectAllVisibleAria')}
                                     />
                                 </th>
                             )}
-                            <th>Tên điểm cầu</th>
-                            <th className="ops-col-hide-sm">Thời gian gọi</th>
-                            <th>Trạng thái</th>
-                            <th className="ops-col-hide-sm">Vai trò</th>
-                            <th className="ops-col-hide-md">Địa chỉ IP / Alias</th>
-                            <th className="ops-col-hide-md">Giao thức</th>
-                            <th className="ops-col-hide-md">Node</th>
-                            <th className="w-[42px] text-center">Ô</th>
-                            {canControl && <th className="text-right">Thao tác</th>}
+                            <th>{t('participants.colName')}</th>
+                            <th className="ops-col-hide-sm">{t('participants.colCallDuration')}</th>
+                            <th>{t('participants.colStatus')}</th>
+                            <th className="ops-col-hide-sm">{t('participants.colRole')}</th>
+                            <th className="ops-col-hide-md">{t('participants.colAddressAlias')}</th>
+                            <th className="ops-col-hide-md">{t('participants.colProtocol')}</th>
+                            <th className="ops-col-hide-md">{t('participants.colNode')}</th>
+                            <th className="w-[42px] text-center">{t('participants.colSlot')}</th>
+                            {canControl && <th className="text-right">{t('participants.colActions')}</th>}
                         </tr>
                     </thead>
                     <tbody>
@@ -511,7 +521,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                         {tableRows.length === 0 && (
                             <tr>
                                 <td colSpan={totalColCount} className="text-center px-2 py-3.5 text-[var(--text-muted)]">
-                                    Không có điểm cầu nào khớp bộ lọc hiện tại.
+                                    {t('participants.emptySearch')}
                                 </td>
                             </tr>
                         )}
@@ -536,7 +546,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                     items={ctxMenuItems}
                     menuRef={ctxMenuRef}
                     onClose={closeCtxMenu}
-                    ariaLabel="Menu ngữ cảnh điểm cầu"
+                    ariaLabel={t('participants.ctxMenuAria')}
                 />
             )}
 
@@ -561,17 +571,20 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
 
             {pendingDisconnectUuids && pendingDisconnectUuids.length > 0 && (
                 <ConfirmDialog
-                    title="Ngắt kết nối điểm cầu"
+                    title={t('participants.disconnectConfirmTitle')}
                     message={
                         pendingDisconnectUuids.length === 1
-                            ? `Xác nhận ngắt kết nối điểm cầu "${
-                                  participantByUuid.get(pendingDisconnectUuids[0])?.overlay_text ||
-                                  participantByUuid.get(pendingDisconnectUuids[0])?.display_name ||
-                                  pendingDisconnectUuids[0]
-                              }"?`
-                            : `Xác nhận ngắt kết nối ${pendingDisconnectUuids.length} điểm cầu đang chọn?`
+                            ? t('participants.disconnectConfirmOne', {
+                                  name:
+                                      participantByUuid.get(pendingDisconnectUuids[0])?.overlay_text ||
+                                      participantByUuid.get(pendingDisconnectUuids[0])?.display_name ||
+                                      pendingDisconnectUuids[0],
+                              })
+                            : t('participants.disconnectConfirmMany', {
+                                  count: pendingDisconnectUuids.length,
+                              })
                     }
-                    confirmLabel="Ngắt kết nối"
+                    confirmLabel={t('participants.disconnectConfirmBtn')}
                     danger
                     onCancel={() => setPendingDisconnectUuids(null)}
                     onConfirm={() => {
@@ -594,17 +607,21 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                         <Users size={14} className="text-[var(--text-accent)]" aria-hidden="true" />
                     </div>
                     <strong className="text-[13px] text-[var(--text-primary)]">
-                        Danh sách Điểm cầu &amp; Thao tác nhóm ({participants.length})
+                        {t('participants.panelTitle', { count: participants.length })}
                     </strong>
                     {disconnectedRows.length > 0 && (
-                        <span className="ops-badge ops-badge--red">{disconnectedRows.length} đã ngắt</span>
+                        <span className="ops-badge ops-badge--red">
+                            {t('participants.panelDisconnectedBadge', { count: disconnectedRows.length })}
+                        </span>
                     )}
                     {waitingCount > 0 && (
-                        <span className="ops-badge ops-badge--amber">● {waitingCount} phòng chờ</span>
+                        <span className="ops-badge ops-badge--amber">
+                            {t('participants.panelWaitingBadge', { count: waitingCount })}
+                        </span>
                     )}
                     {hasSelection && (
                         <span className="ops-badge ops-badge--sky">
-                            Đang chọn {validSelectedUuids.length} điểm cầu
+                            {t('participants.panelSelectedBadge', { count: validSelectedUuids.length })}
                         </span>
                     )}
                 </div>
@@ -614,7 +631,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                     className="ops-btn ops-btn--sm"
                 >
                     {expanded ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
-                    {expanded ? 'Thu gọn' : 'Mở bảng điểm cầu'}
+                    {expanded ? t('participants.collapseBtn') : t('participants.expandBtn')}
                 </button>
             </div>
             {isBodyOpen && bodyNode}

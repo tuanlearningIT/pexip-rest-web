@@ -41,16 +41,44 @@ export const createRoomTabsSlice: OpsSliceCreator<RoomTabsSlice> = (set) => ({
 
     upsertRoomSession: (roomId, session) =>
         set(
-            (state) => ({
-                openRooms: {
-                    ...state.openRooms,
-                    [roomId]: {
-                        ...session,
-                        roomId,
-                        updatedAt: Date.now(),
+            (state) => {
+                const prev = state.openRooms[roomId];
+                if (
+                    prev &&
+                    prev.alias === session.alias &&
+                    prev.label === session.label &&
+                    prev.nodeAddress === session.nodeAddress &&
+                    prev.displayName === session.displayName &&
+                    prev.connected === session.connected &&
+                    prev.connecting === session.connecting &&
+                    prev.sseConnected === session.sseConnected &&
+                    prev.hasError === session.hasError &&
+                    prev.role === session.role &&
+                    prev.participants === session.participants &&
+                    prev.qosByUuid === session.qosByUuid &&
+                    prev.disconnectedCount === session.disconnectedCount &&
+                    prev.raisedHands === session.raisedHands &&
+                    prev.raisedHandsCount === session.raisedHandsCount &&
+                    prev.layout === session.layout &&
+                    prev.layoutSlots === session.layoutSlots &&
+                    prev.spotlightQueue === session.spotlightQueue &&
+                    prev.stageMode === session.stageMode &&
+                    prev.isRecording === session.isRecording &&
+                    prev.hasSlides === session.hasSlides
+                ) {
+                    return state;
+                }
+                return {
+                    openRooms: {
+                        ...state.openRooms,
+                        [roomId]: {
+                            ...session,
+                            roomId,
+                            updatedAt: Date.now(),
+                        },
                     },
-                },
-            }),
+                };
+            },
             false,
             'roomTabs/upsertRoomSession'
         ),

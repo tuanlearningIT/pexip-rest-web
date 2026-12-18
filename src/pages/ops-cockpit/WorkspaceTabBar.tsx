@@ -1,6 +1,8 @@
 import { memo, useCallback, useEffect, useRef, useState, type FC, type WheelEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, Hand, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { getCurrentUiZoom } from '@/constants/layout';
 import { useOpsStore } from '@/stores';
 import { Z_INDEX } from '@/styles/zIndex';
@@ -39,9 +41,13 @@ function getTabDotClass(summary?: RoomTabSummary): string {
     return 'ops-dot ops-dot--sm ops-dot--disconnected';
 }
 
-function getTabLabel(tab: RoomTabItem, index: number, summary?: RoomTabSummary) {
+function getTabLabel(tab: RoomTabItem, index: number, t: TFunction, summary?: RoomTabSummary) {
     const realAlias = (summary?.alias || tab.initialConferenceAlias || '').trim();
-    const displayTitle = (tab.roomLabel || realAlias || `Phòng #${index + 1}`).trim();
+    const displayTitle = (
+        tab.roomLabel ||
+        realAlias ||
+        t('room.tabs.roomFallback', { index: index + 1 })
+    ).trim();
     return { realAlias, displayTitle };
 }
 
@@ -59,9 +65,10 @@ const WorkspaceTabChip = memo<WorkspaceTabChipProps>(function WorkspaceTabChip({
     onSelectRoomTab,
     onCloseRoomTab,
 }) {
+    const { t } = useTranslation();
     const storeRaisedHands = useOpsStore((s) => s.openRooms[tab.id]?.raisedHandsCount ?? 0);
     const storeIsRecording = useOpsStore((s) => s.openRooms[tab.id]?.isRecording ?? false);
-    const { realAlias, displayTitle } = getTabLabel(tab, index, summary);
+    const { realAlias, displayTitle } = getTabLabel(tab, index, t, summary);
     const raisedHandsCount = Math.max(summary?.raisedHandsCount ?? 0, storeRaisedHands);
     const tabDotClass = getTabDotClass(summary);
 
@@ -88,7 +95,7 @@ const WorkspaceTabChip = memo<WorkspaceTabChipProps>(function WorkspaceTabChip({
                 onClick={() => onSelectRoomTab(tab.id)}
                 onKeyDown={(e) => {
                     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-                    const idx = tabs.findIndex((t) => t.id === tab.id);
+                    const idx = tabs.findIndex((tb) => tb.id === tab.id);
                     if (idx < 0 || tabs.length <= 1) return;
                     e.preventDefault();
                     const nextIdx =
@@ -98,7 +105,7 @@ const WorkspaceTabChip = memo<WorkspaceTabChipProps>(function WorkspaceTabChip({
                     onSelectRoomTab(tabs[nextIdx].id);
                 }}
                 className="inline-flex items-center gap-1.5 min-w-0 flex-1 border-0 bg-transparent p-0 text-inherit cursor-pointer text-left"
-                title={`${displayTitle}${realAlias && realAlias !== displayTitle ? ` (${realAlias})` : ''}${storeIsRecording ? ' · Đang ghi hình REC' : ''}${raisedHandsCount > 0 ? ` — ${raisedHandsCount} điểm cầu đang giơ tay phát biểu` : ''}`}
+                title={`${displayTitle}${realAlias && realAlias !== displayTitle ? ` (${realAlias})` : ''}${storeIsRecording ? t('room.tabs.recordingSuffix') : ''}${raisedHandsCount > 0 ? t('room.tabs.raisedHandsSuffix', { count: raisedHandsCount }) : ''}`}
             >
                 <span aria-hidden="true" className={tabDotClass} />
                 <span className={`text-[11px] truncate ${isActive ? 'font-bold' : 'font-medium'}`}>
@@ -107,7 +114,7 @@ const WorkspaceTabChip = memo<WorkspaceTabChipProps>(function WorkspaceTabChip({
                 {storeIsRecording && (
                     <span
                         className="ops-badge ops-badge--red px-1 py-0 text-[9px] leading-tight shrink-0"
-                        title="Phòng họp này đang ghi hình"
+                        title={t('room.tabs.recordingBadgeTitle')}
                     >
                         REC
                     </span>
@@ -115,7 +122,7 @@ const WorkspaceTabChip = memo<WorkspaceTabChipProps>(function WorkspaceTabChip({
                 {raisedHandsCount > 0 && (
                     <span
                         className="ops-badge ops-badge--amber ops-tabular px-1 py-0 text-[9.5px] leading-tight gap-0.5 shrink-0"
-                        title={`Có ${raisedHandsCount} điểm cầu đang giơ tay xin phát biểu`}
+                        title={t('room.tabs.raisedHandsBadgeTitle', { count: raisedHandsCount })}
                     >
                         <Hand size={9} aria-hidden="true" /> {raisedHandsCount}
                     </span>
@@ -124,11 +131,11 @@ const WorkspaceTabChip = memo<WorkspaceTabChipProps>(function WorkspaceTabChip({
             <button
                 type="button"
                 disabled={isClosing}
-                title={summary?.connected ? 'Ẩn tab (giữ phòng chạy nền)' : 'Đóng tab'}
+                title={summary?.connected ? t('room.tabs.hideTabTitle') : t('room.tabs.closeTabTitle')}
                 aria-label={
                     summary?.connected
-                        ? `Ẩn tab ${displayTitle} (giữ phòng chạy nền)`
-                        : `Đóng tab ${displayTitle}`
+                        ? t('room.tabs.hideTabAria', { name: displayTitle })
+                        : t('room.tabs.closeTabAria', { name: displayTitle })
                 }
                 onClick={(e) => {
                     e.stopPropagation();
@@ -156,6 +163,7 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
     onSelectRoomTab,
     onCloseRoomTab,
 }) => {
+    const { t } = useTranslation();
     const stripRef = useRef<HTMLDivElement | null>(null);
     const listBtnRef = useRef<HTMLButtonElement | null>(null);
     const listMenuRef = useRef<HTMLDivElement | null>(null);
@@ -244,8 +252,8 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
     };
 
     const filteredTabs = filterText.trim()
-        ? tabs.filter((t, idx) => {
-              const { displayTitle, realAlias } = getTabLabel(t, idx, summaries[t.id]);
+        ? tabs.filter((tabItem, idx) => {
+              const { displayTitle, realAlias } = getTabLabel(tabItem, idx, t, summaries[tabItem.id]);
               const q = filterText.trim().toLowerCase();
               return displayTitle.toLowerCase().includes(q) || realAlias.toLowerCase().includes(q);
           })
@@ -264,7 +272,7 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
             <div
                 ref={stripRef}
                 role="tablist"
-                aria-label="Các phòng họp đang mở"
+                aria-label={t('room.tabs.tablistAria')}
                 onScroll={updateScrollState}
                 onWheel={handleWheel}
                 className="flex items-stretch flex-nowrap min-w-0 flex-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -293,8 +301,8 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
                                 disabled={!canScrollLeft}
                                 onClick={() => handleScrollBy(-180)}
                                 className="w-5 h-6 p-0 border-0 bg-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-tab-hover)] hover:text-[var(--text-primary)] disabled:opacity-30 disabled:cursor-default inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
-                                title="Cuộn tab sang trái"
-                                aria-label="Cuộn tab sang trái"
+                                title={t('room.tabs.scrollLeft')}
+                                aria-label={t('room.tabs.scrollLeft')}
                             >
                                 <ChevronLeft size={12} />
                             </button>
@@ -303,8 +311,8 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
                                 disabled={!canScrollRight}
                                 onClick={() => handleScrollBy(180)}
                                 className="w-5 h-6 p-0 border-0 bg-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-tab-hover)] hover:text-[var(--text-primary)] disabled:opacity-30 disabled:cursor-default inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
-                                title="Cuộn tab sang phải"
-                                aria-label="Cuộn tab sang phải"
+                                title={t('room.tabs.scrollRight')}
+                                aria-label={t('room.tabs.scrollRight')}
                             >
                                 <ChevronRight size={12} />
                             </button>
@@ -321,8 +329,8 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
                                     ? 'bg-[color-mix(in_srgb,var(--accent-primary)_14%,var(--surface-panel))] text-[var(--text-accent)]'
                                     : 'bg-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-tab-hover)] hover:text-[var(--text-primary)]'
                             }`}
-                            title={`Danh sách tất cả ${tabs.length} phòng đang mở`}
-                            aria-label={`Danh sách tất cả ${tabs.length} phòng đang mở`}
+                            title={t('room.tabs.allTabsTitle', { count: tabs.length })}
+                            aria-label={t('room.tabs.allTabsTitle', { count: tabs.length })}
                             aria-expanded={listOpen}
                         >
                             <span className="ops-tabular">{tabs.length}</span>
@@ -333,7 +341,7 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
                     {liveSseCount >= MAX_RECOMMENDED_SSE_TABS && (
                         <span
                             className="ops-badge ops-badge--amber ml-0.5"
-                            title={`Đang mở ${liveSseCount} luồng SSE song song — trình duyệt giới hạn ~6 kết nối HTTP/1.1 cùng lúc`}
+                            title={t('room.tabs.sseWarnTitle', { count: liveSseCount })}
                         >
                             <AlertTriangle size={10} /> {liveSseCount} SSE
                         </span>
@@ -358,7 +366,7 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
                                 type="text"
                                 value={filterText}
                                 onChange={(e) => setFilterText(e.target.value)}
-                                placeholder={`Tìm trong ${tabs.length} tab đang mở...`}
+                                placeholder={t('room.tabs.searchTabsPlaceholder', { count: tabs.length })}
                                 autoFocus
                                 className="ops-input ops-input--sm w-full h-6 text-[11px]"
                             />
@@ -366,19 +374,20 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
                         <div className="flex-1 min-h-0 overflow-y-auto py-1">
                             {filteredTabs.length === 0 ? (
                                 <div className="px-3 py-3 text-center text-[11px] text-[var(--text-muted)]">
-                                    Không tìm thấy phòng phù hợp
+                                    {t('room.tabs.noMatchingRoom')}
                                 </div>
                             ) : (
-                                filteredTabs.map((t, idx) => {
+                                filteredTabs.map((tabItem, idx) => {
                                     const { displayTitle, realAlias } = getTabLabel(
-                                        t,
+                                        tabItem,
                                         idx,
-                                        summaries[t.id]
+                                        t,
+                                        summaries[tabItem.id]
                                     );
-                                    const isAct = t.id === activeTabId;
+                                    const isAct = tabItem.id === activeTabId;
                                     return (
                                         <div
-                                            key={t.id}
+                                            key={tabItem.id}
                                             className={`flex items-center gap-1.5 px-2 py-1 text-[11.5px] ${
                                                 isAct
                                                     ? 'bg-[color-mix(in_srgb,var(--accent-primary)_12%,var(--surface-panel))] text-[var(--text-accent)] font-bold'
@@ -388,12 +397,12 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
                                             <button
                                                 type="button"
                                                 onClick={() => {
-                                                    onSelectRoomTab(t.id);
+                                                    onSelectRoomTab(tabItem.id);
                                                     setListOpen(false);
                                                 }}
                                                 className="flex-1 min-w-0 inline-flex items-center gap-1.5 border-0 bg-transparent p-0 text-left text-inherit cursor-pointer"
                                             >
-                                                <span className={getTabDotClass(summaries[t.id])} />
+                                                <span className={getTabDotClass(summaries[tabItem.id])} />
                                                 <span className="truncate">{displayTitle}</span>
                                                 {realAlias && realAlias !== displayTitle && (
                                                     <span className="ops-mono text-[10px] text-[var(--text-muted)] truncate">
@@ -403,14 +412,14 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
                                             </button>
                                             <button
                                                 type="button"
-                                                disabled={closingTabIds.has(t.id)}
+                                                disabled={closingTabIds.has(tabItem.id)}
                                                 onClick={(e) => {
                                                     e.stopPropagation();
-                                                    onCloseRoomTab(t.id);
+                                                    onCloseRoomTab(tabItem.id);
                                                 }}
                                                 className="w-4 h-4 p-0 border-0 bg-transparent text-[var(--text-dim)] hover:bg-[var(--badge-red-bg)] hover:text-[var(--badge-red-text)] inline-flex items-center justify-center cursor-pointer shrink-0"
-                                                title="Đóng tab"
-                                                aria-label={`Đóng tab ${displayTitle}`}
+                                                title={t('room.tabs.closeTabTitle')}
+                                                aria-label={t('room.tabs.closeTabAria', { name: displayTitle })}
                                             >
                                                 <X size={10} />
                                             </button>

@@ -36,12 +36,12 @@
 
   /* Unified Control Heights */
   --ctrl-xs: 24px;
-  --ctrl-sm: 26px;
+  --ctrl-sm: 28px;
   --ctrl-md: 30px;
   --ctrl-lg: 38px;
 
   /* Unified RMX Bar Heights (Pane Headers & Modal Header/Footer) */
-  --rmx-pane-head-h: 23px;
+  --rmx-pane-head-h: 26px;
   --rmx-modal-bar-h: 34px;
 
   /* Unified Z-Index Layers */
@@ -56,7 +56,7 @@
   /* Layer 3: Cockpit Component Dimensions (Vinteo / RMX Precision) */
   --topbar-h: 34px;
   --portal-topbar-h: 48px;
-  --cmdbar-h: 38px;
+  --cmdbar-h: 32px;
   --worktabs-h: 28px;
   --footer-h: 24px;
   --modal-header-h: 34px;
@@ -64,20 +64,20 @@
   --right-rail-w: 340px;
   --table-cell-pad: 4px 6px;
 
-  /* Primitive Palette Anchors (Restrained Muted Semantics) */
-  --raw-sky-400: #60a5fa;
-  --raw-sky-500: #2563eb;
-  --raw-sky-600: #2563eb;
-  --raw-sky-700: #1d4ed8;
+  /* Primitive Palette Anchors (Vinteo Cerulean Sky & High-Clarity Semantics) */
+  --raw-sky-400: #38bdf8;
+  --raw-sky-500: #0ea5e9;
+  --raw-sky-600: #0284c7;
+  --raw-sky-700: #0369a1;
   --raw-emerald-400: #34d399;
-  --raw-emerald-500: #059669;
+  --raw-emerald-500: #10b981;
   --raw-emerald-600: #047857;
   --raw-amber-400: #fbbf24;
-  --raw-amber-500: #d97706;
+  --raw-amber-500: #f59e0b;
   --raw-amber-600: #b45309;
-  --raw-orange-500: #ea580c;
-  --raw-red-500: #e11d48;
-  --raw-red-600: #be123c;
+  --raw-orange-500: #f97316;
+  --raw-red-500: #ef4444;
+  --raw-red-600: #dc2626;
   --raw-indigo-500: #6366f1;
   --raw-indigo-600: #4f46e5;
   --raw-pink-700: #be185d;
@@ -87,7 +87,7 @@
   --surface-video: #000000;
   --text-on-media: #e2e8f0;
   --text-on-media-muted: #94a3b8;
-  --surface-overlay: transparent;
+  --surface-overlay: rgba(2, 6, 23, 0.72);
   --login-scrim-inner: rgba(8, 12, 20, 0.34);
   --login-scrim-outer: rgba(8, 12, 20, 0.68);
   --status-fg: #ffffff;
@@ -219,16 +219,17 @@
   --rmx-pane-head-active-bg: var(--accent-primary);
   --rmx-pane-head-active-fg: #ffffff;
   --rmx-pane-head-active-border: var(--accent-primary-end);
-  --rmx-pane-head-accent: linear-gradient(180deg, #17253f 0%, #101a2e 100%);
-  --rmx-pane-head-accent-fg: #f8fafc;
+  --rmx-pane-head-accent: linear-gradient(180deg, #991b1b 0%, #6f1414 100%);
+  --rmx-pane-head-accent-fg: #ffffff;
+  --rmx-table-head-bg: #172238;
   --rmx-table-stripe: rgba(255, 255, 255, 0.02);
 
   /* Table Palette (Dark Studio) */
-  --table-head-bg: linear-gradient(180deg, #17233a 0%, #111a2d 100%);
-  --table-head-fg: #e2e8f0;
+  --table-head-bg: #172238;
+  --table-head-fg: #cbd5e1;
   --table-head-border: rgba(148, 163, 184, 0.24);
   --table-body-bg: #121b2e;
-  --table-body-fg: #e2e8f0;
+  --table-body-fg: #f1f5f9;
   --table-row-border: rgba(148, 163, 184, 0.14);
   --table-row-hover: rgba(30, 41, 59, 0.58);
   --table-row-selected: color-mix(in srgb, var(--accent-primary) 22%, #121b2e);
@@ -350,39 +351,40 @@
   --btn-teal-text: #0f766e;
 
   /* RMX Workstation Surface & Header Tokens (Light Precision) */
-  --rmx-brandbar-bg: #ffffff;
+  --rmx-brandbar-bg: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
   --rmx-brandbar-fg: #0f172a;
   --rmx-brandbar-muted: #475569;
-  --rmx-brandbar-border: rgba(226, 232, 240, 0.9);
+  --rmx-brandbar-border: rgba(15, 23, 42, 0.14);
   --rmx-brandbar-btn-bg: #ffffff;
-  --rmx-brandbar-btn-border: rgba(226, 232, 240, 0.95);
-  --rmx-brandbar-hover-bg: #f1f5f9;
-  --rmx-brandbar-hover-border: #cbd5e1;
-  --rmx-brandbar-divider: #e2e8f0;
-  --rmx-brandbar-emblem-bg: color-mix(in srgb, var(--accent-primary) 10%, #ffffff);
-  --rmx-brandbar-emblem-border: color-mix(in srgb, var(--accent-primary) 26%, #ffffff);
+  --rmx-brandbar-btn-border: rgba(15, 23, 42, 0.14);
+  --rmx-brandbar-hover-bg: color-mix(in srgb, var(--accent-primary) 9%, #ffffff);
+  --rmx-brandbar-hover-border: color-mix(in srgb, var(--accent-primary) 34%, #ffffff);
+  --rmx-brandbar-divider: rgba(15, 23, 42, 0.14);
+  --rmx-brandbar-emblem-bg: color-mix(in srgb, var(--accent-primary) 12%, #ffffff);
+  --rmx-brandbar-emblem-border: color-mix(in srgb, var(--accent-primary) 34%, #ffffff);
   --rmx-brandbar-emblem-fg: var(--accent-primary);
-  --rmx-brandbar-avatar-bg: var(--accent-primary);
-  --rmx-brandbar-avatar-border: var(--accent-primary);
-  --rmx-brandbar-avatar-fg: var(--status-fg);
+  --rmx-brandbar-avatar-bg: color-mix(in srgb, var(--accent-primary) 14%, #ffffff);
+  --rmx-brandbar-avatar-border: color-mix(in srgb, var(--accent-primary) 38%, #ffffff);
+  --rmx-brandbar-avatar-fg: var(--accent-primary-end);
   --rmx-pane-head-bg: linear-gradient(180deg, #dde6f3 0%, #c8d7eb 100%);
   --rmx-pane-head-fg: #0f172a;
   --rmx-pane-head-active-bg: var(--accent-primary);
   --rmx-pane-head-active-fg: #ffffff;
   --rmx-pane-head-active-border: var(--accent-primary-end);
-  --rmx-pane-head-accent: #f8fafc;
-  --rmx-pane-head-accent-fg: #0f172a;
+  --rmx-pane-head-accent: linear-gradient(180deg, #b91c1c 0%, #8e1515 100%);
+  --rmx-pane-head-accent-fg: #ffffff;
+  --rmx-table-head-bg: #eaf0f7;
   --rmx-table-stripe: #f8fafd;
 
   /* Table Palette (Light Precision) */
-  --table-head-bg: linear-gradient(180deg, #f6f6f6 0%, #e4e4e4 100%);
-  --table-head-fg: #1f2933;
-  --table-head-border: #9aa0a6;
+  --table-head-bg: #eaf0f7;
+  --table-head-fg: #334155;
+  --table-head-border: rgba(15, 23, 42, 0.14);
   --table-body-bg: #ffffff;
-  --table-body-fg: #1f2933;
-  --table-row-border: #e5e7eb;
-  --table-row-hover: #f1f5fb;
-  --table-row-selected: #d3ddf3;
+  --table-body-fg: #0f172a;
+  --table-row-border: rgba(15, 23, 42, 0.08);
+  --table-row-hover: #f4f7fb;
+  --table-row-selected: color-mix(in srgb, var(--accent-primary) 13%, #ffffff);
 
   /* Elevation & Scrollbars */
   --shadow-panel: 0 1px 2px rgba(15, 23, 42, 0.04);

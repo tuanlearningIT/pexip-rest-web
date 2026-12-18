@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FC } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
     Calendar,
     ChevronDown,
@@ -75,6 +76,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
     onToggleEndpoint,
     onToggleHolidays,
 }) => {
+    const { t } = useTranslation();
     const [staticOpen, setStaticOpen] = useState(true);
     const [poolOpen, setPoolOpen] = useState(true);
     const [endpointsOpen, setEndpointsOpen] = useState(true);
@@ -102,13 +104,13 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                 { kind: 'header', id: 'hdr-ep', label: `${ep.name} (${ep.protocol.toUpperCase()})` },
                 {
                     id: 'toggle-ep',
-                    label: visible ? 'Ẩn lịch điểm cầu này' : 'Hiện lịch điểm cầu này',
+                    label: visible ? t('calendar.sidebar.hideEp') : t('calendar.sidebar.showEp'),
                     icon: visible ? <EyeOff size={13} /> : <Eye size={13} />,
                     onSelect: () => onToggleEndpoint(ep.id),
                 },
                 {
                     id: 'copy-ep-addr',
-                    label: 'Sao chép địa chỉ điểm cầu',
+                    label: t('calendar.sidebar.copyEpAddr'),
                     icon: <Copy size={13} />,
                     hint: ep.address,
                     onSelect: () => void navigator.clipboard?.writeText(ep.address),
@@ -121,7 +123,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
         const isStatic = vmr.type === 'static';
         const colorChildren: ContextMenuEntry[] = VMR_COLOR_PALETTE.map((c) => ({
             id: `vmr-color-${c}`,
-            label: vmr.color.toLowerCase() === c.toLowerCase() ? `${c} (Đang dùng)` : c,
+            label: vmr.color.toLowerCase() === c.toLowerCase() ? t('calendar.sidebar.colorInUse', { color: c }) : c,
             icon: (
                 <span
                     className="w-3 h-3 inline-block border border-black/20"
@@ -135,13 +137,13 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
             { kind: 'header', id: 'hdr-vmr', label: `${vmr.name} · ${vmr.alias}` },
             {
                 id: 'solo-vmr',
-                label: 'Chỉ xem lịch phòng này',
+                label: t('calendar.sidebar.soloVmr'),
                 icon: <Focus size={13} />,
                 onSelect: () => onSoloVmr(vmr.id),
             },
             {
                 id: 'toggle-vmr',
-                label: visible ? 'Ẩn phòng này khỏi lịch' : 'Hiện phòng này trên lịch',
+                label: visible ? t('calendar.sidebar.hideVmr') : t('calendar.sidebar.showVmr'),
                 icon: visible ? <EyeOff size={13} /> : <Eye size={13} />,
                 onSelect: () => onToggleVmr(vmr.id),
             },
@@ -149,7 +151,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                 ? [
                       {
                           id: 'open-vmr-ops',
-                          label: 'Mở trên Ops Console',
+                          label: t('calendar.sidebar.openInConsole'),
                           icon: <ExternalLink size={13} />,
                           onSelect: () => onOpenOpsConsole(vmr.alias),
                       } satisfies ContextMenuEntry,
@@ -157,7 +159,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                 : []),
             {
                 id: 'copy-vmr-alias',
-                label: 'Sao chép Alias VMR',
+                label: t('calendar.sidebar.copyVmrAlias'),
                 icon: <Copy size={13} />,
                 hint: vmr.alias,
                 onSelect: () => void navigator.clipboard?.writeText(vmr.alias),
@@ -165,7 +167,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
             { kind: 'divider', id: 'div-vmr-cfg' },
             {
                 id: 'vmr-color-sub',
-                label: 'Đổi màu hiển thị',
+                label: t('calendar.sidebar.changeColor'),
                 icon: <Palette size={13} />,
                 children: colorChildren,
             },
@@ -173,7 +175,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                 ? [
                       {
                           id: 'cfg-vmr',
-                          label: 'Cấu hình phòng VMR...',
+                          label: t('calendar.sidebar.configVmrMenu'),
                           icon: <Settings size={13} />,
                           onSelect: () => onConfigureVmr(vmr),
                       } satisfies ContextMenuEntry,
@@ -189,6 +191,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
         onToggleEndpoint,
         onToggleVmr,
         resourceMenu,
+        t,
         vmrVisibleSet,
     ]);
 
@@ -226,10 +229,10 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                             if (isDrawer) onCloseDrawer?.();
                         }}
                         className="w-full h-9 px-3 inline-flex items-center justify-center gap-2 bg-[var(--cal-accent-bg)] hover:bg-[var(--cal-accent-hover)] text-[var(--cal-accent-fg)] border-0 text-xs font-bold cursor-pointer"
-                        title="Đặt lịch họp Pexip mới (C)"
+                        title={t('calendar.sidebar.scheduleNewTitle')}
                     >
                         <Plus size={15} />
-                        <span>Schedule Meeting</span>
+                        <span>{t('calendar.sidebar.scheduleNewBtn')}</span>
                     </button>
                 </div>
 
@@ -252,7 +255,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                             className="w-full flex items-center justify-between px-1 py-1 bg-transparent border-0 text-[11px] font-bold uppercase tracking-wider text-[var(--cal-text-muted)] cursor-pointer hover:text-[var(--cal-text)]"
                         >
                             <span className="inline-flex items-center gap-1.5">
-                                <Video size={12} /> Static VMRs ({staticVmrs.length})
+                                <Video size={12} /> {t('calendar.sidebar.staticVmrs', { count: staticVmrs.length })}
                             </span>
                             {staticOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                         </button>
@@ -293,10 +296,10 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                                                             }`}
                                                             title={
                                                                 vmr.liveStatus === 'live'
-                                                                    ? `LIVE (${vmr.activeParticipants} điểm cầu)`
+                                                                    ? t('calendar.sidebar.statusLiveTitle', { count: vmr.activeParticipants })
                                                                     : vmr.liveStatus === 'ready'
-                                                                        ? 'Ready (Auto-Opened)'
-                                                                        : 'Idle'
+                                                                        ? t('calendar.sidebar.statusReadyTitle')
+                                                                        : t('calendar.sidebar.statusIdleTitle')
                                                             }
                                                         />
                                                     </div>
@@ -309,7 +312,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                                                         )}
                                                         {vmr.liveStatus === 'ready' && (
                                                             <span className="text-amber-500 font-semibold">
-                                                                Ready
+                                                                {t('calendar.sidebar.statusReadyShort')}
                                                             </span>
                                                         )}
                                                     </div>
@@ -322,8 +325,8 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                                                     setMenuVmrId((cur) => (cur === vmr.id ? null : vmr.id))
                                                 }
                                                 className="w-5 h-5 inline-flex items-center justify-center border-0 bg-transparent text-[var(--cal-text-muted)] opacity-50 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--cal-text)] cursor-pointer shrink-0"
-                                                title="Tùy chọn phòng VMR"
-                                                aria-label={`Tùy chọn ${vmr.name}`}
+                                                title={t('calendar.sidebar.vmrOptionsTitle')}
+                                                aria-label={t('calendar.sidebar.vmrOptionsAria', { name: vmr.name })}
                                             >
                                                 <MoreVertical size={12} />
                                             </button>
@@ -341,7 +344,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                                                         }}
                                                         className="px-2.5 py-1.5 text-left text-xs text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] bg-transparent border-0 cursor-pointer"
                                                     >
-                                                        Chỉ xem lịch phòng này
+                                                        {t('calendar.sidebar.soloVmr')}
                                                     </button>
                                                     {onOpenOpsConsole && (
                                                         <button
@@ -352,7 +355,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                                                             }}
                                                             className="px-2.5 py-1.5 text-left text-xs text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] bg-transparent border-0 cursor-pointer"
                                                         >
-                                                            Mở trên Ops Console
+                                                            {t('calendar.sidebar.openInConsole')}
                                                         </button>
                                                     )}
                                                     <button
@@ -363,12 +366,12 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                                                         }}
                                                         className="px-2.5 py-1.5 text-left text-xs text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] bg-transparent border-0 cursor-pointer"
                                                     >
-                                                        Cấu hình VMR
+                                                        {t('calendar.sidebar.configVmr')}
                                                     </button>
                                                     <div className="h-px bg-[var(--cal-border)] my-1" />
                                                     <div className="px-2.5 py-1">
                                                         <div className="text-[10px] text-[var(--cal-text-muted)] mb-1">
-                                                            Đổi màu hiển thị
+                                                            {t('calendar.sidebar.changeColor')}
                                                         </div>
                                                         <div className="flex items-center gap-1.5 flex-wrap">
                                                             {VMR_COLOR_PALETTE.map((c) => (
@@ -385,7 +388,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                                                                             : 'border-transparent'
                                                                     }`}
                                                                     style={{ backgroundColor: c }}
-                                                                    aria-label={`Chọn màu ${c}`}
+                                                                    aria-label={t('calendar.sidebar.pickColorAria', { color: c })}
                                                                 />
                                                             ))}
                                                         </div>
@@ -407,7 +410,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                             className="w-full flex items-center justify-between px-1 py-1 bg-transparent border-0 text-[11px] font-bold uppercase tracking-wider text-[var(--cal-text-muted)] cursor-pointer hover:text-[var(--cal-text)]"
                         >
                             <span className="inline-flex items-center gap-1.5">
-                                <Layers size={12} /> Dynamic VMR Pool
+                                <Layers size={12} /> {t('calendar.sidebar.dynamicPool')}
                             </span>
                             {poolOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                         </button>
@@ -435,7 +438,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                                                 {vmr.name}
                                             </div>
                                             <div className="text-[10px] font-mono text-[var(--cal-text-dim)]">
-                                                Auto-provision · {vmr.alias}
+                                                {t('calendar.sidebar.autoProvisionPrefix', { alias: vmr.alias })}
                                             </div>
                                         </div>
                                     </label>
@@ -452,7 +455,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                             className="w-full flex items-center justify-between px-1 py-1 bg-transparent border-0 text-[11px] font-bold uppercase tracking-wider text-[var(--cal-text-muted)] cursor-pointer hover:text-[var(--cal-text)]"
                         >
                             <span className="inline-flex items-center gap-1.5">
-                                <Cpu size={12} /> Endpoints / Điểm cầu ({endpoints.length})
+                                <Cpu size={12} /> {t('calendar.sidebar.endpoints', { count: endpoints.length })}
                             </span>
                             {endpointsOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                         </button>
@@ -499,7 +502,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                             className="w-full flex items-center justify-between px-1 py-1 bg-transparent border-0 text-[11px] font-bold uppercase tracking-wider text-[var(--cal-text-muted)] cursor-pointer hover:text-[var(--cal-text)]"
                         >
                             <span className="inline-flex items-center gap-1.5">
-                                <Calendar size={12} /> Lịch khác
+                                <Calendar size={12} /> {t('calendar.sidebar.otherCalendars')}
                             </span>
                             {otherCalOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                         </button>
@@ -515,7 +518,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                                         style={{ accentColor: HOLIDAY_CALENDAR_COLOR }}
                                     />
                                     <span className="text-xs font-medium text-[var(--cal-text)] truncate">
-                                        Ngày lễ ở Việt Nam
+                                        {t('calendar.sidebar.vnHolidays')}
                                     </span>
                                 </label>
                             </div>
@@ -526,7 +529,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                 {/* Bottom Status Bar */}
                 <div className="px-2.5 py-2 border-t border-[var(--cal-border)] bg-[var(--cal-cell-muted)] flex items-center gap-2 text-[11px] text-[var(--cal-text-muted)]">
                     <span className="w-2 h-2 bg-emerald-500 cal-round shrink-0" />
-                    <span className="truncate">Pexip Auto-Provisioning Engine</span>
+                    <span className="truncate">{t('calendar.sidebar.engineStatus')}</span>
                 </div>
             </div>
 
@@ -537,7 +540,7 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                     items={resourceMenuItems}
                     menuRef={resourceMenuRef}
                     onClose={closeResourceMenu}
-                    ariaLabel="Menu ngữ cảnh tài nguyên lịch họp"
+                    ariaLabel={t('calendar.sidebar.resourceMenuAria')}
                 />
             )}
         </aside>

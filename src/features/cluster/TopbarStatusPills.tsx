@@ -301,45 +301,57 @@ const BottomStatusBarComponent: FC = () => {
 
     return (
         <footer
-            className="h-6 px-2.5 bg-[var(--surface-sub)] border-t border-[var(--border-default)] flex items-center justify-between gap-3 text-[11px] text-[var(--text-primary)] shrink-0 select-none"
+            className="h-[var(--footer-h)] px-2 bg-[var(--surface-sub)] border-t border-[var(--border-default)] flex items-center justify-between gap-2.5 text-[11px] text-[var(--text-primary)] relative z-[var(--z-footer)] shrink-0 select-none whitespace-nowrap"
             aria-label={t('cluster.footerAria')}
         >
-            <div
-                className="inline-flex items-center gap-2 whitespace-nowrap text-[var(--text-secondary)]"
-                title={systemStatus.title}
-            >
-                {wsConnected && anyPlatformConnected ? (
-                    <Wifi size={13} className="text-[var(--status-success)] shrink-0" />
-                ) : (
-                    <WifiOff size={13} className="text-[var(--status-danger)] shrink-0" />
-                )}
-                <span className="font-semibold text-[var(--text-primary)]">
-                    {wsConnected ? t('cluster.footerLiveWs', { count: allNodes.length }) : t('cluster.footerDegraded')}
+            <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                    className="inline-flex items-center gap-1 whitespace-nowrap"
+                    title={wsConnected ? t('cluster.footerLiveWs', { count: allNodes.length }) : t('cluster.footerDegraded')}
+                    aria-label={wsConnected ? t('cluster.footerLiveWs', { count: allNodes.length }) : t('cluster.footerDegraded')}
+                >
+                    {wsConnected && anyPlatformConnected ? (
+                        <Wifi size={12} className="text-[var(--text-success)] shrink-0" />
+                    ) : (
+                        <WifiOff size={12} className="text-[var(--status-danger)] shrink-0" />
+                    )}
                 </span>
             </div>
 
-            <div className="inline-flex items-center gap-3 whitespace-nowrap">
+            <div className="flex items-center gap-2.5 min-w-0 whitespace-nowrap">
                 {allNodes.length > 0 && (
-                    <span className="ops-tabular inline-flex items-center gap-1 text-[var(--text-muted)]">
-                        <span>{t('cluster.footerCpu')}</span>
-                        <strong className="ops-mono text-[var(--text-primary)]">{avgLoadPct}%</strong>
+                    <span
+                        className={`ops-mono ops-tabular text-[10.5px] font-bold px-1.5 border border-[var(--border-subtle)] ${
+                            avgLoadPct > LOAD_THRESHOLDS.criticalPct
+                                ? 'text-[var(--badge-red-text)]'
+                                : avgLoadPct > LOAD_THRESHOLDS.warningPct
+                                    ? 'text-[var(--badge-amber-text)]'
+                                    : 'text-[var(--text-primary)]'
+                        }`}
+                        title={t('cluster.footerCpu')}
+                    >
+                        {t('cluster.footerCpu')} {avgLoadPct}%
                     </span>
                 )}
 
                 <div ref={licenseRef} className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
-                    <span className="text-[var(--text-muted)]">{t('cluster.footerLicenseLabel')}</span>
                     <button
                         type="button"
                         onClick={() => setShowLicense((v) => !v)}
                         title={portsTitle}
-                        className="relative w-24 h-[16px] px-1 bg-[var(--surface-panel)] border border-[var(--border-default)] flex items-center justify-center overflow-hidden cursor-pointer hover:border-[var(--border-strong)]"
+                        className="inline-flex items-center gap-1.5 whitespace-nowrap border-0 bg-transparent px-0.5 cursor-pointer text-inherit"
                     >
-                        <span
-                            className="absolute left-0 top-0 bottom-0 transition-[width] duration-200 opacity-30"
-                            style={{ width: `${licPct}%`, backgroundColor: barColor }}
-                        />
-                        <span className="ops-tabular relative z-[1] text-[10.5px] font-bold text-[var(--text-primary)]">
-                            {portsDisplay}
+                        <span className="text-[var(--text-muted)] text-[10.5px] font-semibold">
+                            {t('cluster.footerLicenseLabel')}
+                        </span>
+                        <span className="relative w-[76px] h-[15px] px-1 bg-[var(--surface-panel)] border border-[var(--border-default)] flex items-center justify-center overflow-hidden">
+                            <span
+                                className="absolute left-0 top-0 bottom-0 transition-[width] duration-200 opacity-[0.28]"
+                                style={{ width: `${licPct}%`, backgroundColor: barColor }}
+                            />
+                            <span className="ops-mono ops-tabular relative z-[1] text-[10px] font-bold text-[var(--text-primary)]">
+                                {portsDisplay}
+                            </span>
                         </span>
                     </button>
 
@@ -429,34 +441,23 @@ const BottomStatusBarComponent: FC = () => {
                     )}
                 </div>
 
-                <div
-                    className="inline-flex items-center gap-1 whitespace-nowrap"
+                <span
+                    className={`inline-flex items-center gap-1 font-bold whitespace-nowrap ${
+                        systemStatus.tone === 'danger'
+                            ? 'text-[var(--badge-red-text)]'
+                            : systemStatus.tone === 'warning'
+                                ? 'text-[var(--badge-amber-text)]'
+                                : 'text-[var(--text-success)]'
+                    }`}
                     title={systemStatus.title}
                 >
                     {systemStatus.tone !== 'success' ? (
-                        <AlertTriangle
-                            size={12}
-                            className={
-                                systemStatus.tone === 'danger'
-                                    ? 'text-[var(--status-danger)]'
-                                    : 'text-[var(--status-warning)]'
-                            }
-                        />
+                        <AlertTriangle size={11} />
                     ) : (
-                        <CheckCircle2 size={12} className="text-[var(--status-success)]" />
+                        <CheckCircle2 size={11} />
                     )}
-                    <strong
-                        className={
-                            systemStatus.tone === 'danger'
-                                ? 'text-[var(--badge-red-text)]'
-                                : systemStatus.tone === 'warning'
-                                    ? 'text-[var(--badge-amber-text)]'
-                                    : 'text-[var(--text-success)]'
-                        }
-                    >
-                        {systemStatus.label}
-                    </strong>
-                </div>
+                    <span>{systemStatus.label}</span>
+                </span>
             </div>
         </footer>
     );

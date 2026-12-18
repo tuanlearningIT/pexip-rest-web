@@ -1,4 +1,5 @@
 import { lazy, memo, Suspense, useState, type FC } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Captions, Monitor } from 'lucide-react';
 import type { DialTarget } from '@contracts/cluster';
 import { PaneRowResizer } from '@/components/PaneRowResizer';
@@ -13,18 +14,49 @@ const LazyLiveTranscriptPanel = lazy(() =>
         default: m.LiveTranscriptPanel,
     }))
 );
+import { useOpsStore } from '@/stores';
 import { useResizablePaneHeight } from '@/hooks/useResizablePaneHeight';
 import type { PexipParticipant } from '@/types/layout';
 import type { ActivePresenterInfo } from '@/types/pexip';
 
 const MONITOR_PANE_HEIGHT_KEY = 'pexip_ops_right_monitor_pane_h_v1';
+const EMPTY_PARTICIPANTS: readonly PexipParticipant[] = [];
+
+interface TranscriptRailContentProps {
+    tabId: string;
+    conferenceAlias: string;
+    recorderEnabled: boolean;
+    canControl: boolean;
+    fillHeight: boolean;
+}
+
+const TranscriptRailContent: FC<TranscriptRailContentProps> = memo(({
+    tabId,
+    conferenceAlias,
+    recorderEnabled,
+    canControl,
+    fillHeight,
+}) => {
+    const participants = useOpsStore((s) => s.openRooms[tabId]?.participants ?? EMPTY_PARTICIPANTS);
+    return (
+        <Suspense fallback={null}>
+            <LazyLiveTranscriptPanel
+                conferenceAlias={conferenceAlias}
+                participants={participants}
+                recorderEnabled={recorderEnabled}
+                canControl={canControl}
+                fillHeight={fillHeight}
+            />
+        </Suspense>
+    );
+});
 
 interface RightStudioRailProps {
+    tabId: string;
     backendOnline: boolean;
     recorderEnabled: boolean;
     isConnected: boolean;
     canControl: boolean;
-    participants: readonly PexipParticipant[];
     liveMonitorStatus: LiveMonitorStatus;
     liveMonitorError: string | null;
     remoteStream: MediaStream | null;
@@ -44,11 +76,11 @@ interface RightStudioRailProps {
 }
 
 const RightStudioRailComponent: FC<RightStudioRailProps> = ({
+    tabId,
     backendOnline,
     recorderEnabled,
     isConnected,
     canControl,
-    participants,
     liveMonitorStatus,
     liveMonitorError,
     remoteStream,
@@ -66,6 +98,7 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
     onCancelDialing,
     onStartTemplate,
 }) => {
+    const { t } = useTranslation();
     const { addressGroups, addressEntries, templates, registrations } = useOpsDirectory();
     const [topTab, setTopTab] = useState<'monitor' | 'transcript'>('monitor');
     const {
@@ -80,15 +113,15 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
     const showTranscript = backendOnline && topTab === 'transcript';
 
     return (
-        <aside className="cockpit-right" aria-label="Giám sát trực tiếp và Danh bạ">
+        <aside className="cockpit-right" aria-label={t('monitor.railAria')}>
             <section
                 data-rmx-pane="monitor"
                 className="flex flex-col shrink-0 min-h-0 overflow-hidden bg-[var(--surface-panel)]"
-                aria-label="Giám sát trực tiếp"
+                aria-label={t('monitor.sectionAria')}
             >
                 <div className="rmx-pane-header">
                     <span className="whitespace-nowrap">
-                        {backendOnline ? 'Giám sát & Transcript' : 'Giám sát trực tiếp'}
+                        {backendOnline ? t('monitor.headerWithTranscript') : t('monitor.title')}
                     </span>
                 </div>
                 {backendOnline && (
@@ -96,27 +129,27 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                         <button
                             type="button"
                             onClick={() => setTopTab('monitor')}
-                            title="Giám sát"
+                            title={t('monitor.liveTab')}
                             className={`ops-workbench-tab flex-1 min-w-0 shrink justify-center h-[24px] px-1 text-[11px]${
                                 topTab === 'monitor' ? ' ops-workbench-tab--active' : ''
                             }`}
                         >
                             <Monitor size={11} className="shrink-0" />
-                            <span className="truncate min-w-0">Giám sát</span>
+                            <span className="truncate min-w-0">{t('monitor.liveTab')}</span>
                             {liveMonitorStatus === 'live' && (
-                                <StatusDot state="online" size={6} pulse title="Đang phát trực tiếp" />
+                                <StatusDot state="online" size={6} pulse title={t('monitor.liveDotTitle')} />
                             )}
                         </button>
                         <button
                             type="button"
                             onClick={() => setTopTab('transcript')}
-                            title="Transcript"
+                            title={t('monitor.transcriptTab')}
                             className={`ops-workbench-tab flex-1 min-w-0 shrink justify-center h-[24px] px-1 text-[11px]${
                                 topTab === 'transcript' ? ' ops-workbench-tab--active' : ''
                             }`}
                         >
                             <Captions size={11} className="shrink-0" />
-                            <span className="truncate min-w-0">Transcript</span>
+                            <span className="truncate min-w-0">{t('monitor.transcriptTab')}</span>
                         </button>
                     </div>
                 )}
@@ -150,21 +183,19 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                         style={topPaneStyle}
                         className="shrink-0 overflow-hidden bg-[var(--surface-panel)] flex flex-col"
                     >
-                        <Suspense fallback={null}>
-                            <LazyLiveTranscriptPanel
-                                conferenceAlias={conferenceAlias}
-                                participants={participants}
-                                recorderEnabled={recorderEnabled}
-                                canControl={canControl}
-                                fillHeight={topPaneHeight !== null}
-                            />
-                        </Suspense>
+                        <TranscriptRailContent
+                            tabId={tabId}
+                            conferenceAlias={conferenceAlias}
+                            recorderEnabled={recorderEnabled}
+                            canControl={canControl}
+                            fillHeight={topPaneHeight !== null}
+                        />
                     </div>
                 )}
             </section>
 
             <PaneRowResizer
-                label="Kéo để đổi chiều cao khung Giám sát"
+                label={t('monitor.resizeHeightAria')}
                 onPointerDown={startResizeTopPane}
                 onReset={resetTopPaneHeight}
             />

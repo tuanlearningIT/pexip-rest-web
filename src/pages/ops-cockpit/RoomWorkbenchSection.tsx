@@ -1,5 +1,6 @@
 import { lazy, memo, Suspense, type ComponentProps, type FC } from 'react';
 import { SlidersHorizontal, Users } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { DialTarget, OpsParticipant, Role } from '@contracts/cluster';
 import type { MeetingOpsToolbar } from '@/features/ops-toolbar/MeetingOpsToolbar';
 import { ParticipantGroupPanel } from '@/features/participants/ParticipantGroupPanel';
@@ -121,44 +122,49 @@ const RoomWorkbenchSectionComponent: FC<RoomWorkbenchSectionProps> = ({
     onToggleGuestsCanPresent,
     onStopPresentation,
     onApplyPreset,
-}) => (
-    <section
-        className="ops-panel border-b-0 min-w-0 flex flex-col shrink-0 flex-1 min-h-[180px] overflow-hidden"
-    >
-        <div className="ops-workbench-tabs" role="tablist">
-            <button
-                type="button"
-                role="tab"
-                aria-selected={workbenchTab === 'participants'}
-                onClick={onSelectParticipantsTab}
-                className={`ops-workbench-tab${workbenchTab === 'participants' ? ' ops-workbench-tab--active' : ''}`}
-            >
-                <Users size={13} aria-hidden="true" />
-                <span>Điểm cầu</span>
-                <span className="ops-badge ops-tabular">{visibleParticipants.length}</span>
-                {disconnectedCount > 0 && (
-                    <span className="ops-badge ops-badge--red ops-tabular">{disconnectedCount} ngắt</span>
-                )}
-            </button>
+}) => {
+    const { t } = useTranslation();
 
-            {canControlSlots && (
+    return (
+        <section
+            className="bg-[var(--surface-panel)] min-w-0 flex flex-col shrink-0 flex-1 min-h-[180px] overflow-hidden"
+        >
+            <div className="ops-workbench-tabs" role="tablist">
                 <button
                     type="button"
                     role="tab"
-                    aria-selected={workbenchTab === 'ops'}
-                    onClick={onSelectOpsTab}
-                    className={`ops-workbench-tab${workbenchTab === 'ops' ? ' ops-workbench-tab--active' : ''}`}
+                    aria-selected={workbenchTab === 'participants'}
+                    onClick={onSelectParticipantsTab}
+                    className={`ops-workbench-tab${workbenchTab === 'participants' ? ' ops-workbench-tab--active' : ''}`}
                 >
-                    <SlidersHorizontal size={13} aria-hidden="true" />
-                    <span>Banner · Đồng hồ · Chia sẻ</span>
-                    {qosEnabled && <span className="ops-badge ops-badge--emerald">QoS</span>}
+                    <Users size={13} aria-hidden="true" />
+                    <span>{t('room.workbenchTabParticipants')}</span>
+                    <span className="ops-badge ops-tabular">{visibleParticipants.length}</span>
+                    {disconnectedCount > 0 && (
+                        <span className="ops-badge ops-badge--red ops-tabular">
+                            {t('room.disconnectedBadge', { count: disconnectedCount })}
+                        </span>
+                    )}
                 </button>
-            )}
-        </div>
+
+                {canControlSlots && (
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={workbenchTab === 'ops'}
+                        onClick={onSelectOpsTab}
+                        className={`ops-workbench-tab${workbenchTab === 'ops' ? ' ops-workbench-tab--active' : ''}`}
+                    >
+                        <SlidersHorizontal size={13} aria-hidden="true" />
+                        <span>{t('room.workbenchTabOps')}</span>
+                        {qosEnabled && <span className="ops-badge ops-badge--emerald">QoS</span>}
+                    </button>
+                )}
+            </div>
 
         <div
-            className={`px-2 py-1.5 flex-1 min-h-0 flex flex-col ${
-                workbenchTab === 'participants' ? 'overflow-hidden' : 'overflow-y-auto'
+            className={`flex-1 min-h-0 flex flex-col ${
+                workbenchTab === 'participants' ? 'overflow-hidden' : 'px-2.5 py-2 overflow-y-auto'
             }`}
         >
             {workbenchTab === 'participants' && (
@@ -219,7 +225,8 @@ const RoomWorkbenchSectionComponent: FC<RoomWorkbenchSectionProps> = ({
                 </div>
             )}
         </div>
-    </section>
-);
+        </section>
+    );
+};
 
 export const RoomWorkbenchSection = memo(RoomWorkbenchSectionComponent);

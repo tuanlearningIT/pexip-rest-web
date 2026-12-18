@@ -1,8 +1,23 @@
-import { memo, useCallback, useMemo, useState, type DragEvent, type FC } from 'react';
-import { ArrowLeft, ArrowRight, GripVertical, Hand, Mic, RotateCcw, X } from 'lucide-react';
+import {
+    memo,
+    useCallback,
+    useDeferredValue,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type DragEvent,
+    type FC,
+} from 'react';
+import { createPortal } from 'react-dom';
+import { ChevronDown, Hand, Search, Trash2, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { getCurrentUiZoom } from '@/constants/layout';
+import { Z_INDEX } from '@/styles/zIndex';
 import type { PexipParticipant } from '@/types/layout';
 
-const MAX_VISIBLE_HANDS_STEP = 30;
+const MAX_INLINE_CHIPS = 6;
+const POPOVER_PAGE_SIZE = 30;
 
 interface RaisedHandsQueueProps {
     participants: PexipParticipant[];
@@ -21,9 +36,16 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
     onLowerHand,
     onLowerAllHands,
 }) => {
-    const [visibleLimit, setVisibleLimit] = useState(MAX_VISIBLE_HANDS_STEP);
+    const { t } = useTranslation();
     const [customOrder, setCustomOrder] = useState<string[]>([]);
     const [draggingUuid, setDraggingUuid] = useState<string | null>(null);
+    const [popoverOpen, setPopoverOpen] = useState(false);
+    const [search, setSearch] = useState('');
+    const [displayLimit, setDisplayLimit] = useState(POPOVER_PAGE_SIZE);
+    const [popoverPos, setPopoverPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+    const triggerRef = useRef<HTMLButtonElement | null>(null);
+    const popoverRef = useRef<HTMLDivElement | null>(null);
+    const deferredSearch = useDeferredValue(search);
 
     const chronologicalHands = useMemo(
         () =>
@@ -53,11 +75,6 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
         return ordered;
     }, [chronologicalHands, customOrder]);
 
-    const hasCustomOrder = useMemo(() => {
-        if (customOrder.length === 0 || raisedHands.length <= 1) return false;
-        return raisedHands.some((p, i) => p.uuid !== chronologicalHands[i]?.uuid);
-    }, [chronologicalHands, customOrder.length, raisedHands]);
-
     const moveItem = useCallback(
         (uuid: string, targetIndex: number) => {
             const currentIds = raisedHands.map((p) => p.uuid);
@@ -73,7 +90,7 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
         [raisedHands]
     );
 
-    const handleDropOnCard = useCallback(
+    const handleDropOnChip = useCallback(
         (e: DragEvent<HTMLDivElement>, targetIndex: number) => {
             e.preventDefault();
             e.stopPropagation();
@@ -84,72 +101,91 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
         [draggingUuid, moveItem]
     );
 
-    if (raisedHands.length === 0) return null;
+    const count = raisedHands.length;
+    const effectiveOpen = popoverOpen && count > 0;
 
-    const visibleHands = raisedHands.slice(0, visibleLimit);
-    const remainingHands = Math.max(0, raisedHands.length - visibleHands.length);
-    const canReorder = canControl && raisedHands.length > 1;
+    useEffect(() => {
+        if (!effectiveOpen) return;
+        const onDown = (e: MouseEvent) => {
+            const target = e.target;
+            if (
+                target instanceof Node &&
+                !triggerRef.current?.contains(target) &&
+                !popoverRef.current?.contains(target)
+            ) {
+                setPopoverOpen(false);
+            }
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setPopoverOpen(false);
+        };
+        const onResize = () => setPopoverOpen(false);
+        window.addEventListener('mousedown', onDown);
+        window.addEventListener('keydown', onKey);
+        window.addEventListener('resize', onResize);
+        return () => {
+            window.removeEventListener('mousedown', onDown);
+            window.removeEventListener('keydown', onKey);
+            window.removeEventListener('resize', onResize);
+        };
+    }, [effectiveOpen]);
+
+    const filteredHands = useMemo(() => {
+        if (!effectiveOpen) return [];
+        const q = deferredSearch.trim().toLowerCase();
+        if (!q) return raisedHands;
+        return raisedHands.filter((p) => {
+            const label = (p.overlay_text || p.display_name || p.uri || '').toLowerCase();
+            return label.includes(q);
+        });
+    }, [deferredSearch, effectiveOpen, raisedHands]);
+
+    if (count === 0) return null;
+
+    const inlineHands = raisedHands.slice(0, MAX_INLINE_CHIPS);
+    const overflowCount = Math.max(0, count - MAX_INLINE_CHIPS);
+    const canReorder = canControl && count > 1;
+    const visiblePopoverRows = filteredHands.slice(0, displayLimit);
+
+    const togglePopover = () => {
+        if (effectiveOpen) {
+            setPopoverOpen(false);
+            return;
+        }
+        const rect = triggerRef.current?.getBoundingClientRect();
+        if (rect) {
+            const zoom = getCurrentUiZoom();
+            const vw = window.innerWidth / zoom;
+            const vh = window.innerHeight / zoom;
+            const width = 340;
+            const maxLeft = Math.max(8, vw - width - 12);
+            setPopoverPos({
+                top: Math.min(vh - 120, rect.bottom / zoom + 4),
+                left: Math.max(8, Math.min(rect.left / zoom, maxLeft)),
+            });
+        }
+        setSearch('');
+        setDisplayLimit(POPOVER_PAGE_SIZE);
+        setPopoverOpen(true);
+    };
 
     return (
-        <section
-            className="bg-[var(--raised-banner-bg)] border border-[var(--raised-banner-border)] px-3.5 py-2.5 mb-3 flex flex-col gap-2 shadow-[var(--raised-banner-shadow)]"
+        <div
+            data-testid="raise-hand-bar"
+            className="px-2 py-1 min-h-[32px] flex items-center flex-wrap gap-y-1 gap-x-1.5 bg-[var(--badge-amber-bg)] border-b border-[var(--badge-amber-border)] shrink-0 overflow-hidden"
         >
-            <div className="ops-panel-header">
-                <div className="ops-header-left flex-wrap">
-                    <div className="ops-icon-box ops-icon-box--amber">
-                        <Hand size={14} color="var(--badge-amber-text)" />
-                    </div>
-                    <strong className="text-[12.5px] text-[var(--raised-banner-title)]">
-                        Yêu cầu phát biểu ({raisedHands.length} điểm cầu đang giơ tay)
-                    </strong>
-                    {canReorder && (
-                        <span className="text-[11px] text-[var(--text-muted)]">
-                            · Kéo thả hoặc bấm ◀ ▶ để sắp xếp thứ tự
-                        </span>
-                    )}
-                </div>
-                {canControl && (
-                    <div className="inline-flex items-center gap-1.5 flex-wrap">
-                        <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => onGrantFloor(raisedHands[0].uuid)}
-                            className="ops-btn ops-btn--xs ops-btn--success"
-                            title="Mời điểm cầu đứng đầu hàng chờ (#1) phát biểu ngay"
-                        >
-                            <Mic size={11} /> Mời #1 ({raisedHands[0].overlay_text || raisedHands[0].display_name})
-                        </button>
-                        {hasCustomOrder && (
-                            <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => setCustomOrder([])}
-                                className="ops-btn ops-btn--xs"
-                                title="Khôi phục thứ tự theo thời điểm giơ tay"
-                            >
-                                <RotateCcw size={11} /> Thứ tự gốc
-                            </button>
-                        )}
-                        {raisedHands.length > 1 && (
-                            <button
-                                type="button"
-                                disabled={busy}
-                                onClick={onLowerAllHands}
-                                className="ops-btn ops-btn--xs ops-btn--amber-soft"
-                            >
-                                Hạ tay tất cả
-                            </button>
-                        )}
-                    </div>
-                )}
-            </div>
+            <span className="inline-flex items-center gap-[5px] text-[11.5px] font-bold text-[var(--badge-amber-text)] whitespace-nowrap shrink-0">
+                <Hand size={13} aria-hidden="true" />
+                {t('room.raisedHands.title', { count })}
+            </span>
 
-            <div className="flex flex-wrap gap-1.5 max-h-[116px] overflow-y-auto">
-                {visibleHands.map((p, idx) => {
-                    const label = p.overlay_text || p.display_name || 'điểm cầu';
+            <div className="flex items-center flex-wrap gap-1 min-w-0 flex-[1_1_140px]">
+                {inlineHands.map((p, idx) => {
+                    const label = p.overlay_text || p.display_name || t('room.raisedHands.endpointFallback');
                     return (
                         <div
                             key={p.uuid}
+                            data-testid={`raise-hand-chip-${p.uuid}`}
                             draggable={canReorder && !busy}
                             onDragStart={(e) => {
                                 setDraggingUuid(p.uuid);
@@ -162,81 +198,154 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
                                 e.preventDefault();
                                 e.dataTransfer.dropEffect = 'move';
                             }}
-                            onDrop={(e) => handleDropOnCard(e, idx)}
-                            className={`inline-flex items-center gap-1.5 bg-[var(--surface-card)] border border-[var(--badge-amber-border)] px-2 py-1 ${
-                                canReorder ? 'cursor-grab' : ''
-                            } ${draggingUuid === p.uuid ? 'opacity-50' : ''}`}
+                            onDrop={(e) => handleDropOnChip(e, idx)}
+                            className={`inline-flex items-stretch shrink min-w-0 max-w-[160px] ${
+                                draggingUuid === p.uuid ? 'opacity-50' : ''
+                            }`}
                         >
-                            {canReorder && (
-                                <GripVertical
-                                    size={11}
-                                    className="text-[var(--text-dim)] shrink-0"
-                                    aria-hidden="true"
-                                />
-                            )}
-                            <span className="ops-badge ops-badge--amber ops-tabular">#{idx + 1}</span>
-                            <span className="text-xs font-bold text-[var(--text-primary)]">{label}</span>
+                            <button
+                                type="button"
+                                disabled={busy || !canControl}
+                                onClick={() => onGrantFloor(p.uuid)}
+                                className="ops-btn ops-btn--xs ops-btn--amber rounded-r-none border-r-0 justify-start min-w-0 max-w-[138px] pr-1.5"
+                                title={t('room.raisedHands.grantFloorTitle', { name: label })}
+                            >
+                                <Hand size={10} className="shrink-0" aria-hidden="true" />
+                                <span className="truncate min-w-0">{label}</span>
+                            </button>
                             {canControl && (
-                                <div className="inline-flex items-center gap-0.5 ml-1">
-                                    {canReorder && (
-                                        <>
-                                            <button
-                                                type="button"
-                                                disabled={busy || idx === 0}
-                                                onClick={() => moveItem(p.uuid, idx - 1)}
-                                                className="ops-btn ops-btn--xs min-w-[20px] h-[var(--ctrl-xs)] p-0"
-                                                title="Đưa lên trước trong thứ tự phát biểu"
-                                                aria-label={`Đưa ${label} lên trước`}
-                                            >
-                                                <ArrowLeft size={10} aria-hidden="true" />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                disabled={busy || idx === raisedHands.length - 1}
-                                                onClick={() => moveItem(p.uuid, idx + 1)}
-                                                className="ops-btn ops-btn--xs min-w-[20px] h-[var(--ctrl-xs)] p-0"
-                                                title="Lùi xuống sau trong thứ tự phát biểu"
-                                                aria-label={`Lùi ${label} xuống sau`}
-                                            >
-                                                <ArrowRight size={10} aria-hidden="true" />
-                                            </button>
-                                        </>
-                                    )}
-                                    <button
-                                        type="button"
-                                        disabled={busy}
-                                        onClick={() => onGrantFloor(p.uuid)}
-                                        className="ops-btn ops-btn--xs ops-btn--success"
-                                        title="Mở mic + Spotlight + Hạ tay trong 1 click"
-                                    >
-                                        <Mic size={11} /> Cho phát biểu
-                                    </button>
-                                    <button
-                                        type="button"
-                                        disabled={busy}
-                                        onClick={() => onLowerHand(p.uuid)}
-                                        className="ops-btn ops-btn--xs min-w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0"
-                                        title="Hạ tay (clearbuzz)"
-                                        aria-label={`Hạ tay ${label}`}
-                                    >
-                                        <X size={12} aria-hidden="true" />
-                                    </button>
-                                </div>
+                                <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => onLowerHand(p.uuid)}
+                                    className="ops-btn ops-btn--xs ops-btn--amber rounded-l-none border-l border-white/30 px-[5px] min-w-[20px] shrink-0 justify-center"
+                                    aria-label={t('room.raisedHands.lowerHandNameAria', { name: label })}
+                                    title={t('room.raisedHands.lowerHandTitle')}
+                                >
+                                    <X size={10} aria-hidden="true" />
+                                </button>
                             )}
                         </div>
                     );
                 })}
-                {remainingHands > 0 && (
-                    <button
-                        type="button"
-                        onClick={() => setVisibleLimit((v) => v + MAX_VISIBLE_HANDS_STEP)}
-                        className="ops-btn ops-btn--xs ops-btn--amber-soft"
-                    >
-                        +{Math.min(MAX_VISIBLE_HANDS_STEP, remainingHands)} / còn {remainingHands} người giơ tay
-                    </button>
-                )}
             </div>
-        </section>
+
+            {(overflowCount > 0 || (canControl && count > 1)) && (
+                <div className="inline-flex items-center gap-1 ml-auto shrink-0">
+                    {overflowCount > 0 && (
+                        <button
+                            ref={triggerRef}
+                            type="button"
+                            onClick={togglePopover}
+                            className="ops-btn ops-btn--xs shrink-0 font-bold text-[var(--badge-amber-text)] border-[var(--badge-amber-border)] bg-[var(--surface-panel)] gap-[3px]"
+                        >
+                            <span>{t('room.raisedHands.moreHandsBtn', { count: overflowCount })}</span>
+                            <ChevronDown size={11} aria-hidden="true" />
+                        </button>
+                    )}
+
+                    {canControl && count > 1 && (
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                                setPopoverOpen(false);
+                                onLowerAllHands();
+                            }}
+                            className="ops-btn ops-btn--xs ops-btn--ghost shrink-0 text-[var(--badge-amber-text)] px-1.5 gap-1 font-semibold"
+                        >
+                            <Trash2 size={11} aria-hidden="true" />
+                            <span>{t('room.raisedHands.clearAllBtn')}</span>
+                        </button>
+                    )}
+                </div>
+            )}
+
+            {effectiveOpen &&
+                createPortal(
+                    <div
+                        ref={popoverRef}
+                        role="dialog"
+                        aria-label={t('room.raisedHands.title', { count })}
+                        className="ops-popover fixed w-[340px] max-w-[calc(100vw-16px)] p-2 flex flex-col gap-1.5"
+                        style={{ top: popoverPos.top, left: popoverPos.left, zIndex: Z_INDEX.popover }}
+                    >
+                        <div className="flex items-center justify-between gap-2 pb-1 border-b border-[var(--border-subtle)]">
+                            <span className="text-[11.5px] font-bold text-[var(--badge-amber-text)]">
+                                {t('room.raisedHands.title', { count })}
+                            </span>
+                            {canControl && (
+                                <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => {
+                                        setPopoverOpen(false);
+                                        onLowerAllHands();
+                                    }}
+                                    className="ops-btn ops-btn--xs ops-btn--amber-soft"
+                                >
+                                    <Trash2 size={11} aria-hidden="true" /> {t('room.raisedHands.clearAllBtn')}
+                                </button>
+                            )}
+                        </div>
+                        <div className="ops-search-box h-6 px-1.5 bg-[var(--surface-input)] border border-[var(--border-default)]">
+                            <Search size={11} className="text-[var(--text-dim)] shrink-0" aria-hidden="true" />
+                            <input
+                                className="ops-bare-input border-0 bg-transparent text-[11px] text-[var(--text-primary)] outline-none w-full"
+                                value={search}
+                                onChange={(e) => {
+                                    setSearch(e.target.value);
+                                    setDisplayLimit(POPOVER_PAGE_SIZE);
+                                }}
+                                placeholder={t('common.search')}
+                            />
+                        </div>
+                        <div className="max-h-[240px] overflow-y-auto flex flex-col gap-1">
+                            {visiblePopoverRows.map((p) => {
+                                const label =
+                                    p.overlay_text ||
+                                    p.display_name ||
+                                    t('room.raisedHands.endpointFallback');
+                                return (
+                                    <div
+                                        key={p.uuid}
+                                        className="flex items-center justify-between gap-1.5 px-1.5 py-1 bg-[var(--surface-sub)] border border-[var(--border-subtle)]"
+                                    >
+                                        <span className="text-[11.5px] font-semibold text-[var(--text-primary)] truncate min-w-0">
+                                            {label}
+                                        </span>
+                                        {canControl && (
+                                            <div className="inline-flex items-center gap-1 shrink-0">
+                                                <button
+                                                    type="button"
+                                                    disabled={busy}
+                                                    onClick={() => {
+                                                        onGrantFloor(p.uuid);
+                                                        setPopoverOpen(false);
+                                                    }}
+                                                    className="ops-btn ops-btn--xs ops-btn--amber"
+                                                >
+                                                    <Hand size={10} /> {t('room.raisedHands.grantFloorBtn')}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={busy}
+                                                    onClick={() => onLowerHand(p.uuid)}
+                                                    className="ops-btn ops-btn--xs w-5 h-5 p-0"
+                                                    aria-label={t('room.raisedHands.lowerHandNameAria', { name: label })}
+                                                >
+                                                    <X size={10} />
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>,
+                    document.body
+                )}
+        </div>
     );
 };
 

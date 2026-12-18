@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 interface UseListVirtualizerOptions {
     rowHeight: number;
@@ -13,12 +13,13 @@ interface UseListVirtualizerOptions {
  */
 export function useListVirtualizer<T>(
     items: readonly T[],
-    { rowHeight, threshold = 80, overscan = 10, resetKey = '' }: UseListVirtualizerOptions
+    { rowHeight, threshold = 50, overscan = 5, resetKey = '' }: UseListVirtualizerOptions
 ) {
     const [scrollTop, setScrollTop] = useState(0);
     const [viewportHeight, setViewportHeight] = useState(320);
     const containerRef = useRef<HTMLDivElement | null>(null);
     const scrollRafRef = useRef<number | null>(null);
+    const prevResetKeyRef = useRef(resetKey);
 
     const isVirtualized = items.length > threshold;
 
@@ -28,6 +29,15 @@ export function useListVirtualizer<T>(
         },
         []
     );
+
+    useLayoutEffect(() => {
+        const el = containerRef.current;
+        if (!el || !isVirtualized) return;
+        const h = Math.round(el.clientHeight);
+        if (h > 0) {
+            setViewportHeight((prev) => (Math.abs(prev - h) >= 2 ? h : prev));
+        }
+    }, [isVirtualized]);
 
     useEffect(() => {
         const el = containerRef.current;
@@ -44,17 +54,20 @@ export function useListVirtualizer<T>(
     }, [isVirtualized]);
 
     useEffect(() => {
-        if (containerRef.current) {
+        if (prevResetKeyRef.current === resetKey) return;
+        prevResetKeyRef.current = resetKey;
+        if (containerRef.current && containerRef.current.scrollTop !== 0) {
             containerRef.current.scrollTop = 0;
         }
-        queueMicrotask(() => setScrollTop(0));
+        queueMicrotask(() => setScrollTop((prev) => (prev === 0 ? prev : 0)));
     }, [resetKey]);
 
     const handleScroll = useCallback(() => {
         if (scrollRafRef.current !== null) return;
         scrollRafRef.current = window.requestAnimationFrame(() => {
             scrollRafRef.current = null;
-            setScrollTop(containerRef.current?.scrollTop ?? 0);
+            const nextTop = containerRef.current?.scrollTop ?? 0;
+            setScrollTop((prev) => (prev === nextTop ? prev : nextTop));
         });
     }, []);
 

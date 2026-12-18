@@ -3,12 +3,11 @@ import { Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { ENV_CONFIG } from '@/config/env';
 import { useOpsAuth, useOpsRoomStore } from '@/context/OpsBackendContext';
-import { LoginScreen } from '@/features/auth/LoginScreen';
 import { BottomStatusBar, ClusterSidebar } from '@/features/cluster';
 import { useResizableSidebars } from '@/hooks/useResizableSidebars';
 import { useRoomTabs } from '@/hooks/useRoomTabs';
 import { useThemeMode } from '@/hooks/useThemeMode';
-import { AppHeader, ClusterOverviewHome, RoomWorkspace } from '@/pages/ops-cockpit';
+import { AppHeader } from '@/pages/ops-cockpit/AppHeader';
 import { useCockpitUiState, useOpsStore } from '@/stores';
 import type { ClusterRoomOverview } from '@/types/pexip';
 import { installRmxWindowManager } from '@/utils/rmxModalWindows';
@@ -28,6 +27,23 @@ async function retryImport<T>(importer: () => Promise<T>, retries = 2): Promise<
     throw lastError;
 }
 
+const LazyLoginScreen = lazy(() =>
+    retryImport(() => import('@/features/auth/LoginScreen').then((m) => ({ default: m.LoginScreen })))
+);
+const LazyClusterOverviewHome = lazy(() =>
+    retryImport(() =>
+        import('@/pages/ops-cockpit/ClusterOverviewHome').then((m) => ({
+            default: m.ClusterOverviewHome,
+        }))
+    )
+);
+const LazyRoomWorkspace = lazy(() =>
+    retryImport(() =>
+        import('@/pages/ops-cockpit/RoomWorkspace').then((m) => ({
+            default: m.RoomWorkspace,
+        }))
+    )
+);
 const LazyAdminModalShell = lazy(() =>
     retryImport(() => import('@/pages/admin-console').then((m) => ({ default: m.AdminModalShell })))
 );
@@ -58,7 +74,11 @@ export function App() {
     }
 
     if (backendOnline && !user) {
-        return <LoginScreen />;
+        return (
+            <Suspense fallback={null}>
+                <LazyLoginScreen />
+            </Suspense>
+        );
     }
 
     if (backendOnline && user && !hasPerm('console')) {
@@ -290,39 +310,47 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                 />
 
                 <main className="cockpit-main">
-                    {visibleTabs.length === 0 && (
-                        <ClusterOverviewHome
-                            rooms={clusterRooms}
-                            onOpenRoom={handleOpenRoomFromDashboard}
-                            onOpenModule={setActiveModule}
-                            onOpenCalendar={handleOpenCalendar}
-                        />
-                    )}
-                    {tabs.map((tab) => {
-                        const tabIsActive = !tab.hidden && tab.id === effectiveActiveTabId;
-                        return (
-                            <RoomWorkspace
-                                key={tab.id}
-                                tabId={tab.id}
-                                onRegisterHandle={registerWorkspaceHandle}
-                                roomLabel={tab.roomLabel}
-                                isActive={tabIsActive}
-                                initialNodeAddress={tab.initialNodeAddress}
-                                initialConferenceAlias={tab.initialConferenceAlias}
-                                initialDisplayName={tab.initialDisplayName}
-                                initialPin={tab.initialPin}
-                                initialDefaultLayout={tab.initialDefaultLayout}
-                                autoConnect={tab.autoConnect}
-                                mgmtNode={mgmtNode}
-                                mgmtUser={mgmtUser}
-                                mgmtPass={mgmtPass}
-                                availableRooms={tabIsActive ? clusterRooms : EMPTY_CLUSTER_ROOMS}
-                                onSummaryChange={handleSummaryChange}
-                                onResizeRightStart={startResizeRight}
-                                onResetRightWidth={resetRightWidth}
+                    <Suspense
+                        fallback={
+                            <div className="h-full flex items-center justify-center bg-[var(--bg-canvas)] text-[var(--text-muted)] gap-2">
+                                <Loader2 size={16} className="ops-spin" />
+                            </div>
+                        }
+                    >
+                        {visibleTabs.length === 0 && (
+                            <LazyClusterOverviewHome
+                                rooms={clusterRooms}
+                                onOpenRoom={handleOpenRoomFromDashboard}
+                                onOpenModule={setActiveModule}
+                                onOpenCalendar={handleOpenCalendar}
                             />
-                        );
-                    })}
+                        )}
+                        {tabs.map((tab) => {
+                            const tabIsActive = !tab.hidden && tab.id === effectiveActiveTabId;
+                            return (
+                                <LazyRoomWorkspace
+                                    key={tab.id}
+                                    tabId={tab.id}
+                                    onRegisterHandle={registerWorkspaceHandle}
+                                    roomLabel={tab.roomLabel}
+                                    isActive={tabIsActive}
+                                    initialNodeAddress={tab.initialNodeAddress}
+                                    initialConferenceAlias={tab.initialConferenceAlias}
+                                    initialDisplayName={tab.initialDisplayName}
+                                    initialPin={tab.initialPin}
+                                    initialDefaultLayout={tab.initialDefaultLayout}
+                                    autoConnect={tab.autoConnect}
+                                    mgmtNode={mgmtNode}
+                                    mgmtUser={mgmtUser}
+                                    mgmtPass={mgmtPass}
+                                    availableRooms={tabIsActive ? clusterRooms : EMPTY_CLUSTER_ROOMS}
+                                    onSummaryChange={handleSummaryChange}
+                                    onResizeRightStart={startResizeRight}
+                                    onResetRightWidth={resetRightWidth}
+                                />
+                            );
+                        })}
+                    </Suspense>
                 </main>
             </div>
 

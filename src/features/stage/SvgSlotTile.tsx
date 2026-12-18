@@ -1,5 +1,6 @@
 import { memo, type DragEvent } from 'react';
 import { AudioLines, Clock, MicOff, Pin, Star, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { ActiveSlotItem, SvgSlotRect } from '@/types/layout';
 
 export interface SvgSlotTileProps {
@@ -83,6 +84,7 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
         onDropOnSlot,
         onUnpinSlot,
     }) => {
+        const { t } = useTranslation();
         const leftPct = ((rect.x - canvasX) / canvasW) * 100;
         const topPct = ((rect.y - canvasY) / canvasH) * 100;
         const widthPct = (rect.width / canvasW) * 100;
@@ -98,7 +100,9 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
         const hasSpotlightFlag = isMainSpotlight || (!isQueuedSpotlight && Boolean(occupant?.is_spotlighted));
         const isSpeaking = Boolean(occupant?.is_speaking);
         const canUnpin = Boolean(isPinned && canDrag && onUnpinSlot);
-        const slotRoleLabel = isMainSlot ? `MAIN #${rect.slot + 1}` : `#${rect.slot + 1}`;
+        const slotRoleLabel = isMainSlot
+            ? t('room.stage.mainBadge', { slot: rect.slot + 1 })
+            : t('room.stage.slotNumber', { slot: rect.slot + 1 });
 
         const borderWidth = isHovered || isSpeaking || isMainSpotlight ? 1.5 : 1;
         const tileBorder = isHovered
@@ -118,14 +122,16 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                 : '1px dashed var(--border-default)';
 
         const statusSubtitle = isSpeaking
-            ? 'Đang nói'
+            ? t('room.stage.speakingTag')
             : isQueuedSpotlight
-                ? `Chờ Spotlight${occupant?.spotlight_queue_position ? ` #${occupant.spotlight_queue_position}` : ''}`
+                ? t('room.stage.queuedSpotlightTag', {
+                      pos: occupant?.spotlight_queue_position ? ` #${occupant.spotlight_queue_position}` : '',
+                  })
                 : isPinned
-                    ? 'Đã ghim'
+                    ? t('room.stage.pinnedTag')
                     : hasSpotlightFlag
-                        ? 'Spotlight'
-                        : 'Tự động';
+                        ? t('room.stage.spotlightTag')
+                        : t('room.stage.autoTag');
 
         return (
             <div
@@ -137,7 +143,7 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                 onDragLeave={(e) => onDragLeaveSlot(e, rect.slot)}
                 onDrop={(e) => onDropOnSlot(e, rect.slot)}
                 className={`absolute box-border transition-opacity duration-120 ease-in-out ${
-                    isMicro ? 'p-[1.5px]' : 'p-[3px]'
+                    isMicro ? 'p-[1.5px]' : 'p-[2px]'
                 } ${occupant && canDrag ? 'cursor-grab' : 'cursor-default'} ${
                     isDragging ? 'opacity-45' : 'opacity-100'
                 }`}
@@ -161,16 +167,16 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                     }`}
                     title={
                         occupant
-                            ? `${slotRoleLabel}: ${occupant.name} (${statusSubtitle})${canDrag ? ' — kéo để chuyển ô' : ''}`
-                            : `${slotRoleLabel}: Trống${canDrag ? ' — thả điểm cầu vào đây để ghim' : ''}`
+                            ? `${slotRoleLabel}: ${occupant.name} (${statusSubtitle})${canDrag ? t('room.stage.dragTileHint') : ''}`
+                            : `${slotRoleLabel}: ${t('room.stage.emptyTile')}${canDrag ? t('room.stage.emptyTileDropHint') : ''}`
                     }
                     style={{
                         background: isHovered
                             ? 'var(--surface-hover-drop)'
                             : isSpeaking
-                                ? 'color-mix(in srgb, var(--status-success) 10%, var(--surface-panel))'
+                                ? 'color-mix(in srgb, var(--status-success) 10%, var(--surface-stage-tile))'
                                 : occupant
-                                    ? 'var(--surface-panel)'
+                                    ? 'var(--surface-stage-tile)'
                                     : 'var(--surface-stage-tile-empty)',
                         border: tileBorder,
                     }}
@@ -178,12 +184,12 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                     {isMicro ? (
                         <>
                             <span
-                                className={`ops-mono ops-tabular text-[10px] font-semibold leading-[14px] shrink-0 ${
+                                className={`ops-mono ops-tabular text-[9px] font-bold px-1 border leading-[14px] shrink-0 ${
                                     isMainSlot
-                                        ? 'text-[var(--text-accent)]'
+                                        ? 'bg-[var(--badge-sky-bg)] text-[var(--badge-sky-text)] border-[var(--badge-sky-border)]'
                                         : occupant
-                                            ? 'text-[var(--text-secondary)]'
-                                            : 'text-[var(--text-dim)]'
+                                            ? 'bg-[var(--surface-sub)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
+                                            : 'bg-[var(--surface-sub)] text-[var(--text-dim)] border-[var(--border-subtle)]'
                                 }`}
                             >
                                 #{rect.slot + 1}
@@ -194,7 +200,7 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                 </span>
                             ) : widthPct >= 14 ? (
                                 <span className="text-[10px] text-[var(--text-dim)] truncate leading-[1.2] flex-1 min-w-0">
-                                    Trống
+                                    {t('room.stage.emptyTile')}
                                 </span>
                             ) : null}
                             <span className="inline-flex items-center gap-0.5 shrink-0">
@@ -205,8 +211,8 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                     <button
                                         type="button"
                                         className={`${UNPIN_BTN_BASE_CLASS} w-[13px] h-[13px]`}
-                                        title={`Bỏ ghim ô #${rect.slot + 1}`}
-                                        aria-label={`Bỏ ghim ô #${rect.slot + 1}`}
+                                        title={t('room.stage.unpinSlotTitle', { slot: rect.slot + 1 })}
+                                        aria-label={t('room.stage.unpinSlotTitle', { slot: rect.slot + 1 })}
                                         onMouseDown={(e) => e.stopPropagation()}
                                         onClick={(e) => {
                                             e.stopPropagation();
@@ -222,8 +228,10 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                         <>
                             <div className="flex items-center justify-between gap-1 shrink-0">
                                 <span
-                                    className={`ops-mono ops-tabular text-[10.5px] font-semibold tracking-[0.01em] ${
-                                        isMainSlot ? 'text-[var(--text-accent)]' : 'text-[var(--text-dim)]'
+                                    className={`ops-mono ops-tabular text-[9.5px] font-bold px-1 border leading-[15px] ${
+                                        isMainSlot
+                                            ? 'bg-[var(--badge-sky-bg)] text-[var(--badge-sky-text)] border-[var(--badge-sky-border)]'
+                                            : 'bg-[var(--surface-sub)] text-[var(--text-muted)] border-[var(--border-subtle)]'
                                     }`}
                                 >
                                     {slotRoleLabel}
@@ -232,18 +240,18 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                 {occupant && (
                                     <span className="inline-flex gap-[3px] items-center shrink-0">
                                         {isSpeaking && (
-                                            <span title="Đang nói" className="inline-flex text-[var(--badge-emerald-text)]">
+                                            <span title={t('room.stage.speakingTag')} className="inline-flex text-[var(--badge-emerald-text)]">
                                                 <AudioLines size={isCompact ? 10 : 12} />
                                             </span>
                                         )}
                                         {hasSpotlightFlag && (
-                                            <span title="Spotlight" className="inline-flex text-[var(--badge-amber-text)]">
+                                            <span title={t('room.stage.spotlightTag')} className="inline-flex text-[var(--badge-amber-text)]">
                                                 <Star size={isCompact ? 10 : 11} />
                                             </span>
                                         )}
                                         {isQueuedSpotlight && (
                                             <span
-                                                title="Chờ Spotlight"
+                                                title={t('room.stage.queuedSpotlightTag', { pos: '' })}
                                                 className="inline-flex items-center gap-0.5 text-[9.5px] text-[var(--badge-orange-text)]"
                                             >
                                                 <Clock size={10} />
@@ -251,12 +259,12 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                             </span>
                                         )}
                                         {occupant.is_muted && (
-                                            <span title="Đang tắt mic" className="inline-flex text-[var(--status-danger)]">
+                                            <span title={t('room.stage.mutedTag')} className="inline-flex text-[var(--status-danger)]">
                                                 <MicOff size={isCompact ? 10 : 11} />
                                             </span>
                                         )}
                                         {isPinned && (
-                                            <span title="Đang ghim cố định" className="inline-flex text-[var(--accent-primary)]">
+                                            <span title={t('room.stage.fixedPinnedTag')} className="inline-flex text-[var(--accent-primary)]">
                                                 <Pin size={10} />
                                             </span>
                                         )}
@@ -264,8 +272,8 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                             <button
                                                 type="button"
                                                 className={`${UNPIN_BTN_BASE_CLASS} w-4 h-4`}
-                                                title={`Bỏ ghim ô #${rect.slot + 1}`}
-                                                aria-label={`Bỏ ghim ô #${rect.slot + 1}`}
+                                                title={t('room.stage.unpinSlotTitle', { slot: rect.slot + 1 })}
+                                                aria-label={t('room.stage.unpinSlotTitle', { slot: rect.slot + 1 })}
                                                 onMouseDown={(e) => e.stopPropagation()}
                                                 onClick={(e) => {
                                                     e.stopPropagation();
@@ -286,7 +294,7 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                             isCompact ? 'text-[10.5px]' : 'text-[12px]'
                                         }`}
                                     >
-                                        Thả vào #{rect.slot + 1}
+                                        {t('room.stage.dropIntoSlot', { slot: rect.slot + 1 })}
                                     </div>
                                 ) : occupant ? (
                                     <>
@@ -317,7 +325,7 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                             isCompact ? 'text-[10px]' : 'text-[11px]'
                                         }`}
                                     >
-                                        Trống
+                                        {t('room.stage.emptyTile')}
                                     </div>
                                 )}
                             </div>

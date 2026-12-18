@@ -17,6 +17,7 @@ import {
     Video,
     VideoOff,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { Role } from '@contracts/cluster';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { StatusDot, type DotState } from '@/components/StatusDot';
@@ -58,7 +59,7 @@ const QUALITY_DOT_STATE: Readonly<Record<QosQualityLevel, DotState>> = {
     terrible: 'error',
 };
 
-const ICON_ACTION_CLASS = 'ops-btn ops-btn--xs min-w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0';
+const ICON_ACTION_CLASS = 'ops-btn ops-btn--xs w-[21px] h-[21px] p-0';
 
 const DurationCell: FC<{ startTime?: number; paused: boolean }> = memo(({ startTime, paused }) => {
     const nowSec = useSharedSecondClock(!startTime || paused);
@@ -137,6 +138,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
         onCopyUuid,
         onRowContextMenu,
     }) => {
+        const { t } = useTranslation();
         const lastShiftRef = useRef(false);
         const startTime = slotItem?.start_time ?? p.start_time;
 
@@ -152,15 +154,25 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
 
         const qualityLevel = resolveParticipantQuality(qos, packetLoss);
         const qualityStyle = qualityLevel ? QOS_BADGE_STYLES[qualityLevel] : null;
+        const qualityLabel = qualityLevel ? t(`qos.${qualityLevel}`) : '';
         const qualityDotState: DotState = qualityLevel ? QUALITY_DOT_STATE[qualityLevel] : 'online';
         const qualityTooltip =
             qos && qualityStyle
-                ? `${qualityStyle.label} · Tx ${qos.txBitrateKbps}k / Rx ${qos.rxBitrateKbps}k · Mất gói ${qos.maxPacketLossPct}% · Jitter ${qos.maxJitterMs}ms`
+                ? t('participants.qosTooltipFull', {
+                      label: qualityLabel,
+                      tx: qos.txBitrateKbps,
+                      rx: qos.rxBitrateKbps,
+                      loss: qos.maxPacketLossPct,
+                      jitter: qos.maxJitterMs,
+                  })
                 : typeof packetLoss === 'number' && qualityStyle
-                    ? `${qualityStyle.label} · Mất gói ${packetLoss}%`
-                    : 'Đang kết nối (chưa bật đo QoS chi tiết)';
+                    ? t('participants.qosTooltipLoss', {
+                          label: qualityLabel,
+                          loss: packetLoss,
+                      })
+                    : t('participants.qosTooltipNone');
 
-        const displayName = p.overlay_text || p.display_name || p.uri || 'Điểm cầu';
+        const displayName = p.overlay_text || p.display_name || p.uri || t('participants.endpointFallback');
         const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
         const rowClass = isChecked
@@ -190,7 +202,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                 onToggleSelect(p.uuid, shiftKey);
                             }}
                             className="w-[13px] h-[13px] accent-[var(--accent-primary)] cursor-pointer align-middle"
-                            aria-label={`Chọn ${displayName}`}
+                            aria-label={t('participants.selectRowAria', { name: displayName })}
                         />
                     </td>
                 )}
@@ -211,7 +223,11 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                         className={`flex items-center gap-[5px] min-w-0 ${
                             canDragToSlot ? 'cursor-grab select-none' : ''
                         }`}
-                        title={canDragToSlot ? `${displayName} — kéo thả vào ô trên Sân khấu để ghim` : displayName}
+                        title={
+                            canDragToSlot
+                                ? t('participants.dragPinTitle', { name: displayName })
+                                : displayName
+                        }
                     >
                         {canDragToSlot && (
                             <GripVertical size={11} className="text-[var(--text-dim)] shrink-0" />
@@ -223,25 +239,27 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                             {displayName}
                         </strong>
                         {isSpeaking && (
-                            <span title="Đang nói" className="inline-flex text-[var(--badge-emerald-text)]">
+                            <span title={t('participants.badgeSpeaking')} className="inline-flex text-[var(--badge-emerald-text)]">
                                 <AudioLines size={11} />
                             </span>
                         )}
                         {isQueuedSpotlight && (
                             <span
-                                title={`Chờ Spotlight${slotItem?.spotlight_queue_position ? ` #${slotItem.spotlight_queue_position}` : ''}`}
+                                title={t('room.stage.queuedSpotlightTag', {
+                                    pos: slotItem?.spotlight_queue_position ? ` #${slotItem.spotlight_queue_position}` : '',
+                                })}
                                 className="inline-flex text-[var(--badge-orange-text)]"
                             >
                                 <Clock size={11} />
                             </span>
                         )}
                         {isPresenting && (
-                            <span title="Đang chia sẻ màn hình" className="inline-flex text-[var(--text-accent)]">
+                            <span title={t('participants.presentingTitle')} className="inline-flex text-[var(--text-accent)]">
                                 <Monitor size={11} />
                             </span>
                         )}
                         {isHandRaised && (
-                            <span title="Đang giơ tay xin phát biểu" className="inline-flex text-[var(--badge-amber-text)]">
+                            <span title={t('participants.handRaisedTitle')} className="inline-flex text-[var(--badge-amber-text)]">
                                 <Hand size={11} />
                             </span>
                         )}
@@ -257,8 +275,8 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                 <td>
                     {isWaiting ? (
                         <span className="inline-flex items-center gap-[5px] text-[11px] font-semibold whitespace-nowrap text-[var(--badge-amber-text)]">
-                            <StatusDot state="warning" size={6} pulse title="Đang chờ trong phòng chờ" />
-                            Phòng chờ
+                            <StatusDot state="warning" size={6} pulse title={t('participants.waitingRoomTitle')} />
+                            {t('participants.badgeWaiting')}
                         </span>
                     ) : qualityStyle ? (
                         <span
@@ -267,7 +285,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                             title={qualityTooltip}
                         >
                             <StatusDot state={qualityDotState} size={6} title={qualityTooltip} />
-                            {qualityStyle.label}
+                            {qualityLabel}
                         </span>
                     ) : (
                         <span
@@ -275,7 +293,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                             title={qualityTooltip}
                         >
                             <StatusDot state="online" size={6} title={qualityTooltip} />
-                            Kết nối
+                            {t('participants.statusConnected')}
                         </span>
                     )}
                 </td>
@@ -333,13 +351,16 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                             }
                             title={
                                 slotItem?.reason === 'pinned'
-                                    ? `Đang ghim cứng tại ô #${slotItem.slot + 1} (nhấn để đổi)`
-                                    : 'Ghim nhanh vào ô trên sân khấu'
+                                    ? t('participants.pinMenuPinnedTitle', { slot: slotItem.slot + 1 })
+                                    : t('participants.pinMenuAddTitle')
                             }
                             aria-label={
                                 slotItem
-                                    ? `Đổi ô ghim cho ${displayName} (hiện tại #${slotItem.slot + 1})`
-                                    : `Ghim ${displayName} vào ô trên sân khấu`
+                                    ? t('participants.pinChangeAria', {
+                                          name: displayName,
+                                          slot: slotItem.slot + 1,
+                                      })
+                                    : t('participants.pinAddAria', { name: displayName })
                             }
                             onClick={(e) => {
                                 e.stopPropagation();
@@ -376,7 +397,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                     onClick={() => onSingleAction([p.uuid], 'unlock')}
                                     className="ops-btn ops-btn--xs"
                                 >
-                                    <DoorOpen size={11} /> Duyệt
+                                    <DoorOpen size={11} /> {t('participants.admitBtn')}
                                 </button>
                             )}
                             {!isAdaptive && onToggleSpotlight && (
@@ -389,8 +410,16 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                             ? 'text-[var(--badge-amber-text)] border-[var(--badge-amber-border)]'
                                             : ''
                                     }`}
-                                    title={isSpotlighted ? 'Bỏ Spotlight' : 'Bật Spotlight'}
-                                    aria-label={isSpotlighted ? `Bỏ Spotlight ${displayName}` : `Bật Spotlight ${displayName}`}
+                                    title={
+                                        isSpotlighted
+                                            ? t('participants.spotlightOnTitle')
+                                            : t('participants.spotlightOffTitle')
+                                    }
+                                    aria-label={
+                                        isSpotlighted
+                                            ? t('participants.spotlightOnAria', { name: displayName })
+                                            : t('participants.spotlightOffAria', { name: displayName })
+                                    }
                                 >
                                     <Star size={11} aria-hidden="true" />
                                 </button>
@@ -401,11 +430,19 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                 onClick={() => onSingleAction([p.uuid], isMuted ? 'unmute' : 'mute')}
                                 className={`${ICON_ACTION_CLASS} ${
                                     isMuted
-                                        ? 'text-[var(--badge-red-text)] border-[var(--badge-red-border)]'
+                                        ? 'bg-[var(--badge-red-bg)] text-[var(--badge-red-text)] border-[var(--badge-red-border)]'
                                         : ''
                                 }`}
-                                title={isMuted ? 'Đang tắt tiếng — bấm để mở tiếng' : 'Tắt tiếng'}
-                                aria-label={isMuted ? `Mở tiếng ${displayName}` : `Tắt tiếng ${displayName}`}
+                                title={
+                                    isMuted
+                                        ? t('participants.micUnmuteTitle')
+                                        : t('participants.micMuteTitle')
+                                }
+                                aria-label={
+                                    isMuted
+                                        ? t('participants.micUnmuteAria', { name: displayName })
+                                        : t('participants.micMuteAria', { name: displayName })
+                                }
                             >
                                 {isMuted ? <MicOff size={11} aria-hidden="true" /> : <Mic size={11} aria-hidden="true" />}
                             </button>
@@ -420,11 +457,19 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                 }
                                 className={`${ICON_ACTION_CLASS} ${
                                     isVideoMuted
-                                        ? 'text-[var(--badge-amber-text)] border-[var(--badge-amber-border)]'
+                                        ? 'bg-[var(--badge-red-bg)] text-[var(--badge-red-text)] border-[var(--badge-red-border)]'
                                         : ''
                                 }`}
-                                title={isVideoMuted ? 'Đang tắt hình — bấm để mở hình' : 'Tắt hình'}
-                                aria-label={isVideoMuted ? `Mở hình ${displayName}` : `Tắt hình ${displayName}`}
+                                title={
+                                    isVideoMuted
+                                        ? t('participants.camShowTitle')
+                                        : t('participants.camHideTitle')
+                                }
+                                aria-label={
+                                    isVideoMuted
+                                        ? t('participants.camShowAria', { name: displayName })
+                                        : t('participants.camHideAria', { name: displayName })
+                                }
                             >
                                 {isVideoMuted ? <VideoOff size={11} aria-hidden="true" /> : <Video size={11} aria-hidden="true" />}
                             </button>
@@ -436,8 +481,16 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                     className={`${ICON_ACTION_CLASS} ${
                                         isHost ? 'text-[var(--text-accent)]' : 'text-[var(--text-muted)]'
                                     }`}
-                                    title={isHost ? 'Chuyển thành Guest' : 'Nâng lên Host'}
-                                    aria-label={isHost ? `Chuyển ${displayName} thành Guest` : `Nâng ${displayName} lên Host`}
+                                    title={
+                                        isHost
+                                            ? t('participants.roleSetGuestTitle')
+                                            : t('participants.roleSetHostTitle')
+                                    }
+                                    aria-label={
+                                        isHost
+                                            ? t('participants.roleGuestAria', { name: displayName })
+                                            : t('participants.roleHostAria', { name: displayName })
+                                    }
                                 >
                                     <ShieldCheck size={11} aria-hidden="true" />
                                 </button>
@@ -447,8 +500,12 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                     type="button"
                                     onClick={() => onCopyUuid(p.uuid)}
                                     className={ICON_ACTION_CLASS}
-                                    title={isCopied ? 'Đã sao chép UUID' : `Sao chép UUID: ${p.uuid}`}
-                                    aria-label={`Sao chép UUID của ${displayName}`}
+                                    title={
+                                        isCopied
+                                            ? t('participants.copyUuidDone')
+                                            : t('participants.copyUuidValueTitle', { uuid: p.uuid })
+                                    }
+                                    aria-label={t('participants.copyUuidAria', { name: displayName })}
                                 >
                                     {isCopied ? (
                                         <Check size={11} className="text-[var(--badge-emerald-text)]" aria-hidden="true" />
@@ -462,17 +519,17 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                 disabled={busy}
                                 onClick={() => setConfirmDisconnect(true)}
                                 className={`${ICON_ACTION_CLASS} ops-btn--red-soft`}
-                                title="Ngắt kết nối điểm cầu"
-                                aria-label={`Ngắt kết nối ${displayName}`}
+                                title={t('participants.disconnectTitle')}
+                                aria-label={t('participants.disconnectAria', { name: displayName })}
                             >
                                 <PhoneOff size={11} aria-hidden="true" />
                             </button>
                         </div>
                         {confirmDisconnect && (
                             <ConfirmDialog
-                                title="Ngắt kết nối điểm cầu"
-                                message={`Bạn có chắc muốn ngắt kết nối "${displayName}" khỏi phòng họp?`}
-                                confirmLabel="Ngắt kết nối"
+                                title={t('participants.disconnectConfirmTitle')}
+                                message={t('participants.disconnectConfirmSingleMsg', { name: displayName })}
+                                confirmLabel={t('participants.disconnectConfirmBtn')}
                                 danger
                                 onConfirm={() => {
                                     setConfirmDisconnect(false);

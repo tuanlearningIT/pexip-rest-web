@@ -1,5 +1,6 @@
 import { useEffect, useRef, type FC } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { getCurrentUiZoom, POPOVER_BOUNDS } from '@/constants/layout';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { PinMenuState } from './participantTableTypes';
@@ -19,6 +20,7 @@ export const ParticipantPinMenu: FC<ParticipantPinMenuProps> = ({
     onSelectSlot,
     onClose,
 }) => {
+    const { t } = useTranslation();
     const pinMenuRef = useRef<HTMLDivElement | null>(null);
 
     useEffect(() => {
@@ -69,7 +71,7 @@ export const ParticipantPinMenu: FC<ParticipantPinMenuProps> = ({
             onMouseDown={(e) => e.stopPropagation()}
         >
             <div className="text-[10.5px] font-bold text-[var(--text-secondary)] mb-1.5 truncate">
-                Ghim {menu.label} vào ô:
+                {t('participants.pinMenuHeader', { label: menu.label })}
             </div>
             <div className="grid grid-cols-4 gap-1">
                 {Array.from({ length: totalSlots }, (_, idx) => (

@@ -1,5 +1,6 @@
 import { memo, useState, type FC } from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp, LogOut, RefreshCw, Settings2, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type {
     ParticipantSyncState,
     SessionDisconnectNotice,
@@ -59,6 +60,7 @@ const ConnectionBarComponent: FC<ConnectionBarProps> = ({
     onResyncSSE,
     onReleaseToken,
 }) => {
+    const { t } = useTranslation();
     const [showFormWhenConnected, setShowFormWhenConnected] = useState(false);
     const isConnected = Boolean(token);
     const showFullForm = !isConnected || showFormWhenConnected;
@@ -96,8 +98,8 @@ const ConnectionBarComponent: FC<ConnectionBarProps> = ({
                         <span>
                             <b>
                                 {reconnectingAttempt > 0
-                                    ? `Đang tự động kết nối lại (${disconnectNotice.at}):`
-                                    : `Phiên đã tự động ngắt (${disconnectNotice.at}):`}
+                                    ? t('room.connection.autoReconnectingAt', { at: disconnectNotice.at })
+                                    : t('room.connection.autoDisconnectedAt', { at: disconnectNotice.at })}
                             </b>{' '}
                             {disconnectNotice.reason}
                         </span>
@@ -107,7 +109,7 @@ const ConnectionBarComponent: FC<ConnectionBarProps> = ({
                             type="button"
                             onClick={onDismissDisconnectNotice}
                             className="bg-transparent border-0 text-inherit cursor-pointer p-0.5 inline-flex shrink-0"
-                            title="Đóng thông báo"
+                            title={t('common.closeNotification')}
                         >
                             <X size={13} />
                         </button>
@@ -141,24 +143,24 @@ const ConnectionBarComponent: FC<ConnectionBarProps> = ({
                                     type="button"
                                     onClick={onResyncSSE}
                                     className="ops-btn ops-btn--xs"
-                                    title="Re-sync SSE"
+                                    title={t('room.connection.resyncTitle')}
                                 >
-                                    <RefreshCw size={11} /> Re-sync
+                                    <RefreshCw size={11} /> {t('room.connection.resyncShort')}
                                 </button>
                             )}
                             <button
                                 type="button"
                                 onClick={onReleaseToken}
                                 className="ops-btn ops-btn--xs ops-btn--red-soft"
-                                title="Ngắt phiên kết nối"
+                                title={t('room.connection.disconnectTitle')}
                             >
-                                <LogOut size={11} /> Ngắt
+                                <LogOut size={11} /> {t('room.connection.disconnectShort')}
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setShowFormWhenConnected(true)}
                                 className="ops-btn ops-btn--xs"
-                                title="Mở rộng form kết nối & kiểm tra mạng"
+                                title={t('room.connection.expandFormTitle')}
                             >
                                 <Settings2 size={11} /> <ChevronDown size={11} />
                             </button>
@@ -171,7 +173,7 @@ const ConnectionBarComponent: FC<ConnectionBarProps> = ({
                                 onClick={() => setShowFormWhenConnected(false)}
                                 className="ops-btn ops-btn--xs"
                             >
-                                <ChevronUp size={11} /> Thu gọn thanh kết nối
+                                <ChevronUp size={11} /> {t('room.connection.collapseFormBtn')}
                             </button>
                         </div>
                     )}

@@ -464,6 +464,11 @@ export default defineConfig({
                             priority: 18,
                         },
                         {
+                            name: 'vendor-i18n',
+                            test: /[\\/]node_modules[\\/](i18next|react-i18next)[\\/]/,
+                            priority: 17,
+                        },
+                        {
                             name: 'vendor-icons',
                             test: /[\\/]node_modules[\\/]lucide-react[\\/]/,
                             priority: 15,

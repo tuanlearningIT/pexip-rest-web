@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FC, type RefObject } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
     ArrowLeft,
     ChevronDown,
@@ -42,23 +43,14 @@ interface CalendarHeaderProps {
     onExitCalendar?: () => void;
 }
 
-const VIEW_OPTIONS: ReadonlyArray<{ mode: CalendarViewMode; label: string; shortcut: string }> = [
-    { mode: 'day', label: 'Day', shortcut: 'D' },
-    { mode: 'week', label: 'Week', shortcut: 'W' },
-    { mode: 'month', label: 'Month', shortcut: 'M' },
-    { mode: 'year', label: 'Year', shortcut: 'Y' },
-    { mode: 'schedule', label: 'Schedule', shortcut: 'A' },
-    { mode: 'fourDays', label: '4 Days', shortcut: 'X' },
+const VIEW_OPTIONS: ReadonlyArray<{ mode: CalendarViewMode; shortcut: string }> = [
+    { mode: 'day', shortcut: 'D' },
+    { mode: 'week', shortcut: 'W' },
+    { mode: 'month', shortcut: 'M' },
+    { mode: 'year', shortcut: 'Y' },
+    { mode: 'schedule', shortcut: 'A' },
+    { mode: 'fourDays', shortcut: 'X' },
 ];
-
-const VIEW_LABEL_MAP: Record<CalendarViewMode, string> = {
-    day: 'Day',
-    week: 'Week',
-    month: 'Month',
-    year: 'Year',
-    schedule: 'Schedule',
-    fourDays: '4 Days',
-};
 
 export const CalendarHeader: FC<CalendarHeaderProps> = ({
     rangeTitle,
@@ -80,6 +72,7 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
     onToggleTheme,
     onExitCalendar,
 }) => {
+    const { t } = useTranslation();
     const { branding } = useOpsAuth();
     const [viewMenuOpen, setViewMenuOpen] = useState(false);
     const [advFilterOpen, setAdvFilterOpen] = useState(false);
@@ -114,8 +107,8 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                     type="button"
                     onClick={onToggleSidebar}
                     className="w-8 h-8 p-0 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer shrink-0"
-                    title={sidebarOpen ? 'Thu gọn thanh bên' : 'Mở thanh bên'}
-                    aria-label="Toggle sidebar"
+                    title={sidebarOpen ? t('calendar.toggleSidebarCollapse') : t('calendar.toggleSidebarExpand')}
+                    aria-label={t('calendar.toggleSidebarAria')}
                 >
                     <Menu size={16} />
                 </button>
@@ -125,10 +118,12 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                         type="button"
                         onClick={onExitCalendar}
                         className="h-8 px-2.5 inline-flex items-center gap-1.5 border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] text-xs font-medium cursor-pointer shrink-0"
-                        title={`Quay lại ${branding.appName || 'Trung tâm Điều hành'}`}
+                        title={t('calendar.backToTitle', {
+                            appName: branding.appName || t('app.defaultName'),
+                        })}
                     >
                         <ArrowLeft size={13} />
-                        <span className="hidden sm:inline">Pexip Ops Console</span>
+                        <span className="hidden sm:inline">{t('calendar.backToConsole')}</span>
                     </button>
                 )}
 
@@ -137,9 +132,9 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                     type="button"
                     onClick={onToday}
                     className="h-8 px-3 border border-[var(--cal-border)] bg-transparent text-[var(--cal-text)] hover:bg-[var(--cal-hover)] text-xs font-semibold cursor-pointer shrink-0"
-                    title="Hôm nay (T)"
+                    title={t('calendar.todayTitle')}
                 >
-                    Today
+                    {t('calendar.todayBtn')}
                 </button>
 
                 <div className="inline-flex items-center shrink-0">
@@ -147,8 +142,8 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                         type="button"
                         onClick={onPrev}
                         className="w-8 h-8 p-0 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer"
-                        title="Kỳ trước (K / P)"
-                        aria-label="Previous period"
+                        title={t('calendar.prevTitle')}
+                        aria-label={t('calendar.prevAria')}
                     >
                         <ChevronLeft size={15} />
                     </button>
@@ -156,8 +151,8 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                         type="button"
                         onClick={onNext}
                         className="w-8 h-8 -ml-px p-0 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer"
-                        title="Kỳ sau (J / N)"
-                        aria-label="Next period"
+                        title={t('calendar.nextTitle')}
+                        aria-label={t('calendar.nextAria')}
                     >
                         <ChevronRight size={15} />
                     </button>
@@ -181,7 +176,7 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                             onChange={(e) =>
                                 onChangeFilters((prev) => ({ ...prev, searchQuery: e.target.value }))
                             }
-                            placeholder="Tìm cuộc họp, VMR, Host... (/)"
+                            placeholder={t('calendar.searchPlaceholder')}
                             className="flex-1 min-w-0 bg-transparent border-0 outline-none text-xs text-[var(--cal-text)] placeholder:text-[var(--cal-text-dim)]"
                         />
                         {filters.searchQuery && (
@@ -191,7 +186,7 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                                     onChangeFilters((prev) => ({ ...prev, searchQuery: '' }))
                                 }
                                 className="p-0.5 border-0 bg-transparent text-[var(--cal-text-muted)] hover:text-[var(--cal-text)] cursor-pointer"
-                                aria-label="Clear search"
+                                aria-label={t('calendar.clearSearchAria')}
                             >
                                 <X size={12} />
                             </button>
@@ -203,8 +198,8 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                                 ? 'text-[var(--cal-accent-bg)]'
                                 : 'text-[var(--cal-text-muted)] hover:text-[var(--cal-text)]'
                                 }`}
-                            title="Bộ lọc nâng cao"
-                            aria-label="Advanced filters"
+                            title={t('calendar.advFilterTitle')}
+                            aria-label={t('calendar.advFilterAria')}
                         >
                             <SlidersHorizontal size={13} />
                             {activeAdvFilterCount > 0 && (
@@ -219,7 +214,7 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                         <div className="absolute right-0 top-[calc(100%+4px)] w-[300px] p-3 bg-[var(--cal-modal)] border border-[var(--cal-modal-border)] shadow-2xl z-50 flex flex-col gap-2.5">
                             <div className="flex items-center justify-between pb-1.5 border-b border-[var(--cal-border)]">
                                 <span className="text-xs font-bold text-[var(--cal-text)]">
-                                    Bộ lọc nâng cao
+                                    {t('calendar.advFilterTitle')}
                                 </span>
                                 {activeAdvFilterCount > 0 && (
                                     <button
@@ -235,14 +230,14 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                                         }
                                         className="text-[11px] text-[var(--cal-accent-bg)] bg-transparent border-0 cursor-pointer p-0"
                                     >
-                                        Xóa lọc
+                                        {t('calendar.clearFiltersBtn')}
                                     </button>
                                 )}
                             </div>
 
                             <label className="flex flex-col gap-1">
                                 <span className="text-[11px] font-semibold text-[var(--cal-text-muted)]">
-                                    Phòng VMR
+                                    {t('calendar.vmrLabel')}
                                 </span>
                                 <select
                                     value={filters.vmrFilterId}
@@ -254,7 +249,7 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                                     }
                                     className="h-8 px-2 text-xs bg-[var(--cal-cell)] border border-[var(--cal-border)] text-[var(--cal-text)] outline-none"
                                 >
-                                    <option value="all">Tất cả VMR</option>
+                                    <option value="all">{t('calendar.allVmrOption')}</option>
                                     {vmrs.map((v) => (
                                         <option key={v.id} value={v.id}>
                                             {v.name} ({v.alias})
@@ -265,7 +260,7 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
 
                             <label className="flex flex-col gap-1">
                                 <span className="text-[11px] font-semibold text-[var(--cal-text-muted)]">
-                                    Trạng thái phòng Pexip
+                                    {t('calendar.roomStatusLabel')}
                                 </span>
                                 <select
                                     value={filters.statusFilter}
@@ -277,18 +272,18 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                                     }
                                     className="h-8 px-2 text-xs bg-[var(--cal-cell)] border border-[var(--cal-border)] text-[var(--cal-text)] outline-none"
                                 >
-                                    <option value="all">Tất cả trạng thái</option>
-                                    <option value="scheduled">Scheduled (Đã lên lịch)</option>
-                                    <option value="ready">Ready (Auto-Opened)</option>
-                                    <option value="live">LIVE (Đang họp)</option>
-                                    <option value="ended">Ended (Đã kết thúc)</option>
+                                    <option value="all">{t('calendar.allStatusOption')}</option>
+                                    <option value="scheduled">{t('calendar.statusScheduled')}</option>
+                                    <option value="ready">{t('calendar.statusReady')}</option>
+                                    <option value="live">{t('calendar.statusLive')}</option>
+                                    <option value="ended">{t('calendar.statusEnded')}</option>
                                 </select>
                             </label>
 
                             <div className="grid grid-cols-2 gap-2">
                                 <label className="flex flex-col gap-1">
                                     <span className="text-[11px] font-semibold text-[var(--cal-text-muted)]">
-                                        Từ ngày
+                                        {t('calendar.fromDate')}
                                     </span>
                                     <input
                                         type="date"
@@ -304,7 +299,7 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                                 </label>
                                 <label className="flex flex-col gap-1">
                                     <span className="text-[11px] font-semibold text-[var(--cal-text-muted)]">
-                                        Đến ngày
+                                        {t('calendar.toDate')}
                                     </span>
                                     <input
                                         type="date"
@@ -330,7 +325,7 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                         onClick={() => setViewMenuOpen((v) => !v)}
                         className="h-8 px-3 inline-flex items-center gap-1.5 border border-[var(--cal-border)] bg-[var(--cal-cell)] hover:bg-[var(--cal-hover)] text-xs font-semibold text-[var(--cal-text)] cursor-pointer"
                     >
-                        <span>{VIEW_LABEL_MAP[viewMode]}</span>
+                        <span>{t(`calendar.views.${viewMode}`)}</span>
                         <ChevronDown size={13} className="text-[var(--cal-text-muted)]" />
                     </button>
 
@@ -349,7 +344,7 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                                         : 'bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)]'
                                         }`}
                                 >
-                                    <span>{opt.label}</span>
+                                    <span>{t(`calendar.views.${opt.mode}`)}</span>
                                     <kbd className="text-[10px] font-mono text-[var(--cal-text-dim)]">
                                         {opt.shortcut}
                                     </kbd>
@@ -367,7 +362,7 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                                         onUpdateSettings({ showWeekends: e.target.checked })
                                     }
                                 />
-                                <span>Show weekends</span>
+                                <span>{t('calendar.showWeekends')}</span>
                             </label>
 
                             <label className="px-3 py-1.5 flex items-center gap-2 text-xs text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer whitespace-nowrap">
@@ -379,7 +374,7 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                                         onUpdateSettings({ showCancelled: e.target.checked })
                                     }
                                 />
-                                <span>Show cancelled/declined</span>
+                                <span>{t('calendar.showCancelled')}</span>
                             </label>
                         </div>
                     )}
@@ -393,10 +388,10 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                         className="w-8 h-8 p-0 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer shrink-0"
                         title={
                             theme === 'dark'
-                                ? 'Chuyển sang Giao diện Sáng'
-                                : 'Chuyển sang Giao diện Tối (Studio)'
+                                ? t('header.switchToLight')
+                                : t('header.switchToDark')
                         }
-                        aria-label="Chuyển giao diện Sáng / Tối"
+                        aria-label={t('portal.toggleTheme')}
                     >
                         {theme === 'dark' ? (
                             <Sun size={16} className="text-[var(--icon-sun)] shrink-0" />
@@ -411,8 +406,8 @@ export const CalendarHeader: FC<CalendarHeaderProps> = ({
                     type="button"
                     onClick={onOpenSettings}
                     className="w-8 h-8 p-0 inline-flex items-center justify-center border border-[var(--cal-border)] bg-transparent text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer shrink-0"
-                    title="Cấu hình Lịch họp Pexip (Múi giờ, Early Join, Buffer)"
-                    aria-label="Calendar settings"
+                    title={t('calendar.settingsTitle')}
+                    aria-label={t('calendar.settingsAria')}
                 >
                     <Settings size={16} className="shrink-0" />
                 </button>
