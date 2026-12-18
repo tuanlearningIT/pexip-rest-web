@@ -9,6 +9,7 @@ import type {
 
 const ROOM_TABS_STORAGE_PREFIX = 'pexip_ops_room_tabs_v1:';
 const MAX_HIDDEN_BACKGROUND_TABS = 3;
+const DEFAULT_OPERATOR_DISPLAY_NAME = ENV_CONFIG.displayName.trim() || 'Meeting_Operator';
 
 interface PersistedRoomTab {
     id: string;
@@ -61,7 +62,7 @@ function loadPersistedRoomTabs(scope: string | null): {
                                 roomLabel: item.roomLabel,
                                 initialNodeAddress: ENV_CONFIG.nodeIp,
                                 initialConferenceAlias: alias,
-                                initialDisplayName: ENV_CONFIG.displayName,
+                                initialDisplayName: DEFAULT_OPERATOR_DISPLAY_NAME,
                                 initialPin: '',
                                 initialDefaultLayout: item.initialDefaultLayout,
                                 autoConnect: false,
@@ -94,7 +95,7 @@ function createInitialTab(id: string, overrides?: Partial<RoomTabItem>): RoomTab
         id,
         initialNodeAddress: ENV_CONFIG.nodeIp,
         initialConferenceAlias: ENV_CONFIG.conferenceAlias,
-        initialDisplayName: ENV_CONFIG.displayName,
+        initialDisplayName: DEFAULT_OPERATOR_DISPLAY_NAME,
         initialPin: '',
         autoConnect: false,
         ...overrides,
@@ -255,7 +256,7 @@ export function useRoomTabs(storageScope: string | null) {
         const newTab = createInitialTab(newId, {
             initialNodeAddress: room.mediaNodeIp || activeSummary?.nodeAddress || ENV_CONFIG.nodeIp,
             initialConferenceAlias: room.primaryAlias,
-            initialDisplayName: activeSummary?.displayName || ENV_CONFIG.displayName,
+            initialDisplayName: activeSummary?.displayName?.trim() || DEFAULT_OPERATOR_DISPLAY_NAME,
             initialPin: room.hostPin || '',
             initialDefaultLayout: room.defaultLayout,
             roomLabel: room.name,

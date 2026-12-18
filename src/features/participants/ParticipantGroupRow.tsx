@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { Role } from '@contracts/cluster';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { StatusDot, type DotState } from '@/components/StatusDot';
 import { QOS_BADGE_STYLES } from '@/constants/qos';
 import { setActiveSlotDrag, SLOT_DRAG_MIME } from '@/constants/dnd';
 import { useSharedSecondClock } from '@/hooks/useSharedSecondClock';
@@ -50,11 +51,11 @@ interface ParticipantGroupRowProps {
     onRowContextMenu?: (e: ReactMouseEvent<HTMLTableRowElement>, uuid: string) => void;
 }
 
-const QUALITY_DOT_COLORS: Readonly<Record<QosQualityLevel, string>> = {
-    good: 'var(--status-success)',
-    ok: 'var(--status-warning)',
-    bad: 'var(--status-queued)',
-    terrible: 'var(--status-danger)',
+const QUALITY_DOT_STATE: Readonly<Record<QosQualityLevel, DotState>> = {
+    good: 'online',
+    ok: 'warning',
+    bad: 'warning',
+    terrible: 'error',
 };
 
 const ICON_ACTION_CLASS = 'ops-btn ops-btn--xs min-w-[var(--ctrl-xs)] h-[var(--ctrl-xs)] p-0';
@@ -151,7 +152,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
 
         const qualityLevel = resolveParticipantQuality(qos, packetLoss);
         const qualityStyle = qualityLevel ? QOS_BADGE_STYLES[qualityLevel] : null;
-        const qualityDotColor = qualityLevel ? QUALITY_DOT_COLORS[qualityLevel] : 'var(--status-success)';
+        const qualityDotState: DotState = qualityLevel ? QUALITY_DOT_STATE[qualityLevel] : 'online';
         const qualityTooltip =
             qos && qualityStyle
                 ? `${qualityStyle.label} · Tx ${qos.txBitrateKbps}k / Rx ${qos.rxBitrateKbps}k · Mất gói ${qos.maxPacketLossPct}% · Jitter ${qos.maxJitterMs}ms`
@@ -256,7 +257,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                 <td>
                     {isWaiting ? (
                         <span className="inline-flex items-center gap-[5px] text-[11px] font-semibold whitespace-nowrap text-[var(--badge-amber-text)]">
-                            <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-[var(--status-warning)]" />
+                            <StatusDot state="warning" size={6} pulse title="Đang chờ trong phòng chờ" />
                             Phòng chờ
                         </span>
                     ) : qualityStyle ? (
@@ -265,10 +266,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                             style={{ color: qualityStyle.color }}
                             title={qualityTooltip}
                         >
-                            <span
-                                className="w-1.5 h-1.5 rounded-full shrink-0"
-                                style={{ backgroundColor: qualityDotColor }}
-                            />
+                            <StatusDot state={qualityDotState} size={6} title={qualityTooltip} />
                             {qualityStyle.label}
                         </span>
                     ) : (
@@ -276,7 +274,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                             className="inline-flex items-center gap-[5px] text-[11px] font-semibold whitespace-nowrap text-[var(--text-secondary)]"
                             title={qualityTooltip}
                         >
-                            <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-[var(--status-success)]" />
+                            <StatusDot state="online" size={6} title={qualityTooltip} />
                             Kết nối
                         </span>
                     )}
@@ -333,7 +331,11 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                     ? 'ops-badge ops-badge--sky ops-tabular cursor-pointer px-[5px] py-[1px] h-5 text-[10px]'
                                     : 'ops-btn ops-btn--xs ops-btn--ghost cursor-pointer px-1 py-0 h-5 text-[10px]'
                             }
-                            title="Ghim nhanh vào ô trên sân khấu"
+                            title={
+                                slotItem?.reason === 'pinned'
+                                    ? `Đang ghim cứng tại ô #${slotItem.slot + 1} (nhấn để đổi)`
+                                    : 'Ghim nhanh vào ô trên sân khấu'
+                            }
                             aria-label={
                                 slotItem
                                     ? `Đổi ô ghim cho ${displayName} (hiện tại #${slotItem.slot + 1})`
@@ -344,10 +346,18 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                 onOpenPinMenu(p.uuid, displayName, e.currentTarget.getBoundingClientRect());
                             }}
                         >
-                            {slotItem ? `#${slotItem.slot + 1}` : <Pin size={10} aria-hidden="true" />}
+                            {slotItem ? (
+                                <>
+                                    {slotItem.reason === 'pinned' && <Pin size={9} aria-hidden="true" />}
+                                    #{slotItem.slot + 1}
+                                </>
+                            ) : (
+                                <Pin size={10} aria-hidden="true" />
+                            )}
                         </button>
                     ) : slotItem ? (
                         <span className="ops-badge ops-badge--sky ops-tabular">
+                            {slotItem.reason === 'pinned' && <Pin size={9} aria-hidden="true" />}
                             #{slotItem.slot + 1}
                         </span>
                     ) : (

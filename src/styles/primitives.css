@@ -420,16 +420,37 @@
   box-shadow: none;
 }
 
+.ops-part-filters {
+  margin-left: auto;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex-wrap: nowrap;
+  scrollbar-width: thin;
+}
+
+.ops-part-filters::-webkit-scrollbar {
+  height: 4px;
+}
+
+.ops-part-filters::-webkit-scrollbar-button,
+.ops-part-filters::-webkit-scrollbar-button:single-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 /* Underline Workbench Tabs */
 .ops-workbench-tabs {
   display: flex;
   align-items: stretch;
   gap: 2px;
-  height: var(--rmx-pane-head-h);
-  min-height: var(--rmx-pane-head-h);
-  padding: 0 var(--space-2);
+  height: var(--worktabs-h);
+  min-height: var(--worktabs-h);
+  padding: 0 var(--space-1);
   border-bottom: 1px solid var(--border-subtle);
-  background-color: var(--rmx-pane-head-bg);
+  background-color: var(--surface-sub);
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -438,6 +459,13 @@
 
 .ops-workbench-tabs::-webkit-scrollbar {
   display: none;
+}
+
+.ops-workbench-tabs::-webkit-scrollbar-button,
+.ops-workbench-tabs::-webkit-scrollbar-button:single-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .ops-workbench-tab {
@@ -449,11 +477,16 @@
   padding: 0 8px;
   border: none;
   background: transparent;
-  color: var(--rmx-pane-head-fg);
+  color: var(--text-muted);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ops-workbench-tab:not(:disabled):active {
+  transform: none;
 }
 
 .ops-workbench-tab:hover {
@@ -463,6 +496,7 @@
 
 .ops-workbench-tab--active {
   color: var(--text-accent);
+  font-weight: 700;
 }
 
 .ops-workbench-tab--active::after {
@@ -901,6 +935,44 @@
   border-bottom: 0;
 }
 
+.rmx-table tbody tr.rmx-virtual-spacer-row,
+.rmx-table tbody tr.rmx-virtual-spacer-row:hover {
+  background-color: transparent;
+}
+
+/* Lightweight static row skeleton shown during rapid virtualized scrolling */
+.rmx-virtual-skeleton {
+  padding: 0 !important;
+  border: none !important;
+  font-size: 0;
+  line-height: 0;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent calc((var(--rmx-skel-row-h, 28px) - 12px) / 2),
+    rgba(148, 163, 184, 0.16) calc((var(--rmx-skel-row-h, 28px) - 12px) / 2),
+    rgba(148, 163, 184, 0.16) calc((var(--rmx-skel-row-h, 28px) + 12px) / 2),
+    transparent calc((var(--rmx-skel-row-h, 28px) + 12px) / 2),
+    transparent var(--rmx-skel-row-h, 28px)
+  );
+  background-size: 100% var(--rmx-skel-row-h, 28px);
+  pointer-events: none;
+}
+
+.rmx-table--vrow-26 tbody tr:not(.rmx-virtual-spacer-row) {
+  height: 26px;
+}
+
+.rmx-table--vrow-participants tbody tr:not(.rmx-virtual-spacer-row) {
+  height: 31px;
+}
+
+.rmx-grid tbody tr.rmx-virtual-spacer-row,
+.rmx-grid tbody tr.rmx-virtual-spacer-row:hover {
+  background-color: transparent;
+  cursor: default;
+}
+
 /* Dense single-line grid (RMX Manager style): every cell stays on one line */
 .rmx-grid-wrap {
   width: 100%;
@@ -1062,4 +1134,32 @@
 
 .rmx-entry-row:hover {
   background-color: var(--surface-row-hover);
+}
+
+.rmx-h-resizer {
+  height: 8px;
+  flex-shrink: 0;
+  cursor: row-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--surface-sub);
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  user-select: none;
+  touch-action: none;
+}
+
+.rmx-h-resizer-pill {
+  width: 44px;
+  height: 4px;
+  border-radius: 2px;
+  background-color: var(--border-strong);
+  transition: background-color 0.14s ease, width 0.14s ease;
+}
+
+.rmx-h-resizer:hover .rmx-h-resizer-pill,
+.rmx-h-resizer:active .rmx-h-resizer-pill {
+  width: 56px;
+  background-color: var(--accent-primary);
 }

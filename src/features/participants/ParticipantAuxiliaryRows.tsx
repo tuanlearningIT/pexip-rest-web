@@ -1,6 +1,7 @@
 import { memo, type FC, type MouseEvent as ReactMouseEvent } from 'react';
 import { Loader2, RotateCw, Trash2, X } from 'lucide-react';
 import type { OpsParticipant } from '@contracts/cluster';
+import { StatusDot } from '@/components/StatusDot';
 import { VIRTUAL_ROW_HEIGHT } from './participantTableTypes';
 
 interface ConnectingRowProps {
@@ -89,7 +90,12 @@ export const DisconnectedParticipantRow: FC<DisconnectedRowProps> = memo(
             </td>
             <td className="ops-mono ops-col-hide-sm text-[var(--text-dim)]">—</td>
             <td>
-                <span className="text-[11px] font-semibold text-[var(--badge-red-text)]">
+                <span className="inline-flex items-center gap-[5px] text-[11px] font-semibold text-[var(--badge-red-text)] whitespace-nowrap">
+                    <StatusDot
+                        state={d.state === 'failed' ? 'error' : 'disconnected'}
+                        size={6}
+                        title={d.state === 'failed' ? 'Gọi lỗi' : 'Đã ngắt'}
+                    />
                     {d.state === 'failed' ? 'Gọi lỗi' : 'Đã ngắt'}
                 </span>
             </td>

@@ -4,6 +4,10 @@ import { buildAliasIndex, matchesAliasIndex } from '@contracts/constants';
 import type { ActiveSlotItem, PexipParticipant, RoomSlotsSnapshot } from '@/types/layout';
 import type { ParticipantQosSummary } from '@/types/pexip';
 import { resolveParticipantQuality } from './participantQuality';
+import {
+    computeParticipantCounts,
+    filterAndSortLiveParticipants,
+} from './participantSorting';
 import type {
     FilterChip,
     ParticipantCounts,
@@ -132,51 +136,49 @@ export function useParticipantFiltering({
         return out;
     }, [connectingRows, liveParticipantLookup, opsParticipants]);
 
-    const counts = useMemo<ParticipantCounts>(() => {
-        let muted = 0;
-        let poor = 0;
-        let selected = 0;
-        for (const p of participants) {
-            if (p.is_muted === 'YES' || p.is_client_muted) muted++;
-            if (selectedSet.has(p.uuid)) selected++;
-            const quality = resolveParticipantQuality(
-                qosByUuid[p.uuid],
-                opsMetaById.get(p.uuid)?.packetLoss
-            );
-            if (quality === 'bad' || quality === 'terrible') poor++;
-        }
-        return {
-            all: participants.length + connectingRows.length + disconnectedRows.length,
-            connected: participants.length,
-            disconnected: disconnectedRows.length,
-            muted,
-            poor,
-            selected,
-        };
-    }, [connectingRows.length, disconnectedRows.length, opsMetaById, participants, qosByUuid, selectedSet]);
+    const counts = useMemo<ParticipantCounts>(
+        () =>
+            computeParticipantCounts({
+                participants,
+                connectingCount: connectingRows.length,
+                disconnectedCount: disconnectedRows.length,
+                slotByUuid,
+                qosByUuid,
+                opsMetaById,
+                selectedSet,
+            }),
+        [
+            connectingRows.length,
+            disconnectedRows.length,
+            opsMetaById,
+            participants,
+            qosByUuid,
+            selectedSet,
+            slotByUuid,
+        ]
+    );
 
-    const filteredLive = useMemo(() => {
-        if (filterChip === 'disconnected') return [];
-        const q = deferredSearchText.trim().toLowerCase();
-        return participants.filter((p) => {
-            if (filterChip === 'selected' && !selectedSet.has(p.uuid)) return false;
-            if (filterChip === 'muted' && p.is_muted !== 'YES' && !p.is_client_muted) return false;
-            if (filterChip === 'poor') {
-                const quality = resolveParticipantQuality(
-                    qosByUuid[p.uuid],
-                    opsMetaById.get(p.uuid)?.packetLoss
-                );
-                if (quality !== 'bad' && quality !== 'terrible') return false;
-            }
-            if (!q) return true;
-            const op = opsMetaById.get(p.uuid);
-            return (
-                (p.overlay_text || p.display_name || '').toLowerCase().includes(q) ||
-                (p.uri || '').toLowerCase().includes(q) ||
-                (op?.node || '').toLowerCase().includes(q)
-            );
-        });
-    }, [deferredSearchText, filterChip, opsMetaById, participants, qosByUuid, selectedSet]);
+    const filteredLive = useMemo(
+        () =>
+            filterAndSortLiveParticipants({
+                participants,
+                filterChip,
+                searchText: deferredSearchText,
+                selectedSet,
+                slotByUuid,
+                qosByUuid,
+                opsMetaById,
+            }),
+        [
+            deferredSearchText,
+            filterChip,
+            opsMetaById,
+            participants,
+            qosByUuid,
+            selectedSet,
+            slotByUuid,
+        ]
+    );
 
     const filteredConnecting = useMemo(() => {
         if (filterChip !== 'all') return [];

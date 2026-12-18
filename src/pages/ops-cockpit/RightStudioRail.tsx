@@ -2,6 +2,7 @@ import { lazy, memo, Suspense, useState, type FC } from 'react';
 import { Captions, Monitor } from 'lucide-react';
 import type { DialTarget } from '@contracts/cluster';
 import { PaneRowResizer } from '@/components/PaneRowResizer';
+import { StatusDot } from '@/components/StatusDot';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
 import { AddressBookDrawer } from '@/features/addressbook/AddressBookDrawer';
 import { LiveMonitorPanel } from '@/features/monitor/LiveMonitorPanel';
@@ -91,32 +92,32 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                     </span>
                 </div>
                 {backendOnline && (
-                    <div className="flex items-center gap-1 p-0.5 bg-[var(--surface-sub)] border-b border-[var(--border-subtle)] shrink-0 min-w-0">
-                        <div className="ops-segmented flex-1 min-w-0">
-                            <button
-                                type="button"
-                                onClick={() => setTopTab('monitor')}
-                                title="Giám sát"
-                                className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1.5 py-[2px] gap-1 inline-flex items-center justify-center overflow-hidden${topTab === 'monitor' ? ' ops-segmented__btn--active' : ''
-                                    }`}
-                            >
-                                <Monitor size={11} className="shrink-0" />
-                                <span className="truncate">Giám sát</span>
-                                {liveMonitorStatus === 'live' && (
-                                    <span className="ops-dot ops-dot--sm ops-dot--connected shrink-0" />
-                                )}
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setTopTab('transcript')}
-                                title="Transcript"
-                                className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1.5 py-[2px] gap-1 inline-flex items-center justify-center overflow-hidden${topTab === 'transcript' ? ' ops-segmented__btn--active' : ''
-                                    }`}
-                            >
-                                <Captions size={11} className="shrink-0" />
-                                <span className="truncate">Transcript</span>
-                            </button>
-                        </div>
+                    <div className="ops-workbench-tabs px-1 overflow-hidden">
+                        <button
+                            type="button"
+                            onClick={() => setTopTab('monitor')}
+                            title="Giám sát"
+                            className={`ops-workbench-tab flex-1 min-w-0 shrink justify-center h-[24px] px-1 text-[11px]${
+                                topTab === 'monitor' ? ' ops-workbench-tab--active' : ''
+                            }`}
+                        >
+                            <Monitor size={11} className="shrink-0" />
+                            <span className="truncate min-w-0">Giám sát</span>
+                            {liveMonitorStatus === 'live' && (
+                                <StatusDot state="online" size={6} pulse title="Đang phát trực tiếp" />
+                            )}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setTopTab('transcript')}
+                            title="Transcript"
+                            className={`ops-workbench-tab flex-1 min-w-0 shrink justify-center h-[24px] px-1 text-[11px]${
+                                topTab === 'transcript' ? ' ops-workbench-tab--active' : ''
+                            }`}
+                        >
+                            <Captions size={11} className="shrink-0" />
+                            <span className="truncate min-w-0">Transcript</span>
+                        </button>
                     </div>
                 )}
 

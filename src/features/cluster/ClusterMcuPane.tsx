@@ -1,33 +1,31 @@
 import { memo, useMemo, useState, type FC, type RefObject } from 'react';
 import { RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { ConferencingNode } from '@contracts/cluster';
 import { LOAD_THRESHOLDS } from '@/constants/layout';
 import { PaneSearchInput } from '@/components/PaneSearchInput';
+import { StatusDot, type DotState } from '@/components/StatusDot';
 
 function getLoadStyle(loadPct: number, backendOnline: boolean, maintenance: boolean) {
     const isCritical = loadPct > LOAD_THRESHOLDS.criticalPct;
     const isWarning = !isCritical && loadPct > LOAD_THRESHOLDS.warningPct;
+    const dotState: DotState = !backendOnline
+        ? 'disconnected'
+        : isCritical
+            ? 'error'
+            : maintenance || isWarning
+                ? 'warning'
+                : 'online';
     return {
-        barColor: isCritical
-            ? 'var(--status-danger)'
-            : isWarning
-                ? 'var(--status-warning)'
-                : 'var(--status-success)',
         textColor: isCritical
             ? 'var(--badge-red-text)'
             : isWarning
                 ? 'var(--badge-amber-text)'
                 : 'var(--text-secondary)',
-        dotClass: !backendOnline
-            ? 'ops-dot ops-dot--sm ops-dot--disconnected'
-            : isCritical
-                ? 'ops-dot ops-dot--sm ops-dot--error'
-                : maintenance || isWarning
-                    ? 'ops-dot ops-dot--sm ops-dot--warning'
-                    : 'ops-dot ops-dot--sm ops-dot--connected',
+        dotState,
+        dotPulse: backendOnline && !isCritical && !maintenance,
     };
 }
-
 
 interface ClusterMcuPaneProps {
     backendOnline: boolean;
@@ -39,7 +37,6 @@ interface ClusterMcuPaneProps {
     onToggleCreds: () => void;
     onRefresh: () => void;
     paneRef: RefObject<HTMLElement | null>;
-    /** User-dragged height in px, or null for natural height. */
     paneHeight: number | null;
 }
 
@@ -55,6 +52,7 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
     paneRef,
     paneHeight,
 }) => {
+    const { t } = useTranslation();
     const [searchText, setSearchText] = useState('');
 
     const filteredNodes = useMemo(() => {
@@ -68,17 +66,19 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
         );
     }, [nodes, searchText]);
 
+    const nodeCount = nodes.length || (displayMgmt ? 1 : 0);
+
     return (
         <section
             ref={paneRef}
             data-rmx-pane="mcu"
             className="flex flex-col shrink-0 min-h-0 overflow-hidden bg-[var(--surface-panel)]"
             style={paneHeight !== null ? { height: paneHeight } : undefined}
-            aria-label="MCUS"
+            aria-label={t('cluster.mcuServersTitle', { count: nodeCount })}
         >
             <div className="rmx-pane-header">
                 <span className="inline-flex items-center text-[11px] font-bold whitespace-nowrap">
-                    MCUS ({nodes.length || (displayMgmt ? 1 : 0)})
+                    {t('cluster.mcuServersTitle', { count: nodeCount })}
                 </span>
             </div>
             <div className="rmx-pane-toolbar flex-nowrap gap-1 py-1 px-1.5">
@@ -86,8 +86,8 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                     <PaneSearchInput
                         value={searchText}
                         onChange={setSearchText}
-                        placeholder="Tìm node, IP..."
-                        clearLabel="Xóa tìm kiếm máy chủ node"
+                        placeholder={t('cluster.searchMcuPlaceholder')}
+                        clearLabel={t('cluster.clearMcuSearchAria')}
                     />
                 )}
                 <div className="inline-flex items-center gap-0.5 ml-auto shrink-0">
@@ -96,8 +96,8 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                             type="button"
                             onClick={onToggleCreds}
                             className={`ops-icon-btn w-[22px] h-[22px] ${showCreds ? 'ops-icon-btn--active' : ''}`}
-                            title="Cấu hình đăng nhập Management Node (Standalone)"
-                            aria-label="Cấu hình đăng nhập Management Node"
+                            title="Management Node Credentials"
+                            aria-label="Management Node Credentials"
                         >
                             <SlidersHorizontal size={11} />
                         </button>
@@ -107,8 +107,8 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                         disabled={busy}
                         onClick={onRefresh}
                         className="ops-icon-btn w-[22px] h-[22px]"
-                        title="Làm mới trạng thái Node & Phòng họp"
-                        aria-label="Làm mới trạng thái Node và Phòng họp"
+                        title={t('cluster.refreshMcuTitle')}
+                        aria-label={t('cluster.refreshMcuTitle')}
                     >
                         <RefreshCw size={11} className={busy ? 'ops-spin' : undefined} />
                     </button>
@@ -118,13 +118,13 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
             <div className={`rmx-grid-wrap ${paneHeight === null ? 'max-h-[168px]' : 'flex-1 min-h-0'}`}>
                 {nodes.length > 0 ? (
                     filteredNodes.length > 0 ? (
-                        <table className="rmx-grid">
+                        <table className="rmx-table rmx-grid rmx-table--vrow-26">
                             <thead>
                                 <tr>
-                                    <th>Display Name</th>
-                                    <th>IP Address</th>
-                                    <th>Load</th>
-                                    <th>Calls</th>
+                                    <th>{t('cluster.colServerName')}</th>
+                                    <th>{t('cluster.colAddress')}</th>
+                                    <th className="text-right">{t('cluster.colLoad')}</th>
+                                    <th className="text-right">{t('cluster.colCalls')}</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -142,22 +142,26 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                                     return (
                                         <tr
                                             key={n.id}
-                                            title={`${n.name} (${n.ip || '—'}) · ${n.role} · ${n.location} · ${onNodeCount} điểm cầu${n.maintenance ? ' · Đang bảo trì' : ''}`}
+                                            title={`${n.name} (${n.ip || '—'}) · ${n.role} · ${n.location} · ${t('overview.pointsShort', { count: onNodeCount })}${n.maintenance ? ` · ${t('cluster.statusMaintenance')}` : ''}`}
                                         >
-                                            <td>
+                                            <td className="font-semibold">
                                                 <div className="rmx-cell-inner">
-                                                    <span className={`${loadStyle.dotClass} shrink-0`} />
+                                                    <StatusDot
+                                                        state={loadStyle.dotState}
+                                                        size={6}
+                                                        pulse={loadStyle.dotPulse}
+                                                    />
                                                     <span className="rmx-cell-text">{n.name}</span>
                                                 </div>
                                             </td>
-                                            <td className="ops-mono">{n.ip || '—'}</td>
+                                            <td className="ops-mono text-[var(--text-muted)]">{n.ip || '—'}</td>
                                             <td
-                                                className="rmx-cell--num"
+                                                className="rmx-cell--num ops-mono"
                                                 style={{ color: loadStyle.textColor }}
                                             >
                                                 {loadPct}%
                                             </td>
-                                            <td className="rmx-cell--num">{onNodeCount}</td>
+                                            <td className="rmx-cell--num ops-mono">{onNodeCount}</td>
                                         </tr>
                                     );
                                 })}
@@ -165,14 +169,14 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                         </table>
                     ) : (
                         <div className="px-2 py-2.5 text-center text-[11px] text-[var(--text-muted)]">
-                            Không tìm thấy Node khớp.
+                            {t('cluster.emptyMcuSearch')}
                         </div>
                     )
                 ) : (
                     <div className="flex items-center justify-between gap-1.5 px-2 py-1.5 text-[11px]">
                         <span className="text-[var(--text-muted)]">Mgmt Node:</span>
                         <span className="ops-mono text-[var(--text-primary)] font-semibold">
-                            {displayMgmt || 'Chưa cấu hình'}
+                            {displayMgmt || '—'}
                         </span>
                     </div>
                 )}

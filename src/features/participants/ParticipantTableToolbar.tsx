@@ -90,14 +90,39 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
         ? Math.min(100, Math.round((batchProgress.completed / Math.max(1, batchProgress.total)) * 100))
         : 0;
 
-    // Luôn cố định toàn bộ slot nút lọc kể cả "Đã chọn" để tránh layout shift khi chọn/bỏ chọn dòng
-    const filterButtons: Array<[FilterChip, string, boolean]> = [
-        ['all', `Tất cả ${counts.all}`, false],
-        ['connected', `Kết nối ${counts.connected}`, false],
-        ['disconnected', `Ngắt ${counts.disconnected}`, false],
-        ['muted', `Tắt mic ${counts.muted}`, false],
-        ['poor', `Kém ${counts.poor}`, false],
-        ['selected', `Đã chọn ${counts.selected}`, counts.selected === 0 && filterChip !== 'selected'],
+    const filterButtons: Array<{
+        id: FilterChip;
+        label: string;
+        disabled?: boolean;
+        toneClass?: string;
+    }> = [
+        { id: 'all', label: `Tất cả (${counts.all})` },
+        { id: 'connected', label: `Kết nối (${counts.connected})` },
+        ...(counts.onstage > 0 || filterChip === 'onstage'
+            ? [{ id: 'onstage' as const, label: `Trên sân khấu (${counts.onstage})` }]
+            : []),
+        ...(counts.speaking > 0 || filterChip === 'speaking'
+            ? [{ id: 'speaking' as const, label: `Đang nói (${counts.speaking})` }]
+            : []),
+        ...(counts.unmuted > 0 || filterChip === 'unmuted'
+            ? [{ id: 'unmuted' as const, label: `Mở mic (${counts.unmuted})` }]
+            : []),
+        ...(counts.poor > 0 || filterChip === 'poor'
+            ? [
+                  {
+                      id: 'poor' as const,
+                      label: `Kém (${counts.poor})`,
+                      toneClass: 'text-[var(--badge-amber-text)]',
+                  },
+              ]
+            : []),
+        { id: 'muted', label: `Tắt mic (${counts.muted})` },
+        { id: 'disconnected', label: `Ngắt (${counts.disconnected})` },
+        {
+            id: 'selected',
+            label: `Đã chọn (${counts.selected})`,
+            disabled: counts.selected === 0 && filterChip !== 'selected',
+        },
     ];
 
     return (
@@ -180,7 +205,7 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
                     </button>
                 )}
 
-                <div className="ops-search-box inline-flex items-center gap-[5px] px-[7px] h-[var(--ctrl-xs)] bg-[var(--surface-input)] border border-[var(--border-default)] flex-[1_1_155px] max-w-[220px]">
+                <div className="ops-search-box inline-flex items-center gap-[5px] px-[7px] h-[var(--ctrl-xs)] bg-[var(--surface-input)] border border-[var(--border-default)] flex-[1_1_155px] max-w-[240px]">
                     <Search size={11} className="text-[var(--text-dim)] shrink-0" aria-hidden="true" />
                     <input
                         ref={searchInputRef}
@@ -206,16 +231,18 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
                     )}
                 </div>
 
-                <div className="ops-segmented ml-auto">
-                    {filterButtons.map(([id, label, isDisabled]) => (
+                <div className="ops-segmented ops-part-filters">
+                    {filterButtons.map(({ id, label, disabled, toneClass }) => (
                         <button
                             key={id}
                             type="button"
-                            disabled={isDisabled}
+                            disabled={disabled}
                             onClick={() => onFilterChange(id)}
-                            className={`ops-segmented__btn px-1.5 py-0.5 text-[10.5px]${
+                            className={`ops-segmented__btn ops-tabular px-1.5 py-0.5 text-[10.5px]${
                                 filterChip === id ? ' ops-segmented__btn--active' : ''
-                            }${isDisabled ? ' opacity-50 cursor-default' : ''}`}
+                            }${toneClass ? ` ${toneClass}` : ''}${
+                                disabled ? ' opacity-45 cursor-default' : ''
+                            }`}
                         >
                             {label}
                         </button>

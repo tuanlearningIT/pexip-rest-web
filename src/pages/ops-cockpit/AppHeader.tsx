@@ -22,10 +22,12 @@ import {
     Sun,
     ZoomIn,
 } from 'lucide-react';
-import { ROLE_LABELS } from '@contracts/recording';
+import { useTranslation } from 'react-i18next';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { useOpsAuth } from '@/context/OpsBackendContext';
 import { AlertsIconTrigger } from '@/features/cluster';
 import type { ThemeMode } from '@/hooks/useThemeMode';
+import { translateUserRole } from '@/i18n';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { AdminModuleKey } from '@/types/pexip';
 
@@ -90,6 +92,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
     onOpenCalendar,
     onJumpToConference,
 }) => {
+    const { t } = useTranslation();
     const { backendOnline, authDisabled, branding, user, hasPerm, logout } = useOpsAuth();
     const [openMenu, setOpenMenu] = useState<MenuKey>(null);
     const [alertsPopoverOpen, setAlertsPopoverOpen] = useState(false);
@@ -159,6 +162,8 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
         .map((w) => w[0]?.toUpperCase() ?? '')
         .join('');
 
+    const roleLabel = user ? translateUserRole(user.role, user.role) : '';
+
     return (
         <header
             ref={headerRef}
@@ -167,7 +172,6 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                 zIndex: openMenu || alertsPopoverOpen ? Z_INDEX.popover + 5 : Z_INDEX.topbar,
             }}
         >
-            {/* Bên trái: Thương hiệu gọn + Menu điều khiển */}
             <div className="flex items-center gap-1.5 min-w-0 flex-1">
                 {branding.logoUrl ? (
                     <img
@@ -189,31 +193,30 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                             : branding.appName
                     }
                 >
-                    {branding.appName}
+                    {branding.appName || t('app.defaultName')}
                 </strong>
 
                 <span className={BRAND_DIVIDER_CLASS} />
 
-                <nav aria-label="Thanh menu chính" className="flex items-center gap-0.5 shrink-0">
-                    {/* Menu: Hiển thị */}
+                <nav aria-label={t('app.defaultName')} className="flex items-center gap-0.5 shrink-0">
                     <div className="relative">
                         <button
                             type="button"
                             onClick={() => toggleMenu('view')}
                             className={`rmx-menu-trigger${openMenu === 'view' ? ' rmx-menu-trigger--open' : ''}`}
                         >
-                            Hiển thị
+                            {t('header.viewMenu')}
                         </button>
                         {openMenu === 'view' && (
                             <div className={DROPDOWN_CLASS} style={DROPDOWN_BOUNDS_STYLE}>
                                 <div className="flex items-center justify-between gap-2 px-[9px] py-[5px] text-[12px] font-medium text-[var(--text-primary)]">
                                     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                                         <ZoomIn size={13} className="text-[var(--text-muted)]" />
-                                        Thu phóng (Zoom)
+                                        {t('header.zoomScale')}
                                     </span>
                                     <select
                                         className="ops-select ops-select--sm w-[82px] h-6"
-                                        aria-label="Mức thu phóng giao diện"
+                                        aria-label={t('header.zoomScale')}
                                         value={uiZoom}
                                         onChange={(e) => setUiZoom(e.target.value)}
                                     >
@@ -230,20 +233,19 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                                     onClick={handleResetDisplayDefaults}
                                     className={DROP_ITEM_CLASS}
                                 >
-                                    <RotateCcw size={13} /> Khôi phục mặc định hiển thị
+                                    <RotateCcw size={13} /> {t('header.resetViewLayout')}
                                 </button>
                             </div>
                         )}
                     </div>
 
-                    {/* Menu: Quản trị (gộp toàn bộ Quản trị, Cấu hình & Kỹ thuật) */}
                     <div className="relative">
                         <button
                             type="button"
                             onClick={() => toggleMenu('admin')}
                             className={`rmx-menu-trigger${openMenu === 'admin' ? ' rmx-menu-trigger--open' : ''}`}
                         >
-                            Quản trị
+                            {t('header.adminMenu')}
                         </button>
                         {openMenu === 'admin' && (
                             <div className={DROPDOWN_CLASS} style={DROPDOWN_BOUNDS_STYLE}>
@@ -255,7 +257,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                                                 onClick={() => openMod('recordings')}
                                                 className={DROP_ITEM_CLASS}
                                             >
-                                                <Film size={13} /> Thư viện Bản ghi Dual-Stream
+                                                <Film size={13} /> {t('header.adminItems.recordings')}
                                             </button>
                                         )}
                                         <button
@@ -263,21 +265,21 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                                             onClick={() => openMod('schedule')}
                                             className={DROP_ITEM_CLASS}
                                         >
-                                            <CalendarClock size={13} /> Lịch họp tự động (Scheduler)
+                                            <CalendarClock size={13} /> {t('header.adminItems.schedule')}
                                         </button>
                                         <button
                                             type="button"
                                             onClick={() => openMod('addressbook')}
                                             className={DROP_ITEM_CLASS}
                                         >
-                                            <BookUser size={13} /> Quản trị Danh bạ dùng chung
+                                            <BookUser size={13} /> {t('header.adminItems.addressbook')}
                                         </button>
                                         <button
                                             type="button"
                                             onClick={() => openMod('templates')}
                                             className={DROP_ITEM_CLASS}
                                         >
-                                            <FileText size={13} /> Quản trị Mẫu cuộc họp
+                                            <FileText size={13} /> {t('header.adminItems.templates')}
                                         </button>
                                         {hasPerm('admin') && (
                                             <button
@@ -285,7 +287,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                                                 onClick={() => openMod('vmr')}
                                                 className={DROP_ITEM_CLASS}
                                             >
-                                                <Server size={13} /> Quản trị Phòng họp (VMR)
+                                                <Server size={13} /> {t('header.adminItems.vmr')}
                                             </button>
                                         )}
                                         {hasPerm('audit.view') && (
@@ -296,14 +298,14 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                                                     onClick={() => openMod('audit')}
                                                     className={DROP_ITEM_CLASS}
                                                 >
-                                                    <FileClock size={13} /> Nhật ký kiểm toán (Audit Log)
+                                                    <FileClock size={13} /> {t('header.adminItems.audit')}
                                                 </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => openMod('cdr')}
                                                     className={DROP_ITEM_CLASS}
                                                 >
-                                                    <History size={13} /> Lịch sử cuộc họp (CDR)
+                                                    <History size={13} /> {t('header.adminItems.cdr')}
                                                 </button>
                                             </>
                                         )}
@@ -315,21 +317,21 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                                                     onClick={() => openMod('users')}
                                                     className={DROP_ITEM_CLASS}
                                                 >
-                                                    <Shield size={13} /> Người dùng &amp; Phân quyền (RBAC)
+                                                    <Shield size={13} /> {t('header.adminItems.users')}
                                                 </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => openMod('branding')}
                                                     className={DROP_ITEM_CLASS}
                                                 >
-                                                    <Palette size={13} /> Nhận diện thương hiệu (Branding)
+                                                    <Palette size={13} /> {t('header.adminItems.branding')}
                                                 </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => openMod('system')}
                                                     className={DROP_ITEM_CLASS}
                                                 >
-                                                    <SlidersHorizontal size={13} /> Cấu hình hệ thống (.env)
+                                                    <SlidersHorizontal size={13} /> {t('header.adminItems.config')}
                                                 </button>
                                             </>
                                         )}
@@ -339,7 +341,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                                             onClick={() => openMod('settings')}
                                             className={DROP_ITEM_CLASS}
                                         >
-                                            <Settings size={13} /> Cài đặt lưu vết điểm cầu
+                                            <Settings size={13} /> {t('room.connectionFormHeader')}
                                         </button>
                                     </>
                                 )}
@@ -347,14 +349,13 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                         )}
                     </div>
 
-                    {/* Menu: Trợ giúp */}
                     <div className="relative">
                         <button
                             type="button"
                             onClick={() => toggleMenu('help')}
                             className={`rmx-menu-trigger${openMenu === 'help' ? ' rmx-menu-trigger--open' : ''}`}
                         >
-                            Trợ giúp
+                            {t('header.helpMenu')}
                         </button>
                         {openMenu === 'help' && (
                             <div
@@ -363,27 +364,31 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                             >
                                 <div className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--text-primary)] pb-1.5 mb-1.5 border-b border-[var(--border-subtle)]">
                                     <HelpCircle size={13} className="text-[var(--text-accent)]" />
-                                    <span>Phím tắt &amp; Thao tác nhanh</span>
+                                    <span>{t('header.shortcutsTitle')}</span>
                                 </div>
                                 <div className="flex flex-col gap-[5px] text-[11.5px] text-[var(--text-secondary)]">
                                     <div className={SHORTCUT_ROW_CLASS}>
-                                        <span>Mời điểm cầu (Dial-out)</span>
+                                        <span>{t('header.shortcuts.quickInvite')}</span>
                                         <kbd className={KBD_CLASS}>Ctrl+I</kbd>
                                     </div>
                                     <div className={SHORTCUT_ROW_CLASS}>
-                                        <span>Tìm điểm cầu trong phòng</span>
+                                        <span>{t('header.shortcuts.searchParticipants')}</span>
                                         <kbd className={KBD_CLASS}>Ctrl+F</kbd>
                                     </div>
                                     <div className={SHORTCUT_ROW_CLASS}>
-                                        <span>Gọi lại tất cả điểm đã ngắt</span>
+                                        <span>{t('header.shortcuts.redialOffline')}</span>
                                         <kbd className={KBD_CLASS}>F5</kbd>
                                     </div>
                                     <div className={SHORTCUT_ROW_CLASS}>
-                                        <span>Gọi nhanh từ Danh bạ</span>
-                                        <kbd className={KBD_CLASS}>Kéo thả</kbd>
+                                        <span>{t('header.shortcuts.pinToSlot')}</span>
+                                        <kbd className={KBD_CLASS}>{t('header.shortcuts.pinToSlotKey')}</kbd>
                                     </div>
                                     <div className={SHORTCUT_ROW_CLASS}>
-                                        <span>Đóng hộp thoại</span>
+                                        <span>{t('header.shortcuts.swapSlots')}</span>
+                                        <kbd className={KBD_CLASS}>{t('header.shortcuts.swapSlotsKey')}</kbd>
+                                    </div>
+                                    <div className={SHORTCUT_ROW_CLASS}>
+                                        <span>{t('header.shortcuts.closeDialog')}</span>
                                         <kbd className={KBD_CLASS}>Esc</kbd>
                                     </div>
                                 </div>
@@ -393,7 +398,6 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                 </nav>
             </div>
 
-            {/* Bên phải: Trạng thái hệ thống · Nhóm biểu tượng · Sáng/Tối · Tài khoản */}
             <div className="flex items-center gap-1.5 shrink-0">
                 <div className="inline-flex items-center gap-1">
                     <AlertsIconTrigger
@@ -405,8 +409,8 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                             type="button"
                             onClick={() => openMod('recordings')}
                             className={BRAND_ICON_BTN_CLASS}
-                            title="Thư viện Bản ghi hình Dual-Stream"
-                            aria-label="Thư viện Bản ghi hình"
+                            title={t('header.adminItems.recordings')}
+                            aria-label={t('header.adminItems.recordings')}
                         >
                             <Film size={14} className="text-[var(--rmx-brandbar-emblem-fg)] shrink-0" />
                         </button>
@@ -416,8 +420,8 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                             type="button"
                             onClick={onOpenCalendar}
                             className={BRAND_ICON_BTN_CLASS}
-                            title="Pexip Meeting Calendar (Lịch họp)"
-                            aria-label="Mở Lịch họp Pexip"
+                            title={t('header.openCalendarTitle')}
+                            aria-label={t('header.openCalendarTitle')}
                         >
                             <CalendarDays size={14} className="text-[var(--rmx-brandbar-emblem-fg)] shrink-0" />
                         </button>
@@ -426,20 +430,14 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
 
                 <span className={BRAND_DIVIDER_CLASS} />
 
+                <LanguageSwitcher variant="brandbar" />
+
                 <button
                     type="button"
                     onClick={onToggleTheme}
                     className={BRAND_ICON_BTN_CLASS}
-                    title={
-                        theme === 'dark'
-                            ? 'Chuyển sang Giao diện Sáng'
-                            : 'Chuyển sang Giao diện Tối (Studio)'
-                    }
-                    aria-label={
-                        theme === 'dark'
-                            ? 'Chuyển sang Giao diện Sáng'
-                            : 'Chuyển sang Giao diện Tối (Studio)'
-                    }
+                    title={theme === 'dark' ? t('header.switchToLight') : t('header.switchToDark')}
+                    aria-label={theme === 'dark' ? t('header.switchToLight') : t('header.switchToDark')}
                 >
                     {theme === 'dark' ? (
                         <Sun size={14} className="text-[var(--icon-sun)] shrink-0" aria-hidden="true" />
@@ -456,7 +454,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                             aria-haspopup="menu"
                             aria-expanded={openMenu === 'user'}
                             className="inline-flex items-center gap-1.5 h-[26px] pl-1 pr-1.5 border border-[var(--rmx-brandbar-btn-border)] bg-[var(--rmx-brandbar-btn-bg)] text-[var(--rmx-brandbar-fg)] cursor-pointer"
-                            title={`${user.displayName} (${ROLE_LABELS[user.role]})`}
+                            title={`${user.displayName} (${roleLabel})`}
                         >
                             <span className="w-[18px] h-[18px] bg-[var(--rmx-brandbar-avatar-bg)] border border-[var(--rmx-brandbar-avatar-border)] text-[var(--rmx-brandbar-avatar-fg)] text-[9.5px] font-extrabold inline-flex items-center justify-center">
                                 {initials}
@@ -480,7 +478,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                                             @{user.username}
                                         </span>
                                         <span className="ops-badge ops-badge--sky">
-                                            {ROLE_LABELS[user.role]}
+                                            {roleLabel}
                                         </span>
                                     </div>
                                 </div>
@@ -493,7 +491,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                                         }}
                                         className={DROP_ITEM_CLASS}
                                     >
-                                        <KeyRound size={13} /> Đổi mật khẩu
+                                        <KeyRound size={13} /> {t('header.changePassword')}
                                     </button>
                                 )}
                                 {!authDisabled && (
@@ -505,7 +503,7 @@ const AppHeaderComponent: FC<AppHeaderProps> = ({
                                         }}
                                         className={`${DROP_ITEM_CLASS} text-[var(--badge-red-text)]`}
                                     >
-                                        <LogOut size={13} /> Đăng xuất
+                                        <LogOut size={13} /> {t('header.logout')}
                                     </button>
                                 )}
                             </div>

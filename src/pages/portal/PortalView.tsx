@@ -1,8 +1,10 @@
 import { lazy, Suspense, useState, type FC } from 'react';
 import { FileClock, Film, History, KeyRound, LogOut, Moon, Radio, Sun } from 'lucide-react';
-import { ROLE_LABELS } from '@contracts/recording';
+import { useTranslation } from 'react-i18next';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { useOpsAuth } from '@/context/OpsBackendContext';
 import type { ThemeMode } from '@/hooks/useThemeMode';
+import { translateUserRole } from '@/i18n';
 
 const LazyAuditView = lazy(() =>
     import('@/features/admin/AuditView').then((m) => ({ default: m.AuditView }))
@@ -25,6 +27,7 @@ interface PortalViewProps {
 type PortalTab = 'recordings' | 'audit' | 'cdr';
 
 export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
+    const { t } = useTranslation();
     const { branding, user, hasPerm, logout } = useOpsAuth();
     const [tab, setTab] = useState<PortalTab>('recordings');
     const [showChangePw, setShowChangePw] = useState(false);
@@ -48,12 +51,16 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
                         </div>
                     )}
                     <strong className="text-[13.5px] text-[var(--text-primary)]">
-                        {branding.appName}
+                        {branding.appName || t('app.defaultName')}
                     </strong>
-                    <span className="ops-badge ops-badge--sky">Cổng Tra cứu</span>
+                    <span className="ops-badge ops-badge--sky">{t('app.defaultSubtitle')}</span>
                 </div>
 
-                <nav className="flex items-center h-full gap-1 overflow-x-auto max-w-full" role="tablist">
+                <nav
+                    className="flex items-center h-full gap-1 overflow-x-auto max-w-full"
+                    role="tablist"
+                    aria-label={t('portal.tabsAria')}
+                >
                     <button
                         type="button"
                         role="tab"
@@ -61,7 +68,7 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
                         onClick={() => setTab('recordings')}
                         className={`ops-workbench-tab h-full${tab === 'recordings' ? ' ops-workbench-tab--active' : ''}`}
                     >
-                        <Film size={13} /> Bản ghi hình
+                        <Film size={13} /> {t('portal.recordingsTab')}
                     </button>
                     {canAudit && (
                         <>
@@ -72,7 +79,7 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
                                 onClick={() => setTab('audit')}
                                 className={`ops-workbench-tab h-full${tab === 'audit' ? ' ops-workbench-tab--active' : ''}`}
                             >
-                                <FileClock size={13} /> Nhật ký kiểm toán
+                                <FileClock size={13} /> {t('portal.auditTab')}
                             </button>
                             <button
                                 type="button"
@@ -81,19 +88,20 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
                                 onClick={() => setTab('cdr')}
                                 className={`ops-workbench-tab h-full${tab === 'cdr' ? ' ops-workbench-tab--active' : ''}`}
                             >
-                                <History size={13} /> Lịch sử CDR
+                                <History size={13} /> {t('portal.cdrTab')}
                             </button>
                         </>
                     )}
                 </nav>
 
                 <div className="flex items-center gap-2">
+                    <LanguageSwitcher variant="surface" />
                     <button
                         type="button"
                         onClick={toggleTheme}
                         className="ops-icon-btn"
-                        title={theme === 'dark' ? 'Giao diện Sáng' : 'Giao diện Tối'}
-                        aria-label={theme === 'dark' ? 'Chuyển sang Giao diện Sáng' : 'Chuyển sang Giao diện Tối'}
+                        title={t('portal.toggleTheme')}
+                        aria-label={t('portal.toggleTheme')}
                     >
                         {theme === 'dark' ? (
                             <Sun size={14} color="var(--icon-sun)" aria-hidden="true" />
@@ -105,7 +113,7 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
                     {user && (
                         <div
                             className="inline-flex items-center gap-1.5 py-0.5 pr-1.5 pl-2.5 bg-[var(--surface-sub)] border border-[var(--border-subtle)]"
-                            title={ROLE_LABELS[user.role]}
+                            title={translateUserRole(user.role, user.role)}
                         >
                             <strong className="text-xs text-[var(--text-primary)]">
                                 {user.displayName}
@@ -114,8 +122,8 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
                                 type="button"
                                 onClick={() => setShowChangePw(true)}
                                 className="ops-icon-btn"
-                                title="Đổi mật khẩu"
-                                aria-label="Đổi mật khẩu"
+                                title={t('header.changePassword')}
+                                aria-label={t('header.changePassword')}
                             >
                                 <KeyRound size={14} />
                             </button>
@@ -123,8 +131,8 @@ export const PortalView: FC<PortalViewProps> = ({ theme, onSelectTheme }) => {
                                 type="button"
                                 onClick={() => void logout()}
                                 className="ops-icon-btn text-[var(--badge-red-text)]"
-                                title="Đăng xuất"
-                                aria-label="Đăng xuất"
+                                title={t('header.logout')}
+                                aria-label={t('header.logout')}
                             >
                                 <LogOut size={14} />
                             </button>

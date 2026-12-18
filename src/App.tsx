@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { ENV_CONFIG } from '@/config/env';
 import { useOpsAuth, useOpsRoomStore } from '@/context/OpsBackendContext';
 import { LoginScreen } from '@/features/auth/LoginScreen';
@@ -43,6 +44,7 @@ const LazyCalendarPage = lazy(() =>
 const EMPTY_CLUSTER_ROOMS: ClusterRoomOverview[] = [];
 
 export function App() {
+    const { t } = useTranslation();
     const { theme, setTheme, toggleTheme } = useThemeMode();
     const { booting, backendOnline, user, hasPerm } = useOpsAuth();
 
@@ -50,7 +52,7 @@ export function App() {
         return (
             <div style={{ minHeight: 'calc(100vh / var(--ui-zoom, 1))', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, color: 'var(--text-secondary)' }}>
                 <Loader2 size={20} className="ops-spin" color="var(--text-accent)" />
-                <span>Đang khởi tạo Trung tâm Điều hành Pexip...</span>
+                <span>{t('app.booting')}</span>
             </div>
         );
     }
@@ -85,6 +87,7 @@ interface CockpitShellProps {
 }
 
 function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps) {
+    const { t } = useTranslation();
     const roomStore = useOpsRoomStore();
     const { registerBeforeLogout } = useOpsAuth();
 
@@ -140,6 +143,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
 
     const handleOpenChangePassword = useCallback(() => setShowChangePw(true), [setShowChangePw]);
     const handleCloseChangePassword = useCallback(() => setShowChangePw(false), [setShowChangePw]);
+    const handleOpenVmrManager = useCallback(() => setActiveModule('vmr'), [setActiveModule]);
     const handleCloseAdminModule = useCallback(() => setActiveModule(null), [setActiveModule]);
     const handleOpenCalendar = useCallback(() => {
         setShowCalendar(true);
@@ -231,7 +235,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                     fallback={
                         <div className="h-full flex items-center justify-center bg-[var(--bg-canvas)] text-[var(--text-muted)] gap-2">
                             <Loader2 size={16} className="ops-spin" />
-                            <span>Đang mở Pexip Meeting Calendar...</span>
+                            <span>{t('app.openingCalendar')}</span>
                         </div>
                     }
                 >
@@ -271,6 +275,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                             : undefined
                     }
                     onRoomsLoaded={setClusterRooms}
+                    onCreateRoom={handleOpenVmrManager}
                     onLogResponse={logToActiveTab}
                 />
 
@@ -278,8 +283,8 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                     className="cockpit-resizer"
                     role="separator"
                     aria-orientation="vertical"
-                    aria-label="Kéo để thay đổi độ rộng cột bên trái"
-                    title="Kéo để đổi độ rộng cột trái (Nháy đúp để khôi phục mặc định)"
+                    aria-label={t('app.resizeLeftAria')}
+                    title={t('app.resizeWidthTitle')}
                     onPointerDown={startResizeLeft}
                     onDoubleClick={resetLeftWidth}
                 />

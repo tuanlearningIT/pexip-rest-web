@@ -11,6 +11,7 @@ import {
 import { ChevronDown, ChevronUp, Users } from 'lucide-react';
 import type { DialTarget, OpsParticipant, Role } from '@contracts/cluster';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { VirtualSpacerRow } from '@/components/VirtualSpacerRow';
 import { ContextMenu } from '@/components/context-menu/ContextMenu';
 import {
     resolveParticipantSelectionFlags,
@@ -41,6 +42,7 @@ import { ParticipantTableToolbar } from './ParticipantTableToolbar';
 import {
     EMPTY_OPS_PARTICIPANTS,
     EMPTY_OPTIMISTIC_DIALING,
+    VIRTUAL_ROW_HEIGHT,
     type FilterChip,
     type PinMenuState,
 } from './participantTableTypes';
@@ -411,7 +413,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                 className={`rmx-table-wrap overflow-y-auto ${embedded ? 'flex-1 min-h-0' : ''}`}
                 style={embedded ? undefined : { maxHeight: 'calc(50vh / var(--ui-zoom, 1))' }}
             >
-                <table className="rmx-table" aria-label="Bảng điểm cầu trong phòng họp">
+                <table className="rmx-table rmx-table--vrow-participants" aria-label="Bảng điểm cầu trong phòng họp">
                     <thead>
                         <tr>
                             {canControl && (
@@ -440,11 +442,11 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                         </tr>
                     </thead>
                     <tbody>
-                        {topSpacerHeight > 0 && (
-                            <tr aria-hidden="true" style={{ height: topSpacerHeight }}>
-                                <td colSpan={totalColCount} className="p-0 border-0" />
-                            </tr>
-                        )}
+                        <VirtualSpacerRow
+                            height={topSpacerHeight}
+                            colSpan={totalColCount}
+                            rowHeight={VIRTUAL_ROW_HEIGHT}
+                        />
 
                         {visibleRows.map((item) => {
                             if (item.kind === 'live') {
@@ -500,11 +502,11 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                             );
                         })}
 
-                        {bottomSpacerHeight > 0 && (
-                            <tr aria-hidden="true" style={{ height: bottomSpacerHeight }}>
-                                <td colSpan={totalColCount} className="p-0 border-0" />
-                            </tr>
-                        )}
+                        <VirtualSpacerRow
+                            height={bottomSpacerHeight}
+                            colSpan={totalColCount}
+                            rowHeight={VIRTUAL_ROW_HEIGHT}
+                        />
 
                         {tableRows.length === 0 && (
                             <tr>

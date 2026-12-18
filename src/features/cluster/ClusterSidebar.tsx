@@ -9,10 +9,12 @@ import {
     MessageSquare,
     Pause,
     PhoneOff,
+    Plus,
     RefreshCw,
     Square,
     Unlock,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { DEFAULT_LAYOUT, isSameEndpointAlias } from '@contracts/constants';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ContextMenu } from '@/components/context-menu/ContextMenu';
@@ -27,6 +29,9 @@ import {
 } from '@/context/OpsBackendContext';
 import { findConfInList } from '@/context/opsRoomSelectors';
 import { PaneRowResizer } from '@/components/PaneRowResizer';
+import { StatusDot, type DotState } from '@/components/StatusDot';
+import { VirtualSpacerRow } from '@/components/VirtualSpacerRow';
+import { useListVirtualizer } from '@/hooks/useListVirtualizer';
 import { useResizablePaneHeight } from '@/hooks/useResizablePaneHeight';
 import { queryClient } from '@/queries/queryClient';
 import { queryKeys } from '@/queries/queryKeys';
@@ -41,15 +46,7 @@ import {
 import { PaneSearchInput } from '@/components/PaneSearchInput';
 import { useClusterRooms } from './useClusterRooms';
 
-const EMPTY_CELL = '—';
 const MCU_PANE_HEIGHT_KEY = 'pexip_ops_left_mcu_pane_h_v1';
-
-function formatStartTime(iso?: string): string {
-    if (!iso) return EMPTY_CELL;
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return EMPTY_CELL;
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-}
 
 interface ClusterSidebarProps {
     mgmtNode: string;
@@ -63,6 +60,7 @@ interface ClusterSidebarProps {
     onOpenRoom: (room: ClusterRoomOverview) => void;
     onCloseActiveRoom?: () => void;
     onRoomsLoaded?: (rooms: ClusterRoomOverview[]) => void;
+    onCreateRoom?: () => void;
     onLogResponse?: (text: string) => void;
 }
 
@@ -78,8 +76,10 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
     onOpenRoom,
     onCloseActiveRoom,
     onRoomsLoaded,
+    onCreateRoom,
     onLogResponse,
 }) => {
+    const { t } = useTranslation();
     const { backendOnline, authDisabled, recorderEnabled, hasPerm } = useOpsAuth();
     const { addressEntries } = useOpsDirectory();
     const { platforms } = useOpsInfra();
@@ -130,6 +130,20 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
     const nodeCounts = useNodeParticipantCounts(backendOnline);
     const displayMgmt = backendOnline ? platforms[0]?.managementNode || mgmtNode : mgmtNode;
 
+    const {
+        containerRef: confListRef,
+        isVirtualized: confVirtualized,
+        handleScroll: handleConfScroll,
+        visibleItems: renderedRooms,
+        topSpacerHeight: confTopPad,
+        bottomSpacerHeight: confBottomPad,
+    } = useListVirtualizer(visibleRooms, {
+        rowHeight: 26,
+        threshold: 60,
+        overscan: 10,
+        resetKey: `${filterMode}:${searchText}`,
+    });
+
     const handleManualRefresh = useCallback(() => {
         void loadRooms(false);
     }, [loadRooms]);
@@ -145,10 +159,10 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                 if (okMsg) onLogResponse?.(okMsg);
                 void loadRooms(true);
             } catch (err) {
-                onLogResponse?.(`Lỗi thao tác phòng họp: ${getErrorMessage(err)}`);
+                onLogResponse?.(`${t('common.unknownError')}: ${getErrorMessage(err)}`);
             }
         },
-        [loadRooms, onLogResponse]
+        [loadRooms, onLogResponse, t]
     );
 
     const roomMenuItems = useMemo<ContextMenuEntry[]>(() => {
@@ -158,7 +172,7 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
             return [
                 {
                     id: 'refresh-rooms',
-                    label: 'Làm mới danh sách phòng họp',
+                    label: t('cluster.refreshMcuTitle'),
                     icon: <RefreshCw size={13} />,
                     onSelect: () => {
                         void loadRooms();
@@ -174,13 +188,13 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
             { kind: 'header', id: 'hdr', label: `${room.name} (${room.primaryAlias})` },
             {
                 id: 'open-room',
-                label: 'Vào Bàn điều hành phòng',
+                label: t('overview.openNowBtn'),
                 icon: <ExternalLink size={13} />,
                 onSelect: () => onOpenRoom(room),
             },
             {
                 id: 'copy-alias',
-                label: 'Sao chép Alias phòng',
+                label: t('common.copy'),
                 icon: <Copy size={13} />,
                 hint: room.primaryAlias,
                 onSelect: () => {
@@ -190,70 +204,57 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
             { kind: 'divider', id: 'div-ctrl' },
             {
                 id: 'toggle-lock',
-                label: room.isLocked ? 'Mở khóa phòng (Unlock)' : 'Khóa phòng họp (Lock)',
+                label: room.isLocked ? t('room.lockTitleLocked') : t('room.lockTitleOpen'),
                 icon: room.isLocked ? <Unlock size={13} /> : <Lock size={13} />,
                 disabled: !canMutateActive,
-                tooltip: !isOnline
-                    ? 'Phòng họp hiện chưa có cuộc gọi đang diễn ra'
-                    : !canConsole
-                      ? 'Cần quyền Vận hành (console)'
-                      : undefined,
                 onSelect: () =>
                     void runRoomOp(
                         () => opsApi.setConferenceLock(room.primaryAlias, !room.isLocked),
-                        `${room.isLocked ? 'Đã mở khóa' : 'Đã khóa'} phòng ${room.name}`
+                        `${room.name}: ${!room.isLocked ? t('room.lockedBtn') : t('room.lockPinBtn')}`
                     ),
             },
             {
                 id: 'send-banner',
-                label: 'Gửi Tin nhắn / Banner Overlay...',
+                label: 'Banner Overlay...',
                 icon: <MessageSquare size={13} />,
                 disabled: !canMutateActive,
-                tooltip: !isOnline ? 'Phòng họp chưa hoạt động' : undefined,
                 onSelect: () => setBannerRoom(room),
             },
             room.isRecording
                 ? {
                       id: 'rec-stop',
-                      label: 'Dừng Ghi hình (Stop Recording)',
+                      label: t('room.stopRecordingTitle'),
                       icon: <Square size={13} />,
                       disabled: !canMutateActive,
                       onSelect: () =>
                           void runRoomOp(
                               () => opsApi.stopRecording(room.primaryAlias),
-                              `Đã gửi lệnh dừng ghi hình phòng ${room.name}`
+                              `${room.name}: ${t('room.stopRecordingTitle')}`
                           ),
                   }
                 : {
                       id: 'rec-start',
-                      label: 'Bắt đầu Ghi hình (Start Recording)',
+                      label: t('room.startRecordingTitle'),
                       icon: <Disc size={13} />,
                       disabled: !canMutateActive || !recorderEnabled,
-                      tooltip: !recorderEnabled
-                          ? 'Chưa cấu hình máy chủ Recording trong server/.env'
-                          : !isOnline
-                            ? 'Phòng họp chưa hoạt động'
-                            : undefined,
                       onSelect: () =>
                           void runRoomOp(
                               () => opsApi.startRecording(room.primaryAlias),
-                              `Đã bật ghi hình phòng ${room.name}`
+                              `${room.name}: ${t('room.startRecordingTitle')}`
                           ),
                   },
             {
                 id: 'rec-pause',
-                label: 'Tạm dừng Ghi hình (Pause Recording)',
+                label: 'Pause Recording',
                 icon: <Pause size={13} />,
                 disabled: true,
-                tooltip: 'Máy chủ Recorder hiện chỉ hỗ trợ Bắt đầu / Dừng ghi hình',
             },
             { kind: 'divider', id: 'div-meta' },
             {
                 id: 'save-template',
-                label: 'Lưu phòng thành Bản mẫu (Save as Template)',
+                label: t('header.adminItems.templates'),
                 icon: <BookmarkPlus size={13} />,
                 disabled: !backendOnline || !canAdmin,
-                tooltip: !canAdmin ? 'Chỉ Quản trị hệ thống mới được lưu Bản mẫu dùng chung' : undefined,
                 onSelect: () => {
                     const conf = findConfInList(roomStore.getConferences(), room.primaryAlias);
                     const connectedAliases = conf
@@ -278,36 +279,32 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                                   )
                                   .map((entry) => entry.id)
                             : [];
-                    void runRoomOp(
-                        async () => {
-                            await opsApi.saveTemplate({
-                                name: `Mẫu ${room.name}`,
-                                vmrAlias: room.primaryAlias,
-                                layout: DEFAULT_LAYOUT,
-                                bannerText: '',
-                                participantIds: matchedIds,
-                                record: Boolean(room.isRecording),
-                            });
-                            void queryClient.invalidateQueries({ queryKey: queryKeys.templates.all });
-                        },
-                        `Đã lưu phòng "${room.name}" vào Bản mẫu cuộc họp`
-                    );
+                    void runRoomOp(async () => {
+                        await opsApi.saveTemplate({
+                            name: `${room.name}`,
+                            vmrAlias: room.primaryAlias,
+                            layout: DEFAULT_LAYOUT,
+                            bannerText: '',
+                            participantIds: matchedIds,
+                            record: Boolean(room.isRecording),
+                        });
+                        void queryClient.invalidateQueries({ queryKey: queryKeys.templates.all });
+                    });
                 },
             },
             {
                 id: 'conf-props',
-                label: 'Thông tin Phòng họp (Conference Properties)',
+                label: t('common.details'),
                 icon: <Info size={13} />,
                 onSelect: () => setPropsRoom(room),
             },
             { kind: 'divider', id: 'div-end' },
             {
                 id: 'terminate',
-                label: 'Kết thúc Cuộc họp (Terminate Conference)',
+                label: t('room.stopRoomTitle'),
                 icon: <PhoneOff size={13} />,
                 danger: true,
                 disabled: !canMutateActive,
-                tooltip: !isOnline ? 'Phòng họp hiện chưa hoạt động' : undefined,
                 onSelect: () => setTerminateRoom(room),
             },
         ];
@@ -322,11 +319,11 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
         roomMenu,
         roomStore,
         runRoomOp,
+        t,
     ]);
 
     return (
-        <aside className="cockpit-left" aria-label="MCUS và Danh sách Conferences">
-            {/* TẦNG 1: Máy chủ Node */}
+        <aside className="cockpit-left" aria-label={t('cluster.conferencesTitle', { count: rooms.length })}>
             <ClusterMcuPane
                 backendOnline={backendOnline}
                 displayMgmt={displayMgmt}
@@ -340,7 +337,6 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                 paneHeight={mcuHeight}
             />
 
-            {/* Standalone credentials form */}
             {!backendOnline && showCreds && (
                 <div className="px-2.5 py-2 border-b border-[var(--border-subtle)] flex flex-col gap-1.5">
                     <input
@@ -353,14 +349,14 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                         className="ops-input ops-input--sm"
                         value={username}
                         onChange={(e) => setUsername(e.target.value)}
-                        placeholder="Tài khoản quản trị"
+                        placeholder={t('auth.usernamePlaceholder')}
                     />
                     <input
                         className="ops-input ops-input--sm"
                         type="password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Mật khẩu quản trị"
+                        placeholder={t('auth.passwordPlaceholder')}
                     />
                     <button
                         type="button"
@@ -368,95 +364,112 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                         onClick={handleManualRefresh}
                         className="ops-btn ops-btn--xs ops-btn--primary"
                     >
-                        Tải danh sách
+                        {t('common.refresh')}
                     </button>
                 </div>
             )}
 
             <PaneRowResizer
-                label="Kéo để đổi chiều cao MCUS"
+                label={t('cluster.resizeHeightAria')}
                 onPointerDown={startResizeMcu}
                 onReset={resetMcuHeight}
             />
 
-            {/* TẦNG 2 (FLEX: 1): Danh sách Conferences */}
             <section
                 data-rmx-pane="conferences"
                 data-rmx-active="true"
                 className="flex-1 min-h-0 flex flex-col overflow-hidden"
-                aria-label="Conferences"
+                aria-label={t('cluster.conferencesTitle', { count: rooms.length })}
             >
                 <div className="rmx-pane-header">
-                    <span className="whitespace-nowrap">Conferences ({activeCount})</span>
+                    <span className="whitespace-nowrap">
+                        {t('cluster.conferencesTitle', { count: rooms.length })}
+                    </span>
                 </div>
                 <div className="rmx-pane-toolbar flex-nowrap gap-1 py-1 px-1.5">
                     <PaneSearchInput
                         value={searchText}
                         onChange={setSearchText}
-                        placeholder="Tìm phòng, alias..."
-                        clearLabel="Xóa tìm kiếm phòng họp"
+                        placeholder={t('cluster.searchConfPlaceholder')}
+                        clearLabel={t('cluster.clearConfSearchAria')}
                     />
-                </div>
-                {/* Lọc Đang họp / Tất cả */}
-                <div className="rmx-pane-toolbar flex-col items-stretch gap-0.5 p-0.5">
-                    <div className="ops-segmented w-full">
+                    {backendOnline && canAdmin && onCreateRoom && (
                         <button
                             type="button"
-                            onClick={() => setFilterMode('active')}
-                            className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1 py-0.5 truncate${filterMode === 'active' ? ' ops-segmented__btn--active' : ''}`}
-                            title={`Đang họp (${activeCount})`}
+                            onClick={onCreateRoom}
+                            className="ops-icon-btn w-[22px] h-[22px] shrink-0"
+                            title={t('cluster.createConfTitle')}
+                            aria-label={t('cluster.createConfTitle')}
                         >
-                            Đang họp ({activeCount})
+                            <Plus size={12} />
                         </button>
-                        <button
-                            type="button"
-                            onClick={() => setFilterMode('all')}
-                            className={`ops-segmented__btn flex-1 min-w-0 text-[10.5px] px-1 py-0.5 truncate${filterMode === 'all' ? ' ops-segmented__btn--active' : ''}`}
-                            title={`Tất cả (${rooms.length})`}
-                        >
-                            Tất cả ({rooms.length})
-                        </button>
-                    </div>
+                    )}
                 </div>
 
-                {/* Danh sách phòng họp */}
+                <div className="ops-workbench-tabs px-1 overflow-hidden">
+                    <button
+                        type="button"
+                        onClick={() => setFilterMode('active')}
+                        className={`ops-workbench-tab flex-1 min-w-0 shrink justify-center h-[24px] px-1 text-[11px]${
+                            filterMode === 'active' ? ' ops-workbench-tab--active' : ''
+                        }`}
+                        title={t('cluster.tabLive', { count: activeCount })}
+                    >
+                        <span className="truncate min-w-0">{t('cluster.tabLive', { count: activeCount })}</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setFilterMode('all')}
+                        className={`ops-workbench-tab flex-1 min-w-0 shrink justify-center h-[24px] px-1 text-[11px]${
+                            filterMode === 'all' ? ' ops-workbench-tab--active' : ''
+                        }`}
+                        title={t('cluster.tabAll', { count: rooms.length })}
+                    >
+                        <span className="truncate min-w-0">{t('cluster.tabAll', { count: rooms.length })}</span>
+                    </button>
+                </div>
+
                 <div
+                    ref={confListRef}
+                    onScroll={confVirtualized ? handleConfScroll : undefined}
                     className="rmx-grid-wrap flex-1 min-h-0"
                     onContextMenu={(e) => openRoomMenu(e, null)}
                 >
                     {!hasLoaded && busy ? (
                         <div className="px-2.5 py-3.5 text-center text-[11.5px] text-[var(--text-muted)]">
-                            Đang tải danh sách VMR...
+                            {t('common.loading')}
                         </div>
                     ) : visibleRooms.length === 0 ? (
                         <div className="px-2.5 py-3.5 text-center text-[11.5px] text-[var(--text-muted)]">
                             {statusMsg?.tone === 'error'
                                 ? statusMsg.text
-                                : searchText.trim()
-                                    ? 'Không tìm thấy phòng họp khớp.'
-                                    : filterMode === 'active'
-                                        ? 'Chưa có phòng đang họp.'
-                                        : rooms.length === 0 && statusMsg?.text
-                                            ? statusMsg.text
-                                            : 'Không tìm thấy VMR.'}
+                                : t('cluster.emptyRooms')}
                         </div>
                     ) : (
-                        <table className="rmx-grid">
+                        <table className="rmx-table rmx-grid rmx-table--vrow-26 w-full">
                             <thead>
                                 <tr>
-                                    <th>Display Name</th>
-                                    <th>Alias</th>
-                                    <th>Users</th>
-                                    <th>Start</th>
+                                    <th>{t('cluster.colRoomName')}</th>
+                                    <th className="w-[54px]">{t('cluster.colRoomNumber')}</th>
+                                    <th className="w-[48px] text-right">{t('cluster.colRoomParticipants')}</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {visibleRooms.map((room) => {
+                                <VirtualSpacerRow height={confTopPad} colSpan={3} rowHeight={26} />
+                                {renderedRooms.map((room) => {
                                     const isSelected =
                                         Boolean(activeAlias) &&
                                         (room.primaryAlias.trim().toLowerCase() === activeAlias ||
                                             room.aliases.some((a) => a.trim().toLowerCase() === activeAlias));
-                                    const startLabel = formatStartTime(room.startTime);
+                                    const dotState: DotState =
+                                        room.recordingStatus === 'error'
+                                            ? 'error'
+                                            : room.recordingStatus === 'starting' ||
+                                                room.recordingStatus === 'reconnecting'
+                                                ? 'connecting'
+                                                : room.isActive
+                                                    ? 'online'
+                                                    : 'disconnected';
                                     const toggleRoom = () => {
                                         if (isSelected && onCloseActiveRoom) {
                                             onCloseActiveRoom();
@@ -478,43 +491,47 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                                             }}
                                             className={isSelected ? 'rmx-row--selected' : undefined}
                                             title={
-                                                isSelected
-                                                    ? `Đang chọn ${room.name} (${room.primaryAlias}) — bấm lại để đóng`
-                                                    : `Mở phòng ${room.name} (${room.primaryAlias})`
+                                                room.isActive
+                                                    ? t('cluster.roomTooltipLive', {
+                                                          name: room.name,
+                                                          alias: room.primaryAlias,
+                                                          count: room.participantCount,
+                                                      })
+                                                    : t('cluster.roomTooltipStandby', {
+                                                          name: room.name,
+                                                          alias: room.primaryAlias,
+                                                      })
                                             }
                                         >
-                                            <td>
+                                            <td className="font-semibold max-w-[138px]">
                                                 <div className="rmx-cell-inner">
-                                                    <span
-                                                        className={`shrink-0 ${
-                                                            room.recordingStatus === 'error'
-                                                                ? 'ops-dot ops-dot--error'
-                                                                : room.recordingStatus === 'starting' ||
-                                                                    room.recordingStatus === 'reconnecting'
-                                                                    ? 'ops-dot ops-dot--connecting'
-                                                                    : room.isActive
-                                                                        ? 'ops-dot ops-dot--connected'
-                                                                        : 'ops-dot ops-dot--disconnected'
-                                                        }`}
+                                                    <StatusDot
+                                                        state={dotState}
+                                                        size={7}
+                                                        pulse={Boolean(
+                                                            room.isActive ||
+                                                                room.recordingStatus === 'starting' ||
+                                                                room.recordingStatus === 'reconnecting'
+                                                        )}
                                                     />
-                                                    <span className="rmx-cell-text">{room.name}</span>
+                                                    <span className="rmx-cell-text truncate">{room.name}</span>
                                                     {room.isLocked && (
                                                         <Lock size={10} className="text-[var(--status-warning)] shrink-0" />
                                                     )}
                                                     {room.isRecording && (
                                                         <span
                                                             className="w-1.5 h-1.5 rounded-full bg-[var(--status-danger)] shrink-0"
-                                                            title="Đang ghi hình Dual-Stream"
+                                                            title={t('room.recordingActiveShort')}
                                                         />
                                                     )}
                                                 </div>
                                             </td>
-                                            <td className="ops-mono">{room.primaryAlias}</td>
-                                            <td className="rmx-cell--num">{room.participantCount}</td>
-                                            <td className="ops-tabular">{startLabel}</td>
+                                            <td className="ops-mono text-[var(--text-muted)]">{room.primaryAlias}</td>
+                                            <td className="rmx-cell--num ops-mono">{room.participantCount}</td>
                                         </tr>
                                     );
                                 })}
+                                <VirtualSpacerRow height={confBottomPad} colSpan={3} rowHeight={26} />
                             </tbody>
                         </table>
                     )}
@@ -528,7 +545,7 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                     items={roomMenuItems}
                     menuRef={roomMenuRef}
                     onClose={closeRoomMenu}
-                    ariaLabel="Menu ngữ cảnh phòng họp"
+                    ariaLabel={t('cluster.conferencesTitle', { count: rooms.length })}
                 />
             )}
 
@@ -550,9 +567,9 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
 
             {terminateRoom && (
                 <ConfirmDialog
-                    title="Kết thúc Cuộc họp (Terminate Conference)"
-                    message={`Xác nhận ngắt toàn bộ điểm cầu và kết thúc cuộc họp "${terminateRoom.name}" (${terminateRoom.primaryAlias})?`}
-                    confirmLabel="Kết thúc cuộc họp"
+                    title={t('room.stopRoomTitle')}
+                    message={`${terminateRoom.name} (${terminateRoom.primaryAlias})`}
+                    confirmLabel={t('room.stopRoomShort')}
                     danger
                     onCancel={() => setTerminateRoom(null)}
                     onConfirm={() => {
@@ -560,7 +577,7 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                         setTerminateRoom(null);
                         void runRoomOp(
                             () => opsApi.endConference(target.primaryAlias),
-                            `Đã kết thúc cuộc họp ${target.name}`
+                            `${target.name}: ${t('room.stopRoomShort')}`
                         );
                     }}
                 />

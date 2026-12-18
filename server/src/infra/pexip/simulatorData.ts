@@ -782,16 +782,16 @@ function makeMainPlusBottomPipsSvg(mains: number, bottomCols: number, bottomRows
 }
 
 function makeOneMainSevenLShapeSvg(): string {
-  // Bố cục 1+7 dạng chữ L rộng rãi giống Vinteo: 1 ô chính 1200x675 + 3 ô cột phải + 4 ô hàng dưới
+  // Bố cục 1+7 dạng chữ L chuẩn Vinteo: #1 chính (1200x675) + #2..#5 hàng dưới + #6..#8 cột phải từ dưới lên
   const rects = [
     `<rect x="0" y="0" width="1200" height="675" />`,
-    `<rect x="1200" y="0" width="400" height="225" />`,
-    `<rect x="1200" y="225" width="400" height="225" />`,
-    `<rect x="1200" y="450" width="400" height="225" />`,
     `<rect x="0" y="675" width="400" height="225" />`,
     `<rect x="400" y="675" width="400" height="225" />`,
     `<rect x="800" y="675" width="400" height="225" />`,
     `<rect x="1200" y="675" width="400" height="225" />`,
+    `<rect x="1200" y="450" width="400" height="225" />`,
+    `<rect x="1200" y="225" width="400" height="225" />`,
+    `<rect x="1200" y="0" width="400" height="225" />`,
   ];
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900">${rects.join('')}</svg>`;
 }

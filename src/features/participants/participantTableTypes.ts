@@ -1,7 +1,16 @@
 import type { DialTarget, OpsParticipant } from '@contracts/cluster';
 import type { PexipParticipant } from '@/types/layout';
 
-export type FilterChip = 'all' | 'connected' | 'disconnected' | 'muted' | 'poor' | 'selected';
+export type FilterChip =
+    | 'all'
+    | 'connected'
+    | 'onstage'
+    | 'speaking'
+    | 'unmuted'
+    | 'poor'
+    | 'muted'
+    | 'disconnected'
+    | 'selected';
 
 export type VirtualTableRow =
     | { kind: 'live'; key: string; participant: PexipParticipant }
@@ -19,6 +28,9 @@ export interface PinMenuState {
 export interface ParticipantCounts {
     all: number;
     connected: number;
+    onstage: number;
+    speaking: number;
+    unmuted: number;
     disconnected: number;
     muted: number;
     poor: number;

@@ -147,7 +147,18 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                 <Loader2 size={12} className="ops-spin" />
                                 <span className="ops-cmd-label">Đang kết nối...</span>
                             </span>
-                        ) : null}
+                        ) : (
+                            <button
+                                type="button"
+                                disabled={busy}
+                                onClick={onStartRoom}
+                                className="ops-btn ops-btn--sm ops-btn--success"
+                                title="Kết nối vào phiên điều hành phòng họp"
+                            >
+                                <Play size={12} />
+                                <span className="ops-cmd-label">Kết nối</span>
+                            </button>
+                        )}
                         <button
                             type="button"
                             disabled={busy}

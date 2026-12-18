@@ -161,6 +161,29 @@ function buildFallbackLayoutGeometry(layoutName: string): LayoutGeometry | null 
     const usableW = canvasWidth - padX * 2;
     const usableH = canvasHeight - padY * 2;
 
+    if (key === '1:7' || key === 'one_main_seven_pips' || key === 'ac') {
+        const colW = usableW / 4;
+        const rowH = usableH / 4;
+        const rects = [
+            { slot: 0, x: Math.round(padX), y: Math.round(padY), width: Math.round(colW * 3), height: Math.round(rowH * 3) },
+            { slot: 1, x: Math.round(padX), y: Math.round(padY + rowH * 3), width: Math.round(colW), height: Math.round(rowH) },
+            { slot: 2, x: Math.round(padX + colW), y: Math.round(padY + rowH * 3), width: Math.round(colW), height: Math.round(rowH) },
+            { slot: 3, x: Math.round(padX + colW * 2), y: Math.round(padY + rowH * 3), width: Math.round(colW), height: Math.round(rowH) },
+            { slot: 4, x: Math.round(padX + colW * 3), y: Math.round(padY + rowH * 3), width: Math.round(colW), height: Math.round(rowH) },
+            { slot: 5, x: Math.round(padX + colW * 3), y: Math.round(padY + rowH * 2), width: Math.round(colW), height: Math.round(rowH) },
+            { slot: 6, x: Math.round(padX + colW * 3), y: Math.round(padY + rowH), width: Math.round(colW), height: Math.round(rowH) },
+            { slot: 7, x: Math.round(padX + colW * 3), y: Math.round(padY), width: Math.round(colW), height: Math.round(rowH) },
+        ];
+        return {
+            maxSlots: 8,
+            canvasX: 0,
+            canvasY: 0,
+            canvasWidth,
+            canvasHeight,
+            rects,
+        };
+    }
+
     const dims = FALLBACK_GRID_DIMS[key];
     if (dims) {
         const [cols, rows] = dims;

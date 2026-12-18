@@ -9,6 +9,7 @@ import {
 import { PhoneOutgoing } from 'lucide-react';
 import { isGroupDialDrag } from '@/constants/dnd';
 import type { DialTarget } from '@contracts/cluster';
+import { PaneRowResizer } from '@/components/PaneRowResizer';
 import { RaisedHandsQueue } from '@/features/participants/RaisedHandsQueue';
 import { SlotStageView } from '@/features/stage';
 import type { LayoutGeometry, OverflowParticipantItem, PexipParticipant, RoomSlotsSnapshot } from '@/types/layout';
@@ -161,14 +162,10 @@ const RoomWorkspaceCenterPaneComponent: FC<RoomWorkspaceCenterPaneProps> = ({
         {workspaceMode !== 'stage' && (
             <>
                 {workspaceMode === 'balanced' && (
-                    <div
-                        className="ops-row-resizer ops-row-resizer--grip"
-                        role="separator"
-                        aria-orientation="horizontal"
-                        aria-label="Kéo để thay đổi chiều cao sân khấu và danh sách Điểm cầu"
-                        title="Kéo để đổi chiều cao Sân khấu / Điểm cầu (Nháy đúp để khôi phục mặc định)"
+                    <PaneRowResizer
+                        label="Kéo để thay đổi chiều cao sân khấu và danh sách Điểm cầu"
                         onPointerDown={onStartResizeStage}
-                        onDoubleClick={onResetStageHeight}
+                        onReset={onResetStageHeight}
                     />
                 )}
                 <RoomWorkbenchSection {...workbenchProps} />

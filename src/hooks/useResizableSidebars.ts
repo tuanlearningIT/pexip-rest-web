@@ -4,8 +4,8 @@ import { getCurrentUiZoom } from '@/constants/layout';
 const LEFT_WIDTH_KEY = 'pexip_ops_left_rail_w_v1';
 const RIGHT_WIDTH_KEY = 'pexip_ops_right_rail_w_v1';
 
-export const DEFAULT_LEFT_RAIL_W = 204;
-export const DEFAULT_RIGHT_RAIL_W = 228;
+export const DEFAULT_LEFT_RAIL_W = 248;
+export const DEFAULT_RIGHT_RAIL_W = 340;
 
 /** Left sidebar is hidden completely when collapsed */
 const COLLAPSED_LEFT_W = 0;

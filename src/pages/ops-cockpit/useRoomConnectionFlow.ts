@@ -249,13 +249,13 @@ export function useRoomConnectionFlow({
     useEffect(() => {
         if (!autoConnect || didAutoConnectRef.current) return;
         didAutoConnectRef.current = true;
-        if ((!backendOnline && !nodeAddress.trim()) || !conferenceAlias.trim() || !displayName.trim()) {
+        if ((!backendOnline && !nodeAddress.trim()) || !conferenceAlias.trim()) {
             return;
         }
         queueMicrotask(() => {
             void handleRequestToken();
         });
-    }, [autoConnect, backendOnline, conferenceAlias, displayName, handleRequestToken, nodeAddress]);
+    }, [autoConnect, backendOnline, conferenceAlias, handleRequestToken, nodeAddress]);
 
     useEffect(() => {
         if (disconnectNotice) manualDisconnectRef.current = true;
@@ -269,7 +269,7 @@ export function useRoomConnectionFlow({
             return;
         }
         if (!isStandby || loading || manualDisconnectRef.current || isEndingConference) return;
-        if ((!backendOnline && !nodeAddress.trim()) || !trimmedAlias || !displayName.trim()) return;
+        if ((!backendOnline && !nodeAddress.trim()) || !trimmedAlias) return;
         if (autoConnectAttemptedRef.current === trimmedAlias) return;
         autoConnectAttemptedRef.current = trimmedAlias;
         queueMicrotask(() => {
@@ -278,7 +278,6 @@ export function useRoomConnectionFlow({
     }, [
         backendOnline,
         conferenceAlias,
-        displayName,
         handleRequestToken,
         isActive,
         isEndingConference,
@@ -311,7 +310,7 @@ export function useRoomConnectionFlow({
         if (!showConnEditor) {
             setDraftNode(nodeAddress);
             setDraftAlias(conferenceAlias);
-            setDraftDisplayName(displayName);
+            setDraftDisplayName(displayName.trim() || 'Meeting_Operator');
             setDraftPin(pin);
         }
         setShowConnEditor((prev) => !prev);

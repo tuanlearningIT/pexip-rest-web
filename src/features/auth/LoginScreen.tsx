@@ -1,10 +1,13 @@
 import { useState, type FC, type FormEvent } from 'react';
 import { Eye, EyeOff, Lock, LogIn, Radio, ShieldCheck, User } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import loginBgUrl from '@/assets/login-bg.jpg';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { useOpsAuth } from '@/context/OpsBackendContext';
 import { getErrorMessage } from '@/utils/formatters';
 
 export const LoginScreen: FC = () => {
+    const { t } = useTranslation();
     const { branding, login } = useOpsAuth();
     const [username, setUsername] = useState('admin');
     const [password, setPassword] = useState('');
@@ -14,13 +17,16 @@ export const LoginScreen: FC = () => {
 
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
-        if (!username.trim() || !password) return;
+        if (!username.trim() || !password) {
+            setError(t('auth.credentialsRequired'));
+            return;
+        }
         setBusy(true);
         setError(null);
         try {
             await login(username.trim(), password);
         } catch (err) {
-            setError(getErrorMessage(err));
+            setError(getErrorMessage(err) || t('auth.loginFailed'));
         } finally {
             setBusy(false);
         }
@@ -39,6 +45,10 @@ export const LoginScreen: FC = () => {
                         'radial-gradient(circle at center, var(--login-scrim-inner) 0%, var(--login-scrim-outer) 100%)',
                 }}
             />
+
+            <div className="fixed top-3.5 right-4 z-10">
+                <LanguageSwitcher variant="surface" />
+            </div>
 
             <form
                 onSubmit={(e) => void handleSubmit(e)}
@@ -60,10 +70,10 @@ export const LoginScreen: FC = () => {
                         </div>
                     )}
                     <h1 className="m-0 text-[15px] font-extrabold tracking-tight text-[var(--text-primary)]">
-                        {branding.appName}
+                        {branding.appName || t('app.defaultName')}
                     </h1>
                     <div className="text-[11.5px] text-[var(--text-muted)] leading-snug">
-                        {branding.orgName || branding.subtitle || 'Trung tâm Điều hành Hội nghị Truyền hình'}
+                        {branding.orgName || branding.subtitle || t('app.defaultSubtitle')}
                     </div>
                 </div>
 
@@ -73,7 +83,7 @@ export const LoginScreen: FC = () => {
                             htmlFor="ops-login-user"
                             className="text-[11.5px] font-semibold text-[var(--text-secondary)]"
                         >
-                            Tên đăng nhập
+                            {t('auth.usernameLabel')}
                         </label>
                         <div className="ops-input-group h-[34px] px-2.5 gap-2">
                             <User size={13} color="var(--text-dim)" className="shrink-0" />
@@ -84,7 +94,7 @@ export const LoginScreen: FC = () => {
                                 onChange={(e) => setUsername(e.target.value)}
                                 autoComplete="username"
                                 autoFocus
-                                placeholder="admin"
+                                placeholder={t('auth.usernamePlaceholder')}
                             />
                         </div>
                     </div>
@@ -94,7 +104,7 @@ export const LoginScreen: FC = () => {
                             htmlFor="ops-login-pass"
                             className="text-[11.5px] font-semibold text-[var(--text-secondary)]"
                         >
-                            Mật khẩu
+                            {t('auth.passwordLabel')}
                         </label>
                         <div className="ops-input-group h-[34px] px-2.5 gap-2">
                             <Lock size={13} color="var(--text-dim)" className="shrink-0" />
@@ -105,14 +115,15 @@ export const LoginScreen: FC = () => {
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
                                 autoComplete="current-password"
-                                placeholder="Nhập mật khẩu..."
+                                placeholder={t('auth.passwordPlaceholder')}
                             />
                             <button
                                 type="button"
                                 onClick={() => setShowPassword((v) => !v)}
                                 className="border-0 bg-transparent text-[var(--text-dim)] p-1 inline-flex cursor-pointer"
                                 tabIndex={-1}
-                                title={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                                title={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
+                                aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                             >
                                 {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
                             </button>
@@ -132,12 +143,12 @@ export const LoginScreen: FC = () => {
                     className="ops-btn ops-btn--primary ops-login-submit w-full h-9 text-[12.5px] font-bold justify-center"
                 >
                     <LogIn size={13} />
-                    {busy ? 'Đang xác thực...' : 'Đăng nhập hệ thống'}
+                    {busy ? t('auth.signingIn') : t('auth.signIn')}
                 </button>
 
                 <div className="flex items-center justify-center gap-1.5 pt-2 border-t border-[var(--border-subtle)] text-[11px] text-[var(--text-dim)]">
                     <ShieldCheck size={12} color="var(--text-success)" />
-                    <span>Pexip Infinity v42 · Phiên bảo mật RBAC</span>
+                    <span>{t('auth.rbacBadge')}</span>
                 </div>
             </form>
         </div>

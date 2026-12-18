@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, LayoutGrid, Sparkles } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { getCurrentUiZoom } from '@/constants/layout';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { LayoutGeometry } from '@/types/layout';
@@ -15,11 +16,6 @@ export interface SmartLayoutPickerProps {
     align?: 'left' | 'right';
     size?: 'sm' | 'xs';
     fullWidth?: boolean;
-}
-
-function formatLayoutDisplayName(layout: string): string {
-    if (layout === 'ac') return 'AI Adaptive (ac)';
-    return layout;
 }
 
 const MiniLayoutGlyph: FC<{ layout: string; geometry?: LayoutGeometry; active: boolean }> = memo(
@@ -91,6 +87,7 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
     size = 'sm',
     fullWidth = false,
 }) => {
+    const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const [popoverPos, setPopoverPos] = useState<{ left: number; top?: number; bottom?: number }>({
         left: 0,
@@ -163,7 +160,7 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
         };
     }, [open, updatePosition]);
 
-    const activeLabel = currentLayout || allLayouts[0] || 'Bố cục';
+    const activeLabel = currentLayout || allLayouts[0] || t('mosaic.layoutFallback');
 
     return (
         <div
@@ -173,10 +170,10 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
             <button
                 type="button"
                 disabled={busy}
-                aria-label="Chọn bố cục phòng họp"
+                aria-label={t('mosaic.pickerTriggerAria')}
                 aria-haspopup="menu"
                 aria-expanded={open}
-                title={`Đổi bố cục phòng họp (${activeLabel})`}
+                title={t('mosaic.pickerTriggerTitle', { layout: activeLabel })}
                 onClick={() => {
                     if (!open) updatePosition();
                     setOpen((v) => !v);
@@ -198,7 +195,7 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
                         ref={popoverRef}
                         className="ops-popover fixed w-[342px] p-2 flex flex-col gap-1.5 rounded-none"
                         role="menu"
-                        aria-label="Danh sách bố cục phòng họp"
+                        aria-label={t('mosaic.pickerListAria')}
                         style={{
                             left: popoverPos.left,
                             top: popoverPos.top,
@@ -210,9 +207,9 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
                         }}
                     >
                         <div className="flex items-center justify-between pb-[5px] border-b border-[var(--border-subtle)] text-[11.5px] font-bold text-[var(--text-primary)]">
-                            <span>Bố cục phòng họp</span>
+                            <span>{t('mosaic.pickerHeader')}</span>
                             <span className="text-[10.5px] font-medium text-[var(--text-muted)]">
-                                {allLayouts.length} mẫu
+                                {t('mosaic.templateCount', { count: allLayouts.length })}
                             </span>
                         </div>
                         <div className="grid grid-cols-3 gap-[5px] max-h-[280px] overflow-y-auto">
@@ -234,7 +231,7 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
                                                 ? 'border-[var(--accent-primary)] bg-[var(--surface-tab-active)] text-[var(--text-primary)]'
                                                 : 'border-[var(--border-subtle)] bg-[var(--surface-sub)] text-[var(--text-secondary)]'
                                         }`}
-                                        title={formatLayoutDisplayName(layout)}
+                                        title={layout === 'ac' ? t('mosaic.adaptiveLabel') : layout}
                                     >
                                         <MiniLayoutGlyph
                                             layout={layout}

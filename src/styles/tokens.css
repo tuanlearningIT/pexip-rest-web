@@ -27,8 +27,8 @@
   --radius-full: 9999px;
 
   /* Unified Typography Scale (Vietnamese-legible minimums) */
-  --text-2xs: 10.5px;
-  --text-xs: 11.5px;
+  --text-2xs: 10px;
+  --text-xs: 11px;
   --text-sm: 12px;
   --text-base: 13px;
   --text-md: 14px;
@@ -36,9 +36,9 @@
 
   /* Unified Control Heights */
   --ctrl-xs: 24px;
-  --ctrl-sm: 28px;
-  --ctrl-md: 32px;
-  --ctrl-lg: 40px;
+  --ctrl-sm: 26px;
+  --ctrl-md: 30px;
+  --ctrl-lg: 38px;
 
   /* Unified RMX Bar Heights (Pane Headers & Modal Header/Footer) */
   --rmx-pane-head-h: 23px;
@@ -53,16 +53,16 @@
   --z-modal: 950;
   --z-dialog: 1000;
 
-  /* Layer 3: Cockpit Component Dimensions (Linear/Vercel/Grafana Precision) */
+  /* Layer 3: Cockpit Component Dimensions (Vinteo / RMX Precision) */
   --topbar-h: 34px;
   --portal-topbar-h: 48px;
   --cmdbar-h: 38px;
-  --worktabs-h: 32px;
-  --footer-h: 0px;
-  --modal-header-h: 46px;
-  --left-rail-w: 204px;
-  --right-rail-w: 228px;
-  --table-cell-pad: 6px 8px;
+  --worktabs-h: 28px;
+  --footer-h: 24px;
+  --modal-header-h: 34px;
+  --left-rail-w: 248px;
+  --right-rail-w: 340px;
+  --table-cell-pad: 4px 6px;
 
   /* Primitive Palette Anchors (Restrained Muted Semantics) */
   --raw-sky-400: #60a5fa;
@@ -214,16 +214,11 @@
   --rmx-brandbar-avatar-bg: color-mix(in srgb, var(--accent-primary) 26%, transparent);
   --rmx-brandbar-avatar-border: color-mix(in srgb, var(--accent-primary) 52%, transparent);
   --rmx-brandbar-avatar-fg: var(--text-accent-strong);
-  --rmx-pane-head-bg: #131d31;
-  --rmx-pane-head-fg: #94a3b8;
-  --rmx-pane-head-active-bg: linear-gradient(
-    90deg,
-    var(--accent-primary) 0%,
-    color-mix(in srgb, var(--accent-primary) 82%, #131d31) 66%,
-    color-mix(in srgb, var(--accent-primary) 30%, #131d31) 100%
-  );
+  --rmx-pane-head-bg: linear-gradient(180deg, #1b2842 0%, #131d31 100%);
+  --rmx-pane-head-fg: #e2e8f0;
+  --rmx-pane-head-active-bg: var(--accent-primary);
   --rmx-pane-head-active-fg: #ffffff;
-  --rmx-pane-head-active-border: color-mix(in srgb, var(--accent-primary) 72%, #000000);
+  --rmx-pane-head-active-border: var(--accent-primary-end);
   --rmx-pane-head-accent: linear-gradient(180deg, #17253f 0%, #101a2e 100%);
   --rmx-pane-head-accent-fg: #f8fafc;
   --rmx-table-stripe: rgba(255, 255, 255, 0.02);
@@ -259,35 +254,35 @@
   --accent-ring: color-mix(in srgb, var(--accent-primary) 26%, transparent);
   --accent-glow: color-mix(in srgb, var(--accent-primary) 10%, transparent);
 
-  /* Surfaces (Monochrome Slate-50 Canvas + Crisp White Floating Panels) */
-  --bg-canvas: #f8fafc;
+  /* Surfaces (Vinteo Crisp Studio Canvas + White Floating Panels) */
+  --bg-canvas: #eef2f6;
   --surface-topbar: #ffffff;
-  --surface-rail: #ffffff;
+  --surface-rail: #f8fafc;
   --surface-panel: #ffffff;
-  --surface-sub: #f8fafc;
+  --surface-sub: #f4f7fa;
   --surface-card: #ffffff;
   --surface-card-empty: #f8fafc;
   --surface-input: #ffffff;
   --surface-elevated: #f1f5f9;
   --surface-code: #f8fafc;
-  --surface-stage: #f8fafc;
-  --surface-stage-wrap: #ffffff;
-  --surface-stage-tile: #ffffff;
-  --surface-stage-tile-empty: rgba(241, 245, 249, 0.72);
-  --surface-hover-drop: color-mix(in srgb, var(--accent-primary) 10%, #ffffff);
-  --surface-tab-active: color-mix(in srgb, var(--accent-primary) 8%, #ffffff);
+  --surface-stage: #e4ebf3;
+  --surface-stage-wrap: #edf2f7;
+  --surface-stage-tile: linear-gradient(180deg, #ffffff, #f8fafc);
+  --surface-stage-tile-empty: rgba(255, 255, 255, 0.72);
+  --surface-hover-drop: color-mix(in srgb, var(--accent-primary) 12%, #ffffff);
+  --surface-tab-active: color-mix(in srgb, var(--accent-primary) 10%, #ffffff);
   --surface-tab-hover: #f1f5f9;
-  --surface-row-hover: #f8fafc;
+  --surface-row-hover: #f4f7fb;
   --surface-endpoint-idle: #ffffff;
-  --surface-endpoint-active: color-mix(in srgb, var(--accent-primary) 10%, #ffffff);
+  --surface-endpoint-active: color-mix(in srgb, var(--accent-primary) 12%, #ffffff);
   --surface-endpoint-hover: #f1f5f9;
-  --pattern-dot: rgba(15, 23, 42, 0.06);
+  --pattern-dot: rgba(15, 23, 42, 0.08);
 
   /* Borders & Highlights */
-  --border-subtle: rgba(226, 232, 240, 0.9);
-  --border-default: #cbd5e1;
-  --border-strong: #94a3b8;
-  --highlight-inset: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-default: rgba(15, 23, 42, 0.14);
+  --border-strong: rgba(15, 23, 42, 0.25);
+  --highlight-inset: inset 0 1px 0 rgba(255, 255, 255, 0.85);
 
   /* Typography */
   --text-primary: #0f172a;
@@ -370,19 +365,14 @@
   --rmx-brandbar-avatar-bg: var(--accent-primary);
   --rmx-brandbar-avatar-border: var(--accent-primary);
   --rmx-brandbar-avatar-fg: var(--status-fg);
-  --rmx-pane-head-bg: #e9edf2;
-  --rmx-pane-head-fg: #475569;
-  --rmx-pane-head-active-bg: linear-gradient(
-    90deg,
-    var(--accent-primary) 0%,
-    color-mix(in srgb, var(--accent-primary) 82%, #e9edf2) 66%,
-    color-mix(in srgb, var(--accent-primary) 26%, #e9edf2) 100%
-  );
+  --rmx-pane-head-bg: linear-gradient(180deg, #dde6f3 0%, #c8d7eb 100%);
+  --rmx-pane-head-fg: #0f172a;
+  --rmx-pane-head-active-bg: var(--accent-primary);
   --rmx-pane-head-active-fg: #ffffff;
-  --rmx-pane-head-active-border: color-mix(in srgb, var(--accent-primary) 72%, #0f172a);
+  --rmx-pane-head-active-border: var(--accent-primary-end);
   --rmx-pane-head-accent: #f8fafc;
   --rmx-pane-head-accent-fg: #0f172a;
-  --rmx-table-stripe: rgba(248, 250, 252, 0.65);
+  --rmx-table-stripe: #f8fafd;
 
   /* Table Palette (Light Precision) */
   --table-head-bg: linear-gradient(180deg, #f6f6f6 0%, #e4e4e4 100%);
@@ -422,30 +412,30 @@
 @media (min-width: 1025px) and (max-width: 1366px) {
   :root {
     --ctrl-sm: 26px;
-    --topbar-h: 38px;
+    --topbar-h: 34px;
     --cmdbar-h: 36px;
-    --left-rail-w: 188px;
-    --right-rail-w: 212px;
+    --left-rail-w: 222px;
+    --right-rail-w: 296px;
   }
 }
 
 /* Ultrawide / 2K / 4K (>= 2048px) */
 @media (min-width: 2048px) {
   :root {
-    --text-2xs: 11px;
-    --text-xs: 12px;
-    --text-sm: 13px;
-    --text-base: 14px;
+    --text-2xs: 10.5px;
+    --text-xs: 11.5px;
+    --text-sm: 12.5px;
+    --text-base: 13.5px;
     --text-md: 15px;
     --text-lg: 17px;
     --ctrl-xs: 26px;
-    --ctrl-sm: 30px;
+    --ctrl-sm: 28px;
     --ctrl-md: 32px;
     --ctrl-lg: 40px;
     --topbar-h: 34px;
     --cmdbar-h: 40px;
-    --left-rail-w: 228px;
-    --right-rail-w: 256px;
+    --left-rail-w: 276px;
+    --right-rail-w: 380px;
   }
 }
 

@@ -13,6 +13,7 @@ import {
     Users,
     Video,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { LOAD_THRESHOLDS } from '@/constants/layout';
 import {
     useNodeParticipantCounts,
@@ -28,19 +29,13 @@ interface ClusterOverviewHomeProps {
     onOpenCalendar?: () => void;
 }
 
-const SHORTCUTS: ReadonlyArray<{ key: string; desc: string }> = [
-    { key: 'Ctrl + I', desc: 'Mời điểm cầu' },
-    { key: 'Ctrl + F', desc: 'Tìm điểm cầu' },
-    { key: 'F5', desc: 'Gọi lại điểm cầu ngắt' },
-    { key: 'Esc', desc: 'Đóng hộp thoại / Thoát toàn màn hình' },
-];
-
 const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
     rooms,
     onOpenRoom,
     onOpenModule,
     onOpenCalendar,
 }) => {
+    const { t } = useTranslation();
     const { backendOnline, hasPerm } = useOpsAuth();
     const { platforms, license } = useOpsInfra();
     const nodeCounts = useNodeParticipantCounts(backendOnline);
@@ -87,17 +82,26 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
     const featuredRooms = activeRooms.length > 0 ? activeRooms : standbyRooms.slice(0, 6);
     const showingActive = activeRooms.length > 0;
 
+    const shortcuts = useMemo(
+        () => [
+            { key: 'Ctrl + I', desc: t('header.shortcuts.quickInvite') },
+            { key: 'Ctrl + F', desc: t('header.shortcuts.searchParticipants') },
+            { key: 'F5', desc: t('header.shortcuts.redialOffline') },
+            { key: 'Esc', desc: t('header.shortcuts.closeDialog') },
+        ],
+        [t]
+    );
+
     return (
         <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 bg-[var(--bg-canvas)]">
             <div className="max-w-[1120px] mx-auto flex flex-col gap-4">
-                {/* Header tổng quan + thao tác nhanh */}
                 <header className="flex items-start justify-between flex-wrap gap-3">
                     <div className="min-w-0">
                         <h1 className="m-0 text-lg font-bold tracking-tight text-[var(--text-primary)]">
-                            Trung tâm Điều hành Cụm Pexip
+                            {t('overview.title')}
                         </h1>
                         <p className="mt-1 mb-0 text-[12.5px] text-[var(--text-muted)]">
-                            Chọn phòng họp ở cột bên trái hoặc bấm trực tiếp vào thẻ phòng bên dưới để vào điều hành.
+                            {t('overview.subtitle')}
                         </p>
                     </div>
                     <div className="flex items-center flex-wrap gap-1.5">
@@ -107,7 +111,7 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                                 onClick={() => (onOpenCalendar ? onOpenCalendar() : onOpenModule('schedule'))}
                                 className="ops-btn ops-btn--sm"
                             >
-                                <Calendar size={13} /> Lịch họp
+                                <Calendar size={13} /> {t('overview.calendarBtn')}
                             </button>
                         )}
                         {backendOnline && hasPerm('admin') && (
@@ -116,7 +120,7 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                                 onClick={() => onOpenModule('vmr')}
                                 className="ops-btn ops-btn--sm"
                             >
-                                <Video size={13} /> Phòng VMR
+                                <Video size={13} /> {t('overview.vmrBtn')}
                             </button>
                         )}
                         {backendOnline && hasPerm('recordings.view') && (
@@ -125,21 +129,20 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                                 onClick={() => onOpenModule('recordings')}
                                 className="ops-btn ops-btn--sm"
                             >
-                                <Film size={13} /> Bản ghi
+                                <Film size={13} /> {t('overview.recordingsBtn')}
                             </button>
                         )}
                     </div>
                 </header>
 
-                {/* 4 thẻ KPI tổng quan cụm */}
                 <section
                     className="grid grid-cols-[repeat(auto-fit,minmax(210px,1fr))] gap-3"
-                    aria-label="Chỉ số tổng quan cụm"
+                    aria-label={t('overview.kpiAria')}
                 >
                     <div className="ops-panel px-3.5 py-3 flex flex-col gap-1.5">
                         <div className="flex items-center justify-between gap-2">
                             <span className="text-[11.5px] font-semibold text-[var(--text-muted)]">
-                                Phòng đang họp
+                                {t('overview.activeRoomsTitle')}
                             </span>
                             <Radio size={14} color="var(--text-success)" />
                         </div>
@@ -153,15 +156,15 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                         </div>
                         <div className="text-[11px] text-[var(--text-dim)]">
                             {activeRooms.length > 0
-                                ? 'Bấm vào phòng để tự động kết nối'
-                                : 'Chưa có cuộc họp đang diễn ra'}
+                                ? t('overview.activeRoomsHint')
+                                : t('overview.noActiveRoomsHint')}
                         </div>
                     </div>
 
                     <div className="ops-panel px-3.5 py-3 flex flex-col gap-1.5">
                         <div className="flex items-center justify-between gap-2">
                             <span className="text-[11.5px] font-semibold text-[var(--text-muted)]">
-                                Điểm cầu / License
+                                {t('overview.endpointsLicenseTitle')}
                             </span>
                             <Users size={14} color="var(--text-accent)" />
                         </div>
@@ -171,14 +174,14 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                             </span>
                             {backendOnline && (
                                 <span className="text-xs font-medium text-[var(--text-dim)]">
-                                    / {licenseMax} cổng
+                                    {t('overview.portsUnit', { total: licenseMax })}
                                 </span>
                             )}
                         </div>
                         {licenseMax > 0 ? (
                             <div
                                 className="w-full h-[5px] bg-[var(--surface-sub)] overflow-hidden border border-[var(--border-subtle)]"
-                                title={`Đang dùng ${licensePct}% license`}
+                                title={t('overview.licensePctTitle', { pct: licensePct })}
                             >
                                 <div
                                     className="h-full transition-[width] duration-200"
@@ -195,7 +198,7 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                             </div>
                         ) : (
                             <div className="text-[11px] text-[var(--text-dim)]">
-                                Đang kết nối trên toàn cụm
+                                {t('overview.connectedClusterWide')}
                             </div>
                         )}
                     </div>
@@ -203,7 +206,7 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                     <div className="ops-panel px-3.5 py-3 flex flex-col gap-1.5">
                         <div className="flex items-center justify-between gap-2">
                             <span className="text-[11.5px] font-semibold text-[var(--text-muted)]">
-                                Hạ tầng Node
+                                {t('overview.nodeInfraTitle')}
                             </span>
                             <Server size={14} color="var(--text-secondary)" />
                         </div>
@@ -211,10 +214,12 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                             <span className="text-[22px] font-bold leading-tight text-[var(--text-primary)]">
                                 {nodes.length}
                             </span>
-                            <span className="text-xs font-medium text-[var(--text-dim)]">Node</span>
+                            <span className="text-xs font-medium text-[var(--text-dim)]">
+                                {t('overview.nodeUnit')}
+                            </span>
                         </div>
                         <div className="text-[11px] text-[var(--text-dim)]">
-                            Tải media cao nhất:{' '}
+                            {t('overview.peakMediaLoad')}{' '}
                             <strong
                                 className="ops-tabular"
                                 style={{
@@ -234,7 +239,7 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                     <div className="ops-panel px-3.5 py-3 flex flex-col gap-1.5">
                         <div className="flex items-center justify-between gap-2">
                             <span className="text-[11.5px] font-semibold text-[var(--text-muted)]">
-                                Ghi hình Dual-Stream
+                                {t('overview.dualRecTitle')}
                             </span>
                             <CircleDot
                                 size={14}
@@ -246,20 +251,18 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                                 {recordingCount}
                             </span>
                             <span className="text-xs font-medium text-[var(--text-dim)]">
-                                phòng REC
+                                {t('overview.recRoomUnit')}
                             </span>
                         </div>
                         <div className="text-[11px] text-[var(--text-dim)]">
                             {recordingCount > 0
-                                ? 'Đang ghi hình song song'
-                                : 'Sẵn sàng ghi tách Hình + Slide'}
+                                ? t('overview.recActiveHint')
+                                : t('overview.recStandbyHint')}
                         </div>
                     </div>
                 </section>
 
-                {/* Khu vực chính: Phòng họp nhanh + Trạng thái Node */}
                 <div className="ops-overview-grid">
-                    {/* Cột trái: Danh sách phòng họp nhanh */}
                     <section className="ops-panel px-3.5 py-3 flex flex-col gap-2.5">
                         <div className="flex items-center justify-between gap-2 flex-wrap">
                             <div className="inline-flex items-center gap-1.5">
@@ -269,20 +272,20 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                                 />
                                 <strong className="text-[12.5px] text-[var(--text-primary)]">
                                     {showingActive
-                                        ? `Phòng đang họp (${activeRooms.length})`
-                                        : `Phòng họp VMR sẵn sàng (${standbyRooms.length})`}
+                                        ? t('overview.liveRoomsHeader', { count: activeRooms.length })
+                                        : t('overview.standbyRoomsHeader', { count: standbyRooms.length })}
                                 </strong>
                             </div>
                             <span className="text-[11px] text-[var(--text-dim)]">
                                 {showingActive
-                                    ? 'Bấm vào thẻ để mở & tự động kết nối'
-                                    : 'Bấm vào thẻ để mở phòng'}
+                                    ? t('overview.clickCardAutoConnect')
+                                    : t('overview.clickCardOpen')}
                             </span>
                         </div>
 
                         {featuredRooms.length === 0 ? (
                             <div className="p-4 flex flex-col items-center justify-center gap-2 text-center text-xs text-[var(--text-muted)] border border-dashed border-[var(--border-subtle)] bg-[var(--surface-sub)]">
-                                <span>Chưa tải được danh sách VMR từ cụm Pexip.</span>
+                                <span>{t('overview.emptyRoomsList')}</span>
                             </div>
                         ) : (
                             <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2">
@@ -296,8 +299,8 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                                             className="ops-row-card flex flex-col gap-2 p-2.5 text-left border border-[var(--border-subtle)] bg-[var(--surface-sub)] cursor-pointer w-full"
                                             title={
                                                 isLive
-                                                    ? `Mở & tự kết nối phòng ${room.name}`
-                                                    : `Mở giao diện chờ phòng ${room.name}`
+                                                    ? t('overview.openAutoConnectTitle', { name: room.name })
+                                                    : t('overview.openStandbyTitle', { name: room.name })
                                             }
                                         >
                                             <div className="flex items-center justify-between gap-2">
@@ -343,11 +346,11 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                                                 >
                                                     {isLive ? (
                                                         <>
-                                                            Mở ngay <ArrowRight size={11} />
+                                                            {t('overview.openNowBtn')} <ArrowRight size={11} />
                                                         </>
                                                     ) : (
                                                         <>
-                                                            <Play size={10} /> Mở phòng
+                                                            <Play size={10} /> {t('overview.openRoomBtn')}
                                                         </>
                                                     )}
                                                 </span>
@@ -359,20 +362,19 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                         )}
                     </section>
 
-                    {/* Cột phải: Tình trạng Node MCU & Proxy */}
                     <section className="ops-panel px-3.5 py-3 flex flex-col gap-2.5">
                         <div className="flex items-center justify-between gap-2">
                             <div className="inline-flex items-center gap-1.5">
                                 <Activity size={13} color="var(--text-accent)" />
                                 <strong className="text-[12.5px] text-[var(--text-primary)]">
-                                    Tình trạng Node ({nodes.length})
+                                    {t('overview.nodeStatusTitle', { count: nodes.length })}
                                 </strong>
                             </div>
                         </div>
 
                         {nodes.length === 0 ? (
                             <div className="p-4 text-center text-xs text-[var(--text-muted)] border border-dashed border-[var(--border-subtle)] bg-[var(--surface-sub)]">
-                                Chưa có thông tin Conferencing Node từ Backend.
+                                {t('overview.emptyNodes')}
                             </div>
                         ) : (
                             <div className="flex flex-col gap-2.5">
@@ -412,7 +414,7 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                                                         {n.mediaLoad}%
                                                     </span>
                                                     <span className="text-[var(--text-muted)]">
-                                                        {count} điểm
+                                                        {t('overview.pointsShort', { count })}
                                                     </span>
                                                 </div>
                                             </div>
@@ -433,12 +435,11 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                     </section>
                 </div>
 
-                {/* Dải phím tắt nhanh */}
                 <footer className="flex items-center flex-wrap gap-x-4 gap-y-1.5 pt-2 border-t border-[var(--border-subtle)] text-[11.5px] text-[var(--text-muted)]">
                     <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-secondary)]">
-                        <Keyboard size={12} /> Phím tắt trong phòng họp:
+                        <Keyboard size={12} /> {t('overview.shortcutsPrefix')}
                     </span>
-                    {SHORTCUTS.map((item) => (
+                    {shortcuts.map((item) => (
                         <span key={item.key} className="inline-flex items-center gap-1.5">
                             <kbd className="px-1.5 py-0.5 text-[10.5px] font-mono bg-[var(--surface-panel)] border border-[var(--border-default)] text-[var(--text-primary)]">
                                 {item.key}
