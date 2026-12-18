@@ -32,6 +32,7 @@ export interface RoomWorkbenchSectionProps {
     backendOnline: boolean;
     canControlSlots: boolean;
     participantsBusy: boolean;
+    participantsLoading?: boolean;
     opsToolbarBusy: boolean;
     visibleParticipants: PexipParticipant[];
     visibleOpsParticipants: OpsParticipant[];
@@ -83,6 +84,7 @@ const RoomWorkbenchSectionComponent: FC<RoomWorkbenchSectionProps> = ({
     backendOnline,
     canControlSlots,
     participantsBusy,
+    participantsLoading = false,
     opsToolbarBusy,
     visibleParticipants,
     visibleOpsParticipants,
@@ -139,7 +141,7 @@ const RoomWorkbenchSectionComponent: FC<RoomWorkbenchSectionProps> = ({
                 >
                     <Users size={13} aria-hidden="true" />
                     <span>{t('room.workbenchTabParticipants')}</span>
-                    <span className="ops-badge ops-tabular">{visibleParticipants.length}</span>
+                    <span className="ops-badge ops-badge--sky ops-tabular">{visibleParticipants.length}</span>
                     {disconnectedCount > 0 && (
                         <span className="ops-badge ops-badge--red ops-tabular">
                             {t('room.disconnectedBadge', { count: disconnectedCount })}
@@ -177,6 +179,7 @@ const RoomWorkbenchSectionComponent: FC<RoomWorkbenchSectionProps> = ({
                     isTabActive={isActive}
                     canControl={canControlSlots}
                     busy={participantsBusy}
+                    loading={participantsLoading}
                     batchProgress={batchProgress}
                     qosByUuid={qosByUuid}
                     availableRooms={availableRooms}

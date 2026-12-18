@@ -40,19 +40,18 @@ const DOT_STYLES: Record<DotState, { bg: string; ring?: string; titleKey: `statu
 export const StatusDot: FC<StatusDotProps> = ({
     state,
     size = 7,
-    pulse,
+    pulse: _pulse,
     title,
     className,
     style,
 }) => {
     const { t } = useTranslation();
     const cfg = DOT_STYLES[state] ?? DOT_STYLES.disconnected;
-    const shouldPulse = pulse ?? state === 'connecting';
 
     return (
         <span
             aria-hidden="true"
-            className={`${shouldPulse ? 'ops-live-dot ' : ''}${className ?? ''}`.trim() || undefined}
+            className={className || undefined}
             title={title || t(cfg.titleKey)}
             style={{
                 display: 'inline-block',

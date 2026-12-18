@@ -5,7 +5,10 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ContextMenu } from '@/components/context-menu/ContextMenu';
 import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
 import { useContextMenu } from '@/components/context-menu/useContextMenu';
+import { TableSkeletonRows } from '@/components/TableSkeletonRows';
+import { VirtualSpacerRow } from '@/components/VirtualSpacerRow';
 import { useOpsAuth } from '@/context/OpsBackendContext';
+import { useListVirtualizer } from '@/hooks/useListVirtualizer';
 import {
     useCreateVmrMutation,
     useDeleteVmrMutation,
@@ -58,6 +61,13 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
     const deleteVmrMutation = useDeleteVmrMutation();
 
     const vmrs = vmrsQuery.data ?? EMPTY_VMRS;
+    const {
+        containerRef: vmrScrollRef,
+        handleScroll: handleVmrScroll,
+        visibleItems: visibleVmrs,
+        topSpacerHeight: vmrTopSpacer,
+        bottomSpacerHeight: vmrBottomSpacer,
+    } = useListVirtualizer(vmrs, { rowHeight: 42, threshold: 20, overscan: 5 });
     const themes = themesQuery.data ?? EMPTY_THEMES;
     const loading = vmrsQuery.isLoading || vmrsQuery.isFetching;
     const [actionError, setActionError] = useState<string | null>(null);
@@ -155,7 +165,7 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
             return [
                 {
                     id: 'new-vmr',
-                    label: 'Tạo Phòng họp cố định mới (New Meeting Room)',
+                    label: 'Tạo phòng họp cố định mới',
                     icon: <Plus size={13} />,
                     onSelect: () => {
                         resetForm();
@@ -169,15 +179,15 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
             { kind: 'header', id: 'hdr-vmr', label: `${v.name} (${primaryAlias})` },
             {
                 id: 'start-vmr',
-                label: 'Khởi động Phòng họp (Start Meeting Room)',
-                icon: <Play size={13} />,
+                label: 'Khởi động phòng họp',
+                icon: <Play size={13} className="text-[var(--badge-emerald-text)]" />,
                 disabled: !onStartRoom,
                 onSelect: () => onStartRoom?.(primaryAlias),
             },
             {
                 id: 'new-vmr-row',
-                label: 'Tạo Phòng họp mới (New Meeting Room)',
-                icon: <Plus size={13} />,
+                label: 'Tạo phòng họp mới',
+                icon: <Plus size={13} className="text-[var(--badge-emerald-text)]" />,
                 onSelect: () => {
                     resetForm();
                     nameInputRef.current?.focus();
@@ -185,15 +195,15 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
             },
             {
                 id: 'copy-vmr-alias',
-                label: 'Sao chép Alias VMR',
-                icon: <Copy size={13} />,
+                label: 'Sao chép số phòng VMR',
+                icon: <Copy size={13} className="text-[var(--text-secondary)]" />,
                 hint: primaryAlias,
                 onSelect: () => void navigator.clipboard?.writeText(primaryAlias),
             },
             {
                 id: 'vmr-props',
-                label: 'Cấu hình Phòng họp (Meeting Room Properties)',
-                icon: <Edit3 size={13} />,
+                label: 'Cấu hình phòng họp',
+                icon: <Edit3 size={13} className="text-[var(--text-accent)]" />,
                 onSelect: () => {
                     startEdit(v);
                     nameInputRef.current?.focus();
@@ -202,7 +212,7 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
             { kind: 'divider', id: 'div-vmr-del' },
             {
                 id: 'delete-vmr',
-                label: 'Xóa Phòng họp (Delete Meeting Room)',
+                label: 'Xóa phòng họp',
                 icon: <Trash2 size={13} />,
                 danger: true,
                 onSelect: () => handleDelete(v),
@@ -230,26 +240,26 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
                 </div>
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-2 items-center">
                     <input ref={nameInputRef} className="ops-input ops-input--sm" value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên VMR (VD: VMR_PhongHop1)" />
-                    <input className="ops-input ops-input--sm" value={aliasesText} onChange={(e) => setAliasesText(e.target.value)} placeholder="Aliases (phân tách dấu phẩy, VD: 10001000)" />
-                    <input className="ops-input ops-input--sm" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Host PIN" />
-                    <input className="ops-input ops-input--sm" value={guestPin} onChange={(e) => setGuestPin(e.target.value)} placeholder="Guest PIN (tùy chọn)" />
+                    <input className="ops-input ops-input--sm" value={aliasesText} onChange={(e) => setAliasesText(e.target.value)} placeholder="Số phòng (phân tách dấu phẩy, VD: 10001000)" />
+                    <input className="ops-input ops-input--sm" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Mã PIN Chủ tọa" />
+                    <input className="ops-input ops-input--sm" value={guestPin} onChange={(e) => setGuestPin(e.target.value)} placeholder="Mã PIN Khách (tùy chọn)" />
                     <select className="ops-select ops-select--sm" value={hostView} onChange={(e) => setHostView(e.target.value)}>
                         {HOST_VIEW_OPTIONS.map(([val, lbl]) => (
                             <option key={val} value={val}>{lbl}</option>
                         ))}
                     </select>
                     <select className="ops-select ops-select--sm" value={ivrTheme} onChange={(e) => setIvrTheme(e.target.value)}>
-                        <option value="">Theme mặc định của Pexip</option>
+                        <option value="">Giao diện mặc định của Pexip</option>
                         {themes.map((t) => (
                             <option key={t.id} value={`/api/admin/configuration/v1/ivr_theme/${t.id}/`}>
-                                Theme: {t.name}
+                                Giao diện: {t.name}
                             </option>
                         ))}
                     </select>
                     <input className="ops-input ops-input--sm" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Mô tả phòng họp..." />
                     <label className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
                         <input type="checkbox" checked={allowGuests} onChange={(e) => setAllowGuests(e.target.checked)} />
-                        Cho phép Guest
+                        Cho phép Khách tham gia
                     </label>
                 </div>
                 <div>
@@ -272,6 +282,8 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
             )}
 
             <div
+                ref={vmrScrollRef}
+                onScroll={handleVmrScroll}
                 className="rmx-table-wrap flex-1 min-h-[240px]"
                 onContextMenu={(e) => openVmrMenu(e, null)}
             >
@@ -279,22 +291,26 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
                     <thead>
                         <tr>
                             <th className={TH_CLASS}>Tên VMR</th>
-                            <th className={TH_CLASS}>Aliases</th>
-                            <th className={TH_CLASS}>Host PIN</th>
-                            <th className={TH_CLASS}>Guest</th>
-                            <th className={TH_CLASS}>Layout mặc định</th>
+                            <th className={TH_CLASS}>Số phòng</th>
+                            <th className={TH_CLASS}>Mã PIN Chủ tọa</th>
+                            <th className={TH_CLASS}>Quyền Khách</th>
+                            <th className={TH_CLASS}>Bố cục mặc định</th>
                             <th className={TH_CLASS}>Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {vmrs.length === 0 ? (
+                        {loading ? (
+                            <TableSkeletonRows columns={6} rowHeight={42} count={6} />
+                        ) : vmrs.length === 0 ? (
                             <tr>
                                 <td colSpan={6} className={`${TD_CLASS} text-center text-[var(--text-muted)]`}>
-                                    {loading ? 'Đang đọc danh sách VMR...' : 'Chưa có phòng họp VMR nào.'}
+                                    Chưa có phòng họp VMR nào.
                                 </td>
                             </tr>
                         ) : (
-                            vmrs.map((v) => (
+                            <>
+                            <VirtualSpacerRow colSpan={6} height={vmrTopSpacer} rowHeight={42} />
+                            {visibleVmrs.map((v) => (
                                 <tr
                                     key={v.id}
                                     className={editingId === v.id ? 'rmx-row--selected' : undefined}
@@ -312,7 +328,7 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
                                         {v.allow_guests ? (
                                             <span className="ops-badge ops-badge--emerald">Cho phép</span>
                                         ) : (
-                                            <span className="ops-badge">Chỉ Host</span>
+                                            <span className="ops-badge">Chỉ Chủ tọa</span>
                                         )}
                                     </td>
                                     <td className={TD_CLASS}>{HOST_VIEW_LABEL_MAP.get(v.host_view) ?? v.host_view}</td>
@@ -329,7 +345,7 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
                                                 </button>
                                             )}
                                             <button type="button" onClick={() => startEdit(v)} className="ops-btn ops-btn--xs">
-                                                <Edit3 size={11} /> Sửa
+                                                <Edit3 size={11} className="text-[var(--text-accent)]" /> Sửa
                                             </button>
                                             <button type="button" onClick={() => void handleDelete(v)} className="ops-btn ops-btn--xs ops-btn--red-soft">
                                                 <Trash2 size={11} />
@@ -337,7 +353,9 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
                                         </div>
                                     </td>
                                 </tr>
-                            ))
+                            ))}
+                            <VirtualSpacerRow colSpan={6} height={vmrBottomSpacer} rowHeight={42} />
+                            </>
                         )}
                     </tbody>
                 </table>

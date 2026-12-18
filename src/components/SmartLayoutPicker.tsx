@@ -178,15 +178,15 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
                     if (!open) updatePosition();
                     setOpen((v) => !v);
                 }}
-                className={`ops-btn ops-btn--${size} gap-1.5 px-2 font-semibold ${
-                    fullWidth ? 'w-full justify-between' : 'rmx-layout-picker-btn'
+                className={`ops-btn ops-btn--${size} gap-1.5 px-2 font-semibold !justify-between ${
+                    fullWidth ? 'w-full' : 'rmx-layout-picker-btn'
                 } ${open ? 'border-[var(--accent-primary)]' : ''}`}
             >
                 <span className="inline-flex items-center gap-[5px] min-w-0">
                     <LayoutGrid size={size === 'xs' ? 11 : 12} className="text-[var(--text-secondary)] shrink-0" />
                     <span className="ops-tabular truncate ops-cmd-label">{activeLabel}</span>
                 </span>
-                <ChevronDown size={11} className="text-[var(--text-dim)] shrink-0" />
+                <ChevronDown size={11} className="ops-cmd-chevron text-[var(--text-dim)] shrink-0" />
             </button>
 
             {open &&

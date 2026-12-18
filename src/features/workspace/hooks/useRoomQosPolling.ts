@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { fetchConferenceQosApi, opsApi } from '@/services';
 import type { PexipParticipant } from '@/types/layout';
 import type { ParticipantQosSummary } from '@/types/pexip';
+import { mergeQosMaps } from '@/utils/qosMerge';
+
+export { mergeQosMaps };
 
 interface UseRoomQosPollingParams {
     token: string;
@@ -11,31 +14,6 @@ interface UseRoomQosPollingParams {
     mgmtUser: string;
     mgmtPass: string;
     participantsRef: RefObject<PexipParticipant[]>;
-}
-
-function areQosMapsEqual(
-    prev: Record<string, ParticipantQosSummary>,
-    next: Record<string, ParticipantQosSummary>
-): boolean {
-    const prevKeys = Object.keys(prev);
-    const nextKeys = Object.keys(next);
-    if (prevKeys.length !== nextKeys.length) return false;
-    for (const key of nextKeys) {
-        const a = prev[key];
-        const b = next[key];
-        if (
-            !a ||
-            a.quality !== b.quality ||
-            a.txBitrateKbps !== b.txBitrateKbps ||
-            a.rxBitrateKbps !== b.rxBitrateKbps ||
-            a.maxPacketLossPct !== b.maxPacketLossPct ||
-            a.maxJitterMs !== b.maxJitterMs ||
-            a.videoResolution !== b.videoResolution
-        ) {
-            return false;
-        }
-    }
-    return true;
 }
 
 export function useRoomQosPolling({
@@ -114,7 +92,7 @@ export function useRoomQosPolling({
 
                 if (!cancelled) {
                     hasLoadedInitialRef.current = true;
-                    setQosByUuid((prev) => (areQosMapsEqual(prev, nextQos) ? prev : nextQos));
+                    setQosByUuid((prev) => mergeQosMaps(prev, nextQos));
                 }
             } catch {
                 // Giữ dữ liệu QoS gần nhất nếu có lỗi tạm thời

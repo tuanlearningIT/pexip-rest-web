@@ -1,31 +1,107 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { computeVirtualWindow, type VirtualWindowRange } from '@/utils/virtualWindow';
 
 interface UseListVirtualizerOptions {
     rowHeight: number;
     threshold?: number;
     overscan?: number;
+    hysteresis?: number;
     resetKey?: string;
 }
 
+interface VirtualWindowState {
+    resetKey: string;
+    scrollTop: number;
+    viewportHeight: number;
+    range: VirtualWindowRange;
+}
+
 /**
- * Ảo hóa danh sách dạng bảng/list cố định chiều cao dòng bằng rAF + ResizeObserver,
- * giữ nguyên DOM nhẹ mượt khi danh bạ hoặc danh sách vượt hàng trăm mục.
+ * High-performance fixed-row list virtualizer using rAF + ResizeObserver + range hysteresis.
+ * Adapts automatically to container viewport height and only commits React state updates when
+ * scrolling nears the overscan boundary — keeping mounted DOM nodes minimal while staying smooth.
  */
 export function useListVirtualizer<T>(
     items: readonly T[],
-    { rowHeight, threshold = 50, overscan = 5, resetKey = '' }: UseListVirtualizerOptions
+    {
+        rowHeight,
+        threshold = 20,
+        overscan = 5,
+        hysteresis,
+        resetKey = '',
+    }: UseListVirtualizerOptions
 ) {
-    const [scrollTop, setScrollTop] = useState(0);
-    const [viewportHeight, setViewportHeight] = useState(320);
+    const isVirtualized = items.length > threshold;
     const containerRef = useRef<HTMLDivElement | null>(null);
     const scrollRafRef = useRef<number | null>(null);
+    const scrollTopRef = useRef(0);
+    const viewportHeightRef = useRef(320);
+    const totalRef = useRef(items.length);
     const prevResetKeyRef = useRef(resetKey);
 
-    const isVirtualized = items.length > threshold;
+    const [windowState, setWindowState] = useState<VirtualWindowState>(() => ({
+        resetKey,
+        scrollTop: 0,
+        viewportHeight: 320,
+        range: computeVirtualWindow({
+            total: items.length,
+            scrollTop: 0,
+            viewportHeight: 320,
+            rowHeight,
+            overscan,
+            hysteresis,
+        }),
+    }));
+
+    const rangeRef = useRef<VirtualWindowRange>(windowState.range);
+
+    useLayoutEffect(() => {
+        totalRef.current = items.length;
+    }, [items.length]);
+
+    const syncWindow = useCallback(
+        (forceRecompute = false) => {
+            if (!isVirtualized) return;
+            const currentScrollTop = scrollTopRef.current;
+            const currentViewportHeight = viewportHeightRef.current;
+            const next = computeVirtualWindow({
+                total: totalRef.current,
+                scrollTop: currentScrollTop,
+                viewportHeight: currentViewportHeight,
+                rowHeight,
+                overscan,
+                hysteresis,
+                prevRange: forceRecompute ? null : rangeRef.current,
+            });
+            const prev = rangeRef.current;
+            if (!forceRecompute && prev.start === next.start && prev.end === next.end) return;
+            rangeRef.current = next;
+            setWindowState((cur) => {
+                if (
+                    cur.resetKey === prevResetKeyRef.current &&
+                    cur.range.start === next.start &&
+                    cur.range.end === next.end &&
+                    cur.viewportHeight === currentViewportHeight &&
+                    !forceRecompute
+                ) {
+                    return cur;
+                }
+                return {
+                    resetKey: prevResetKeyRef.current,
+                    scrollTop: currentScrollTop,
+                    viewportHeight: currentViewportHeight,
+                    range: next,
+                };
+            });
+        },
+        [hysteresis, isVirtualized, overscan, rowHeight]
+    );
 
     useEffect(
         () => () => {
-            if (scrollRafRef.current !== null) window.cancelAnimationFrame(scrollRafRef.current);
+            if (scrollRafRef.current !== null) {
+                window.cancelAnimationFrame(scrollRafRef.current);
+            }
         },
         []
     );
@@ -34,10 +110,11 @@ export function useListVirtualizer<T>(
         const el = containerRef.current;
         if (!el || !isVirtualized) return;
         const h = Math.round(el.clientHeight);
-        if (h > 0) {
-            setViewportHeight((prev) => (Math.abs(prev - h) >= 2 ? h : prev));
+        if (h > 0 && Math.abs(viewportHeightRef.current - h) >= 2) {
+            viewportHeightRef.current = h;
+            syncWindow(true);
         }
-    }, [isVirtualized]);
+    }, [isVirtualized, syncWindow]);
 
     useEffect(() => {
         const el = containerRef.current;
@@ -46,49 +123,117 @@ export function useListVirtualizer<T>(
             const h = entries[0]?.contentRect.height;
             if (typeof h === 'number' && h > 0) {
                 const rounded = Math.round(h);
-                setViewportHeight((prev) => (Math.abs(prev - rounded) >= 2 ? rounded : prev));
+                if (Math.abs(viewportHeightRef.current - rounded) >= 2) {
+                    viewportHeightRef.current = rounded;
+                    syncWindow(true);
+                }
             }
         });
         observer.observe(el);
         return () => observer.disconnect();
-    }, [isVirtualized]);
+    }, [isVirtualized, syncWindow]);
 
     useEffect(() => {
         if (prevResetKeyRef.current === resetKey) return;
         prevResetKeyRef.current = resetKey;
+        scrollTopRef.current = 0;
         if (containerRef.current && containerRef.current.scrollTop !== 0) {
             containerRef.current.scrollTop = 0;
         }
-        queueMicrotask(() => setScrollTop((prev) => (prev === 0 ? prev : 0)));
-    }, [resetKey]);
+        const currentViewportHeight = viewportHeightRef.current;
+        const initial = computeVirtualWindow({
+            total: totalRef.current,
+            scrollTop: 0,
+            viewportHeight: currentViewportHeight,
+            rowHeight,
+            overscan,
+            hysteresis,
+        });
+        rangeRef.current = initial;
+        queueMicrotask(() => {
+            setWindowState((prev) =>
+                prev.resetKey === resetKey &&
+                prev.scrollTop === 0 &&
+                prev.viewportHeight === currentViewportHeight &&
+                prev.range.start === initial.start &&
+                prev.range.end === initial.end
+                    ? prev
+                    : {
+                          resetKey,
+                          scrollTop: 0,
+                          viewportHeight: currentViewportHeight,
+                          range: initial,
+                      }
+            );
+        });
+    }, [hysteresis, overscan, resetKey, rowHeight]);
 
     const handleScroll = useCallback(() => {
+        if (!isVirtualized) return;
         if (scrollRafRef.current !== null) return;
         scrollRafRef.current = window.requestAnimationFrame(() => {
             scrollRafRef.current = null;
-            const nextTop = containerRef.current?.scrollTop ?? 0;
-            setScrollTop((prev) => (prev === nextTop ? prev : nextTop));
+            const el = containerRef.current;
+            if (!el) return;
+            scrollTopRef.current = el.scrollTop;
+            syncWindow(false);
         });
-    }, []);
+    }, [isVirtualized, syncWindow]);
+
+    const activeRange = useMemo<VirtualWindowRange>(() => {
+        if (!isVirtualized) {
+            return { start: 0, end: items.length };
+        }
+        if (windowState.resetKey !== resetKey) {
+            return computeVirtualWindow({
+                total: items.length,
+                scrollTop: 0,
+                viewportHeight: windowState.viewportHeight,
+                rowHeight,
+                overscan,
+                hysteresis,
+            });
+        }
+        const { start, end } = windowState.range;
+        if (end <= items.length && start <= end) {
+            const minExpected = Math.ceil(windowState.viewportHeight / rowHeight) + overscan;
+            if (end < items.length && end - start < minExpected) {
+                return computeVirtualWindow({
+                    total: items.length,
+                    scrollTop: windowState.scrollTop,
+                    viewportHeight: windowState.viewportHeight,
+                    rowHeight,
+                    overscan,
+                    hysteresis,
+                });
+            }
+            return windowState.range;
+        }
+        return computeVirtualWindow({
+            total: items.length,
+            scrollTop: windowState.scrollTop,
+            viewportHeight: windowState.viewportHeight,
+            rowHeight,
+            overscan,
+            hysteresis,
+        });
+    }, [hysteresis, isVirtualized, items.length, overscan, resetKey, rowHeight, windowState]);
+
+    useLayoutEffect(() => {
+        rangeRef.current = activeRange;
+    }, [activeRange]);
 
     const { visibleItems, topSpacerHeight, bottomSpacerHeight } = useMemo(() => {
         if (!isVirtualized) {
             return { visibleItems: items, topSpacerHeight: 0, bottomSpacerHeight: 0 };
         }
-        const total = items.length;
-        const totalHeight = total * rowHeight;
-        const maxScrollTop = Math.max(0, totalHeight - viewportHeight);
-        const effectiveTop = Math.min(scrollTop, maxScrollTop);
-
-        let start = Math.max(0, Math.floor(effectiveTop / rowHeight) - overscan);
-        if (start > 0 && start % 2 === 0) start -= 1;
-        const end = Math.min(total, Math.ceil((effectiveTop + viewportHeight) / rowHeight) + overscan);
+        const { start, end } = activeRange;
         return {
             visibleItems: items.slice(start, end),
             topSpacerHeight: start * rowHeight,
-            bottomSpacerHeight: Math.max(0, (total - end) * rowHeight),
+            bottomSpacerHeight: Math.max(0, (items.length - end) * rowHeight),
         };
-    }, [isVirtualized, items, overscan, rowHeight, scrollTop, viewportHeight]);
+    }, [activeRange, isVirtualized, items, rowHeight]);
 
     return {
         containerRef,

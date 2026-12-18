@@ -1,6 +1,9 @@
 import { useCallback, useRef, useState, type FC } from 'react';
 import { Download, RefreshCw, Search, X } from 'lucide-react';
 import type { CdrConferenceRecord, CdrParticipantRecord } from '@contracts/cluster';
+import { TableSkeletonRows } from '@/components/TableSkeletonRows';
+import { VirtualSpacerRow } from '@/components/VirtualSpacerRow';
+import { useListVirtualizer } from '@/hooks/useListVirtualizer';
 import {
     useCdrConferencesQuery,
     useCdrParticipantsQuery,
@@ -37,6 +40,30 @@ export const CdrHistoryView: FC = () => {
 
     const confs = confsQuery.data ?? EMPTY_CDR_CONFS;
     const parts = partsQuery.data ?? EMPTY_CDR_PARTS;
+    const {
+        containerRef: confsScrollRef,
+        handleScroll: handleConfsScroll,
+        visibleItems: visibleConfs,
+        topSpacerHeight: confsTopSpacer,
+        bottomSpacerHeight: confsBottomSpacer,
+    } = useListVirtualizer(confs, {
+        rowHeight: 36,
+        threshold: 20,
+        overscan: 5,
+        resetKey: `${appliedParams.q ?? ''}:${appliedParams.from ?? ''}:${appliedParams.to ?? ''}`,
+    });
+    const {
+        containerRef: partsScrollRef,
+        handleScroll: handlePartsScroll,
+        visibleItems: visibleParts,
+        topSpacerHeight: partsTopSpacer,
+        bottomSpacerHeight: partsBottomSpacer,
+    } = useListVirtualizer(parts, {
+        rowHeight: 34,
+        threshold: 20,
+        overscan: 5,
+        resetKey: selectedConfName ?? '',
+    });
     const loading = confsQuery.isLoading || confsQuery.isFetching;
     const error =
         (confsQuery.error ? getErrorMessage(confsQuery.error) : null) ??
@@ -120,7 +147,11 @@ export const CdrHistoryView: FC = () => {
                 </div>
             )}
 
-            <div className={`rmx-table-wrap flex-1 min-h-[220px] ${selectedConfName ? 'max-h-[42vh]' : ''}`}>
+            <div
+                ref={confsScrollRef}
+                onScroll={handleConfsScroll}
+                className={`rmx-table-wrap flex-1 min-h-[220px] ${selectedConfName ? 'max-h-[42vh]' : ''}`}
+            >
                 <table className="rmx-table">
                     <thead>
                         <tr>
@@ -128,18 +159,23 @@ export const CdrHistoryView: FC = () => {
                             <th className={TH_CLASS}>Bắt đầu (UTC)</th>
                             <th className={TH_CLASS}>Kết thúc (UTC)</th>
                             <th className={TH_CLASS}>Thời lượng</th>
+                            <th className={TH_CLASS}>Số điểm cầu</th>
                             <th className={TH_CLASS}>Chi tiết</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {confs.length === 0 ? (
+                        {loading ? (
+                            <TableSkeletonRows columns={6} rowHeight={36} count={8} />
+                        ) : confs.length === 0 ? (
                             <tr>
-                                <td colSpan={5} className={`${TD_CLASS} text-center text-[var(--text-muted)]`}>
-                                    {loading ? 'Đang truy vấn Pexip History API...' : 'Không có bản ghi lịch sử nào.'}
+                                <td colSpan={6} className={`${TD_CLASS} text-center text-[var(--text-muted)]`}>
+                                    Không có bản ghi lịch sử nào.
                                 </td>
                             </tr>
                         ) : (
-                            confs.map((c) => (
+                            <>
+                            <VirtualSpacerRow colSpan={6} height={confsTopSpacer} rowHeight={36} />
+                            {visibleConfs.map((c) => (
                                 <tr
                                     key={c.id}
                                     className={selectedConfName === c.name ? 'bg-[var(--badge-sky-bg)]' : undefined}
@@ -148,13 +184,20 @@ export const CdrHistoryView: FC = () => {
                                     <td className={`${TD_CLASS} ops-tabular`}>{c.start_time.replace('T', ' ').slice(0, 19)}</td>
                                     <td className={`${TD_CLASS} ops-tabular`}>{c.end_time.replace('T', ' ').slice(0, 19)}</td>
                                     <td className={`${TD_CLASS} ops-tabular`}>{formatSec(c.duration)}</td>
+                                    <td className={`${TD_CLASS} ops-tabular`}>
+                                        <span className="ops-badge ops-badge--sky">
+                                            {c.participant_count ?? 0}
+                                        </span>
+                                    </td>
                                     <td className={TD_CLASS}>
                                         <button type="button" onClick={() => void openDetails(c.name)} className="ops-btn ops-btn--xs">
                                             Xem điểm cầu
                                         </button>
                                     </td>
                                 </tr>
-                            ))
+                            ))}
+                            <VirtualSpacerRow colSpan={6} height={confsBottomSpacer} rowHeight={36} />
+                            </>
                         )}
                     </tbody>
                 </table>
@@ -165,12 +208,16 @@ export const CdrHistoryView: FC = () => {
                     <strong className="text-[12.5px] text-[var(--text-primary)] block mb-2">
                         Chi tiết điểm cầu tham gia phòng "{selectedConfName}" ({parts.length})
                     </strong>
-                    <div className="rmx-table-wrap max-h-[340px]">
+                    <div
+                        ref={partsScrollRef}
+                        onScroll={handlePartsScroll}
+                        className="rmx-table-wrap max-h-[340px]"
+                    >
                         <table className="rmx-table">
                             <thead>
                                 <tr>
                                     <th className={TH_CLASS}>Tên hiển thị</th>
-                                    <th className={TH_CLASS}>Alias</th>
+                                    <th className={TH_CLASS}>Địa chỉ</th>
                                     <th className={TH_CLASS}>Giao thức</th>
                                     <th className={TH_CLASS}>Vai trò</th>
                                     <th className={TH_CLASS}>Thời lượng</th>
@@ -178,16 +225,24 @@ export const CdrHistoryView: FC = () => {
                                 </tr>
                             </thead>
                             <tbody>
-                                {parts.map((p) => (
-                                    <tr key={p.id}>
-                                        <td className={TD_CLASS}>{p.display_name}</td>
-                                        <td className={`${TD_CLASS} ops-mono`}>{p.remote_alias}</td>
-                                        <td className={TD_CLASS}>{p.protocol}</td>
-                                        <td className={TD_CLASS}>{formatRoleLabel(p.role)}</td>
-                                        <td className={`${TD_CLASS} ops-tabular`}>{formatSec(p.duration)}</td>
-                                        <td className={TD_CLASS}>{p.disconnect_reason || '—'}</td>
-                                    </tr>
-                                ))}
+                                {partsQuery.isLoading || partsQuery.isFetching ? (
+                                    <TableSkeletonRows columns={6} rowHeight={34} count={6} />
+                                ) : (
+                                    <>
+                                        <VirtualSpacerRow colSpan={6} height={partsTopSpacer} rowHeight={34} />
+                                        {visibleParts.map((p) => (
+                                            <tr key={p.id}>
+                                                <td className={TD_CLASS}>{p.display_name}</td>
+                                                <td className={`${TD_CLASS} ops-mono`}>{p.remote_alias}</td>
+                                                <td className={TD_CLASS}>{p.protocol}</td>
+                                                <td className={TD_CLASS}>{formatRoleLabel(p.role)}</td>
+                                                <td className={`${TD_CLASS} ops-tabular`}>{formatSec(p.duration)}</td>
+                                                <td className={TD_CLASS}>{p.disconnect_reason || '—'}</td>
+                                            </tr>
+                                        ))}
+                                        <VirtualSpacerRow colSpan={6} height={partsBottomSpacer} rowHeight={34} />
+                                    </>
+                                )}
                             </tbody>
                         </table>
                     </div>

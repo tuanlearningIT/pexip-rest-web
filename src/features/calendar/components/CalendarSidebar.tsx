@@ -20,6 +20,7 @@ import {
 import { ContextMenu } from '@/components/context-menu/ContextMenu';
 import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
 import { useContextMenu } from '@/components/context-menu/useContextMenu';
+import { useListVirtualizer } from '@/hooks/useListVirtualizer';
 import { VMR_COLOR_PALETTE } from '@/services/pexipSchedulerApi';
 import type { EndpointResource, VmrResource } from '@/types/pexipCalendar';
 import { HOLIDAY_CALENDAR_COLOR } from '@/utils/vietnamHolidays';
@@ -41,11 +42,13 @@ interface CalendarSidebarProps {
     onSelectDate: (date: Date) => void;
     onSelectRange: (dates: Date[]) => void;
     onToggleVmr: (vmrId: string) => void;
+    onSetAllStaticVmrs?: (visible: boolean) => void;
     onSoloVmr: (vmrId: string) => void;
     onChangeVmrColor: (vmrId: string, color: string) => void;
     onConfigureVmr: (vmr: VmrResource) => void;
     onOpenOpsConsole?: (vmrAlias: string) => void;
     onToggleEndpoint: (epId: string) => void;
+    onSetAllEndpoints?: (visible: boolean) => void;
     onToggleHolidays: () => void;
 }
 
@@ -69,11 +72,13 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
     onSelectDate,
     onSelectRange,
     onToggleVmr,
+    onSetAllStaticVmrs,
     onSoloVmr,
     onChangeVmrColor,
     onConfigureVmr,
     onOpenOpsConsole,
     onToggleEndpoint,
+    onSetAllEndpoints,
     onToggleHolidays,
 }) => {
     const { t } = useTranslation();
@@ -94,6 +99,26 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
     const poolVmrs = useMemo(() => vmrs.filter((v) => v.type === 'dynamic_pool'), [vmrs]);
     const vmrVisibleSet = useMemo(() => new Set(visibleVmrIds), [visibleVmrIds]);
     const epVisibleSet = useMemo(() => new Set(visibleEndpointIds), [visibleEndpointIds]);
+    const staticSelectedCount = useMemo(
+        () => staticVmrs.filter((v) => vmrVisibleSet.has(v.id)).length,
+        [staticVmrs, vmrVisibleSet]
+    );
+    const epSelectedCount = useMemo(
+        () => endpoints.filter((e) => epVisibleSet.has(e.id)).length,
+        [endpoints, epVisibleSet]
+    );
+    const {
+        containerRef: endpointsScrollRef,
+        handleScroll: handleEndpointsScroll,
+        visibleItems: renderedEndpoints,
+        topSpacerHeight: endpointsTopPad,
+        bottomSpacerHeight: endpointsBottomPad,
+    } = useListVirtualizer(endpointsOpen ? endpoints : [], {
+        rowHeight: 38,
+        threshold: 20,
+        overscan: 5,
+        resetKey: endpointsOpen ? 'open' : 'closed',
+    });
 
     const resourceMenuItems = useMemo<ContextMenuEntry[]>(() => {
         if (!resourceMenu) return [];
@@ -249,16 +274,29 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                 <div className="flex-1 min-h-0 overflow-y-auto px-2 py-2 flex flex-col gap-3">
                     {/* Static VMRs */}
                     <div>
-                        <button
-                            type="button"
-                            onClick={() => setStaticOpen((v) => !v)}
-                            className="w-full flex items-center justify-between px-1 py-1 bg-transparent border-0 text-[11px] font-bold uppercase tracking-wider text-[var(--cal-text-muted)] cursor-pointer hover:text-[var(--cal-text)]"
-                        >
-                            <span className="inline-flex items-center gap-1.5">
-                                <Video size={12} /> {t('calendar.sidebar.staticVmrs', { count: staticVmrs.length })}
-                            </span>
-                            {staticOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                        </button>
+                        <div className="flex items-center justify-between gap-1 px-1 py-1">
+                            <button
+                                type="button"
+                                onClick={() => setStaticOpen((v) => !v)}
+                                className="flex-1 min-w-0 flex items-center gap-1.5 bg-transparent border-0 p-0 text-[11px] font-bold uppercase tracking-wider text-[var(--cal-text-muted)] cursor-pointer hover:text-[var(--cal-text)] text-left"
+                            >
+                                {staticOpen ? <ChevronDown size={12} className="shrink-0" /> : <ChevronRight size={12} className="shrink-0" />}
+                                <Video size={12} className="shrink-0" />
+                                <span className="truncate">
+                                    {t('calendar.sidebar.staticVmrs', { count: staticVmrs.length })}
+                                </span>
+                            </button>
+                            {onSetAllStaticVmrs && staticVmrs.length > 1 && (
+                                <button
+                                    type="button"
+                                    onClick={() => onSetAllStaticVmrs(staticSelectedCount < staticVmrs.length)}
+                                    className="px-1 py-0 border-0 bg-transparent text-[10px] font-medium text-[var(--cal-text-muted)] hover:text-[var(--cal-text)] cursor-pointer shrink-0"
+                                    title={staticSelectedCount < staticVmrs.length ? 'Chọn tất cả phòng họp cố định' : 'Bỏ chọn tất cả phòng họp cố định'}
+                                >
+                                    {staticSelectedCount < staticVmrs.length ? 'Tất cả' : 'Bỏ chọn'}
+                                </button>
+                            )}
+                        </div>
 
                         {staticOpen && (
                             <div className="mt-1 flex flex-col gap-0.5">
@@ -449,27 +487,47 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
 
                     {/* Hardware Endpoints */}
                     <div>
-                        <button
-                            type="button"
-                            onClick={() => setEndpointsOpen((v) => !v)}
-                            className="w-full flex items-center justify-between px-1 py-1 bg-transparent border-0 text-[11px] font-bold uppercase tracking-wider text-[var(--cal-text-muted)] cursor-pointer hover:text-[var(--cal-text)]"
-                        >
-                            <span className="inline-flex items-center gap-1.5">
-                                <Cpu size={12} /> {t('calendar.sidebar.endpoints', { count: endpoints.length })}
-                            </span>
-                            {endpointsOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                        </button>
+                        <div className="flex items-center justify-between gap-1 px-1 py-1">
+                            <button
+                                type="button"
+                                onClick={() => setEndpointsOpen((v) => !v)}
+                                className="flex-1 min-w-0 flex items-center gap-1.5 bg-transparent border-0 p-0 text-[11px] font-bold uppercase tracking-wider text-[var(--cal-text-muted)] cursor-pointer hover:text-[var(--cal-text)] text-left"
+                            >
+                                {endpointsOpen ? <ChevronDown size={12} className="shrink-0" /> : <ChevronRight size={12} className="shrink-0" />}
+                                <Cpu size={12} className="shrink-0" />
+                                <span className="truncate">
+                                    {t('calendar.sidebar.endpoints', { count: endpoints.length })}
+                                </span>
+                            </button>
+                            {onSetAllEndpoints && endpoints.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => onSetAllEndpoints(epSelectedCount < endpoints.length)}
+                                    className="px-1 py-0 border-0 bg-transparent text-[10px] font-medium text-[var(--cal-text-muted)] hover:text-[var(--cal-text)] cursor-pointer shrink-0"
+                                    title={epSelectedCount < endpoints.length ? 'Chọn tất cả điểm cầu' : 'Bỏ chọn tất cả điểm cầu'}
+                                >
+                                    {epSelectedCount < endpoints.length ? 'Tất cả' : 'Bỏ chọn'}
+                                </button>
+                            )}
+                        </div>
 
                         {endpointsOpen && (
-                            <div className="mt-1 flex flex-col gap-0.5">
-                                {endpoints.map((ep) => (
+                            <div
+                                ref={endpointsScrollRef}
+                                onScroll={handleEndpointsScroll}
+                                className="mt-1 max-h-[256px] overflow-y-auto overscroll-contain pr-1 flex flex-col"
+                            >
+                                {endpointsTopPad > 0 && (
+                                    <div aria-hidden="true" style={{ height: endpointsTopPad, flexShrink: 0 }} />
+                                )}
+                                {renderedEndpoints.map((ep) => (
                                     <label
                                         key={ep.id}
                                         onContextMenu={(e) => {
                                             setMenuVmrId(null);
                                             openResourceMenu(e, { kind: 'endpoint', endpoint: ep });
                                         }}
-                                        className="flex items-center gap-2 px-1.5 py-1 hover:bg-[var(--cal-hover)] cursor-pointer"
+                                        className="h-[38px] flex items-center gap-2 px-1.5 hover:bg-[var(--cal-hover)] cursor-pointer shrink-0"
                                     >
                                         <input
                                             type="checkbox"
@@ -479,10 +537,10 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                                             style={{ accentColor: ep.color }}
                                         />
                                         <div className="min-w-0 flex-1">
-                                            <div className="text-xs font-medium text-[var(--cal-text)] truncate">
+                                            <div className="text-xs font-medium text-[var(--cal-text)] truncate leading-[1.25]">
                                                 {ep.name}
                                             </div>
-                                            <div className="flex items-center gap-1.5 text-[10px] font-mono text-[var(--cal-text-dim)] truncate">
+                                            <div className="flex items-center gap-1.5 text-[10px] font-mono text-[var(--cal-text-dim)] truncate leading-[1.2]">
                                                 <span className="uppercase">{ep.protocol}</span>
                                                 <span>·</span>
                                                 <span className="truncate">{ep.address}</span>
@@ -490,6 +548,9 @@ export const CalendarSidebar: FC<CalendarSidebarProps> = ({
                                         </div>
                                     </label>
                                 ))}
+                                {endpointsBottomPad > 0 && (
+                                    <div aria-hidden="true" style={{ height: endpointsBottomPad, flexShrink: 0 }} />
+                                )}
                             </div>
                         )}
                     </div>

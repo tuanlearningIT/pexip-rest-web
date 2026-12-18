@@ -1,4 +1,4 @@
-import { useCallback, useState, type FC } from 'react';
+import { useCallback, useMemo, useState, type FC } from 'react';
 import { createPortal } from 'react-dom';
 import { KeyRound, Lock, LockOpen, Plus, RefreshCw, Shield, Trash2, X } from 'lucide-react';
 import {
@@ -9,6 +9,10 @@ import {
     type UserRole,
 } from '@contracts/recording';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { TableSkeletonRows } from '@/components/TableSkeletonRows';
+import { VirtualSpacerRow } from '@/components/VirtualSpacerRow';
+import { useOpsAuth } from '@/context/OpsBackendContext';
+import { useListVirtualizer } from '@/hooks/useListVirtualizer';
 import {
     useCreateUserMutation,
     useDeleteUserMutation,
@@ -35,12 +39,29 @@ const ALL_PERMS: Array<{ id: Permission; label: string }> = [
 ];
 
 export const UsersView: FC = () => {
+    const { recorderEnabled } = useOpsAuth();
     const usersQuery = useUsersQuery();
     const createUserMutation = useCreateUserMutation();
     const updateUserMutation = useUpdateUserMutation();
     const deleteUserMutation = useDeleteUserMutation();
 
     const users = usersQuery.data ?? EMPTY_USERS;
+    const {
+        containerRef: userScrollRef,
+        handleScroll: handleUserScroll,
+        visibleItems: visibleUsers,
+        topSpacerHeight: userTopSpacer,
+        bottomSpacerHeight: userBottomSpacer,
+    } = useListVirtualizer(users, { rowHeight: 38, threshold: 20, overscan: 5 });
+    const visiblePerms = useMemo(
+        () =>
+            ALL_PERMS.filter((p) => recorderEnabled || !p.id.startsWith('recordings.')).map((p) =>
+                p.id === 'console' && !recorderEnabled
+                    ? { ...p, label: 'Điều hành cuộc họp' }
+                    : p
+            ),
+        [recorderEnabled]
+    );
     const loading = usersQuery.isLoading || usersQuery.isFetching;
     const [actionError, setActionError] = useState<string | null>(null);
     const error = actionError ?? (usersQuery.error ? getErrorMessage(usersQuery.error) : null);
@@ -157,7 +178,7 @@ export const UsersView: FC = () => {
                         className="ops-input ops-input--sm w-[150px]"
                         value={username}
                         onChange={(e) => setUsername(e.target.value)}
-                        placeholder="Username (a-z0-9)"
+                        placeholder="Tên đăng nhập (a-z0-9)"
                     />
                     <input
                         className="ops-input ops-input--sm w-[180px]"
@@ -208,7 +229,7 @@ export const UsersView: FC = () => {
                             </tr>
                         </thead>
                         <tbody>
-                            {ALL_PERMS.map((p) => (
+                            {visiblePerms.map((p) => (
                                 <tr key={p.id}>
                                     <td className={TD_CLASS}>{p.label}</td>
                                     {ALL_ROLES.map((r) => (
@@ -229,7 +250,11 @@ export const UsersView: FC = () => {
                 </div>
             )}
 
-            <div className="rmx-table-wrap flex-1 min-h-[240px]">
+            <div
+                ref={userScrollRef}
+                onScroll={handleUserScroll}
+                className="rmx-table-wrap flex-1 min-h-[240px]"
+            >
                 <table className="rmx-table">
                     <thead>
                         <tr>
@@ -242,14 +267,18 @@ export const UsersView: FC = () => {
                         </tr>
                     </thead>
                     <tbody>
-                        {users.length === 0 ? (
+                        {loading ? (
+                            <TableSkeletonRows columns={6} rowHeight={38} count={6} />
+                        ) : users.length === 0 ? (
                             <tr>
                                 <td colSpan={6} className={`${TD_CLASS} text-center text-[var(--text-muted)]`}>
-                                    {loading ? 'Đang tải...' : 'Không có dữ liệu.'}
+                                    Không có dữ liệu.
                                 </td>
                             </tr>
                         ) : (
-                            users.map((u) => (
+                            <>
+                            <VirtualSpacerRow colSpan={6} height={userTopSpacer} rowHeight={38} />
+                            {visibleUsers.map((u) => (
                                 <tr key={u.id}>
                                     <td className={TD_CLASS}>
                                         <strong className="ops-mono">{u.username}</strong>
@@ -272,7 +301,7 @@ export const UsersView: FC = () => {
                                         {u.disabled ? (
                                             <span className="ops-badge ops-badge--red">Đã khóa</span>
                                         ) : u.online ? (
-                                            <span className="ops-badge ops-badge--emerald">● Online</span>
+                                            <span className="ops-badge ops-badge--emerald">● Trực tuyến</span>
                                         ) : (
                                             <span className="ops-badge">Hoạt động</span>
                                         )}
@@ -297,7 +326,11 @@ export const UsersView: FC = () => {
                                                 className="ops-btn ops-btn--xs"
                                                 title={u.disabled ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}
                                             >
-                                                {u.disabled ? <LockOpen size={11} /> : <Lock size={11} />}
+                                                {u.disabled ? (
+                                                    <LockOpen size={11} className="text-[var(--badge-emerald-text)]" />
+                                                ) : (
+                                                    <Lock size={11} className="text-[var(--badge-amber-text)]" />
+                                                )}
                                             </button>
                                             <button
                                                 type="button"
@@ -310,7 +343,9 @@ export const UsersView: FC = () => {
                                         </div>
                                     </td>
                                 </tr>
-                            ))
+                            ))}
+                            <VirtualSpacerRow colSpan={6} height={userBottomSpacer} rowHeight={38} />
+                            </>
                         )}
                     </tbody>
                 </table>

@@ -10,6 +10,7 @@ import {
     Volume2,
     VolumeX,
 } from 'lucide-react';
+import { useOpsAuth } from '@/context/OpsBackendContext';
 import type { LiveMonitorStatus } from '@/hooks/usePexipLiveMonitor';
 import type { ActivePresenterInfo } from '@/types/pexip';
 
@@ -43,6 +44,8 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
     onStop,
 }) => {
     const { t } = useTranslation();
+    const { branding } = useOpsAuth();
+    const wallpaperUrl = branding.backgroundUrl?.trim() || '';
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const [audioMuted, setAudioMuted] = useState(true);
     // Lưu presenterKey nếu người vận hành chủ động bấm xem lại Camera trong khi có trình chiếu
@@ -119,16 +122,31 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                         />
                     ) : (
                         <div
-                            className={`w-full box-border flex flex-col items-center justify-center px-3 py-2.5 text-center overflow-hidden ${
+                            className={`w-full box-border flex flex-col items-center justify-center px-3 py-2.5 text-center overflow-hidden bg-cover bg-center bg-no-repeat ${
                                 fillHeight ? 'flex-1 min-h-0' : 'min-h-[156px]'
                             }`}
-                            style={{
-                                background:
-                                    'radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--accent-primary) 10%, var(--surface-media)) 0%, var(--surface-media) 78%)',
-                            }}
+                            style={
+                                wallpaperUrl
+                                    ? {
+                                          backgroundImage: `linear-gradient(rgba(15, 23, 42, 0.42), rgba(15, 23, 42, 0.48)), url("${wallpaperUrl}")`,
+                                      }
+                                    : {
+                                          background:
+                                              'radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--accent-primary) 10%, var(--surface-media)) 0%, var(--surface-media) 78%)',
+                                      }
+                            }
                         >
-                            <MonitorPlay size={20} className="text-[var(--text-accent)] shrink-0" />
-                            <div className="text-[11.5px] font-bold text-[var(--text-on-media)] leading-[1.35] mt-1">
+                            <MonitorPlay
+                                size={20}
+                                className="text-[var(--text-accent)] shrink-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
+                            />
+                            <div
+                                className={`text-[11.5px] font-bold leading-[1.35] mt-1 ${
+                                    wallpaperUrl
+                                        ? 'text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]'
+                                        : 'text-[var(--text-on-media)]'
+                                }`}
+                            >
                                 {connected
                                     ? presenter
                                         ? t('monitor.presenterSharingMsg', { name: presenter.name })
@@ -137,7 +155,13 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                                         ? t('monitor.notConnectedPrompt')
                                         : t('monitor.selectRoomPrompt')}
                             </div>
-                            <div className="text-[10.5px] text-[var(--text-on-media-muted)] leading-[1.35] mt-0.5">
+                            <div
+                                className={`text-[10.5px] leading-[1.35] mt-0.5 ${
+                                    wallpaperUrl
+                                        ? 'text-slate-100/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]'
+                                        : 'text-[var(--text-on-media-muted)]'
+                                }`}
+                            >
                                 {connected && presenter
                                     ? t('monitor.presenterSharingDesc')
                                     : !connected && conferenceAlias.trim()

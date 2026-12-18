@@ -61,7 +61,7 @@ export const CalendarSettingsModal: FC<CalendarSettingsModalProps> = ({
                 <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-3 text-xs">
                     <label className="flex flex-col gap-1">
                         <span className="font-semibold text-[var(--cal-text-secondary)]">
-                            Múi giờ chính (Primary Timezone)
+                            Múi giờ chính
                         </span>
                         <select
                             value={draft.timezone}
@@ -106,8 +106,8 @@ export const CalendarSettingsModal: FC<CalendarSettingsModalProps> = ({
                                 }
                                 className="h-8 px-2 bg-[var(--cal-cell)] border border-[var(--cal-border)] text-[var(--cal-text)]"
                             >
-                                <option value={1}>Thứ 2 (Monday)</option>
-                                <option value={0}>Chủ nhật (Sunday)</option>
+                                <option value={1}>Thứ 2</option>
+                                <option value={0}>Chủ nhật</option>
                             </select>
                         </label>
 
@@ -129,7 +129,7 @@ export const CalendarSettingsModal: FC<CalendarSettingsModalProps> = ({
                     <div className="grid grid-cols-2 gap-3">
                         <label className="flex flex-col gap-1">
                             <span className="font-semibold text-[var(--cal-text-secondary)]">
-                                Mở phòng trước mặc định (Early Join)
+                                Mở phòng trước mặc định
                             </span>
                             <select
                                 value={draft.defaultEarlyJoinMinutes}

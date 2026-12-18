@@ -56,6 +56,13 @@ export function loadRecentDialHistory(): RecentDialEntry[] {
     }
 }
 
+export const RECENT_DIAL_UPDATED_EVENT = 'ops:recent-dial-updated';
+
+function emitRecentDialUpdated(): void {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent(RECENT_DIAL_UPDATED_EVENT));
+}
+
 function saveRecentDialHistory(items: RecentDialEntry[]): void {
     if (typeof window === 'undefined') return;
     try {
@@ -63,6 +70,7 @@ function saveRecentDialHistory(items: RecentDialEntry[]): void {
     } catch {
         // ignore storage quota errors
     }
+    emitRecentDialUpdated();
 }
 
 export function recordRecentDialTarget(
@@ -100,6 +108,7 @@ export function clearRecentDialHistory(): RecentDialEntry[] {
         } catch {
             // ignore
         }
+        emitRecentDialUpdated();
     }
     return [];
 }

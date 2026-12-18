@@ -157,8 +157,10 @@ export class ClusterSyncService {
     const byOperator = this.store.operatorDisconnected.delete(p.id);
     const failed = !!meta && !meta.seen && !byOperator;
     this.store.disconnectReasons.delete(p.id);
+    const conf = this.store.conferences.get(p.conferenceId);
     this.store.kept.set(p.id, {
       ...p,
+      conferenceAlias: p.conferenceAlias || conf?.alias,
       state: failed ? 'failed' : 'disconnected',
       endedAt: Date.now(),
       failReason: byOperator ? 'Operator ngắt' : reason ?? (failed ? 'Không trả lời' : 'Rời cuộc họp'),
@@ -367,7 +369,8 @@ export class ClusterSyncService {
       const initialKept = pexipSimulator.consumeInitialKeptParticipants();
       for (const keptRow of initialKept) {
         if (!this.store.live.has(keptRow.id) && !this.store.kept.has(keptRow.id)) {
-          this.store.kept.set(keptRow.id, keptRow);
+          const confAlias = keptRow.conferenceAlias || this.store.conferences.get(keptRow.conferenceId)?.alias;
+          this.store.kept.set(keptRow.id, confAlias ? { ...keptRow, conferenceAlias: confAlias } : keptRow);
         }
       }
     }
@@ -377,8 +380,8 @@ export class ClusterSyncService {
       }
     }
 
-    const keepMs = this.repo.read().settings.retentionMinutes * 60_000;
     const activeAliasesByConf = new Map<string, AliasIndex>();
+    const activeAliasesByRoomAlias = new Map<string, AliasIndex>();
     const addActiveAlias = (p: OpsParticipant) => {
       if (p.isControlSession || p.isStreaming) return;
       let idx = activeAliasesByConf.get(p.conferenceId);
@@ -387,18 +390,39 @@ export class ClusterSyncService {
         activeAliasesByConf.set(p.conferenceId, idx);
       }
       addAliasToIndex(idx, p.alias);
+      const roomAlias = (p.conferenceAlias || this.store.conferences.get(p.conferenceId)?.alias || '').trim().toLowerCase();
+      if (roomAlias) {
+        let aliasIdx = activeAliasesByRoomAlias.get(roomAlias);
+        if (!aliasIdx) {
+          aliasIdx = createAliasIndex();
+          activeAliasesByRoomAlias.set(roomAlias, aliasIdx);
+        }
+        addAliasToIndex(aliasIdx, p.alias);
+      }
     };
     for (const liveP of this.store.live.values()) addActiveAlias(liveP);
     for (const pendP of this.store.pending.values()) addActiveAlias(pendP);
 
+    // Giữ nguyên các điểm đã ngắt kết nối hoặc gọi lỗi trong bảng cho đến khi operator chủ động xóa
+    // hoặc chính điểm cầu đó kết nối lại vào phòng.
     for (const [id, p] of this.store.kept) {
-      const confAlive = this.store.conferences.has(p.conferenceId);
-      const expired = keepMs > 0 && now - (p.endedAt ?? now) > keepMs;
       const confIdx = activeAliasesByConf.get(p.conferenceId);
-      const reconnected = Boolean(confIdx && matchesAliasIndex(p.alias, confIdx));
-      if (!confAlive || expired || reconnected) {
+      const roomAlias = (p.conferenceAlias || this.store.conferences.get(p.conferenceId)?.alias || '').trim().toLowerCase();
+      const aliasIdx = roomAlias ? activeAliasesByRoomAlias.get(roomAlias) : undefined;
+      const reconnected = Boolean(
+        (confIdx && matchesAliasIndex(p.alias, confIdx)) ||
+        (aliasIdx && matchesAliasIndex(p.alias, aliasIdx))
+      );
+      if (reconnected) {
         this.store.kept.delete(id);
         this.store.dialMeta.delete(id);
+      }
+    }
+    if (this.store.kept.size > 5000) {
+      for (const id of this.store.kept.keys()) {
+        this.store.kept.delete(id);
+        this.store.dialMeta.delete(id);
+        if (this.store.kept.size <= 4500) break;
       }
     }
 

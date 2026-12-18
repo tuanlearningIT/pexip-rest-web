@@ -128,7 +128,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         disconnectNotice, clearDisconnectNotice, markMcuSyncFinished, setMcuProbeActive,
         clearLayoutParticipants, subscribeLayoutParticipants, getLatestLayoutParticipants,
         registerWebRtcSignalHandler, snapshot, currentView, layoutGeometries, activeGeometry,
-        availableLayouts, pinnedSlotMap, setPinnedSlotMap, overflowParticipants,
+        availableLayouts, pinnedSlotMap, setPinnedSlotMap,
         applyLayoutUpdate, patchParticipantLocal, refreshParticipants,
     } = session;
 
@@ -396,10 +396,27 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
     );
 
     const activeSlots = standby.effectiveStageSnapshot?.active_slots;
-    const pinnedCount = useMemo(
-        () => activeSlots?.filter((s) => s.is_spotlighted).length ?? 0,
-        [activeSlots]
-    );
+    const { pinnedCount, pinnedSlotCount, spotlightOnlyCount } = useMemo(() => {
+        const pinnedUuids = new Set(Object.values(pinnedSlotMap));
+        const slotPinned = pinnedUuids.size;
+        let spotOnly = 0;
+        let total = 0;
+        if (activeSlots) {
+            for (const s of activeSlots) {
+                if (s.reason === 'pinned' || s.is_spotlighted) {
+                    total += 1;
+                    if (s.reason !== 'pinned' && s.is_spotlighted && !pinnedUuids.has(s.uuid)) {
+                        spotOnly += 1;
+                    }
+                }
+            }
+        }
+        return {
+            pinnedCount: Math.max(total, slotPinned + spotOnly),
+            pinnedSlotCount: slotPinned,
+            spotlightOnlyCount: spotOnly,
+        };
+    }, [activeSlots, pinnedSlotMap]);
 
     return (
         <div
@@ -425,6 +442,8 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                     liveMonitorActive={isConnected && isLiveMonitorActive}
                     onSyncMcuLayout={isConnected ? lifecycle.handleSyncMcuLayoutClick : undefined}
                     pinnedCount={isConnected ? pinnedCount : 0}
+                    pinnedSlotCount={isConnected ? pinnedSlotCount : 0}
+                    spotlightOnlyCount={isConnected ? spotlightOnlyCount : 0}
                     onClearSpotlights={isConnected ? pinning.handleClearSpotlights : undefined}
                     onOpenInvite={handleOpenInvite}
                     onToggleLock={commands.handleToggleLock}
@@ -531,7 +550,6 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                             isLayoutSyncing={isConnected && isLayoutSyncing}
                             isSyncingMcu={isConnected && liveMonitor.isSyncingLayout}
                             dragNotice={isConnected ? pinning.dragNotice : null}
-                            overflowParticipants={overflowParticipants}
                             liveMonitorActive={isConnected && isLiveMonitorActive}
                             stageLayoutPickerSlot={stageLayoutPickerSlot}
                             onSyncMcuLayout={isConnected ? lifecycle.handleSyncMcuLayoutClick : undefined}
@@ -552,6 +570,11 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                 backendOnline,
                                 canControlSlots,
                                 participantsBusy,
+                                participantsLoading:
+                                    loading ||
+                                    (isConnected &&
+                                        dialing.visibleParticipants.length === 0 &&
+                                        (isLayoutSyncing || liveMonitor.isSyncingLayout)),
                                 opsToolbarBusy: lifecycle.opsToolbarBusy,
                                 visibleParticipants: dialing.visibleParticipants,
                                 visibleOpsParticipants: dialing.visibleOpsParticipants,

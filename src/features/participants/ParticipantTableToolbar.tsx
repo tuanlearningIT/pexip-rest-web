@@ -96,28 +96,11 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
         id: FilterChip;
         label: string;
         disabled?: boolean;
-        toneClass?: string;
     }> = [
         { id: 'all', label: t('participants.filterAll', { count: counts.all }) },
         { id: 'connected', label: t('participants.filterConnected', { count: counts.connected }) },
-        ...(counts.onstage > 0 || filterChip === 'onstage'
-            ? [{ id: 'onstage' as const, label: t('participants.filterOnstage', { count: counts.onstage }) }]
-            : []),
-        ...(counts.speaking > 0 || filterChip === 'speaking'
-            ? [{ id: 'speaking' as const, label: t('participants.filterSpeaking', { count: counts.speaking }) }]
-            : []),
-        ...(counts.unmuted > 0 || filterChip === 'unmuted'
-            ? [{ id: 'unmuted' as const, label: t('participants.filterUnmuted', { count: counts.unmuted }) }]
-            : []),
-        ...(counts.poor > 0 || filterChip === 'poor'
-            ? [
-                  {
-                      id: 'poor' as const,
-                      label: t('participants.filterPoor', { count: counts.poor }),
-                      toneClass: 'text-[var(--badge-amber-text)]',
-                  },
-              ]
-            : []),
+        { id: 'onstage', label: t('participants.filterOnstage', { count: counts.onstage }) },
+        { id: 'unmuted', label: t('participants.filterUnmuted', { count: counts.unmuted }) },
         { id: 'muted', label: t('participants.filterMuted', { count: counts.muted }) },
         { id: 'disconnected', label: t('participants.filterDisconnected', { count: counts.disconnected }) },
         {
@@ -166,7 +149,7 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
                             aria-haspopup="dialog"
                             aria-expanded={isTransferOpen}
                         >
-                            <ArrowRightLeft size={12} aria-hidden="true" />
+                            <ArrowRightLeft size={12} className="text-[var(--text-secondary)]" aria-hidden="true" />
                         </button>
 
                         {isTransferOpen && (
@@ -203,7 +186,7 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
                         title={t('participants.redialAllTitle')}
                         aria-label={t('participants.redialAllAria')}
                     >
-                        <RotateCw size={12} aria-hidden="true" />
+                        <RotateCw size={12} className="text-[var(--text-secondary)]" aria-hidden="true" />
                     </button>
                 )}
 
@@ -234,7 +217,7 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
                 </div>
 
                 <div className="ops-segmented ops-part-filters">
-                    {filterButtons.map(({ id, label, disabled, toneClass }) => (
+                    {filterButtons.map(({ id, label, disabled }) => (
                         <button
                             key={id}
                             type="button"
@@ -242,9 +225,7 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
                             onClick={() => onFilterChange(id)}
                             className={`ops-segmented__btn ops-tabular px-1.5 py-0.5 text-[10.5px]${
                                 filterChip === id ? ' ops-segmented__btn--active' : ''
-                            }${toneClass ? ` ${toneClass}` : ''}${
-                                disabled ? ' opacity-45 cursor-default' : ''
-                            }`}
+                            }${disabled ? ' opacity-45 cursor-default' : ''}`}
                         >
                             {label}
                         </button>

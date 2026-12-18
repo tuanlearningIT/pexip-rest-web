@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState, type FC, type ReactNode } from 'react';
 import {
     Check,
-    CircleDot,
+    Circle,
     LayoutTemplate,
     List,
     Loader2,
@@ -10,12 +10,12 @@ import {
     Mic,
     MicOff,
     PhoneOff,
+    PinOff,
     Play,
     Radio,
     Rows2,
     SlidersHorizontal,
     Square,
-    Trash2,
     UserPlus,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -44,6 +44,8 @@ interface RoomCommandStripProps {
     liveMonitorActive?: boolean;
     onSyncMcuLayout?: () => void;
     pinnedCount?: number;
+    pinnedSlotCount?: number;
+    spotlightOnlyCount?: number;
     onClearSpotlights?: () => void;
     onOpenInvite: () => void;
     onToggleLock: (lock: boolean) => void;
@@ -74,6 +76,8 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
     liveMonitorActive = false,
     onSyncMcuLayout,
     pinnedCount = 0,
+    pinnedSlotCount = 0,
+    spotlightOnlyCount = 0,
     onClearSpotlights,
     onOpenInvite,
     onToggleLock,
@@ -117,6 +121,20 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
     const isLocked = Boolean(conferenceStatus.locked);
     const guestsMuted = Boolean(conferenceStatus.guestsMuted);
     const isRecActive = Boolean(recording);
+    const showRecButton = backendOnline && (recorderEnabled || isRecActive);
+
+    const clearPinLabel =
+        spotlightOnlyCount > 0 && pinnedSlotCount === 0
+            ? 'Bỏ tiêu điểm'
+            : pinnedSlotCount > 0 && spotlightOnlyCount > 0
+                ? 'Bỏ ghim & tiêu điểm'
+                : t('room.clearAllPinsBtn');
+    const clearPinTooltip =
+        spotlightOnlyCount > 0 && pinnedSlotCount === 0
+            ? 'Tắt toàn bộ tiêu điểm đang ưu tiên trên sân khấu'
+            : pinnedSlotCount > 0 && spotlightOnlyCount > 0
+                ? 'Xóa toàn bộ ô đang ghim cố định và tắt các tiêu điểm'
+                : t('room.clearAllPinsTitle');
 
     return (
         <div
@@ -193,11 +211,19 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                             type="button"
                             disabled={busy}
                             onClick={() => onToggleLock(!isLocked)}
-                            className={`ops-btn ops-btn--sm ${isLocked ? 'ops-btn--amber' : ''}`}
+                            className={`ops-btn ops-btn--sm ${
+                                isLocked
+                                    ? 'ops-btn--amber-soft !border-[var(--badge-amber-border)] !bg-[var(--badge-amber-bg)]'
+                                    : ''
+                            }`}
                             title={isLocked ? t('room.lockTitleLocked') : t('room.lockTitleOpen')}
                             aria-label={isLocked ? t('room.lockAriaUnlock') : t('room.lockAriaLock')}
                         >
-                            {isLocked ? <Lock size={12} /> : <LockOpen size={12} />}
+                            {isLocked ? (
+                                <Lock size={12} />
+                            ) : (
+                                <LockOpen size={12} className="text-[var(--text-secondary)]" />
+                            )}
                             <span className="ops-cmd-label">
                                 {isLocked ? t('room.lockedBtn') : t('room.lockPinBtn')}
                             </span>
@@ -207,17 +233,25 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                             type="button"
                             disabled={busy}
                             onClick={() => onToggleMuteGuests(!guestsMuted)}
-                            className={`ops-btn ops-btn--sm ${guestsMuted ? 'ops-btn--amber' : ''}`}
+                            className={`ops-btn ops-btn--sm ${
+                                guestsMuted
+                                    ? 'ops-btn--amber-soft !border-[var(--badge-amber-border)] !bg-[var(--badge-amber-bg)]'
+                                    : ''
+                            }`}
                             title={guestsMuted ? t('room.unmuteGuestsTitle') : t('room.muteGuestsTitle')}
                             aria-label={guestsMuted ? t('room.muteGuestsAriaUnmute') : t('room.muteGuestsAriaMute')}
                         >
-                            {guestsMuted ? <MicOff size={12} /> : <Mic size={12} />}
+                            {guestsMuted ? (
+                                <Mic size={12} />
+                            ) : (
+                                <MicOff size={12} className="text-[var(--text-secondary)]" />
+                            )}
                             <span className="ops-cmd-label">
                                 {guestsMuted ? t('room.unmuteGuestsShort') : t('room.muteGuestsShort')}
                             </span>
                         </button>
 
-                        {backendOnline && (
+                        {showRecButton && (
                             <button
                                 type="button"
                                 disabled={busy || (!isRecActive && !recorderEnabled)}
@@ -225,11 +259,9 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                 className={`ops-btn ops-btn--sm ${isRecActive ? 'ops-btn--danger' : ''}`}
                                 aria-label={isRecActive ? t('room.recStopAria') : t('room.recStartAria')}
                                 title={
-                                    !recorderEnabled && !isRecActive
-                                        ? t('room.recNoTokenTitle')
-                                        : isRecActive
-                                            ? t('room.stopRecordingTitle')
-                                            : t('room.startRecordingTitle')
+                                    isRecActive
+                                        ? t('room.stopRecordingTitle')
+                                        : t('room.startRecordingTitle')
                                 }
                             >
                                 {isRecActive ? (
@@ -246,7 +278,7 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                     </>
                                 ) : (
                                     <>
-                                        <CircleDot size={12} color="var(--status-danger)" />
+                                        <Circle size={10} fill="var(--status-danger)" color="var(--status-danger)" />
                                         <span className="ops-cmd-label">{t('room.recordShort')}</span>
                                     </>
                                 )}
@@ -283,7 +315,7 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                         : t('room.syncMcuTitle')
                                 }
                             >
-                                <Radio size={12} />
+                                <Radio size={12} className="text-[var(--text-secondary)]" />
                                 <span className="ops-cmd-label">
                                     {isSyncingMcu ? t('room.syncingMcuBtn') : t('room.syncMcuBtn')}
                                 </span>
@@ -294,12 +326,12 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                                 type="button"
                                 disabled={busy}
                                 onClick={() => setConfirmClearPins(true)}
-                                className="ops-btn ops-btn--sm ops-btn--red-soft"
-                                title={t('room.clearAllPinsTitle')}
+                                className="ops-btn ops-btn--sm"
+                                title={clearPinTooltip}
                                 aria-label={t('room.clearAllPinsAria', { count: pinnedCount })}
                             >
-                                <Trash2 size={12} />
-                                <span className="ops-cmd-label">{t('room.clearAllPinsBtn', { count: pinnedCount })}</span>
+                                <PinOff size={12} className="text-[var(--text-secondary)]" />
+                                <span className="ops-cmd-label">{clearPinLabel}</span>
                             </button>
                         )}
                         <div className="ops-divider-v" />
@@ -449,23 +481,48 @@ const RoomCommandStripComponent: FC<RoomCommandStripProps> = ({
                 />
             )}
 
-            {confirmClearPins && onClearSpotlights && (
-                <ConfirmDialog
-                    title={pinnedCount === 1 ? t('room.unpinOneTitle') : t('room.unpinAllTitle')}
-                    message={
-                        pinnedCount === 1
+            {confirmClearPins && onClearSpotlights && (() => {
+                const onlySpotlight = spotlightOnlyCount > 0 && pinnedSlotCount === 0;
+                const mixed = spotlightOnlyCount > 0 && pinnedSlotCount > 0;
+                const dialogTitle = onlySpotlight
+                    ? spotlightOnlyCount === 1
+                        ? 'Bỏ tiêu điểm'
+                        : 'Bỏ tất cả tiêu điểm'
+                    : mixed
+                        ? 'Bỏ ghim ô & tiêu điểm'
+                        : pinnedCount === 1
+                            ? t('room.unpinOneTitle')
+                            : t('room.unpinAllTitle');
+                const dialogMsg = onlySpotlight
+                    ? spotlightOnlyCount === 1
+                        ? 'Bạn có chắc muốn tắt tiêu điểm của điểm cầu đang ưu tiên để hệ thống tự động chuyển cảnh theo người đang phát biểu?'
+                        : `Bạn có chắc muốn tắt tiêu điểm của tất cả ${spotlightOnlyCount} điểm cầu để hệ thống tự động chuyển cảnh theo người đang phát biểu?`
+                    : mixed
+                        ? `Bạn có chắc muốn bỏ ghim ${pinnedSlotCount} ô đang cố định và tắt tiêu điểm của ${spotlightOnlyCount} điểm cầu để bố cục tự động sắp xếp lại?`
+                        : pinnedCount === 1
                             ? t('room.unpinOneMsg')
-                            : t('room.unpinAllMsg', { count: pinnedCount })
-                    }
-                    confirmLabel={pinnedCount === 1 ? t('room.unpinOneBtn') : t('room.unpinAllBtn')}
-                    danger
-                    onConfirm={() => {
-                        setConfirmClearPins(false);
-                        onClearSpotlights();
-                    }}
-                    onCancel={() => setConfirmClearPins(false)}
-                />
-            )}
+                            : `Bạn có chắc muốn bỏ ghim tất cả ${pinnedCount} ô đang cố định để hệ thống tự động sắp xếp lại bố cục?`;
+                const dialogBtn = onlySpotlight
+                    ? 'Bỏ tiêu điểm'
+                    : mixed
+                        ? 'Bỏ tất cả'
+                        : pinnedCount === 1
+                            ? t('room.unpinOneBtn')
+                            : t('room.unpinAllBtn');
+                return (
+                    <ConfirmDialog
+                        title={dialogTitle}
+                        message={dialogMsg}
+                        confirmLabel={dialogBtn}
+                        danger
+                        onConfirm={() => {
+                            setConfirmClearPins(false);
+                            onClearSpotlights();
+                        }}
+                        onCancel={() => setConfirmClearPins(false)}
+                    />
+                );
+            })()}
         </div>
     );
 };

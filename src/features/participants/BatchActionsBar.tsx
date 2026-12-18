@@ -231,7 +231,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                         aria-expanded={menuOpen}
                         aria-haspopup="menu"
                     >
-                        <Users size={12} />
+                        <Users size={12} className="text-[var(--text-accent)]" />
                         <ChevronDown size={10} />
                     </button>
 
@@ -371,7 +371,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                         title={t('participants.batchMuteLabel')}
                         aria-label={t('participants.batchMuteLabel')}
                     >
-                        <MicOff size={12} />
+                        <MicOff size={12} className="text-[var(--text-secondary)]" />
                     </button>
                     <button
                         type="button"
@@ -381,7 +381,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                         title={t('participants.batchUnmuteLabel')}
                         aria-label={t('participants.batchUnmuteLabel')}
                     >
-                        <Mic size={12} />
+                        <Mic size={12} className="text-[var(--text-secondary)]" />
                     </button>
                     <button
                         type="button"
@@ -391,7 +391,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                         title={t('participants.batchMuteVideoLabel')}
                         aria-label={t('participants.batchMuteVideoLabel')}
                     >
-                        <VideoOff size={12} />
+                        <VideoOff size={12} className="text-[var(--text-secondary)]" />
                     </button>
                     <button
                         type="button"
@@ -401,7 +401,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                         title={t('participants.batchUnmuteVideoLabel')}
                         aria-label={t('participants.batchUnmuteVideoLabel')}
                     >
-                        <Video size={12} />
+                        <Video size={12} className="text-[var(--text-secondary)]" />
                     </button>
                 </div>
 
@@ -416,7 +416,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                         title={t('participants.batchAllowRxTitle')}
                         aria-label={t('participants.batchAllowRxLabel')}
                     >
-                        <Monitor size={12} />
+                        <Monitor size={12} className="text-[var(--text-secondary)]" />
                     </button>
                     <button
                         type="button"
@@ -426,7 +426,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                         title={t('participants.batchDenyRxTitle')}
                         aria-label={t('participants.batchDenyRxLabel')}
                     >
-                        <MonitorOff size={12} />
+                        <MonitorOff size={12} className="text-[var(--text-secondary)]" />
                     </button>
                 </div>
 
@@ -442,7 +442,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                                 title={t('participants.batchPromoteHostTitle')}
                                 aria-label={t('participants.batchPromoteHostAria')}
                             >
-                                <ShieldCheck size={12} />
+                                <ShieldCheck size={12} className="text-[var(--text-secondary)]" />
                             </button>
                             <button
                                 type="button"
@@ -452,7 +452,7 @@ export const BatchActionsBar: FC<BatchActionsBarProps> = memo(
                                 title={t('participants.batchDemoteGuestTitle')}
                                 aria-label={t('participants.batchDemoteGuestAria')}
                             >
-                                <User size={12} />
+                                <User size={12} className="text-[var(--text-secondary)]" />
                             </button>
                         </div>
                     </>

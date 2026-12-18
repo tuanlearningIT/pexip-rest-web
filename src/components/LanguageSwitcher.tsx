@@ -8,6 +8,7 @@ import { Z_INDEX } from '@/styles/zIndex';
 
 export interface LanguageSwitcherProps {
     variant?: 'brandbar' | 'surface' | 'calendar';
+    compact?: boolean;
 }
 
 const LOCALE_OPTIONS: ReadonlyArray<{ code: AppLocale; label: string }> = [
@@ -15,7 +16,10 @@ const LOCALE_OPTIONS: ReadonlyArray<{ code: AppLocale; label: string }> = [
     { code: 'en', label: 'English' },
 ];
 
-export const LanguageSwitcher: FC<LanguageSwitcherProps> = ({ variant = 'brandbar' }) => {
+export const LanguageSwitcher: FC<LanguageSwitcherProps> = ({
+    variant = 'brandbar',
+    compact = false,
+}) => {
     const { t, i18n } = useTranslation();
     const active: AppLocale = i18n.language === 'en' ? 'en' : getAppLocale();
     const [open, setOpen] = useState(false);
@@ -82,8 +86,8 @@ export const LanguageSwitcher: FC<LanguageSwitcherProps> = ({ variant = 'brandba
         ? 'inline-flex items-center gap-1 h-8 px-2.5 border border-[var(--cal-border)] bg-[var(--cal-cell)] text-[var(--cal-text)] hover:bg-[var(--cal-hover)] text-[11px] font-bold cursor-pointer shrink-0'
         : `inline-flex items-center justify-center gap-1 text-[11px] font-bold tracking-[0.02em] cursor-pointer shrink-0 border rounded-[var(--radius-sm)] ${
               isBrandbar
-                  ? 'h-[26px] px-[7px] bg-[var(--rmx-brandbar-btn-bg)] border-[var(--rmx-brandbar-btn-border)] text-[var(--rmx-brandbar-fg)]'
-                  : 'h-7 px-[9px] bg-[var(--surface-panel)] border-[var(--border-default)] text-[var(--text-primary)]'
+                  ? `h-[26px] ${compact ? 'px-1.5' : 'px-[7px]'} bg-[var(--rmx-brandbar-btn-bg)] border-[var(--rmx-brandbar-btn-border)] text-[var(--rmx-brandbar-fg)]`
+                  : `h-7 ${compact ? 'px-2' : 'px-[9px]'} bg-[var(--surface-panel)] border-[var(--border-default)] text-[var(--text-primary)]`
           }`;
 
     return (

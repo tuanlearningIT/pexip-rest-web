@@ -314,13 +314,17 @@ export class ConferenceControlService {
       const old = this.store.kept.get(id);
       if (!old) continue;
       const meta = this.store.dialMeta.get(id);
-      const conf = this.store.conferences.get(old.conferenceId);
-      if (!conf) { errors.push(`${old.displayName}: cuộc họp đã kết thúc`); continue; }
+      const conf =
+        this.store.conferences.get(old.conferenceId) ??
+        (old.conferenceAlias ? this.store.findConference(old.conferenceAlias) : undefined);
+      const targetAlias = conf?.alias ?? old.conferenceAlias;
+      const targetName = conf?.name ?? old.conferenceAlias;
+      if (!targetAlias || !targetName) { errors.push(`${old.displayName}: cuộc họp đã kết thúc`); continue; }
       if (!meta && old.protocol === 'webrtc') { errors.push(`${old.displayName}: điểm gọi vào bằng WebRTC, không gọi lại được`); continue; }
       const t: DialTarget = meta
         ? { alias: meta.alias, protocol: meta.protocol, displayName: meta.displayName, role: meta.role, dtmf: meta.dtmf, source: meta.source, callType: meta.callType }
         : { alias: old.alias, protocol: old.protocol, displayName: old.displayName, role: old.role, source: 'alias' };
-      if (this.findActiveByAlias(conf.id, t.alias)) {
+      if (conf && this.findActiveByAlias(conf.id, t.alias)) {
         this.store.kept.delete(id);
         this.store.dialMeta.delete(id);
         this.emitter.deleteKey(`p:${id}`);
@@ -328,12 +332,14 @@ export class ConferenceControlService {
         continue;
       }
       try {
-        const newId = await this.dialOne(conf.alias, conf.name, t);
+        const newId = await this.dialOne(targetAlias, targetName, t);
         this.store.kept.delete(id);
         this.store.dialMeta.delete(id);
         this.emitter.deleteKey(`p:${id}`);
         this.emitter.emit({ type: 'participant_remove', id });
-        this.track(newId, conf, conf.name, t);
+        if (conf) {
+          this.track(newId, conf, conf.name, t);
+        }
       } catch (e) {
         errors.push(`${old.displayName}: ${(e as Error).message}`);
       }

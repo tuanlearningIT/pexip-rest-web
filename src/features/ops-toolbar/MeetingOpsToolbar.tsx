@@ -117,7 +117,7 @@ const MeetingOpsToolbarComponent: FC<MeetingOpsToolbarProps> = ({
         : [
               { id: 'banner', label: bannerLabel, icon: <MessageSquare size={12} /> },
               { id: 'clock', label: 'Đồng hồ', icon: <Clock size={12} /> },
-              { id: 'dial', label: 'Mời gọi (Dial Out)', icon: <PhoneOutgoing size={12} /> },
+              { id: 'dial', label: 'Mời điểm cầu', icon: <PhoneOutgoing size={12} /> },
               { id: 'room', label: 'Phòng & Chia sẻ', icon: <Monitor size={12} /> },
               { id: 'preset', label: `Cấu hình mẫu (${presets.length})`, icon: <Bookmark size={12} /> },
           ];

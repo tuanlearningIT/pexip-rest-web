@@ -9,6 +9,7 @@ import {
     Video,
     X,
 } from 'lucide-react';
+import { VirtualizedEndpointPicker } from '@/components/VirtualizedEndpointPicker';
 import { getCurrentUiZoom } from '@/constants/layout';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
 import {
@@ -134,6 +135,10 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
 }) => {
     const { templates } = useOpsDirectory();
     const staticVmrs = useMemo(() => vmrs.filter((v) => v.type === 'static'), [vmrs]);
+    const endpointOptions = useMemo(
+        () => endpoints.map((ep) => ({ id: ep.id, name: ep.name, alias: ep.address })),
+        [endpoints]
+    );
 
     const [title, setTitle] = useState('');
     const [templateId, setTemplateId] = useState('');
@@ -235,6 +240,10 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
             prev.includes(epId) ? prev.filter((id) => id !== epId) : [...prev, epId]
         );
     };
+    const selectManyEndpoints = (ids: string[]) => {
+        setEndpointIds((prev) => Array.from(new Set([...prev, ...ids])));
+    };
+    const clearAllEndpoints = () => setEndpointIds([]);
 
     const handleSubmit = (e: FormEvent) => {
         e.preventDefault();
@@ -447,27 +456,21 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
 
                     {/* Endpoints */}
                     {endpoints.length > 0 && (
-                        <div className="flex items-start gap-2.5">
-                            <Cpu size={14} className="mt-1 text-[var(--cal-text-muted)] shrink-0" />
-                            <div className="flex-1 flex flex-wrap gap-1 max-h-20 overflow-y-auto">
-                                {endpoints.map((ep) => {
-                                    const picked = endpointIds.includes(ep.id);
-                                    return (
-                                        <button
-                                            key={ep.id}
-                                            type="button"
-                                            onClick={() => toggleEndpoint(ep.id)}
-                                            className={`px-2 py-0.5 text-[11px] border cursor-pointer ${picked
-                                                ? 'bg-[var(--cal-selection-bg)] border-[var(--cal-selection-border)] text-[var(--cal-text)] font-semibold'
-                                                : 'bg-transparent border-[var(--cal-border)] text-[var(--cal-text-muted)] hover:bg-[var(--cal-hover)]'
-                                                }`}
-                                        >
-                                            {picked ? '✓ ' : ''}
-                                            {ep.name}
-                                        </button>
-                                    );
-                                })}
+                        <div className="flex flex-col gap-1.5">
+                            <div className="flex items-center gap-2 text-[11px] font-semibold text-[var(--cal-text-muted)]">
+                                <Cpu size={14} className="text-[var(--cal-text-muted)] shrink-0" />
+                                <span>Điểm cầu vật lý:</span>
                             </div>
+                            <VirtualizedEndpointPicker
+                                items={endpointOptions}
+                                selectedIds={endpointIds}
+                                onToggle={toggleEndpoint}
+                                onSelectMany={selectManyEndpoints}
+                                onClearAll={clearAllEndpoints}
+                                columns={2}
+                                maxHeight={132}
+                                compact
+                            />
                         </div>
                     )}
 

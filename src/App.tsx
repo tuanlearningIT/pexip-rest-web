@@ -76,7 +76,7 @@ export function App() {
     if (backendOnline && !user) {
         return (
             <Suspense fallback={null}>
-                <LazyLoginScreen />
+                <LazyLoginScreen theme={theme} onToggleTheme={toggleTheme} />
             </Suspense>
         );
     }

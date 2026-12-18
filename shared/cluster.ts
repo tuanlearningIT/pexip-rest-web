@@ -80,6 +80,7 @@ export interface OpsParticipant {
     failReason?: string;
     dtmf?: string;
     isControlSession?: boolean;
+    conferenceAlias?: string;
 }
 
 export interface AddressEntry {

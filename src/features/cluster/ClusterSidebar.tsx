@@ -3,11 +3,9 @@ import {
     BookmarkPlus,
     Copy,
     Disc,
-    ExternalLink,
     Info,
     Lock,
     MessageSquare,
-    Pause,
     PhoneOff,
     Plus,
     RefreshCw,
@@ -30,6 +28,7 @@ import {
 import { findConfInList } from '@/context/opsRoomSelectors';
 import { PaneRowResizer } from '@/components/PaneRowResizer';
 import { StatusDot, type DotState } from '@/components/StatusDot';
+import { TableSkeletonRows } from '@/components/TableSkeletonRows';
 import { VirtualSpacerRow } from '@/components/VirtualSpacerRow';
 import { useListVirtualizer } from '@/hooks/useListVirtualizer';
 import { useResizablePaneHeight } from '@/hooks/useResizablePaneHeight';
@@ -139,8 +138,8 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
         bottomSpacerHeight: confBottomPad,
     } = useListVirtualizer(visibleRooms, {
         rowHeight: 26,
-        threshold: 60,
-        overscan: 10,
+        threshold: 20,
+        overscan: 5,
         resetKey: `${filterMode}:${searchText}`,
     });
 
@@ -183,77 +182,87 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
 
         const isOnline = room.isActive;
         const canMutateActive = backendOnline && canConsole && isOnline;
+        const showRecControls = recorderEnabled || room.isRecording;
 
         return [
-            { kind: 'header', id: 'hdr', label: `${room.name} (${room.primaryAlias})` },
-            {
-                id: 'open-room',
-                label: t('overview.openNowBtn'),
-                icon: <ExternalLink size={13} />,
-                onSelect: () => onOpenRoom(room),
-            },
             {
                 id: 'copy-alias',
-                label: t('common.copy'),
-                icon: <Copy size={13} />,
+                label: 'Sao chép số / mã phòng',
+                icon: <Copy size={15} className="text-[var(--text-secondary)]" />,
                 hint: room.primaryAlias,
                 onSelect: () => {
                     void navigator.clipboard?.writeText(room.primaryAlias);
                 },
             },
+            {
+                id: 'conf-props',
+                label: 'Thông tin phòng họp',
+                icon: <Info size={15} className="text-[var(--text-accent)]" />,
+                onSelect: () => setPropsRoom(room),
+            },
             { kind: 'divider', id: 'div-ctrl' },
             {
+                id: 'terminate',
+                label: 'Kết thúc cuộc họp',
+                icon: <PhoneOff size={15} className="text-[var(--badge-red-text)]" />,
+                danger: true,
+                disabled: !canMutateActive,
+                onSelect: () => setTerminateRoom(room),
+            },
+            {
                 id: 'toggle-lock',
-                label: room.isLocked ? t('room.lockTitleLocked') : t('room.lockTitleOpen'),
-                icon: room.isLocked ? <Unlock size={13} /> : <Lock size={13} />,
+                label: room.isLocked ? 'Mở khóa phòng' : 'Khóa phòng',
+                icon: room.isLocked ? (
+                    <Unlock size={15} className="text-[var(--badge-emerald-text)]" />
+                ) : (
+                    <Lock size={15} className="text-[var(--badge-amber-text)]" />
+                ),
                 disabled: !canMutateActive,
                 onSelect: () =>
                     void runRoomOp(
                         () => opsApi.setConferenceLock(room.primaryAlias, !room.isLocked),
-                        `${room.name}: ${!room.isLocked ? t('room.lockedBtn') : t('room.lockPinBtn')}`
+                        `${room.name}: ${!room.isLocked ? 'Đã khóa phòng' : 'Đã mở khóa phòng'}`
                     ),
             },
             {
                 id: 'send-banner',
-                label: 'Banner Overlay...',
-                icon: <MessageSquare size={13} />,
+                label: 'Quản lý Banner & Lớp phủ hình ảnh',
+                icon: <MessageSquare size={15} className="text-[var(--text-accent)]" />,
                 disabled: !canMutateActive,
                 onSelect: () => setBannerRoom(room),
             },
-            room.isRecording
-                ? {
-                      id: 'rec-stop',
-                      label: t('room.stopRecordingTitle'),
-                      icon: <Square size={13} />,
-                      disabled: !canMutateActive,
-                      onSelect: () =>
-                          void runRoomOp(
-                              () => opsApi.stopRecording(room.primaryAlias),
-                              `${room.name}: ${t('room.stopRecordingTitle')}`
-                          ),
-                  }
-                : {
-                      id: 'rec-start',
-                      label: t('room.startRecordingTitle'),
-                      icon: <Disc size={13} />,
-                      disabled: !canMutateActive || !recorderEnabled,
-                      onSelect: () =>
-                          void runRoomOp(
-                              () => opsApi.startRecording(room.primaryAlias),
-                              `${room.name}: ${t('room.startRecordingTitle')}`
-                          ),
-                  },
-            {
-                id: 'rec-pause',
-                label: 'Pause Recording',
-                icon: <Pause size={13} />,
-                disabled: true,
-            },
+            ...(showRecControls
+                ? [
+                      room.isRecording
+                          ? ({
+                                id: 'rec-stop',
+                                label: 'Dừng ghi hình cuộc họp',
+                                icon: <Square size={15} className="text-[var(--badge-red-text)]" />,
+                                disabled: !canMutateActive,
+                                onSelect: () =>
+                                    void runRoomOp(
+                                        () => opsApi.stopRecording(room.primaryAlias),
+                                        `${room.name}: Đã dừng ghi hình`
+                                    ),
+                            } satisfies ContextMenuEntry)
+                          : ({
+                                id: 'rec-start',
+                                label: 'Bắt đầu ghi hình cuộc họp',
+                                icon: <Disc size={15} className="text-[var(--badge-red-text)]" />,
+                                disabled: !canMutateActive || !recorderEnabled,
+                                onSelect: () =>
+                                    void runRoomOp(
+                                        () => opsApi.startRecording(room.primaryAlias),
+                                        `${room.name}: Đã bắt đầu ghi hình`
+                                    ),
+                            } satisfies ContextMenuEntry),
+                  ]
+                : []),
             { kind: 'divider', id: 'div-meta' },
             {
                 id: 'save-template',
-                label: t('header.adminItems.templates'),
-                icon: <BookmarkPlus size={13} />,
+                label: 'Lưu làm mẫu cuộc họp',
+                icon: <BookmarkPlus size={15} className="text-[var(--text-accent)]" />,
                 disabled: !backendOnline || !canAdmin,
                 onSelect: () => {
                     const conf = findConfInList(roomStore.getConferences(), room.primaryAlias);
@@ -286,26 +295,11 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                             layout: DEFAULT_LAYOUT,
                             bannerText: '',
                             participantIds: matchedIds,
-                            record: Boolean(room.isRecording),
+                            record: recorderEnabled ? Boolean(room.isRecording) : false,
                         });
                         void queryClient.invalidateQueries({ queryKey: queryKeys.templates.all });
                     });
                 },
-            },
-            {
-                id: 'conf-props',
-                label: t('common.details'),
-                icon: <Info size={13} />,
-                onSelect: () => setPropsRoom(room),
-            },
-            { kind: 'divider', id: 'div-end' },
-            {
-                id: 'terminate',
-                label: t('room.stopRoomTitle'),
-                icon: <PhoneOff size={13} />,
-                danger: true,
-                disabled: !canMutateActive,
-                onSelect: () => setTerminateRoom(room),
             },
         ];
     }, [
@@ -314,7 +308,6 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
         canAdmin,
         canConsole,
         loadRooms,
-        onOpenRoom,
         recorderEnabled,
         roomMenu,
         roomStore,
@@ -436,9 +429,21 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                     onContextMenu={(e) => openRoomMenu(e, null)}
                 >
                     {!hasLoaded && busy ? (
-                        <div className="px-2.5 py-3.5 text-center text-[11.5px] text-[var(--text-muted)]">
-                            {t('common.loading')}
-                        </div>
+                        <table className="rmx-table rmx-grid rmx-table--vrow-26 min-w-full w-max">
+                            <thead>
+                                <tr>
+                                    <th>{t('cluster.colRoomName')}</th>
+                                    <th>{t('cluster.colRoomNumber')}</th>
+                                    <th className="text-right">{t('cluster.colRoomParticipants')}</th>
+                                    <th>Trạng thái</th>
+                                    <th>Bố cục</th>
+                                    <th>Máy chủ</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <TableSkeletonRows columns={6} rowHeight={26} count={8} />
+                            </tbody>
+                        </table>
                     ) : visibleRooms.length === 0 ? (
                         <div className="px-2.5 py-3.5 text-center text-[11.5px] text-[var(--text-muted)]">
                             {statusMsg?.tone === 'error'
@@ -446,16 +451,19 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                                 : t('cluster.emptyRooms')}
                         </div>
                     ) : (
-                        <table className="rmx-table rmx-grid rmx-table--vrow-26 w-full">
+                        <table className="rmx-table rmx-grid rmx-table--vrow-26 min-w-full w-max">
                             <thead>
                                 <tr>
                                     <th>{t('cluster.colRoomName')}</th>
-                                    <th className="w-[54px]">{t('cluster.colRoomNumber')}</th>
-                                    <th className="w-[48px] text-right">{t('cluster.colRoomParticipants')}</th>
+                                    <th>{t('cluster.colRoomNumber')}</th>
+                                    <th className="text-right">{t('cluster.colRoomParticipants')}</th>
+                                    <th>Trạng thái</th>
+                                    <th>Bố cục</th>
+                                    <th>Máy chủ</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <VirtualSpacerRow height={confTopPad} colSpan={3} rowHeight={26} />
+                                <VirtualSpacerRow height={confTopPad} colSpan={6} rowHeight={26} />
                                 {renderedRooms.map((room) => {
                                     const isSelected =
                                         Boolean(activeAlias) &&
@@ -477,6 +485,11 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                                         }
                                         onOpenRoom(room);
                                     };
+                                    const roomStatusText = room.isLocked
+                                        ? 'Đã khóa'
+                                        : room.isActive
+                                            ? 'Đang họp'
+                                            : 'Chờ';
                                     return (
                                         <tr
                                             key={room.key}
@@ -503,18 +516,13 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                                                       })
                                             }
                                         >
-                                            <td className="font-semibold max-w-[138px]">
+                                            <td className="font-semibold whitespace-nowrap">
                                                 <div className="rmx-cell-inner">
                                                     <StatusDot
                                                         state={dotState}
                                                         size={7}
-                                                        pulse={Boolean(
-                                                            room.isActive ||
-                                                                room.recordingStatus === 'starting' ||
-                                                                room.recordingStatus === 'reconnecting'
-                                                        )}
                                                     />
-                                                    <span className="rmx-cell-text truncate">{room.name}</span>
+                                                    <span className="whitespace-nowrap">{room.name}</span>
                                                     {room.isLocked && (
                                                         <Lock size={10} className="text-[var(--status-warning)] shrink-0" />
                                                     )}
@@ -526,12 +534,29 @@ const ClusterSidebarComponent: FC<ClusterSidebarProps> = ({
                                                     )}
                                                 </div>
                                             </td>
-                                            <td className="ops-mono text-[var(--text-muted)]">{room.primaryAlias}</td>
+                                            <td className="ops-mono text-[var(--text-muted)] whitespace-nowrap">{room.primaryAlias}</td>
                                             <td className="rmx-cell--num ops-mono">{room.participantCount}</td>
+                                            <td
+                                                className={`text-[10.5px] whitespace-nowrap font-semibold ${
+                                                    room.isLocked
+                                                        ? 'text-[var(--badge-amber-text)]'
+                                                        : room.isActive
+                                                            ? 'text-[var(--text-success)]'
+                                                            : 'text-[var(--text-dim)]'
+                                                }`}
+                                            >
+                                                {roomStatusText}
+                                            </td>
+                                            <td className="ops-mono text-[var(--text-secondary)] whitespace-nowrap">
+                                                {room.defaultLayout || '1:7'}
+                                            </td>
+                                            <td className="ops-mono text-[var(--text-muted)] whitespace-nowrap">
+                                                {room.mediaNodeIp || '—'}
+                                            </td>
                                         </tr>
                                     );
                                 })}
-                                <VirtualSpacerRow height={confBottomPad} colSpan={3} rowHeight={26} />
+                                <VirtualSpacerRow height={confBottomPad} colSpan={6} rowHeight={26} />
                             </tbody>
                         </table>
                     )}

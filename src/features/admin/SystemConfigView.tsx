@@ -345,39 +345,35 @@ export const SystemConfigView: FC = () => {
                         </section>
 
                         {/* 3. Ghi hình Dual-Stream */}
-                        <section className="ops-subpanel p-3 flex flex-col gap-2">
-                            <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--text-primary)]">
-                                    <Radio size={13} className="text-[var(--text-accent)]" />
-                                    <span>Ghi hình Dual-Stream (Recorder)</span>
+                        {summary.recorder.enabled && (
+                            <section className="ops-subpanel p-3 flex flex-col gap-2">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--text-primary)]">
+                                        <Radio size={13} className="text-[var(--text-accent)]" />
+                                        <span>Ghi hình Dual-Stream (Recorder)</span>
+                                    </div>
+                                    <span className="ops-badge ops-badge--emerald">Đã kích hoạt</span>
                                 </div>
-                                <span
-                                    className={`ops-badge ${
-                                        summary.recorder.enabled ? 'ops-badge--emerald' : ''
-                                    }`}
-                                >
-                                    {summary.recorder.enabled ? 'Đã kích hoạt' : 'Chưa kích hoạt'}
-                                </span>
-                            </div>
-                            <dl className="grid grid-cols-[130px_1fr] gap-y-1 text-[11.5px]">
-                                <dt className="text-[var(--text-muted)]">Recorder URL</dt>
-                                <dd className="ops-mono text-[var(--text-primary)] truncate">
-                                    {summary.recorder.url || '(chưa đặt)'}
-                                </dd>
-                                <dt className="text-[var(--text-muted)]">API Token</dt>
-                                <dd className="text-[var(--text-secondary)]">
-                                    {summary.recorder.tokenConfigured
-                                        ? `Đã ẩn (${summary.recorder.tokenLength} ký tự)`
-                                        : 'Chưa cấu hình'}
-                                </dd>
-                                <dt className="text-[var(--text-muted)]">Giới hạn ghi hình</dt>
-                                <dd className="ops-tabular text-[var(--text-secondary)]">
-                                    Tối đa {summary.recorder.maxMinutes} phút · Auto-redial{' '}
-                                    {summary.recorder.maxRedials} lần
-                                    {summary.recorder.wowzaEnabled ? ' · Có Wowza dự phòng' : ''}
-                                </dd>
-                            </dl>
-                        </section>
+                                <dl className="grid grid-cols-[130px_1fr] gap-y-1 text-[11.5px]">
+                                    <dt className="text-[var(--text-muted)]">Recorder URL</dt>
+                                    <dd className="ops-mono text-[var(--text-primary)] truncate">
+                                        {summary.recorder.url || '(chưa đặt)'}
+                                    </dd>
+                                    <dt className="text-[var(--text-muted)]">API Token</dt>
+                                    <dd className="text-[var(--text-secondary)]">
+                                        {summary.recorder.tokenConfigured
+                                            ? `Đã ẩn (${summary.recorder.tokenLength} ký tự)`
+                                            : 'Chưa cấu hình'}
+                                    </dd>
+                                    <dt className="text-[var(--text-muted)]">Giới hạn ghi hình</dt>
+                                    <dd className="ops-tabular text-[var(--text-secondary)]">
+                                        Tối đa {summary.recorder.maxMinutes} phút · Auto-redial{' '}
+                                        {summary.recorder.maxRedials} lần
+                                        {summary.recorder.wowzaEnabled ? ' · Có Wowza dự phòng' : ''}
+                                    </dd>
+                                </dl>
+                            </section>
+                        )}
 
                         {/* 4. Bảo mật & AI Nội bộ */}
                         <section className="ops-subpanel p-3 flex flex-col gap-2">

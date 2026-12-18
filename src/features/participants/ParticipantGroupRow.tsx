@@ -1,9 +1,7 @@
 import { memo, useRef, useState, type FC, type MouseEvent as ReactMouseEvent } from 'react';
 import {
     AudioLines,
-    Check,
     Clock,
-    Copy,
     DoorOpen,
     GripVertical,
     Hand,
@@ -13,6 +11,7 @@ import {
     PhoneOff,
     Pin,
     ShieldCheck,
+    SlidersHorizontal,
     Star,
     Video,
     VideoOff,
@@ -26,7 +25,7 @@ import { setActiveSlotDrag, SLOT_DRAG_MIME } from '@/constants/dnd';
 import { useSharedSecondClock } from '@/hooks/useSharedSecondClock';
 import type { ActiveSlotItem, PexipParticipant } from '@/types/layout';
 import type { BatchParticipantAction, ParticipantQosSummary, QosQualityLevel } from '@/types/pexip';
-import { formatDuration, formatRoleLabel } from '@/utils/formatters';
+import { formatDuration } from '@/utils/formatters';
 import { resolveParticipantQuality } from './participantQuality';
 
 interface ParticipantGroupRowProps {
@@ -38,7 +37,6 @@ interface ParticipantGroupRowProps {
     nodeName?: string;
     packetLoss?: number;
     isChecked: boolean;
-    isCopied?: boolean;
     canControl: boolean;
     canDragToSlot?: boolean;
     busy: boolean;
@@ -48,8 +46,14 @@ interface ParticipantGroupRowProps {
     onToggleRole?: (uuid: string, nextRole: Role) => void;
     onToggleSpotlight?: (uuid: string, enabled: boolean) => void;
     onOpenPinMenu?: (uuid: string, label: string, rect: DOMRect) => void;
-    onCopyUuid?: (uuid: string) => void;
+    onOpenProperties?: (uuid: string) => void;
     onRowContextMenu?: (e: ReactMouseEvent<HTMLTableRowElement>, uuid: string) => void;
+}
+
+function formatKbpsCompact(kbps: number): string {
+    if (!Number.isFinite(kbps) || kbps <= 0) return '0';
+    if (kbps >= 1000) return `${(kbps / 1000).toFixed(1)}M`;
+    return `${Math.round(kbps)}k`;
 }
 
 const QUALITY_DOT_STATE: Readonly<Record<QosQualityLevel, DotState>> = {
@@ -99,7 +103,6 @@ function areRowPropsEqual(
         prev.nodeName === next.nodeName &&
         prev.packetLoss === next.packetLoss &&
         prev.isChecked === next.isChecked &&
-        prev.isCopied === next.isCopied &&
         prev.canControl === next.canControl &&
         prev.canDragToSlot === next.canDragToSlot &&
         prev.busy === next.busy &&
@@ -109,7 +112,7 @@ function areRowPropsEqual(
         prev.onToggleRole === next.onToggleRole &&
         prev.onToggleSpotlight === next.onToggleSpotlight &&
         prev.onOpenPinMenu === next.onOpenPinMenu &&
-        prev.onCopyUuid === next.onCopyUuid &&
+        prev.onOpenProperties === next.onOpenProperties &&
         prev.onRowContextMenu === next.onRowContextMenu &&
         areSlotFieldsEqual(prev.slotItem, next.slotItem)
     );
@@ -125,7 +128,6 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
         nodeName,
         packetLoss,
         isChecked,
-        isCopied = false,
         canControl,
         canDragToSlot = false,
         busy,
@@ -135,7 +137,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
         onToggleRole,
         onToggleSpotlight,
         onOpenPinMenu,
-        onCopyUuid,
+        onOpenProperties,
         onRowContextMenu,
     }) => {
         const { t } = useTranslation();
@@ -233,7 +235,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                             <GripVertical size={11} className="text-[var(--text-dim)] shrink-0" />
                         )}
                         <strong
-                            className="text-[12px] font-bold text-[var(--text-primary)] truncate max-w-[185px]"
+                            className="text-[12px] font-bold text-[var(--text-primary)] whitespace-nowrap"
                             title={displayName}
                         >
                             {displayName}
@@ -275,7 +277,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                 <td>
                     {isWaiting ? (
                         <span className="inline-flex items-center gap-[5px] text-[11px] font-semibold whitespace-nowrap text-[var(--badge-amber-text)]">
-                            <StatusDot state="warning" size={6} pulse title={t('participants.waitingRoomTitle')} />
+                            <StatusDot state="warning" size={6} title={t('participants.waitingRoomTitle')} />
                             {t('participants.badgeWaiting')}
                         </span>
                     ) : qualityStyle ? (
@@ -301,20 +303,20 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                 {/* Vai trò */}
                 <td className="ops-col-hide-sm">
                     <span
-                        className={`text-[11px] ${
+                        className={`text-[11px] whitespace-nowrap ${
                             isHost
                                 ? 'font-bold text-[var(--text-primary)]'
                                 : 'font-medium text-[var(--text-muted)]'
                         }`}
                     >
-                        {formatRoleLabel(p.role)}
+                        {isHost ? t('roles.host') : t('roles.guest')}
                     </span>
                 </td>
 
-                {/* Địa chỉ IP / Alias */}
+                {/* Địa chỉ */}
                 <td className="ops-col-hide-md">
                     <span
-                        className="ops-mono text-[10.5px] text-[var(--text-muted)] inline-block truncate max-w-[185px]"
+                        className="ops-mono text-[10.5px] text-[var(--text-muted)] whitespace-nowrap align-middle"
                         title={p.uri || p.uuid}
                     >
                         {p.uri || p.uuid}
@@ -328,10 +330,61 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                     </span>
                 </td>
 
+                {/* Bitrate (TX / RX) */}
+                <td className="ops-col-hide-md">
+                    <span className="ops-mono ops-tabular text-[10.5px] text-[var(--text-secondary)] whitespace-nowrap">
+                        {qos && (qos.txBitrateKbps > 0 || qos.rxBitrateKbps > 0)
+                            ? `${formatKbpsCompact(qos.txBitrateKbps)}/${formatKbpsCompact(qos.rxBitrateKbps)}`
+                            : '—'}
+                    </span>
+                </td>
+
+                {/* Mất gói (%) */}
+                <td className="ops-col-hide-md">
+                    {(() => {
+                        const lossVal =
+                            qos !== undefined
+                                ? qos.maxPacketLossPct
+                                : typeof packetLoss === 'number'
+                                  ? packetLoss
+                                  : null;
+                        if (lossVal === null) {
+                            return <span className="text-[var(--text-dim)]">—</span>;
+                        }
+                        const lossColor =
+                            lossVal >= 5
+                                ? 'text-[var(--badge-red-text)] font-bold'
+                                : lossVal >= 1
+                                  ? 'text-[var(--badge-amber-text)] font-semibold'
+                                  : 'text-[var(--badge-emerald-text)]';
+                        return (
+                            <span className={`ops-mono ops-tabular text-[10.5px] whitespace-nowrap ${lossColor}`}>
+                                {lossVal.toFixed(lossVal >= 10 || lossVal === 0 ? 0 : 1)}%
+                            </span>
+                        );
+                    })()}
+                </td>
+
+                {/* Codec / Độ phân giải */}
+                <td className="ops-col-hide-md">
+                    <span
+                        className="ops-mono text-[10.5px] text-[var(--text-muted)] whitespace-nowrap"
+                        title={
+                            qos
+                                ? `${qos.videoCodec || '—'} · ${qos.videoResolution || '—'}${qos.maxJitterMs ? ` · Jitter ${qos.maxJitterMs}ms` : ''}`
+                                : undefined
+                        }
+                    >
+                        {qos && (qos.videoCodec || qos.videoResolution)
+                            ? [qos.videoCodec, qos.videoResolution].filter(Boolean).join(' · ')
+                            : '—'}
+                    </span>
+                </td>
+
                 {/* Node */}
                 <td className="ops-col-hide-md">
                     <span
-                        className="text-[11px] font-medium text-[var(--text-secondary)] whitespace-nowrap"
+                        className="text-[11px] font-medium text-[var(--text-secondary)] whitespace-nowrap align-middle"
                         title={nodeName || undefined}
                     >
                         {nodeName || '—'}
@@ -386,7 +439,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                     )}
                 </td>
 
-                {/* Thao tác: nút vuông phẳng trung tính, chỉ đổi màu icon khi kích hoạt */}
+                {/* Thao tác: nút vuông phẳng, icon mang màu ngữ nghĩa */}
                 {canControl && (
                     <td>
                         <div className="flex items-center justify-end gap-[3px]">
@@ -395,9 +448,9 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                     type="button"
                                     disabled={busy}
                                     onClick={() => onSingleAction([p.uuid], 'unlock')}
-                                    className="ops-btn ops-btn--xs"
+                                    className="ops-btn ops-btn--xs text-[var(--badge-emerald-text)]"
                                 >
-                                    <DoorOpen size={11} /> {t('participants.admitBtn')}
+                                    <DoorOpen size={11} className="text-[var(--badge-emerald-text)]" /> {t('participants.admitBtn')}
                                 </button>
                             )}
                             {!isAdaptive && onToggleSpotlight && (
@@ -407,8 +460,8 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                     onClick={() => onToggleSpotlight(p.uuid, !isSpotlighted)}
                                     className={`${ICON_ACTION_CLASS} ${
                                         isSpotlighted
-                                            ? 'text-[var(--badge-amber-text)] border-[var(--badge-amber-border)]'
-                                            : ''
+                                            ? '!border-[var(--badge-amber-border)] !text-[var(--badge-amber-text)] !bg-[var(--surface-panel)]'
+                                            : 'text-[var(--text-muted)]'
                                     }`}
                                     title={
                                         isSpotlighted
@@ -421,7 +474,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                             : t('participants.spotlightOffAria', { name: displayName })
                                     }
                                 >
-                                    <Star size={11} aria-hidden="true" />
+                                    <Star size={12} fill="none" strokeWidth={1.8} aria-hidden="true" />
                                 </button>
                             )}
                             <button
@@ -430,8 +483,8 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                 onClick={() => onSingleAction([p.uuid], isMuted ? 'unmute' : 'mute')}
                                 className={`${ICON_ACTION_CLASS} ${
                                     isMuted
-                                        ? 'bg-[var(--badge-red-bg)] text-[var(--badge-red-text)] border-[var(--badge-red-border)]'
-                                        : ''
+                                        ? 'text-[var(--badge-red-text)]'
+                                        : 'text-[var(--text-secondary)]'
                                 }`}
                                 title={
                                     isMuted
@@ -457,8 +510,8 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                 }
                                 className={`${ICON_ACTION_CLASS} ${
                                     isVideoMuted
-                                        ? 'bg-[var(--badge-red-bg)] text-[var(--badge-red-text)] border-[var(--badge-red-border)]'
-                                        : ''
+                                        ? 'text-[var(--badge-red-text)]'
+                                        : 'text-[var(--text-secondary)]'
                                 }`}
                                 title={
                                     isVideoMuted
@@ -479,7 +532,9 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                     disabled={busy}
                                     onClick={() => onToggleRole(p.uuid, isHost ? 'guest' : 'chair')}
                                     className={`${ICON_ACTION_CLASS} ${
-                                        isHost ? 'text-[var(--text-accent)]' : 'text-[var(--text-muted)]'
+                                        isHost
+                                            ? '!border-[var(--badge-sky-border)] text-[var(--text-accent)]'
+                                            : 'text-[var(--text-dim)]'
                                     }`}
                                     title={
                                         isHost
@@ -495,23 +550,15 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                                     <ShieldCheck size={11} aria-hidden="true" />
                                 </button>
                             )}
-                            {onCopyUuid && (
+                            {onOpenProperties && (
                                 <button
                                     type="button"
-                                    onClick={() => onCopyUuid(p.uuid)}
-                                    className={ICON_ACTION_CLASS}
-                                    title={
-                                        isCopied
-                                            ? t('participants.copyUuidDone')
-                                            : t('participants.copyUuidValueTitle', { uuid: p.uuid })
-                                    }
-                                    aria-label={t('participants.copyUuidAria', { name: displayName })}
+                                    onClick={() => onOpenProperties(p.uuid)}
+                                    className={`${ICON_ACTION_CLASS} text-[var(--text-secondary)]`}
+                                    title={t('participants.ctx.properties')}
+                                    aria-label={`${t('participants.ctx.properties')}: ${displayName}`}
                                 >
-                                    {isCopied ? (
-                                        <Check size={11} className="text-[var(--badge-emerald-text)]" aria-hidden="true" />
-                                    ) : (
-                                        <Copy size={11} aria-hidden="true" />
-                                    )}
+                                    <SlidersHorizontal size={11} aria-hidden="true" />
                                 </button>
                             )}
                             <button

@@ -3,7 +3,7 @@
 :root[data-theme='dark'] .pexip-calendar-root,
 :root[data-theme='light'] .pexip-calendar-root {
   --cal-surface: var(--surface-panel);
-  --cal-cell: var(--bg-canvas);
+  --cal-cell: var(--surface-panel);
   --cal-cell-muted: var(--surface-sub);
   --cal-modal: var(--surface-elevated);
   --cal-border: var(--border-default);
@@ -23,6 +23,7 @@
 
 :root[data-theme='dark'] .pexip-calendar-root {
   color-scheme: dark;
+  --cal-cell: var(--bg-canvas);
 }
 
 :root[data-theme='light'] .pexip-calendar-root {

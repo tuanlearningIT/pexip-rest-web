@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FC } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useState, type FC } from 'react';
 import {
     CalendarDays,
     Clock,
@@ -16,6 +16,10 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ContextMenu } from '@/components/context-menu/ContextMenu';
 import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
 import { useContextMenu } from '@/components/context-menu/useContextMenu';
+import { TableSkeletonRows } from '@/components/TableSkeletonRows';
+import { VirtualSpacerRow } from '@/components/VirtualSpacerRow';
+import { useOpsAuth } from '@/context/OpsBackendContext';
+import { useListVirtualizer } from '@/hooks/useListVirtualizer';
 import {
     useDeleteScheduleMutation,
     useRunScheduleNowMutation,
@@ -80,6 +84,7 @@ export interface SchedulerViewProps {
 }
 
 export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar, onOpenOpsConsole }) => {
+    const { recorderEnabled } = useOpsAuth();
     const schedulesQuery = useSchedulesQuery();
     const runScheduleMutation = useRunScheduleNowMutation();
     const deleteScheduleMutation = useDeleteScheduleMutation();
@@ -110,8 +115,10 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar, onOpenOp
         return () => window.clearInterval(timer);
     }, []);
 
+    const deferredSearch = useDeferredValue(searchText);
+
     const filteredItems = useMemo(() => {
-        const q = searchText.trim().toLowerCase();
+        const q = deferredSearch.trim().toLowerCase();
         return items
             .filter((s) => {
                 if (statusFilter !== 'all' && s.status !== statusFilter) return false;
@@ -124,7 +131,20 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar, onOpenOp
                 );
             })
             .sort((a, b) => b.startAt - a.startAt);
-    }, [items, searchText, statusFilter]);
+    }, [deferredSearch, items, statusFilter]);
+
+    const {
+        containerRef: schedScrollRef,
+        handleScroll: handleSchedScroll,
+        visibleItems: visibleSchedules,
+        topSpacerHeight: schedTopSpacer,
+        bottomSpacerHeight: schedBottomSpacer,
+    } = useListVirtualizer(filteredItems, {
+        rowHeight: 84,
+        threshold: 20,
+        overscan: 4,
+        resetKey: `${statusFilter}:${deferredSearch}`,
+    });
 
     const handleRunNow = useCallback(
         async (s: ScheduledMeeting) => {
@@ -160,7 +180,7 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar, onOpenOp
                     ? [
                           {
                               id: 'open-cal-empty',
-                              label: 'Mở Lịch họp (Calendar) để đặt lịch mới',
+                              label: 'Mở Lịch họp để đặt lịch mới',
                               icon: <CalendarDays size={13} />,
                               onSelect: onOpenCalendar,
                           } satisfies ContextMenuEntry,
@@ -180,7 +200,7 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar, onOpenOp
             {
                 id: 'run-sched',
                 label: 'Chạy mở phòng ngay bây giờ',
-                icon: <Play size={13} />,
+                icon: <Play size={13} className="text-[var(--badge-emerald-text)]" />,
                 disabled: s.status === 'active',
                 onSelect: () => void handleRunNow(s),
             },
@@ -188,8 +208,8 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar, onOpenOp
                 ? [
                       {
                           id: 'open-ops-sched',
-                          label: 'Mở trên Bảng điều hành (Ops Console)',
-                          icon: <ExternalLink size={13} />,
+                          label: 'Mở trên bảng điều hành',
+                          icon: <ExternalLink size={13} className="text-[var(--text-accent)]" />,
                           onSelect: () => onOpenOpsConsole(s.vmrAlias),
                       } satisfies ContextMenuEntry,
                   ]
@@ -198,8 +218,8 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar, onOpenOp
                 ? [
                       {
                           id: 'open-cal-sched',
-                          label: 'Xem / Chỉnh sửa trên Lịch họp (Calendar)',
-                          icon: <CalendarDays size={13} />,
+                          label: 'Xem hoặc chỉnh sửa trên lịch họp',
+                          icon: <CalendarDays size={13} className="text-[var(--text-accent)]" />,
                           onSelect: onOpenCalendar,
                       } satisfies ContextMenuEntry,
                   ]
@@ -207,7 +227,7 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar, onOpenOp
             {
                 id: 'copy-vmr-sched',
                 label: 'Sao chép VMR Alias',
-                icon: <Copy size={13} />,
+                icon: <Copy size={13} className="text-[var(--text-secondary)]" />,
                 hint: s.vmrAlias,
                 onSelect: () => void navigator.clipboard?.writeText(s.vmrAlias),
             },
@@ -271,9 +291,9 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar, onOpenOp
                             type="button"
                             onClick={onOpenCalendar}
                             className="ops-btn ops-btn--sm ops-btn--primary h-7"
-                            title="Mở Lịch họp (Calendar) để xem lưới lịch và đặt lịch mới"
+                            title="Mở Lịch họp để xem lưới lịch và đặt lịch mới"
                         >
-                            <CalendarDays size={13} /> Mở Lịch họp (Calendar)
+                            <CalendarDays size={13} /> Mở Lịch họp
                         </button>
                     )}
                 </div>
@@ -287,6 +307,8 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar, onOpenOp
 
             {/* Schedules Table */}
             <div
+                ref={schedScrollRef}
+                onScroll={handleSchedScroll}
                 className="rmx-table-wrap flex-1 min-h-[260px]"
                 onContextMenu={(e) => openScheduleMenu(e, null)}
             >
@@ -304,19 +326,21 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar, onOpenOp
                         </tr>
                     </thead>
                     <tbody>
-                        {filteredItems.length === 0 ? (
+                        {loading ? (
+                            <TableSkeletonRows columns={8} rowHeight={68} count={5} />
+                        ) : filteredItems.length === 0 ? (
                             <tr>
                                 <td
                                     colSpan={8}
                                     className={`${TD_CLASS} py-8 text-center text-[var(--text-muted)]`}
                                 >
-                                    {loading
-                                        ? 'Đang tải danh sách lịch họp...'
-                                        : 'Chưa có lịch họp nào. Bấm "Mở Lịch họp (Calendar)" để đặt lịch mới.'}
+                                    Chưa có lịch họp nào. Bấm "Mở Lịch họp" để đặt lịch mới.
                                 </td>
                             </tr>
                         ) : (
-                            filteredItems.map((s) => {
+                            <>
+                            <VirtualSpacerRow colSpan={8} height={schedTopSpacer} rowHeight={68} />
+                            {visibleSchedules.map((s) => {
                                 const relLabel = formatRelativeStart(s, nowMs);
                                 return (
                                     <tr
@@ -413,15 +437,17 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar, onOpenOp
                                         {/* Chế độ tự động */}
                                         <td className={`${TD_CLASS} whitespace-nowrap`}>
                                             <div className="flex flex-col gap-1 text-[11px]">
-                                                <span
-                                                    className={
-                                                        s.autoRecord
-                                                            ? 'text-[var(--badge-red-text)] font-semibold'
-                                                            : 'text-[var(--text-muted)]'
-                                                    }
-                                                >
-                                                    Ghi hình tự động: {s.autoRecord ? 'Bật' : 'Tắt'}
-                                                </span>
+                                                {recorderEnabled && (
+                                                    <span
+                                                        className={
+                                                            s.autoRecord
+                                                                ? 'text-[var(--badge-red-text)] font-semibold'
+                                                                : 'text-[var(--text-muted)]'
+                                                        }
+                                                    >
+                                                        Ghi hình tự động: {s.autoRecord ? 'Bật' : 'Tắt'}
+                                                    </span>
+                                                )}
                                                 <span
                                                     className={
                                                         s.autoEnd
@@ -496,7 +522,9 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar, onOpenOp
                                         </td>
                                     </tr>
                                 );
-                            })
+                            })}
+                            <VirtualSpacerRow colSpan={8} height={schedBottomSpacer} rowHeight={68} />
+                            </>
                         )}
                     </tbody>
                 </table>

@@ -171,9 +171,10 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
         ? '100%'
         : Math.min(320, Math.max(205, Math.round(28 / Math.max(0.05, minHFrac))));
 
-    const stageBgStyle = branding.backgroundUrl
+    const hasWallpaper = Boolean(branding.backgroundUrl?.trim());
+    const stageBgStyle = hasWallpaper
         ? {
-              backgroundImage: `linear-gradient(rgba(5, 10, 22, 0.45), rgba(5, 10, 22, 0.45)), url(${branding.backgroundUrl})`,
+              backgroundImage: `linear-gradient(var(--stage-wallpaper-scrim), var(--stage-wallpaper-scrim)), url("${branding.backgroundUrl}")`,
           }
         : undefined;
 
@@ -199,6 +200,7 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
                             rect={rect}
                             occupant={occupant}
                             isMainSlot={rect.slot < mainSlotCount && mainSlotCount < totalSlots}
+                            hasWallpaper={hasWallpaper}
                             canvasX={minX}
                             canvasY={minY}
                             canvasW={tightW}

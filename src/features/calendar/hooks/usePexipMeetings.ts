@@ -323,6 +323,30 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
         }));
     }, []);
 
+    const setAllEndpointsVisibility = useCallback(
+        (visible: boolean) => {
+            setFilters((prev) => ({
+                ...prev,
+                visibleEndpointIds: visible ? endpoints.map((e) => e.id) : [],
+            }));
+        },
+        [endpoints]
+    );
+
+    const setAllStaticVmrsVisibility = useCallback(
+        (visible: boolean) => {
+            const staticIds = wsSyncedVmrs.filter((v) => v.type === 'static').map((v) => v.id);
+            const staticSet = new Set(staticIds);
+            setFilters((prev) => ({
+                ...prev,
+                visibleVmrIds: visible
+                    ? Array.from(new Set([...prev.visibleVmrIds, ...staticIds]))
+                    : prev.visibleVmrIds.filter((id) => !staticSet.has(id)),
+            }));
+        },
+        [wsSyncedVmrs]
+    );
+
     const updateVmrResource = useCallback((vmrId: string, patch: Partial<VmrResource>) => {
         pexipSchedulerApi.saveVmrPreference(vmrId, patch);
         setVmrs((prev) => prev.map((v) => (v.id === vmrId ? { ...v, ...patch } : v)));
@@ -349,8 +373,10 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
         validateConflicts,
         ...mutations,
         toggleVmrVisibility,
+        setAllStaticVmrsVisibility,
         soloVmr,
         toggleEndpointVisibility,
+        setAllEndpointsVisibility,
         updateVmrResource,
     };
 }

@@ -12,7 +12,6 @@ import { ChevronDown, ChevronUp, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DialTarget, OpsParticipant, Role } from '@contracts/cluster';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { VirtualSpacerRow } from '@/components/VirtualSpacerRow';
 import { ContextMenu } from '@/components/context-menu/ContextMenu';
 import {
     resolveParticipantSelectionFlags,
@@ -32,24 +31,18 @@ import {
     buildParticipantContextMenu,
     type ParticipantMenuTarget,
 } from './buildParticipantContextMenu';
-import {
-    ConnectingParticipantRow,
-    DisconnectedParticipantRow,
-} from './ParticipantAuxiliaryRows';
-import { ParticipantGroupRow } from './ParticipantGroupRow';
 import { ParticipantPinMenu } from './ParticipantPinMenu';
 import { ParticipantPropertiesModal } from './ParticipantPropertiesModal';
 import { ParticipantTableToolbar } from './ParticipantTableToolbar';
 import {
     EMPTY_OPS_PARTICIPANTS,
     EMPTY_OPTIMISTIC_DIALING,
-    VIRTUAL_ROW_HEIGHT,
     type FilterChip,
     type PinMenuState,
 } from './participantTableTypes';
 import { useParticipantFiltering } from './useParticipantFiltering';
 import { useParticipantSelection } from './useParticipantSelection';
-import { useTableVirtualizer } from './useTableVirtualizer';
+import { VirtualizedParticipantTable } from './VirtualizedParticipantTable';
 
 interface ParticipantGroupPanelProps {
     embedded?: boolean;
@@ -60,6 +53,7 @@ interface ParticipantGroupPanelProps {
     isTabActive?: boolean;
     canControl: boolean;
     busy: boolean;
+    loading?: boolean;
     batchProgress?: BatchProgressState | null;
     qosByUuid: Record<string, ParticipantQosSummary>;
     availableRooms: ClusterRoomOverview[];
@@ -87,6 +81,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     isTabActive = true,
     canControl,
     busy,
+    loading = false,
     batchProgress = null,
     qosByUuid,
     availableRooms,
@@ -118,9 +113,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     } = useContextMenu<ParticipantMenuTarget>();
     const [searchText, setSearchText] = useState('');
     const [filterChip, setFilterChip] = useState<FilterChip>('all');
-    const [copiedUuid, setCopiedUuid] = useState<string | null>(null);
     const searchInputRef = useRef<HTMLInputElement | null>(null);
-    const copyTimerRef = useRef<number | null>(null);
 
     const activePinMenu = pinMenu && pinMenu.room === currentAlias ? pinMenu : null;
     const closePinMenu = useCallback(() => setPinMenu(null), []);
@@ -156,24 +149,6 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
             if (focusTimer !== null) window.clearTimeout(focusTimer);
         };
     }, [isTabActive]);
-
-    useEffect(
-        () => () => {
-            if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
-        },
-        []
-    );
-
-    const handleCopyUuid = useCallback((uuid: string) => {
-        if (navigator.clipboard?.writeText) {
-            void navigator.clipboard.writeText(uuid).catch(() => undefined);
-        }
-        setCopiedUuid(uuid);
-        if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
-        copyTimerRef.current = window.setTimeout(() => {
-            setCopiedUuid((prev) => (prev === uuid ? null : prev));
-        }, 1600);
-    }, []);
 
     const isAdaptive = Boolean(snapshot && isAdaptiveLayout(snapshot.layout));
 
@@ -222,14 +197,6 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     });
 
     const isBodyOpen = embedded || expanded;
-    const {
-        tableWrapRef,
-        isVirtualized,
-        handleTableScroll,
-        visibleRows,
-        topSpacerHeight,
-        bottomSpacerHeight,
-    } = useTableVirtualizer(tableRows, isBodyOpen, filterChip, searchText);
 
     const handleToggleSingleRole = useMemo(
         () =>
@@ -287,6 +254,13 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     const handleDisconnectedRowContextMenu = useCallback(
         (e: ReactMouseEvent<HTMLTableRowElement>, row: OpsParticipant) => {
             openCtxMenu(e, { kind: 'disconnected', row });
+        },
+        [openCtxMenu]
+    );
+
+    const handleEmptyContextMenu = useCallback(
+        (e: ReactMouseEvent<HTMLDivElement>) => {
+            openCtxMenu(e, { kind: 'empty' });
         },
         [openCtxMenu]
     );
@@ -358,7 +332,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
 
     const propsParticipant = propsUuid ? participantByUuid.get(propsUuid) ?? null : null;
 
-    if (participants.length === 0 && connectingRows.length === 0 && disconnectedRows.length === 0) {
+    if (!loading && participants.length === 0 && connectingRows.length === 0 && disconnectedRows.length === 0) {
         if (!embedded) return null;
         return (
             <>
@@ -388,8 +362,6 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
         );
     }
 
-    const totalColCount = canControl ? 10 : 8;
-
     const bodyNode = (
         <div className={`flex flex-col ${embedded ? 'gap-0 flex-1 min-h-0 mt-0' : 'gap-1.5 mt-2'}`}>
             <ParticipantTableToolbar
@@ -416,118 +388,42 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                 onReconnectParticipants={onReconnectParticipants}
             />
 
-            <div
-                ref={tableWrapRef}
-                onScroll={isVirtualized ? handleTableScroll : undefined}
-                onContextMenu={(e) => openCtxMenu(e, { kind: 'empty' })}
-                className={`rmx-table-wrap overflow-y-auto ${embedded ? 'flex-1 min-h-0' : ''}`}
-                style={embedded ? undefined : { maxHeight: 'calc(50vh / var(--ui-zoom, 1))' }}
-            >
-                <table className="rmx-table rmx-grid rmx-table--vrow-participants" aria-label={t('participants.tableAria')}>
-                    <thead>
-                        <tr>
-                            {canControl && (
-                                <th className="w-[30px] text-center">
-                                    <input
-                                        ref={headerCheckboxRef}
-                                        type="checkbox"
-                                        disabled={filteredLive.length === 0}
-                                        checked={allFilteredSelected}
-                                        onChange={() => (allFilteredSelected ? clearSelection() : selectAll())}
-                                        className="w-[13px] h-[13px] accent-[var(--accent-primary)] cursor-pointer align-middle"
-                                        title={t('participants.selectAllTitle')}
-                                        aria-label={t('participants.selectAllVisibleAria')}
-                                    />
-                                </th>
-                            )}
-                            <th>{t('participants.colName')}</th>
-                            <th className="ops-col-hide-sm">{t('participants.colCallDuration')}</th>
-                            <th>{t('participants.colStatus')}</th>
-                            <th className="ops-col-hide-sm">{t('participants.colRole')}</th>
-                            <th className="ops-col-hide-md">{t('participants.colAddressAlias')}</th>
-                            <th className="ops-col-hide-md">{t('participants.colProtocol')}</th>
-                            <th className="ops-col-hide-md">{t('participants.colNode')}</th>
-                            <th className="w-[42px] text-center">{t('participants.colSlot')}</th>
-                            {canControl && <th className="text-right">{t('participants.colActions')}</th>}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <VirtualSpacerRow
-                            height={topSpacerHeight}
-                            colSpan={totalColCount}
-                            rowHeight={VIRTUAL_ROW_HEIGHT}
-                        />
-
-                        {visibleRows.map((item) => {
-                            if (item.kind === 'live') {
-                                const p = item.participant;
-                                const op = opsMetaById.get(p.uuid);
-                                return (
-                                    <ParticipantGroupRow
-                                        key={item.key}
-                                        participant={p}
-                                        slotItem={slotByUuid.get(p.uuid)}
-                                        totalSlots={totalSlots}
-                                        isAdaptive={isAdaptive}
-                                        isTabActive={isTabActive}
-                                        nodeName={op?.node}
-                                        packetLoss={op?.packetLoss}
-                                        isChecked={selectedSet.has(p.uuid)}
-                                        isCopied={copiedUuid === p.uuid}
-                                        canControl={canControl}
-                                        canDragToSlot={canDragToSlot}
-                                        busy={busy}
-                                        qos={qosByUuid[p.uuid]}
-                                        onToggleSelect={toggleOne}
-                                        onSingleAction={onBatchAction}
-                                        onToggleRole={handleToggleSingleRole}
-                                        onToggleSpotlight={onToggleSpotlight}
-                                        onOpenPinMenu={onQuickPinSlot ? handleOpenPinMenu : undefined}
-                                        onCopyUuid={handleCopyUuid}
-                                        onRowContextMenu={handleLiveRowContextMenu}
-                                    />
-                                );
-                            }
-                            if (item.kind === 'connecting') {
-                                return (
-                                    <ConnectingParticipantRow
-                                        key={item.key}
-                                        row={item.row}
-                                        canControl={canControl}
-                                        onCancelDialing={onCancelDialing}
-                                        onRowContextMenu={handleConnectingRowContextMenu}
-                                    />
-                                );
-                            }
-                            return (
-                                <DisconnectedParticipantRow
-                                    key={item.key}
-                                    row={item.row}
-                                    canControl={canControl}
-                                    busy={busy}
-                                    onReconnectParticipants={onReconnectParticipants}
-                                    onRemoveKeptParticipants={onRemoveKeptParticipants}
-                                    onRowContextMenu={handleDisconnectedRowContextMenu}
-                                />
-                            );
-                        })}
-
-                        <VirtualSpacerRow
-                            height={bottomSpacerHeight}
-                            colSpan={totalColCount}
-                            rowHeight={VIRTUAL_ROW_HEIGHT}
-                        />
-
-                        {tableRows.length === 0 && (
-                            <tr>
-                                <td colSpan={totalColCount} className="text-center px-2 py-3.5 text-[var(--text-muted)]">
-                                    {t('participants.emptySearch')}
-                                </td>
-                            </tr>
-                        )}
-                    </tbody>
-                </table>
-            </div>
+            <VirtualizedParticipantTable
+                embedded={embedded}
+                isBodyOpen={isBodyOpen}
+                tableRows={tableRows}
+                filterChip={filterChip}
+                searchText={searchText}
+                canControl={canControl}
+                canDragToSlot={canDragToSlot}
+                busy={busy}
+                loading={loading}
+                isAdaptive={isAdaptive}
+                isTabActive={isTabActive}
+                totalSlots={totalSlots}
+                filteredLiveCount={filteredLive.length}
+                allFilteredSelected={allFilteredSelected}
+                headerCheckboxRef={headerCheckboxRef}
+                selectedSet={selectedSet}
+                slotByUuid={slotByUuid}
+                opsMetaById={opsMetaById}
+                qosByUuid={qosByUuid}
+                onSelectAll={selectAll}
+                onClearSelection={clearSelection}
+                onToggleSelect={toggleOne}
+                onBatchAction={onBatchAction}
+                onToggleRole={handleToggleSingleRole}
+                onToggleSpotlight={onToggleSpotlight}
+                onOpenPinMenu={onQuickPinSlot ? handleOpenPinMenu : undefined}
+                onOpenProperties={setPropsUuid}
+                onCancelDialing={onCancelDialing}
+                onReconnectParticipants={onReconnectParticipants}
+                onRemoveKeptParticipants={onRemoveKeptParticipants}
+                onLiveRowContextMenu={handleLiveRowContextMenu}
+                onConnectingRowContextMenu={handleConnectingRowContextMenu}
+                onDisconnectedRowContextMenu={handleDisconnectedRowContextMenu}
+                onEmptyContextMenu={handleEmptyContextMenu}
+            />
 
             {activePinMenu && totalSlots > 0 && onQuickPinSlot && (
                 <ParticipantPinMenu

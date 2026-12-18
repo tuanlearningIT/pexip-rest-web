@@ -110,7 +110,7 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                     maxHeight: 'calc(100dvh / var(--ui-zoom, 1) - 16px)',
                     zIndex: Z_INDEX.popover,
                 }}
-                className="ops-popover fixed py-1 flex flex-col overflow-visible outline-none select-none"
+                className="ops-popover fixed py-[3px] rounded-none flex flex-col overflow-visible outline-none select-none shadow-[0_6px_18px_rgba(15,23,42,0.14)]"
             >
                 {items.map((entry, idx) => {
                     if (entry.kind === 'divider') {
@@ -118,7 +118,7 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                             <div
                                 key={entry.id}
                                 role="separator"
-                                className="h-px bg-[var(--border-subtle)] my-1 mx-1.5"
+                                className="h-px bg-[var(--border-subtle)] my-[3px] mx-0"
                             />
                         );
                     }
@@ -127,7 +127,7 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                             <div
                                 key={entry.id}
                                 title={entry.label}
-                                className="px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-muted)] truncate max-w-[260px]"
+                                className="px-2.5 py-[3px] text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] truncate max-w-[240px]"
                             >
                                 {entry.label}
                             </div>
@@ -165,7 +165,7 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                                 }}
                                 className={`ops-menu-item ${
                                     entry.danger && !entry.disabled ? 'ops-menu-item--danger' : ''
-                                } flex items-center justify-between gap-2.5 w-full px-2.5 py-1.5 border-0 text-left text-[12px] font-medium ${
+                                } flex items-center justify-between gap-2.5 w-full px-2.5 py-[4px] border-0 text-left text-[12px] font-normal leading-[1.25] ${
                                     isHighlighted && !entry.disabled
                                         ? entry.danger
                                             ? 'bg-[var(--badge-red-bg)]'
@@ -174,15 +174,13 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                                 } ${
                                     entry.disabled
                                         ? 'opacity-45 cursor-not-allowed text-[var(--text-muted)]'
-                                        : entry.danger
-                                          ? 'text-[var(--badge-red-text)] cursor-pointer'
-                                          : 'text-[var(--text-primary)] cursor-pointer'
+                                        : 'text-[var(--text-primary)] cursor-pointer'
                                 }`}
                             >
                                 <span className="inline-flex items-center gap-2 min-w-0 truncate">
                                     {entry.icon && (
                                         <span
-                                            className={`inline-flex shrink-0 ${
+                                            className={`inline-flex items-center justify-center w-3.5 shrink-0 ${
                                                 entry.danger && !entry.disabled
                                                     ? 'text-[var(--badge-red-text)]'
                                                     : 'text-[var(--text-muted)]'
@@ -193,13 +191,13 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                                     )}
                                     <span className="truncate">{entry.label}</span>
                                 </span>
-                                <span className="inline-flex items-center gap-1.5 shrink-0">
+                                <span className="inline-flex items-center gap-1 shrink-0">
                                     {entry.hint && (
-                                        <span className="ops-tabular text-[10.5px] font-semibold text-[var(--text-dim)]">
+                                        <span className="ops-tabular text-[10px] font-semibold text-[var(--text-dim)]">
                                             {entry.hint}
                                         </span>
                                     )}
-                                    {hasSub && <ChevronRight size={12} className="text-[var(--text-dim)]" />}
+                                    {hasSub && <ChevronRight size={11} className="text-[var(--text-dim)]" />}
                                 </span>
                             </button>
 
@@ -208,10 +206,10 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                                     role="menu"
                                     style={{
                                         minWidth: SUBMENU_MIN_W,
-                                        maxHeight: 280,
+                                        maxHeight: 260,
                                         zIndex: Z_INDEX.popover + 1,
                                     }}
-                                    className={`ops-popover absolute top-0 py-1 flex flex-col overflow-y-auto ${
+                                    className={`ops-popover absolute top-0 py-[3px] rounded-none flex flex-col overflow-y-auto shadow-[0_6px_18px_rgba(15,23,42,0.14)] ${
                                         coords.flipLeft ? 'right-full mr-0.5' : 'left-full ml-0.5'
                                     }`}
                                 >
@@ -221,7 +219,7 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                                                 <div
                                                     key={sub.id}
                                                     role="separator"
-                                                    className="h-px bg-[var(--border-subtle)] my-1 mx-1.5"
+                                                    className="h-px bg-[var(--border-subtle)] my-[3px] mx-0"
                                                 />
                                             );
                                         }
@@ -230,7 +228,7 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                                                 <div
                                                     key={sub.id}
                                                     title={sub.label}
-                                                    className="px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--text-muted)] truncate"
+                                                    className="px-2.5 py-[3px] text-[10px] font-bold uppercase text-[var(--text-muted)] truncate"
                                                 >
                                                     {sub.label}
                                                 </div>
@@ -252,18 +250,16 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                                                     sub.danger && !sub.disabled
                                                         ? 'ops-menu-item--danger'
                                                         : ''
-                                                } flex items-center justify-between gap-2 w-full px-2.5 py-1.5 border-0 bg-transparent text-left text-[12px] font-medium ${
+                                                } flex items-center justify-between gap-2 w-full px-2.5 py-[4px] border-0 bg-transparent text-left text-[12px] font-normal leading-[1.25] ${
                                                     sub.disabled
                                                         ? 'opacity-45 cursor-not-allowed text-[var(--text-muted)]'
-                                                        : sub.danger
-                                                          ? 'text-[var(--badge-red-text)] cursor-pointer'
-                                                          : 'text-[var(--text-primary)] cursor-pointer'
+                                                        : 'text-[var(--text-primary)] cursor-pointer'
                                                 }`}
                                             >
                                                 <span className="inline-flex items-center gap-2 truncate">
                                                     {sub.icon && (
                                                         <span
-                                                            className={`inline-flex shrink-0 ${
+                                                            className={`inline-flex items-center justify-center w-3.5 shrink-0 ${
                                                                 sub.danger && !sub.disabled
                                                                     ? 'text-[var(--badge-red-text)]'
                                                                     : 'text-[var(--text-muted)]'
@@ -275,7 +271,7 @@ export const ContextMenu: FC<ContextMenuProps> = memo(
                                                     <span className="truncate">{sub.label}</span>
                                                 </span>
                                                 {sub.hint && (
-                                                    <span className="ops-tabular text-[10.5px] text-[var(--text-dim)] shrink-0">
+                                                    <span className="ops-tabular text-[10px] text-[var(--text-dim)] shrink-0">
                                                         {sub.hint}
                                                     </span>
                                                 )}

@@ -362,7 +362,7 @@ export const enCommon: DeepTranslationShape<typeof viCommon> = {
         syncingMcuBtn: 'Syncing...',
         syncMcuTitle: 'Sync real slot positions from MCU (1-shot, auto-disconnects WebRTC)',
         syncMcuLiveTitle: 'Live Monitor is active — stage positions are syncing live from MCU',
-        clearAllPinsBtn: 'Unpin ({{count}})',
+        clearAllPinsBtn: 'Unpin',
         clearAllPinsAria: 'Unpin {{count}} slots',
         clearAllPinsTitle: 'Clear all pinned slots to resume auto-arrangement',
         unpinOneTitle: 'Unpin layout slot',
@@ -985,6 +985,8 @@ export const enCommon: DeepTranslationShape<typeof viCommon> = {
     admin: {
         shellTitle: 'Administration Center',
         closeTitle: 'Close (Esc)',
+        groupMcu: 'Operations & MCU',
+        groupConsole: 'Console & Governance',
         modules: {
             recordings: {
                 label: 'Recordings',

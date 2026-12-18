@@ -1,5 +1,5 @@
-export const MENU_MIN_W = 228;
-export const SUBMENU_MIN_W = 200;
+export const MENU_MIN_W = 186;
+export const SUBMENU_MIN_W = 172;
 
 export function computeContextMenuCoords(params: {
     x: number;

@@ -5,6 +5,9 @@ import type {
     RecordingSearchHit,
     RecordingSearchMode,
 } from '@contracts/recording';
+import { TableSkeletonRows } from '@/components/TableSkeletonRows';
+import { VirtualSpacerRow } from '@/components/VirtualSpacerRow';
+import { useListVirtualizer } from '@/hooks/useListVirtualizer';
 import { Highlight } from './Highlight';
 import { formatBytes, formatDuration, isRecordingWorking } from './recordingFormatters';
 
@@ -58,8 +61,26 @@ export const RecordingsTable: FC<RecordingsTableProps> = ({
     onOpenRecording,
     onTranscribe,
     onDelete,
-}) => (
-    <div className={`rmx-table-wrap flex-1 min-h-[260px] ${hasSelected ? 'max-h-[55vh]' : ''}`}>
+}) => {
+    const hasExpandedHits = Boolean(hits && hits.size > 0);
+    const {
+        containerRef: recScrollRef,
+        handleScroll: handleRecScroll,
+        visibleItems: visibleRecordings,
+        topSpacerHeight: recTopSpacer,
+        bottomSpacerHeight: recBottomSpacer,
+    } = useListVirtualizer(filtered, {
+        rowHeight: 38,
+        threshold: hasExpandedHits ? Number.MAX_SAFE_INTEGER : 20,
+        overscan: 5,
+        resetKey: `${searchMode}:${terms.join('|')}`,
+    });
+    return (
+    <div
+        ref={recScrollRef}
+        onScroll={handleRecScroll}
+        className={`rmx-table-wrap flex-1 min-h-[260px] ${hasSelected ? 'max-h-[55vh]' : ''}`}
+    >
         <table className="rmx-table">
             <thead>
                 <tr>
@@ -76,20 +97,20 @@ export const RecordingsTable: FC<RecordingsTableProps> = ({
                 </tr>
             </thead>
             <tbody>
-                {filtered.length === 0 ? (
+                {loading || searching ? (
+                    <TableSkeletonRows columns={10} rowHeight={38} count={8} />
+                ) : filtered.length === 0 ? (
                     <tr>
                         <td colSpan={10} className="text-center text-[var(--text-muted)] p-5">
-                            {loading
-                                ? 'Đang tải thư viện bản ghi...'
-                                : searching
-                                    ? 'Đang tìm...'
-                                    : terms.length
-                                        ? 'Không có bản ghi nào khớp.'
-                                        : 'Chưa có bản ghi hình nào.'}
+                            {terms.length
+                                ? 'Không có bản ghi nào khớp.'
+                                : 'Chưa có bản ghi hình nào.'}
                         </td>
                     </tr>
                 ) : (
-                    filtered.map((rec) => {
+                    <>
+                    <VirtualSpacerRow colSpan={10} height={recTopSpacer} rowHeight={38} />
+                    {visibleRecordings.map((rec) => {
                         const hit = hits?.get(rec.id);
                         return (
                             <Fragment key={rec.id}>
@@ -227,12 +248,15 @@ export const RecordingsTable: FC<RecordingsTableProps> = ({
                                 )}
                             </Fragment>
                         );
-                    })
+                    })}
+                    <VirtualSpacerRow colSpan={10} height={recBottomSpacer} rowHeight={38} />
+                    </>
                 )}
             </tbody>
         </table>
     </div>
-);
+    );
+};
 
 const TranscriptBadge: FC<{ rec: RecordingInfo }> = ({ rec }) => {
     const t = rec.transcript;

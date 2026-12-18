@@ -519,7 +519,7 @@
   position: fixed;
   inset: 0;
   z-index: var(--z-modal);
-  background-color: var(--surface-overlay);
+  background-color: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -527,6 +527,7 @@
 }
 
 .ops-modal-overlay > .ops-panel {
+  border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-popover);
 }
 
@@ -730,8 +731,18 @@
   color: var(--rmx-pane-head-active-fg);
 }
 
+.ops-modal-overlay[data-rmx-modeless='true'],
 [data-rmx-modeless='true'] {
+  background: transparent;
+  backdrop-filter: none;
   pointer-events: none !important;
+}
+
+.ops-modal-overlay[data-rmx-modeless='true'] > [data-rmx-modal-window='true'] {
+  pointer-events: auto;
+  box-shadow: var(--shadow-popover);
+  border: 1px solid var(--border-strong);
+  border-radius: 0;
 }
 
 [data-rmx-modal-window='true'] {
@@ -829,6 +840,9 @@
 .rmx-table-wrap {
   width: 100%;
   overflow: auto;
+  overscroll-behavior: contain;
+  will-change: scroll-position;
+  contain: layout style;
   background-color: var(--table-body-bg);
   border: 0;
 }
@@ -892,7 +906,10 @@
 
 .rmx-table tbody tr {
   background-color: var(--table-body-bg);
-  transition: background-color 0.1s ease;
+}
+
+.rmx-table tbody tr:not(.rmx-virtual-spacer-row) {
+  contain: layout style;
 }
 
 .rmx-table tbody tr:nth-child(even) {
@@ -908,11 +925,11 @@
 }
 
 .rmx-table tbody tr.rmx-row--speaking {
-  background-color: color-mix(in srgb, var(--status-success) 10%, transparent);
+  background-color: color-mix(in srgb, var(--status-success) 5%, transparent);
 }
 
 .rmx-table tbody tr.rmx-row--waiting {
-  background-color: color-mix(in srgb, var(--badge-amber-bg) 55%, transparent);
+  background-color: color-mix(in srgb, var(--badge-amber-bg) 35%, transparent);
 }
 
 .rmx-table tbody tr.rmx-row--disconnected {
@@ -936,35 +953,43 @@
   background-color: transparent;
 }
 
-/* Lightweight static row skeleton shown during rapid virtualized scrolling */
-.rmx-virtual-skeleton {
+/* Zero-DOM spacer cell with exact item-height skeleton pattern for fast virtual scrolling */
+.rmx-virtual-spacer-cell {
   padding: 0 !important;
   border: none !important;
   font-size: 0;
   line-height: 0;
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0px,
-    transparent calc((var(--rmx-skel-row-h, 28px) - 12px) / 2),
-    rgba(148, 163, 184, 0.16) calc((var(--rmx-skel-row-h, 28px) - 12px) / 2),
-    rgba(148, 163, 184, 0.16) calc((var(--rmx-skel-row-h, 28px) + 12px) / 2),
-    transparent calc((var(--rmx-skel-row-h, 28px) + 12px) / 2),
-    transparent var(--rmx-skel-row-h, 28px)
-  );
-  background-size: 100% var(--rmx-skel-row-h, 28px);
+  background: transparent;
   pointer-events: none;
+}
+
+.rmx-virtual-spacer-cell--skeleton,
+.ops-virtual-spacer-skeleton {
+  background-image:
+    linear-gradient(
+      to bottom,
+      transparent 34%,
+      color-mix(in srgb, var(--border-default) 44%, transparent) 34%,
+      color-mix(in srgb, var(--border-default) 44%, transparent) 64%,
+      transparent 64%
+    ),
+    linear-gradient(
+      to bottom,
+      transparent calc(100% - 1px),
+      color-mix(in srgb, var(--border-subtle) 65%, transparent) calc(100% - 1px)
+    );
+  background-size: 52% var(--vrow-h, 26px), 100% var(--vrow-h, 26px);
+  background-position: 12px 0, 0 0;
+  background-repeat: repeat-y, repeat-y;
+  contain: strict;
 }
 
 .rmx-table--vrow-26 tbody tr:not(.rmx-virtual-spacer-row) {
   height: 26px;
-  contain: layout style;
-  transition: none;
 }
 
 .rmx-table--vrow-participants tbody tr:not(.rmx-virtual-spacer-row) {
   height: 31px;
-  contain: layout style;
-  transition: none;
 }
 
 .rmx-grid tbody tr.rmx-virtual-spacer-row,
@@ -977,6 +1002,9 @@
 .rmx-grid-wrap {
   width: 100%;
   overflow: auto;
+  overscroll-behavior: contain;
+  will-change: scroll-position;
+  contain: layout style;
   background-color: var(--table-body-bg);
   border: 0;
 }
@@ -1164,4 +1192,123 @@
 .rmx-h-resizer:active .rmx-h-resizer-pill {
   width: 56px;
   background-color: var(--accent-primary);
+}
+
+/* Touch Mode: larger comfortable tap targets & touch ergonomics */
+:root[data-touch='1'] {
+  --ctrl-xs: 32px;
+  --ctrl-sm: 36px;
+  --ctrl-md: 40px;
+}
+
+:root[data-touch='1'] .ops-btn--xs {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+:root[data-touch='1'] .ops-icon-btn {
+  min-width: 34px;
+  min-height: 34px;
+}
+
+:root[data-touch='1'] input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-touch='1'] .rmx-table tbody td {
+  padding: 9px 8px;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+:root[data-touch='1'] .rmx-entry-row {
+  padding: 10px 10px;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Spacious Admin Console surfaces & tables (synced with vinteo-rest-web) */
+.ops-admin-body .ops-input,
+.ops-admin-body .ops-input--sm,
+.ops-admin-body .ops-select,
+.ops-admin-body .ops-select--sm {
+  height: 34px;
+  padding: 0 11px;
+  font-size: 12.5px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.ops-admin-body .ops-btn--sm {
+  height: 34px;
+  padding: 0 13px;
+  font-size: 12.5px;
+}
+
+.ops-admin-body .ops-search-box {
+  height: 34px;
+  padding: 0 10px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.ops-admin-body .ops-search-box .ops-bare-input {
+  font-size: 12.5px;
+}
+
+.ops-admin-body .rmx-table thead th {
+  padding: 10px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.ops-admin-body .rmx-table tbody td {
+  padding: 11px 14px;
+  font-size: 12.5px;
+}
+
+.ops-admin-body .rmx-table--vrow-44 tbody td,
+.ops-admin-body .rmx-table--vrow-56 tbody td {
+  padding: 8px 14px;
+}
+
+.ops-admin-body .rmx-table--vrow-44 tbody tr:not(.rmx-virtual-spacer-row) {
+  height: 44px;
+}
+
+.ops-admin-body .rmx-table--vrow-56 tbody tr:not(.rmx-virtual-spacer-row) {
+  height: 56px;
+}
+
+/* Lightweight GPU-composited table loading skeleton (opacity-only, zero layout shift) */
+@keyframes opsSkeletonPulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.ops-skeleton-row,
+.ops-skeleton-row:hover {
+  pointer-events: none;
+  contain: layout style;
+}
+
+.ops-skeleton-cell {
+  vertical-align: middle !important;
+  padding: 0 8px !important;
+}
+
+.ops-skeleton-bar {
+  display: block;
+  max-width: 100%;
+  background-color: var(--border-default);
+  animation: opsSkeletonPulse 1.35s ease-in-out infinite;
 }

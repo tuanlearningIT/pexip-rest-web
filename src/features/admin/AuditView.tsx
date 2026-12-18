@@ -1,6 +1,9 @@
 import { useCallback, useRef, useState, type FC } from 'react';
 import { Download, RefreshCw, Search, X } from 'lucide-react';
 import type { AuditEntry } from '@contracts/recording';
+import { TableSkeletonRows } from '@/components/TableSkeletonRows';
+import { VirtualSpacerRow } from '@/components/VirtualSpacerRow';
+import { useListVirtualizer } from '@/hooks/useListVirtualizer';
 import { useAuditQuery, type AuditQueryParams } from '@/queries';
 import { getErrorMessage } from '@/utils/formatters';
 
@@ -33,6 +36,18 @@ export const AuditView: FC = () => {
     const entries = Array.isArray(auditQuery.data?.entries)
         ? auditQuery.data.entries
         : EMPTY_AUDIT_ENTRIES;
+    const {
+        containerRef: auditScrollRef,
+        handleScroll: handleAuditScroll,
+        visibleItems: visibleEntries,
+        topSpacerHeight: auditTopSpacer,
+        bottomSpacerHeight: auditBottomSpacer,
+    } = useListVirtualizer(entries, {
+        rowHeight: 34,
+        threshold: 20,
+        overscan: 5,
+        resetKey: `${appliedParams.from ?? ''}:${appliedParams.to ?? ''}:${appliedParams.user ?? ''}:${appliedParams.q ?? ''}`,
+    });
     const total = typeof auditQuery.data?.total === 'number' ? auditQuery.data.total : 0;
     const truncated = Boolean(auditQuery.data?.truncated);
     const loading = auditQuery.isLoading || auditQuery.isFetching;
@@ -111,7 +126,7 @@ export const AuditView: FC = () => {
                     className="ops-input ops-input--sm w-[130px]"
                     value={userFilter}
                     onChange={(e) => setUserFilter(e.target.value)}
-                    placeholder="Username..."
+                    placeholder="Tài khoản..."
                 />
                 <input
                     className="ops-input ops-input--sm"
@@ -157,7 +172,11 @@ export const AuditView: FC = () => {
                 </div>
             )}
 
-            <div className="rmx-table-wrap flex-1 min-h-[240px]">
+            <div
+                ref={auditScrollRef}
+                onScroll={handleAuditScroll}
+                className="rmx-table-wrap flex-1 min-h-[240px]"
+            >
                 <table className="rmx-table">
                     <thead>
                         <tr>
@@ -170,33 +189,39 @@ export const AuditView: FC = () => {
                         </tr>
                     </thead>
                     <tbody>
-                        {entries.length === 0 ? (
+                        {loading ? (
+                            <TableSkeletonRows columns={6} rowHeight={34} count={10} />
+                        ) : entries.length === 0 ? (
                             <tr>
                                 <td colSpan={6} className="text-center text-[var(--text-muted)] p-[18px]">
-                                    {loading ? 'Đang đọc nhật ký...' : 'Không có dòng nhật ký nào khớp bộ lọc.'}
+                                    Không có dòng nhật ký nào khớp bộ lọc.
                                 </td>
                             </tr>
                         ) : (
-                            entries.map((e, i) => (
-                                <tr key={`${e.time}-${i}`} className="ops-virtual-row">
-                                    <td className="ops-tabular">
+                            <>
+                            <VirtualSpacerRow colSpan={6} height={auditTopSpacer} rowHeight={34} />
+                            {visibleEntries.map((e, i) => (
+                                <tr key={`${e.time}-${e.action}-${i}`} className="ops-virtual-row">
+                                    <td className="ops-tabular whitespace-nowrap">
                                         {AUDIT_TIME_FORMATTER.format(new Date(e.time))}
                                     </td>
                                     <td>
                                         <span className="ops-badge">{e.user}</span>
                                     </td>
-                                    <td className="ops-mono">
+                                    <td className="ops-mono whitespace-nowrap">
                                         {e.action}
                                     </td>
                                     <td>{e.target || '—'}</td>
                                     <td className="max-w-[320px] break-words text-[var(--text-secondary)]">
                                         {e.detail || '—'}
                                     </td>
-                                    <td className="ops-mono">
+                                    <td className="ops-mono whitespace-nowrap">
                                         {e.ip || '—'}
                                     </td>
                                 </tr>
-                            ))
+                            ))}
+                            <VirtualSpacerRow colSpan={6} height={auditBottomSpacer} rowHeight={34} />
+                            </>
                         )}
                     </tbody>
                 </table>

@@ -172,10 +172,10 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
     return (
         <div
             data-testid="raise-hand-bar"
-            className="px-2 py-1 min-h-[32px] flex items-center flex-wrap gap-y-1 gap-x-1.5 bg-[var(--badge-amber-bg)] border-b border-[var(--badge-amber-border)] shrink-0 overflow-hidden"
+            className="px-2 py-1 min-h-[32px] flex items-center flex-wrap gap-y-1 gap-x-1.5 bg-[var(--surface-sub)] border-b border-[var(--border-subtle)] shrink-0 overflow-hidden"
         >
-            <span className="inline-flex items-center gap-[5px] text-[11.5px] font-bold text-[var(--badge-amber-text)] whitespace-nowrap shrink-0">
-                <Hand size={13} aria-hidden="true" />
+            <span className="inline-flex items-center gap-[5px] text-[11.5px] font-semibold text-[var(--text-secondary)] whitespace-nowrap shrink-0">
+                <Hand size={13} className="text-[var(--badge-amber-text)]" aria-hidden="true" />
                 {t('room.raisedHands.title', { count })}
             </span>
 
@@ -207,10 +207,10 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
                                 type="button"
                                 disabled={busy || !canControl}
                                 onClick={() => onGrantFloor(p.uuid)}
-                                className="ops-btn ops-btn--xs ops-btn--amber rounded-r-none border-r-0 justify-start min-w-0 max-w-[138px] pr-1.5"
+                                className="ops-btn ops-btn--xs rounded-r-none border-r-0 justify-start min-w-0 max-w-[138px] pr-1.5 bg-[var(--surface-panel)] text-[var(--text-primary)] border-[var(--border-default)] hover:border-[var(--badge-amber-border)] hover:bg-[var(--surface-tab-hover)] font-medium"
                                 title={t('room.raisedHands.grantFloorTitle', { name: label })}
                             >
-                                <Hand size={10} className="shrink-0" aria-hidden="true" />
+                                <Hand size={10} className="shrink-0 text-[var(--badge-amber-text)]" aria-hidden="true" />
                                 <span className="truncate min-w-0">{label}</span>
                             </button>
                             {canControl && (
@@ -218,7 +218,7 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
                                     type="button"
                                     disabled={busy}
                                     onClick={() => onLowerHand(p.uuid)}
-                                    className="ops-btn ops-btn--xs ops-btn--amber rounded-l-none border-l border-white/30 px-[5px] min-w-[20px] shrink-0 justify-center"
+                                    className="ops-btn ops-btn--xs rounded-l-none border-l border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--text-muted)] hover:text-[var(--text-primary)] px-[5px] min-w-[20px] shrink-0 justify-center"
                                     aria-label={t('room.raisedHands.lowerHandNameAria', { name: label })}
                                     title={t('room.raisedHands.lowerHandTitle')}
                                 >
@@ -237,7 +237,7 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
                             ref={triggerRef}
                             type="button"
                             onClick={togglePopover}
-                            className="ops-btn ops-btn--xs shrink-0 font-bold text-[var(--badge-amber-text)] border-[var(--badge-amber-border)] bg-[var(--surface-panel)] gap-[3px]"
+                            className="ops-btn ops-btn--xs shrink-0 font-semibold text-[var(--text-secondary)] bg-[var(--surface-panel)] gap-[3px]"
                         >
                             <span>{t('room.raisedHands.moreHandsBtn', { count: overflowCount })}</span>
                             <ChevronDown size={11} aria-hidden="true" />
@@ -252,7 +252,7 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
                                 setPopoverOpen(false);
                                 onLowerAllHands();
                             }}
-                            className="ops-btn ops-btn--xs ops-btn--ghost shrink-0 text-[var(--badge-amber-text)] px-1.5 gap-1 font-semibold"
+                            className="ops-btn ops-btn--xs ops-btn--ghost shrink-0 text-[var(--text-muted)] hover:text-[var(--text-primary)] px-1.5 gap-1 font-medium"
                         >
                             <Trash2 size={11} aria-hidden="true" />
                             <span>{t('room.raisedHands.clearAllBtn')}</span>
@@ -271,7 +271,7 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
                         style={{ top: popoverPos.top, left: popoverPos.left, zIndex: Z_INDEX.popover }}
                     >
                         <div className="flex items-center justify-between gap-2 pb-1 border-b border-[var(--border-subtle)]">
-                            <span className="text-[11.5px] font-bold text-[var(--badge-amber-text)]">
+                            <span className="text-[11.5px] font-semibold text-[var(--text-primary)]">
                                 {t('room.raisedHands.title', { count })}
                             </span>
                             {canControl && (
@@ -282,7 +282,7 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
                                         setPopoverOpen(false);
                                         onLowerAllHands();
                                     }}
-                                    className="ops-btn ops-btn--xs ops-btn--amber-soft"
+                                    className="ops-btn ops-btn--xs ops-btn--ghost text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                                 >
                                     <Trash2 size={11} aria-hidden="true" /> {t('room.raisedHands.clearAllBtn')}
                                 </button>
@@ -323,7 +323,7 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
                                                         onGrantFloor(p.uuid);
                                                         setPopoverOpen(false);
                                                     }}
-                                                    className="ops-btn ops-btn--xs ops-btn--amber"
+                                                    className="ops-btn ops-btn--xs ops-btn--amber-soft"
                                                 >
                                                     <Hand size={10} /> {t('room.raisedHands.grantFloorBtn')}
                                                 </button>

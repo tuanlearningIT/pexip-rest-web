@@ -5,6 +5,9 @@ import type { ConferencingNode } from '@contracts/cluster';
 import { LOAD_THRESHOLDS } from '@/constants/layout';
 import { PaneSearchInput } from '@/components/PaneSearchInput';
 import { StatusDot, type DotState } from '@/components/StatusDot';
+import { TableSkeletonRows } from '@/components/TableSkeletonRows';
+import { VirtualSpacerRow } from '@/components/VirtualSpacerRow';
+import { useListVirtualizer } from '@/hooks/useListVirtualizer';
 
 function getLoadStyle(loadPct: number, backendOnline: boolean, maintenance: boolean) {
     const isCritical = loadPct > LOAD_THRESHOLDS.criticalPct;
@@ -23,7 +26,7 @@ function getLoadStyle(loadPct: number, backendOnline: boolean, maintenance: bool
                 ? 'var(--badge-amber-text)'
                 : 'var(--text-secondary)',
         dotState,
-        dotPulse: backendOnline && !isCritical && !maintenance,
+        dotPulse: false,
     };
 }
 
@@ -65,6 +68,19 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                 (n.location ?? '').toLowerCase().includes(q)
         );
     }, [nodes, searchText]);
+
+    const {
+        containerRef: mcuScrollRef,
+        handleScroll: handleMcuScroll,
+        visibleItems: renderedNodes,
+        topSpacerHeight: mcuTopPad,
+        bottomSpacerHeight: mcuBottomPad,
+    } = useListVirtualizer(filteredNodes, {
+        rowHeight: 26,
+        threshold: 20,
+        overscan: 5,
+        resetKey: searchText,
+    });
 
     const nodeCount = nodes.length || (displayMgmt ? 1 : 0);
 
@@ -115,20 +131,27 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                 </div>
             </div>
 
-            <div className={`rmx-grid-wrap ${paneHeight === null ? 'max-h-[168px]' : 'flex-1 min-h-0'}`}>
+            <div
+                ref={mcuScrollRef}
+                onScroll={handleMcuScroll}
+                className={`rmx-grid-wrap ${paneHeight === null ? 'max-h-[168px]' : 'flex-1 min-h-0'}`}
+            >
                 {nodes.length > 0 ? (
                     filteredNodes.length > 0 ? (
-                        <table className="rmx-table rmx-grid rmx-table--vrow-26">
+                        <table className="rmx-table rmx-grid rmx-table--vrow-26 min-w-full w-max">
                             <thead>
                                 <tr>
                                     <th>{t('cluster.colServerName')}</th>
                                     <th>{t('cluster.colAddress')}</th>
                                     <th className="text-right">{t('cluster.colLoad')}</th>
                                     <th className="text-right">{t('cluster.colCalls')}</th>
+                                    <th>Vai trò</th>
+                                    <th>Vị trí</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {filteredNodes.map((n) => {
+                                <VirtualSpacerRow height={mcuTopPad} colSpan={6} rowHeight={26} />
+                                {renderedNodes.map((n) => {
                                     const onNodeCount =
                                         nodeParticipantCounts[n.name.trim().toLowerCase()] ??
                                         (n.ip ? nodeParticipantCounts[n.ip.trim().toLowerCase()] : undefined) ??
@@ -144,17 +167,16 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                                             key={n.id}
                                             title={`${n.name} (${n.ip || '—'}) · ${n.role} · ${n.location} · ${t('overview.pointsShort', { count: onNodeCount })}${n.maintenance ? ` · ${t('cluster.statusMaintenance')}` : ''}`}
                                         >
-                                            <td className="font-semibold">
+                                            <td className="font-semibold whitespace-nowrap">
                                                 <div className="rmx-cell-inner">
                                                     <StatusDot
                                                         state={loadStyle.dotState}
                                                         size={6}
-                                                        pulse={loadStyle.dotPulse}
                                                     />
-                                                    <span className="rmx-cell-text">{n.name}</span>
+                                                    <span className="whitespace-nowrap">{n.name}</span>
                                                 </div>
                                             </td>
-                                            <td className="ops-mono text-[var(--text-muted)]">{n.ip || '—'}</td>
+                                            <td className="ops-mono text-[var(--text-muted)] whitespace-nowrap">{n.ip || '—'}</td>
                                             <td
                                                 className="rmx-cell--num ops-mono"
                                                 style={{ color: loadStyle.textColor }}
@@ -162,9 +184,16 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                                                 {loadPct}%
                                             </td>
                                             <td className="rmx-cell--num ops-mono">{onNodeCount}</td>
+                                            <td className="text-[var(--text-secondary)] whitespace-nowrap">
+                                                {n.role || '—'}
+                                            </td>
+                                            <td className="text-[var(--text-muted)] whitespace-nowrap">
+                                                {n.location || '—'}
+                                            </td>
                                         </tr>
                                     );
                                 })}
+                                <VirtualSpacerRow height={mcuBottomPad} colSpan={6} rowHeight={26} />
                             </tbody>
                         </table>
                     ) : (
@@ -172,6 +201,22 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
                             {t('cluster.emptyMcuSearch')}
                         </div>
                     )
+                ) : busy ? (
+                    <table className="rmx-table rmx-grid rmx-table--vrow-26 min-w-full w-max">
+                        <thead>
+                            <tr>
+                                <th>{t('cluster.colServerName')}</th>
+                                <th>{t('cluster.colAddress')}</th>
+                                <th className="text-right">{t('cluster.colLoad')}</th>
+                                <th className="text-right">{t('cluster.colCalls')}</th>
+                                <th>Vai trò</th>
+                                <th>Vị trí</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <TableSkeletonRows columns={6} rowHeight={26} count={4} />
+                        </tbody>
+                    </table>
                 ) : (
                     <div className="flex items-center justify-between gap-1.5 px-2 py-1.5 text-[11px]">
                         <span className="text-[var(--text-muted)]">Mgmt Node:</span>

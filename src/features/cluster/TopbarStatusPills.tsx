@@ -4,8 +4,6 @@ import {
     Bell,
     CheckCircle2,
     Trash2,
-    Wifi,
-    WifiOff,
     X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -304,19 +302,7 @@ const BottomStatusBarComponent: FC = () => {
             className="h-[var(--footer-h)] px-2 bg-[var(--surface-sub)] border-t border-[var(--border-default)] flex items-center justify-between gap-2.5 text-[11px] text-[var(--text-primary)] relative z-[var(--z-footer)] shrink-0 select-none whitespace-nowrap"
             aria-label={t('cluster.footerAria')}
         >
-            <div className="flex items-center gap-2.5 min-w-0">
-                <span
-                    className="inline-flex items-center gap-1 whitespace-nowrap"
-                    title={wsConnected ? t('cluster.footerLiveWs', { count: allNodes.length }) : t('cluster.footerDegraded')}
-                    aria-label={wsConnected ? t('cluster.footerLiveWs', { count: allNodes.length }) : t('cluster.footerDegraded')}
-                >
-                    {wsConnected && anyPlatformConnected ? (
-                        <Wifi size={12} className="text-[var(--text-success)] shrink-0" />
-                    ) : (
-                        <WifiOff size={12} className="text-[var(--status-danger)] shrink-0" />
-                    )}
-                </span>
-            </div>
+            <div className="flex items-center gap-2.5 min-w-0" />
 
             <div className="flex items-center gap-2.5 min-w-0 whitespace-nowrap">
                 {allNodes.length > 0 && (

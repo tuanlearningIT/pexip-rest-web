@@ -109,8 +109,9 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
     } = useResizablePaneHeight<HTMLDivElement>({ storageKey: MONITOR_PANE_HEIGHT_KEY });
     const topPaneStyle = topPaneHeight !== null ? { height: topPaneHeight } : undefined;
 
-    const showMonitor = topTab === 'monitor' || !backendOnline;
-    const showTranscript = backendOnline && topTab === 'transcript';
+    const canShowTranscript = backendOnline && recorderEnabled;
+    const showMonitor = topTab === 'monitor' || !canShowTranscript;
+    const showTranscript = canShowTranscript && topTab === 'transcript';
 
     return (
         <aside className="cockpit-right" aria-label={t('monitor.railAria')}>
@@ -121,10 +122,10 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
             >
                 <div className="rmx-pane-header">
                     <span className="whitespace-nowrap">
-                        {backendOnline ? t('monitor.headerWithTranscript') : t('monitor.title')}
+                        {canShowTranscript ? t('monitor.headerWithTranscript') : t('monitor.title')}
                     </span>
                 </div>
-                {backendOnline && (
+                {canShowTranscript && (
                     <div className="ops-workbench-tabs px-1 overflow-hidden">
                         <button
                             type="button"
@@ -134,10 +135,10 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                                 topTab === 'monitor' ? ' ops-workbench-tab--active' : ''
                             }`}
                         >
-                            <Monitor size={11} className="shrink-0" />
+                            <Monitor size={11} className="shrink-0 text-[var(--text-accent)]" />
                             <span className="truncate min-w-0">{t('monitor.liveTab')}</span>
                             {liveMonitorStatus === 'live' && (
-                                <StatusDot state="online" size={6} pulse title={t('monitor.liveDotTitle')} />
+                                <StatusDot state="online" size={6} title={t('monitor.liveDotTitle')} />
                             )}
                         </button>
                         <button
@@ -148,7 +149,7 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                                 topTab === 'transcript' ? ' ops-workbench-tab--active' : ''
                             }`}
                         >
-                            <Captions size={11} className="shrink-0" />
+                            <Captions size={11} className="shrink-0 text-[var(--badge-amber-text)]" />
                             <span className="truncate min-w-0">{t('monitor.transcriptTab')}</span>
                         </button>
                     </div>
@@ -215,6 +216,7 @@ const RightStudioRailComponent: FC<RightStudioRailProps> = ({
                             dialingAliases={dialingAliases}
                             disconnectedAliases={disconnectedAliases}
                             busy={busy}
+                            loading={backendOnline && addressEntries.length === 0 && addressGroups.length === 0}
                             onDialTarget={onDialTarget}
                             onCancelDialing={onCancelDialing}
                             onStartTemplate={onStartTemplate}

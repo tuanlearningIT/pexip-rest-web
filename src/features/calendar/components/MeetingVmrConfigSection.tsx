@@ -1,6 +1,8 @@
-import type { FC } from 'react';
-import { Check, Clock, Dice5, Disc, MessageSquare, PhoneOutgoing, Plus, Shield, Trash2, Video } from 'lucide-react';
+import { useMemo, type FC } from 'react';
+import { Clock, Dice5, Disc, MessageSquare, PhoneOutgoing, Plus, Shield, Trash2, Video } from 'lucide-react';
 import { SmartLayoutPicker } from '@/components/SmartLayoutPicker';
+import { VirtualizedEndpointPicker } from '@/components/VirtualizedEndpointPicker';
+import { useOpsAuth } from '@/context/OpsBackendContext';
 import { generateDynamicVmrAlias, generateRandomPin } from '@/services/pexipSchedulerApi';
 import type {
     AutoDialoutTarget,
@@ -22,6 +24,8 @@ interface MeetingVmrConfigSectionProps {
     endpoints: EndpointResource[];
     endpointIds: string[];
     onToggleEndpoint: (id: string) => void;
+    onSelectManyEndpoints?: (ids: string[]) => void;
+    onClearEndpoints?: () => void;
     autoOpenBefore: LifecycleConfig['autoOpenBeforeMinutes'];
     onAutoOpenBeforeChange: (val: LifecycleConfig['autoOpenBeforeMinutes']) => void;
     autoCloseAfter: LifecycleConfig['autoCloseAfterMinutes'];
@@ -66,6 +70,8 @@ export const MeetingVmrConfigSection: FC<MeetingVmrConfigSectionProps> = ({
     endpoints,
     endpointIds,
     onToggleEndpoint,
+    onSelectManyEndpoints,
+    onClearEndpoints,
     autoOpenBefore,
     onAutoOpenBeforeChange,
     autoCloseAfter,
@@ -97,13 +103,19 @@ export const MeetingVmrConfigSection: FC<MeetingVmrConfigSectionProps> = ({
     onNewDialAddrChange,
     onAddAutoDialout,
     onRemoveAutoDialout,
-}) => (
+}) => {
+    const { recorderEnabled } = useOpsAuth();
+    const endpointOptions = useMemo(
+        () => endpoints.map((ep) => ({ id: ep.id, name: ep.name, alias: ep.address })),
+        [endpoints]
+    );
+    return (
     <>
         <div className="p-3 bg-[var(--cal-cell-muted)] border border-[var(--cal-border)] flex flex-col gap-2.5">
             <div className="flex items-center justify-between flex-wrap gap-2">
                 <span className="font-bold text-[var(--cal-text)] inline-flex items-center gap-1.5">
                     <Video size={13} className="text-[var(--cal-accent-bg)]" aria-hidden="true" />
-                    Cấp phát Phòng họp VMR &amp; Điểm cầu vật lý
+                    Cấp phát phòng họp VMR &amp; Điểm cầu vật lý
                 </span>
                 <div className="inline-flex border border-[var(--cal-border)]">
                     <button
@@ -115,7 +127,7 @@ export const MeetingVmrConfigSection: FC<MeetingVmrConfigSectionProps> = ({
                                 : 'bg-transparent text-[var(--cal-text-muted)]'
                         }`}
                     >
-                        Static VMR
+                        VMR Cố định
                     </button>
                     <button
                         type="button"
@@ -126,7 +138,7 @@ export const MeetingVmrConfigSection: FC<MeetingVmrConfigSectionProps> = ({
                                 : 'bg-transparent text-[var(--cal-text-muted)]'
                         }`}
                     >
-                        Auto-assign Dynamic VMR
+                        Tự cấp phát VMR Động
                     </button>
                 </div>
             </div>
@@ -140,7 +152,7 @@ export const MeetingVmrConfigSection: FC<MeetingVmrConfigSectionProps> = ({
                 >
                     {staticVmrs.map((v) => (
                         <option key={v.id} value={v.id}>
-                            {v.name} — Alias: {v.alias} ({v.systemLocation})
+                            {v.name} — Số phòng: {v.alias} ({v.systemLocation})
                         </option>
                     ))}
                 </select>
@@ -150,50 +162,35 @@ export const MeetingVmrConfigSection: FC<MeetingVmrConfigSectionProps> = ({
                         value={dynamicAlias}
                         onChange={(e) => onDynamicAliasChange(e.target.value)}
                         className="flex-1 h-8 px-2 font-mono bg-[var(--cal-cell)] border border-[var(--cal-border)] text-[var(--cal-text)]"
-                        placeholder="Dynamic VMR Alias"
-                        aria-label="Dynamic VMR Alias"
+                        placeholder="Số phòng VMR động"
+                        aria-label="Số phòng VMR động"
                     />
                     <button
                         type="button"
                         onClick={() => onDynamicAliasChange(generateDynamicVmrAlias())}
                         className="h-8 px-2.5 inline-flex items-center gap-1 border border-[var(--cal-border)] bg-[var(--cal-surface)] text-[var(--cal-text-secondary)] hover:bg-[var(--cal-hover)] cursor-pointer"
                     >
-                        <Dice5 size={13} aria-hidden="true" /> Sinh Alias
+                        <Dice5 size={13} aria-hidden="true" /> Tạo số phòng
                     </button>
                 </div>
             )}
 
-            <div>
-                <div className="text-[11px] font-semibold text-[var(--cal-text-muted)] mb-1.5">
-                    Đặt kèm Thiết bị Điểm cầu (SIP / H.323):
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                    {endpoints.map((ep) => {
-                        const picked = endpointIds.includes(ep.id);
-                        return (
-                            <button
-                                key={ep.id}
-                                type="button"
-                                onClick={() => onToggleEndpoint(ep.id)}
-                                className={`h-7 px-2 text-[11px] border cursor-pointer inline-flex items-center gap-1 ${
-                                    picked
-                                        ? 'bg-[var(--cal-selection-bg)] border-[var(--cal-selection-border)] text-[var(--cal-text)] font-semibold'
-                                        : 'bg-[var(--cal-cell)] border-[var(--cal-border)] text-[var(--cal-text-muted)]'
-                                }`}
-                            >
-                                {picked && <Check size={11} aria-hidden="true" />}
-                                {ep.name}
-                            </button>
-                        );
-                    })}
-                </div>
-            </div>
+            <VirtualizedEndpointPicker
+                items={endpointOptions}
+                selectedIds={endpointIds}
+                onToggle={onToggleEndpoint}
+                onSelectMany={onSelectManyEndpoints}
+                onClearAll={onClearEndpoints}
+                label="Đặt kèm thiết bị điểm cầu (SIP / H.323):"
+                columns={3}
+                maxHeight={216}
+            />
         </div>
 
         <div className="p-3 bg-[var(--cal-cell-muted)] border border-[var(--cal-border)] flex flex-col gap-2.5">
             <span className="font-bold text-[var(--cal-text)] inline-flex items-center gap-1.5">
                 <Clock size={13} className="text-[var(--cal-accent-bg)]" aria-hidden="true" />
-                Tự động Mở / Đóng phòng (Auto-Provisioning &amp; Lifecycle)
+                Tự động mở / đóng phòng họp
             </span>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <label className="flex flex-col gap-1">
@@ -253,28 +250,30 @@ export const MeetingVmrConfigSection: FC<MeetingVmrConfigSectionProps> = ({
                         onChange={(e) => onLobbyEnabledChange(e.target.checked)}
                     />
                     <Shield size={12} aria-hidden="true" />
-                    <span>Bật Lobby / Waiting Room (chờ Host vào)</span>
+                    <span>Bật phòng chờ (chờ Chủ tọa vào)</span>
                 </label>
-                <label className="inline-flex items-center gap-1.5 text-[var(--cal-text-secondary)] cursor-pointer">
-                    <input
-                        type="checkbox"
-                        checked={autoRecord}
-                        onChange={(e) => onAutoRecordChange(e.target.checked)}
-                    />
-                    <Disc size={12} className="text-[var(--status-danger)]" aria-hidden="true" />
-                    <span>Tự động ghi hình khi mở phòng</span>
-                </label>
+                {recorderEnabled && (
+                    <label className="inline-flex items-center gap-1.5 text-[var(--cal-text-secondary)] cursor-pointer">
+                        <input
+                            type="checkbox"
+                            checked={autoRecord}
+                            onChange={(e) => onAutoRecordChange(e.target.checked)}
+                        />
+                        <Disc size={12} className="text-[var(--status-danger)]" aria-hidden="true" />
+                        <span>Tự động ghi hình khi mở phòng</span>
+                    </label>
+                )}
             </div>
         </div>
 
         <div className="p-3 bg-[var(--cal-cell-muted)] border border-[var(--cal-border)] flex flex-col gap-2.5">
             <span className="font-bold text-[var(--cal-text)] inline-flex items-center gap-1.5">
                 <PhoneOutgoing size={13} className="text-[var(--cal-accent-bg)]" aria-hidden="true" />
-                Cấu hình Pexip VMR &amp; Scheduled Auto-Dialout
+                Cấu hình phòng họp VMR &amp; Tự động gọi ra
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 <label className="flex flex-col gap-1">
-                    <span className="text-[11px] text-[var(--cal-text-muted)]">Host PIN</span>
+                    <span className="text-[11px] text-[var(--cal-text-muted)]">Mã PIN Chủ tọa</span>
                     <div className="flex">
                         <input
                             value={hostPin}
@@ -285,15 +284,15 @@ export const MeetingVmrConfigSection: FC<MeetingVmrConfigSectionProps> = ({
                             type="button"
                             onClick={() => onHostPinChange(generateRandomPin(5))}
                             className="w-8 h-8 -ml-px p-0 inline-flex items-center justify-center border border-[var(--cal-border)] bg-[var(--cal-surface)] text-[var(--cal-text-muted)] cursor-pointer shrink-0"
-                            title="Sinh mã Host PIN ngẫu nhiên"
-                            aria-label="Sinh mã Host PIN ngẫu nhiên"
+                            title="Tạo mã PIN Chủ tọa ngẫu nhiên"
+                            aria-label="Tạo mã PIN Chủ tọa ngẫu nhiên"
                         >
                             <Dice5 size={12} aria-hidden="true" />
                         </button>
                     </div>
                 </label>
                 <label className="flex flex-col gap-1">
-                    <span className="text-[11px] text-[var(--cal-text-muted)]">Guest PIN</span>
+                    <span className="text-[11px] text-[var(--cal-text-muted)]">Mã PIN Khách</span>
                     <div className="flex">
                         <input
                             value={guestPin}
@@ -305,15 +304,15 @@ export const MeetingVmrConfigSection: FC<MeetingVmrConfigSectionProps> = ({
                             type="button"
                             onClick={() => onGuestPinChange(generateRandomPin(4))}
                             className="w-8 h-8 -ml-px p-0 inline-flex items-center justify-center border border-[var(--cal-border)] bg-[var(--cal-surface)] text-[var(--cal-text-muted)] cursor-pointer shrink-0"
-                            title="Sinh mã Guest PIN ngẫu nhiên"
-                            aria-label="Sinh mã Guest PIN ngẫu nhiên"
+                            title="Tạo mã PIN Khách ngẫu nhiên"
+                            aria-label="Tạo mã PIN Khách ngẫu nhiên"
                         >
                             <Dice5 size={12} aria-hidden="true" />
                         </button>
                     </div>
                 </label>
                 <div className="flex flex-col gap-1">
-                    <span className="text-[11px] text-[var(--cal-text-muted)]">Default Layout</span>
+                    <span className="text-[11px] text-[var(--cal-text-muted)]">Bố cục mặc định</span>
                     <SmartLayoutPicker
                         busy={false}
                         currentLayout={defaultLayout}
@@ -324,7 +323,7 @@ export const MeetingVmrConfigSection: FC<MeetingVmrConfigSectionProps> = ({
                     />
                 </div>
                 <label className="flex flex-col gap-1">
-                    <span className="text-[11px] text-[var(--cal-text-muted)]">Location</span>
+                    <span className="text-[11px] text-[var(--cal-text-muted)]">Vị trí máy chủ</span>
                     <select
                         value={systemLocation}
                         onChange={(e) => onSystemLocationChange(e.target.value as PexipSystemLocation)}
@@ -336,7 +335,7 @@ export const MeetingVmrConfigSection: FC<MeetingVmrConfigSectionProps> = ({
                     </select>
                 </label>
                 <label className="flex flex-col gap-1">
-                    <span className="text-[11px] text-[var(--cal-text-muted)]">Bandwidth</span>
+                    <span className="text-[11px] text-[var(--cal-text-muted)]">Băng thông tối đa</span>
                     <select
                         value={maxBandwidthKbps}
                         onChange={(e) => onMaxBandwidthKbpsChange(Number(e.target.value))}
@@ -352,7 +351,7 @@ export const MeetingVmrConfigSection: FC<MeetingVmrConfigSectionProps> = ({
             <div className="flex flex-col gap-1">
                 <span className="text-[11px] text-[var(--cal-text-muted)] inline-flex items-center gap-1">
                     <MessageSquare size={11} aria-hidden="true" />
-                    Banner thông báo hiển thị trên Layout khi mở phòng (tùy chọn):
+                    Biểu ngữ thông báo hiển thị khi mở phòng (tùy chọn):
                 </span>
                 <input
                     value={bannerText}
@@ -364,7 +363,7 @@ export const MeetingVmrConfigSection: FC<MeetingVmrConfigSectionProps> = ({
 
             <div className="flex flex-col gap-1.5">
                 <span className="text-[11px] text-[var(--cal-text-muted)]">
-                    Tự động gọi ra (Auto-Dialout SIP/H.323 khi phòng mở):
+                    Tự động gọi ra (SIP / H.323 khi mở phòng):
                 </span>
                 <div className="flex gap-1.5">
                     <select
@@ -417,4 +416,5 @@ export const MeetingVmrConfigSection: FC<MeetingVmrConfigSectionProps> = ({
             </div>
         </div>
     </>
-);
+    );
+};

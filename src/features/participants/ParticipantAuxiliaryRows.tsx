@@ -43,6 +43,9 @@ export const ConnectingParticipantRow: FC<ConnectingRowProps> = memo(
                         {c.protocol.toUpperCase()}
                     </span>
                 </td>
+                <td className="ops-col-hide-md text-[var(--text-dim)]">—</td>
+                <td className="ops-col-hide-md text-[var(--text-dim)]">—</td>
+                <td className="ops-col-hide-md text-[var(--text-dim)]">—</td>
                 <td className="ops-col-hide-md">{c.node || '—'}</td>
                 <td className="text-center text-[var(--text-dim)]">—</td>
                 {canControl && (
@@ -89,11 +92,11 @@ export const DisconnectedParticipantRow: FC<DisconnectedRowProps> = memo(
             >
                 {canControl && <td />}
                 <td>
-                    <div className="flex items-center gap-[5px] min-w-0 max-w-[220px]">
+                    <div className="flex items-center gap-[5px] whitespace-nowrap">
                         <strong className="text-[var(--text-primary)]">{d.displayName}</strong>
                         {d.failReason && (
                             <span
-                                className="text-[10.5px] text-[var(--badge-red-text)] truncate min-w-0"
+                                className="text-[10.5px] text-[var(--badge-red-text)]"
                                 title={d.failReason}
                             >
                                 ({d.failReason})
@@ -112,8 +115,8 @@ export const DisconnectedParticipantRow: FC<DisconnectedRowProps> = memo(
                         {statusText}
                     </span>
                 </td>
-                <td className="ops-col-hide-sm text-[var(--text-muted)] text-[11px]">
-                    {d.role === 'chair' ? 'Host' : 'Guest'}
+                <td className="ops-col-hide-sm text-[var(--text-muted)] text-[11px] whitespace-nowrap">
+                    {d.role === 'chair' ? t('roles.host') : t('roles.guest')}
                 </td>
                 <td className="ops-col-hide-md">
                     <span className="ops-mono text-[10.5px] text-[var(--text-muted)]">{d.alias}</span>
@@ -123,6 +126,9 @@ export const DisconnectedParticipantRow: FC<DisconnectedRowProps> = memo(
                         {d.protocol.toUpperCase()}
                     </span>
                 </td>
+                <td className="ops-col-hide-md text-[var(--text-dim)]">—</td>
+                <td className="ops-col-hide-md text-[var(--text-dim)]">—</td>
+                <td className="ops-col-hide-md text-[var(--text-dim)]">—</td>
                 <td className="ops-col-hide-md text-[var(--text-secondary)]">{d.node || '—'}</td>
                 <td className="text-center text-[var(--text-dim)]">—</td>
                 {canControl && (
@@ -136,14 +142,14 @@ export const DisconnectedParticipantRow: FC<DisconnectedRowProps> = memo(
                                     className="ops-btn ops-btn--xs"
                                     title={t('participants.redialTitle')}
                                 >
-                                    <RotateCw size={11} aria-hidden="true" /> {t('participants.redialBtn')}
+                                    <RotateCw size={11} className="text-[var(--badge-emerald-text)]" aria-hidden="true" /> {t('participants.redialBtn')}
                                 </button>
                             )}
                             {onRemoveKeptParticipants && (
                                 <button
                                     type="button"
                                     onClick={() => onRemoveKeptParticipants([d.id])}
-                                    className="ops-btn ops-btn--xs"
+                                    className="ops-btn ops-btn--xs ops-btn--red-soft"
                                     title={t('participants.removeKeptTitle')}
                                     aria-label={t('participants.removeKeptAria', { name: d.displayName })}
                                 >

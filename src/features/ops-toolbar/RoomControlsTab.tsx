@@ -28,7 +28,11 @@ export const RoomControlsTab: FC<RoomControlsTabProps> = memo(
                     type="button"
                     disabled={busy}
                     onClick={() => onToggleLock(!conferenceStatus.locked)}
-                    className={`ops-btn ops-btn--sm ${conferenceStatus.locked ? 'ops-btn--amber' : ''}`}
+                    className={`ops-btn ops-btn--sm ${
+                        conferenceStatus.locked
+                            ? 'ops-btn--amber-soft !border-[var(--badge-amber-border)] !bg-[var(--badge-amber-bg)]'
+                            : ''
+                    }`}
                 >
                     {conferenceStatus.locked ? <Lock size={12} /> : <Unlock size={12} />}
                     {conferenceStatus.locked ? 'Mở khóa phòng (Unlock)' : 'Khóa phòng (Lock)'}
@@ -39,7 +43,9 @@ export const RoomControlsTab: FC<RoomControlsTabProps> = memo(
                     disabled={busy}
                     onClick={() => onToggleMuteGuests(!conferenceStatus.guestsMuted)}
                     className={`ops-btn ops-btn--sm ${
-                        conferenceStatus.guestsMuted ? 'ops-btn--danger' : ''
+                        conferenceStatus.guestsMuted
+                            ? 'ops-btn--amber-soft !border-[var(--badge-amber-border)] !bg-[var(--badge-amber-bg)]'
+                            : ''
                     }`}
                 >
                     <MicOff size={12} />
@@ -51,7 +57,9 @@ export const RoomControlsTab: FC<RoomControlsTabProps> = memo(
                     disabled={busy}
                     onClick={() => onToggleGuestsCanPresent(!conferenceStatus.guestsCanPresent)}
                     className={`ops-btn ops-btn--sm ${
-                        conferenceStatus.guestsCanPresent ? 'ops-btn--success' : 'ops-btn--amber'
+                        conferenceStatus.guestsCanPresent
+                            ? 'ops-btn--emerald-soft !border-[var(--badge-emerald-border)] !bg-[var(--badge-emerald-bg)]'
+                            : 'ops-btn--amber-soft !border-[var(--badge-amber-border)] !bg-[var(--badge-amber-bg)]'
                     }`}
                 >
                     <Monitor size={12} />
@@ -69,7 +77,7 @@ export const RoomControlsTab: FC<RoomControlsTabProps> = memo(
                             type="button"
                             disabled={busy}
                             onClick={onStopPresentation}
-                            className="ops-btn ops-btn--xs ops-btn--danger"
+                            className="ops-btn ops-btn--xs ops-btn--red-soft"
                         >
                             Cắt chia sẻ
                         </button>

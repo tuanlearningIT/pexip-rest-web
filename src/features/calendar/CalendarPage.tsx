@@ -148,8 +148,10 @@ export const CalendarPage: FC<CalendarPageProps> = ({
         extendMeeting,
         duplicateMeeting,
         toggleVmrVisibility,
+        setAllStaticVmrsVisibility,
         soloVmr,
         toggleEndpointVisibility,
+        setAllEndpointsVisibility,
         updateVmrResource,
         updateMeetingColor,
     } = usePexipMeetings(paddedBounds.startMs, paddedBounds.endMs);
@@ -408,7 +410,7 @@ export const CalendarPage: FC<CalendarPageProps> = ({
             <div className="flex-1 min-h-0 flex overflow-hidden relative">
                 {isCompactViewport && sidebarOpen && (
                     <div
-                        className="fixed inset-0 z-30 bg-black/45"
+                        className="fixed inset-0 z-30"
                         onClick={() => setSidebarOpen(false)}
                         aria-hidden="true"
                     />
@@ -429,11 +431,13 @@ export const CalendarPage: FC<CalendarPageProps> = ({
                     onSelectDate={handleSelectSidebarDate}
                     onSelectRange={selectCustomRange}
                     onToggleVmr={toggleVmrVisibility}
+                    onSetAllStaticVmrs={setAllStaticVmrsVisibility}
                     onSoloVmr={soloVmr}
                     onChangeVmrColor={handleChangeVmrColor}
                     onConfigureVmr={setConfigVmr}
                     onOpenOpsConsole={onOpenOpsConsole}
                     onToggleEndpoint={toggleEndpointVisibility}
+                    onSetAllEndpoints={setAllEndpointsVisibility}
                     onToggleHolidays={toggleHolidays}
                 />
 

@@ -36,7 +36,7 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
     onOpenCalendar,
 }) => {
     const { t } = useTranslation();
-    const { backendOnline, hasPerm } = useOpsAuth();
+    const { backendOnline, recorderEnabled, hasPerm } = useOpsAuth();
     const { platforms, license } = useOpsInfra();
     const nodeCounts = useNodeParticipantCounts(backendOnline);
 
@@ -123,13 +123,13 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                                 <Video size={13} /> {t('overview.vmrBtn')}
                             </button>
                         )}
-                        {backendOnline && hasPerm('recordings.view') && (
+                        {backendOnline && recorderEnabled && hasPerm('recordings.view') && (
                             <button
                                 type="button"
                                 onClick={() => onOpenModule('recordings')}
                                 className="ops-btn ops-btn--sm"
                             >
-                                <Film size={13} /> {t('overview.recordingsBtn')}
+                                <Film size={13} className="text-[var(--text-accent)]" /> {t('overview.recordingsBtn')}
                             </button>
                         )}
                     </div>
@@ -236,30 +236,32 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                         </div>
                     </div>
 
-                    <div className="ops-panel px-3.5 py-3 flex flex-col gap-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11.5px] font-semibold text-[var(--text-muted)]">
-                                {t('overview.dualRecTitle')}
-                            </span>
-                            <CircleDot
-                                size={14}
-                                color={recordingCount > 0 ? 'var(--status-danger)' : 'var(--text-dim)'}
-                            />
+                    {(recorderEnabled || recordingCount > 0) && (
+                        <div className="ops-panel px-3.5 py-3 flex flex-col gap-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11.5px] font-semibold text-[var(--text-muted)]">
+                                    {t('overview.dualRecTitle')}
+                                </span>
+                                <CircleDot
+                                    size={14}
+                                    color={recordingCount > 0 ? 'var(--status-danger)' : 'var(--text-dim)'}
+                                />
+                            </div>
+                            <div className="ops-tabular flex items-baseline gap-1.5">
+                                <span className="text-[22px] font-bold leading-tight text-[var(--text-primary)]">
+                                    {recordingCount}
+                                </span>
+                                <span className="text-xs font-medium text-[var(--text-dim)]">
+                                    {t('overview.recRoomUnit')}
+                                </span>
+                            </div>
+                            <div className="text-[11px] text-[var(--text-dim)]">
+                                {recordingCount > 0
+                                    ? t('overview.recActiveHint')
+                                    : t('overview.recStandbyHint')}
+                            </div>
                         </div>
-                        <div className="ops-tabular flex items-baseline gap-1.5">
-                            <span className="text-[22px] font-bold leading-tight text-[var(--text-primary)]">
-                                {recordingCount}
-                            </span>
-                            <span className="text-xs font-medium text-[var(--text-dim)]">
-                                {t('overview.recRoomUnit')}
-                            </span>
-                        </div>
-                        <div className="text-[11px] text-[var(--text-dim)]">
-                            {recordingCount > 0
-                                ? t('overview.recActiveHint')
-                                : t('overview.recStandbyHint')}
-                        </div>
-                    </div>
+                    )}
                 </section>
 
                 <div className="ops-overview-grid">

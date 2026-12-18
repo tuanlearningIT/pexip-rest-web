@@ -50,8 +50,8 @@ export function formatDateTimeVi(date: Date | number | string): string {
 
 export function formatRoleLabel(role?: string): string {
     const normalized = String(role ?? '').toLowerCase();
-    if (normalized === 'chair' || normalized === 'host') return 'HOST';
-    return normalized ? normalized.toUpperCase() : 'GUEST';
+    if (normalized === 'chair' || normalized === 'host') return 'Chủ tọa';
+    return 'Khách';
 }
 
 export function getErrorMessage(err: unknown): string {

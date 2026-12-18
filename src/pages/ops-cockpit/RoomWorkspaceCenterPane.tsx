@@ -13,7 +13,7 @@ import type { DialTarget } from '@contracts/cluster';
 import { PaneRowResizer } from '@/components/PaneRowResizer';
 import { RaisedHandsQueue } from '@/features/participants/RaisedHandsQueue';
 import { SlotStageView } from '@/features/stage';
-import type { LayoutGeometry, OverflowParticipantItem, PexipParticipant, RoomSlotsSnapshot } from '@/types/layout';
+import type { LayoutGeometry, PexipParticipant, RoomSlotsSnapshot } from '@/types/layout';
 import type { StageNotice } from '@/types/pexip';
 import { RoomWorkbenchSection, type RoomWorkbenchSectionProps } from './RoomWorkbenchSection';
 
@@ -42,7 +42,6 @@ interface RoomWorkspaceCenterPaneProps {
     isLayoutSyncing: boolean;
     isSyncingMcu: boolean;
     dragNotice: StageNotice | null;
-    overflowParticipants: OverflowParticipantItem[];
     liveMonitorActive: boolean;
     stageLayoutPickerSlot?: ReactNode;
     onSyncMcuLayout?: () => void;
@@ -81,7 +80,6 @@ const RoomWorkspaceCenterPaneComponent: FC<RoomWorkspaceCenterPaneProps> = ({
     isLayoutSyncing,
     isSyncingMcu,
     dragNotice,
-    overflowParticipants,
     liveMonitorActive,
     stageLayoutPickerSlot,
     onSyncMcuLayout,
@@ -149,7 +147,6 @@ const RoomWorkspaceCenterPaneComponent: FC<RoomWorkspaceCenterPaneProps> = ({
                     isLayoutSyncing={isLayoutSyncing}
                     isSyncingMcu={isSyncingMcu}
                     dragNotice={dragNotice}
-                    overflowParticipants={overflowParticipants}
                     liveMonitorActive={liveMonitorActive}
                     layoutPickerSlot={stageLayoutPickerSlot}
                     onSyncMcuLayout={onSyncMcuLayout}

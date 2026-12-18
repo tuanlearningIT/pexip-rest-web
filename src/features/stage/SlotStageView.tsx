@@ -27,16 +27,13 @@ import {
 import type {
     ActiveSlotItem,
     LayoutGeometry,
-    OverflowParticipantItem,
     RoomSlotsSnapshot,
 } from '@/types/layout';
 import type { StageNotice } from '@/types/pexip';
 import { isAdaptiveLayout } from '@/utils/layout';
-import { OverflowParticipantsBar } from './OverflowParticipantsBar';
 import { StageKpiBar } from './StageKpiBar';
 import { SvgStageCanvas } from './SvgStageCanvas';
 
-const EMPTY_OVERFLOW: OverflowParticipantItem[] = [];
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function isDialTargetDrag(e: DragEvent<HTMLDivElement>): boolean {
@@ -53,7 +50,6 @@ export interface SlotStageViewProps {
     isLayoutSyncing?: boolean;
     isSyncingMcu?: boolean;
     dragNotice?: StageNotice | null;
-    overflowParticipants?: OverflowParticipantItem[];
     liveMonitorActive?: boolean;
     layoutPickerSlot?: ReactNode;
     onSyncMcuLayout?: () => void;
@@ -76,7 +72,6 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
     isLayoutSyncing = false,
     isSyncingMcu = false,
     dragNotice = null,
-    overflowParticipants = EMPTY_OVERFLOW,
     liveMonitorActive = false,
     layoutPickerSlot,
     onSyncMcuLayout,
@@ -223,9 +218,11 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
 
     const effectiveDraggedUuid = canDrag ? draggedUuid : null;
     const effectiveHoverSlot = canDrag ? hoverSlotIndex : null;
-    const pinnedOrSpotCount =
-        snapshot.active_slots.filter((s) => s.reason === 'pinned' || s.is_spotlighted).length +
+    const pinnedSlotCount = snapshot.active_slots.filter((s) => s.reason === 'pinned').length;
+    const spotlightOnlyCount =
+        snapshot.active_slots.filter((s) => s.reason !== 'pinned' && s.is_spotlighted).length +
         snapshot.queued_spotlight_uuids.length;
+    const pinnedOrSpotCount = pinnedSlotCount + spotlightOnlyCount;
     const hasAnySpotlight = pinnedOrSpotCount > 0;
 
     const compactStripSlot = compact ? (
@@ -405,33 +402,48 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
                                 />
                             </div>
                         )}
-
-                        {overflowParticipants.length > 0 && (
-                            <OverflowParticipantsBar
-                                items={overflowParticipants}
-                                canDrag={canDrag}
-                                draggedUuid={effectiveDraggedUuid}
-                                onDragStart={handleDragStart}
-                                onDragEnd={handleDragEnd}
-                            />
-                        )}
                     </>
                 ))}
 
-            {confirmClearAll && (
-                <ConfirmDialog
-                    title={pinnedOrSpotCount === 1 ? t('room.unpinOneTitle') : t('room.unpinAllTitle')}
-                    message={
-                        pinnedOrSpotCount === 1
+            {confirmClearAll && (() => {
+                const onlySpotlight = spotlightOnlyCount > 0 && pinnedSlotCount === 0;
+                const mixed = spotlightOnlyCount > 0 && pinnedSlotCount > 0;
+                const dialogTitle = onlySpotlight
+                    ? spotlightOnlyCount === 1
+                        ? 'Bỏ tiêu điểm'
+                        : 'Bỏ tất cả tiêu điểm'
+                    : mixed
+                        ? 'Bỏ ghim ô & tiêu điểm'
+                        : pinnedOrSpotCount === 1
+                            ? t('room.unpinOneTitle')
+                            : t('room.unpinAllTitle');
+                const dialogMsg = onlySpotlight
+                    ? spotlightOnlyCount === 1
+                        ? 'Bạn có chắc muốn tắt tiêu điểm của điểm cầu đang ưu tiên để hệ thống tự động chuyển cảnh theo người đang phát biểu?'
+                        : `Bạn có chắc muốn tắt tiêu điểm của tất cả ${spotlightOnlyCount} điểm cầu để hệ thống tự động chuyển cảnh theo người đang phát biểu?`
+                    : mixed
+                        ? `Bạn có chắc muốn bỏ ghim ${pinnedSlotCount} ô đang cố định và tắt tiêu điểm của ${spotlightOnlyCount} điểm cầu để bố cục tự động sắp xếp lại?`
+                        : pinnedOrSpotCount === 1
                             ? t('room.unpinOneMsg')
-                            : t('room.unpinAllMsg', { count: pinnedOrSpotCount })
-                    }
-                    confirmLabel={pinnedOrSpotCount === 1 ? t('room.unpinOneBtn') : t('room.unpinAllBtn')}
-                    danger
-                    onCancel={handleCancelClearAll}
-                    onConfirm={handleConfirmClearAll}
-                />
-            )}
+                            : `Bạn có chắc muốn bỏ ghim tất cả ${pinnedOrSpotCount} ô đang cố định để hệ thống tự động sắp xếp lại bố cục?`;
+                const dialogBtn = onlySpotlight
+                    ? 'Bỏ tiêu điểm'
+                    : mixed
+                        ? 'Bỏ tất cả'
+                        : pinnedOrSpotCount === 1
+                            ? t('room.unpinOneBtn')
+                            : t('room.unpinAllBtn');
+                return (
+                    <ConfirmDialog
+                        title={dialogTitle}
+                        message={dialogMsg}
+                        confirmLabel={dialogBtn}
+                        danger
+                        onCancel={handleCancelClearAll}
+                        onConfirm={handleConfirmClearAll}
+                    />
+                );
+            })()}
         </div>
     );
 };

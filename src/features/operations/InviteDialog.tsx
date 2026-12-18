@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type FC } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PhoneOutgoing, Plus, Search, Trash2, UserPlus, X } from 'lucide-react';
 import type { DialTarget, Protocol, Role } from '@contracts/cluster';
 import { isSameEndpointAlias } from '@contracts/constants';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
+import { useListVirtualizer } from '@/hooks/useListVirtualizer';
 import { Z_INDEX } from '@/styles/zIndex';
+import { recordRecentDialTarget } from '@/utils/recentDialHistory';
 
 interface InviteDialogProps {
     conferenceAlias: string;
@@ -54,22 +56,70 @@ export const InviteDialog: FC<InviteDialogProps> = ({
     const [tab, setTab] = useState<InviteTab>('alias');
     const [rows, setRows] = useState<DraftRow[]>(() => [makeRow('sip')]);
     const [regSearch, setRegSearch] = useState('');
+    const [regFilter, setRegFilter] = useState<'all' | 'available' | 'selected'>('all');
+    const deferredRegSearch = useDeferredValue(regSearch);
     const regSearchRef = useRef<HTMLInputElement | null>(null);
     const [selectedRegs, setSelectedRegs] = useState<Set<string>>(() => new Set());
     const [regRole, setRegRole] = useState<Role>('guest');
     const [saveToGuests, setSaveToGuests] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
+    const enrichedRegs = useMemo(() => {
+        return registrations.map((r) => {
+            const inRoom = connectedAliases.some((a) => isSameEndpointAlias(a, r.alias));
+            const isDialing = !inRoom && dialingAliases.some((a) => isSameEndpointAlias(a, r.alias));
+            return { reg: r, inRoom, isDialing, locked: inRoom || isDialing };
+        });
+    }, [connectedAliases, dialingAliases, registrations]);
+
+    const regCounts = useMemo(() => {
+        let available = 0;
+        let selected = 0;
+        for (const item of enrichedRegs) {
+            if (!item.locked) {
+                available += 1;
+                if (selectedRegs.has(item.reg.alias)) selected += 1;
+            }
+        }
+        return { total: enrichedRegs.length, available, selected };
+    }, [enrichedRegs, selectedRegs]);
+
     const filteredRegs = useMemo(() => {
-        const q = regSearch.trim().toLowerCase();
-        if (!q) return registrations;
-        return registrations.filter(
-            (r) =>
+        const q = deferredRegSearch.trim().toLowerCase();
+        return enrichedRegs.filter(({ reg: r, locked }) => {
+            if (regFilter === 'available' && locked) return false;
+            if (regFilter === 'selected' && (locked || !selectedRegs.has(r.alias))) return false;
+            if (!q) return true;
+            return (
                 r.alias.toLowerCase().includes(q) ||
                 r.displayName.toLowerCase().includes(q) ||
                 r.remoteAddress.toLowerCase().includes(q)
-        );
-    }, [regSearch, registrations]);
+            );
+        });
+    }, [deferredRegSearch, enrichedRegs, regFilter, selectedRegs]);
+
+    const selectableFilteredAliases = useMemo(() => {
+        const list: string[] = [];
+        for (const item of filteredRegs) {
+            if (!item.locked && !selectedRegs.has(item.reg.alias)) {
+                list.push(item.reg.alias);
+            }
+        }
+        return list;
+    }, [filteredRegs, selectedRegs]);
+
+    const {
+        containerRef: regScrollRef,
+        handleScroll: handleRegScroll,
+        visibleItems: visibleRegs,
+        topSpacerHeight: regTopSpacer,
+        bottomSpacerHeight: regBottomSpacer,
+    } = useListVirtualizer(tab === 'registered' ? filteredRegs : [], {
+        rowHeight: 38,
+        threshold: 15,
+        overscan: 4,
+        resetKey: `${tab}:${regFilter}:${deferredRegSearch}`,
+    });
 
     const updateRow = (id: string, patch: Partial<DraftRow>) => {
         setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
@@ -84,19 +134,27 @@ export const InviteDialog: FC<InviteDialogProps> = ({
         });
     };
 
+    const selectAllFilteredRegs = () => {
+        if (selectableFilteredAliases.length === 0) return;
+        setSelectedRegs((prev) => {
+            const next = new Set(prev);
+            for (const alias of selectableFilteredAliases) next.add(alias);
+            return next;
+        });
+    };
+
+    const clearAllSelectedRegs = () => {
+        setSelectedRegs(new Set());
+    };
+
     const handleSubmit = async () => {
         setError(null);
         let targets: DialTarget[];
 
         if (tab === 'registered') {
-            targets = registrations
-                .filter(
-                    (r) =>
-                        selectedRegs.has(r.alias) &&
-                        !connectedAliases.some((a) => isSameEndpointAlias(a, r.alias)) &&
-                        !dialingAliases.some((a) => isSameEndpointAlias(a, r.alias))
-                )
-                .map((r) => ({
+            targets = enrichedRegs
+                .filter(({ reg: r, locked }) => !locked && selectedRegs.has(r.alias))
+                .map(({ reg: r }) => ({
                     alias: r.alias,
                     protocol: r.protocol,
                     displayName: r.displayName || r.alias,
@@ -147,6 +205,9 @@ export const InviteDialog: FC<InviteDialogProps> = ({
 
         try {
             await onSubmit(targets, saveToGuests);
+            for (const tgt of targets) {
+                recordRecentDialTarget(tgt);
+            }
             onClose();
         } catch (err) {
             setError(err instanceof Error ? err.message : String(err));
@@ -211,7 +272,7 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                 </div>
 
                 {tab === 'registered' ? (
-                    <div className="flex flex-col gap-2.5">
+                    <div className="flex flex-col gap-2">
                         <div className="flex gap-2 items-center flex-wrap">
                             <div className="ops-search-box flex-[1_1_200px] h-[30px]">
                                 <Search size={13} className="text-[var(--text-dim)] shrink-0" />
@@ -246,65 +307,133 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                                 <option value="guest">{t('invite.roleGuest')}</option>
                                 <option value="chair">{t('invite.roleHost')}</option>
                             </select>
-                            <span className="text-[11.5px] text-[var(--text-muted)]">
-                                {t('invite.selectedCount')} <b>{selectedRegs.size}</b>
-                            </span>
                         </div>
-                        <div className="max-h-[260px] overflow-y-auto flex flex-col gap-1.5 p-1.5 bg-[var(--surface-sub)] border border-[var(--border-subtle)]">
+
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="ops-segmented">
+                                <button
+                                    type="button"
+                                    onClick={() => setRegFilter('all')}
+                                    className={`ops-segmented__btn text-[11px]${regFilter === 'all' ? ' ops-segmented__btn--active' : ''}`}
+                                >
+                                    Tất cả ({regCounts.total})
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setRegFilter('available')}
+                                    className={`ops-segmented__btn text-[11px]${regFilter === 'available' ? ' ops-segmented__btn--active' : ''}`}
+                                >
+                                    Chưa vào ({regCounts.available})
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setRegFilter('selected')}
+                                    className={`ops-segmented__btn text-[11px]${regFilter === 'selected' ? ' ops-segmented__btn--active' : ''}`}
+                                >
+                                    Đã chọn ({regCounts.selected})
+                                </button>
+                            </div>
+                            <div className="inline-flex items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    disabled={selectableFilteredAliases.length === 0}
+                                    onClick={selectAllFilteredRegs}
+                                    className="ops-btn ops-btn--xs"
+                                    title="Chọn tất cả đầu cuối chưa vào phòng trong danh sách hiện tại"
+                                >
+                                    Chọn tất cả
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={regCounts.selected === 0}
+                                    onClick={clearAllSelectedRegs}
+                                    className="ops-btn ops-btn--xs"
+                                    title="Bỏ chọn toàn bộ đầu cuối đã chọn"
+                                >
+                                    Bỏ chọn hết
+                                </button>
+                            </div>
+                        </div>
+
+                        <div
+                            ref={regScrollRef}
+                            onScroll={handleRegScroll}
+                            style={{ willChange: 'scroll-position', overscrollBehavior: 'contain' }}
+                            className="max-h-[260px] overflow-y-auto p-1.5 bg-[var(--surface-sub)] border border-[var(--border-subtle)]"
+                        >
                             {filteredRegs.length === 0 ? (
                                 <div className="p-[18px] text-center text-[12px] text-[var(--text-muted)]">
-                                    {backendOnline
-                                        ? t('invite.emptyRegsOnline')
-                                        : t('invite.emptyRegsOffline')}
+                                    {regFilter === 'selected' && regCounts.selected === 0
+                                        ? 'Chưa chọn đầu cuối nào.'
+                                        : regFilter === 'available' && regCounts.available === 0
+                                            ? 'Tất cả đầu cuối đã ở trong phòng.'
+                                            : backendOnline
+                                                ? t('invite.emptyRegsOnline')
+                                                : t('invite.emptyRegsOffline')}
                                 </div>
                             ) : (
-                                filteredRegs.map((r) => {
-                                    const inRoom = connectedAliases.some((a) => isSameEndpointAlias(a, r.alias));
-                                    const isDialing =
-                                        !inRoom && dialingAliases.some((a) => isSameEndpointAlias(a, r.alias));
-                                    const locked = inRoom || isDialing;
-                                    const checked = !locked && selectedRegs.has(r.alias);
-                                    return (
-                                        <label
-                                            key={`${r.alias}-${r.protocol}`}
-                                            className={`flex items-center gap-2 px-[9px] py-1.5 bg-[var(--surface-card)] flex-wrap ${
-                                                locked ? 'opacity-65 cursor-not-allowed' : 'opacity-100 cursor-pointer'
-                                            }`}
-                                            title={
-                                                inRoom
-                                                    ? t('invite.regInRoomTitle')
-                                                    : isDialing
-                                                        ? t('invite.regDialingTitle')
-                                                        : undefined
-                                            }
-                                        >
-                                            <input
-                                                type="checkbox"
-                                                disabled={locked}
-                                                checked={checked}
-                                                onChange={() => toggleReg(r.alias)}
-                                            />
-                                            <strong className="text-[12.5px] text-[var(--text-primary)]">
-                                                {r.displayName || r.alias}
-                                            </strong>
-                                            <span className="ops-mono text-[11px] text-[var(--text-muted)]">
-                                                {r.alias}
-                                            </span>
-                                            <span className="ops-badge">{r.protocol.toUpperCase()}</span>
-                                            {r.node && <span className="ops-badge ops-badge--sky">{r.node}</span>}
-                                            {inRoom && (
-                                                <span className="ops-badge ops-badge--emerald ml-auto">
-                                                    {t('invite.regInRoomBadge')}
-                                                </span>
-                                            )}
-                                            {isDialing && (
-                                                <span className="ops-badge ops-badge--sky ml-auto">
-                                                    {t('invite.regDialingBadge')}
-                                                </span>
-                                            )}
-                                        </label>
-                                    );
-                                })
+                                <div className="flex flex-col">
+                                    {regTopSpacer > 0 && (
+                                        <div
+                                            aria-hidden="true"
+                                            className="ops-virtual-spacer-skeleton"
+                                            style={{ height: regTopSpacer, flexShrink: 0, '--vrow-h': '38px' } as CSSProperties}
+                                        />
+                                    )}
+                                    {visibleRegs.map(({ reg: r, inRoom, isDialing, locked }) => {
+                                        const checked = !locked && selectedRegs.has(r.alias);
+                                        return (
+                                            <div key={`${r.alias}-${r.protocol}`} className="pb-1.5 h-[38px] box-border">
+                                                <label
+                                                    className={`h-full flex items-center gap-2 px-[9px] bg-[var(--surface-card)] overflow-hidden ${
+                                                        locked ? 'opacity-65 cursor-not-allowed' : 'opacity-100 cursor-pointer'
+                                                    }`}
+                                                    title={
+                                                        inRoom
+                                                            ? t('invite.regInRoomTitle')
+                                                            : isDialing
+                                                                ? t('invite.regDialingTitle')
+                                                                : undefined
+                                                    }
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        disabled={locked}
+                                                        checked={checked}
+                                                        onChange={() => toggleReg(r.alias)}
+                                                    />
+                                                    <strong className="text-[12.5px] text-[var(--text-primary)] truncate">
+                                                        {r.displayName || r.alias}
+                                                    </strong>
+                                                    <span className="ops-mono text-[11px] text-[var(--text-muted)] shrink-0">
+                                                        {r.alias}
+                                                    </span>
+                                                    <span className="ops-badge shrink-0">{r.protocol.toUpperCase()}</span>
+                                                    {r.node && (
+                                                        <span className="ops-badge ops-badge--sky shrink-0">{r.node}</span>
+                                                    )}
+                                                    {inRoom && (
+                                                        <span className="ops-badge ops-badge--emerald ml-auto shrink-0">
+                                                            {t('invite.regInRoomBadge')}
+                                                        </span>
+                                                    )}
+                                                    {isDialing && (
+                                                        <span className="ops-badge ops-badge--sky ml-auto shrink-0">
+                                                            {t('invite.regDialingBadge')}
+                                                        </span>
+                                                    )}
+                                                </label>
+                                            </div>
+                                        );
+                                    })}
+                                    {regBottomSpacer > 0 && (
+                                        <div
+                                            aria-hidden="true"
+                                            className="ops-virtual-spacer-skeleton"
+                                            style={{ height: regBottomSpacer, flexShrink: 0, '--vrow-h': '38px' } as CSSProperties}
+                                        />
+                                    )}
+                                </div>
                             )}
                         </div>
                     </div>
@@ -317,7 +446,7 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                                     value={r.protocol}
                                     onChange={(e) => updateRow(r.id, { protocol: e.target.value as Protocol })}
                                 >
-                                    {tab === 'alias' && backendOnline && <option value="auto">Auto</option>}
+                                    {tab === 'alias' && backendOnline && <option value="auto">Tự động</option>}
                                     <option value="sip">SIP</option>
                                     <option value="h323">H.323</option>
                                     {tab === 'alias' && <option value="mssip">MSSIP</option>}
@@ -336,12 +465,12 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                                     placeholder={t('invite.namePlaceholder')}
                                 />
                                 <select
-                                    className="ops-select ops-select--sm w-[82px]"
+                                    className="ops-select ops-select--sm w-[88px]"
                                     value={r.role}
                                     onChange={(e) => updateRow(r.id, { role: e.target.value as Role })}
                                 >
-                                    <option value="guest">Guest</option>
-                                    <option value="chair">Host</option>
+                                    <option value="guest">{t('invite.roleGuest')}</option>
+                                    <option value="chair">{t('invite.roleHost')}</option>
                                 </select>
                                 <input
                                     className="ops-input ops-input--sm w-[78px]"

@@ -6,7 +6,9 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ContextMenu } from '@/components/context-menu/ContextMenu';
 import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
 import { useContextMenu } from '@/components/context-menu/useContextMenu';
+import { VirtualSpacerRow } from '@/components/VirtualSpacerRow';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
+import { useListVirtualizer } from '@/hooks/useListVirtualizer';
 import { AddressGroupModal } from '@/components/AddressBookModals';
 import {
     useDeleteAddressEntryMutation,
@@ -67,6 +69,13 @@ export const AddressBookAdminView: FC = () => {
         () => addressEntries.filter((e) => e.source !== 'pexip'),
         [addressEntries]
     );
+    const {
+        containerRef: entryScrollRef,
+        handleScroll: handleEntryScroll,
+        visibleItems: visibleEntries,
+        topSpacerHeight: entryTopSpacer,
+        bottomSpacerHeight: entryBottomSpacer,
+    } = useListVirtualizer(editableEntries, { rowHeight: 36, threshold: 20, overscan: 5 });
 
     const handleAddGroup = async () => {
         if (!groupName.trim()) return;
@@ -151,7 +160,7 @@ export const AddressBookAdminView: FC = () => {
             return [
                 {
                     id: 'new-entry',
-                    label: 'Thêm Đầu cuối mới (New Address Entry)',
+                    label: 'Thêm đầu cuối mới',
                     icon: <Plus size={13} />,
                     onSelect: () => {
                         resetEntryForm();
@@ -215,14 +224,14 @@ export const AddressBookAdminView: FC = () => {
             { kind: 'header', id: 'hdr-ab', label: `${entry.name} (${entry.alias})` },
             {
                 id: 'edit-ab',
-                label: 'Chỉnh sửa (Modify)',
-                icon: <Pencil size={13} />,
+                label: 'Chỉnh sửa',
+                icon: <Pencil size={13} className="text-[var(--text-accent)]" />,
                 onSelect: () => startEditEntry(entry),
             },
             {
                 id: 'copy-ab',
-                label: 'Nhân bản Mục (Copy Entry)',
-                icon: <Copy size={13} />,
+                label: 'Nhân bản mục',
+                icon: <Copy size={13} className="text-[var(--text-accent)]" />,
                 onSelect: () => {
                     void saveEntryMutation
                         .mutateAsync({
@@ -239,21 +248,21 @@ export const AddressBookAdminView: FC = () => {
             },
             {
                 id: 'move-ab',
-                label: 'Chuyển sang Nhóm (Move)',
-                icon: <FolderInput size={13} />,
+                label: 'Chuyển sang nhóm',
+                icon: <FolderInput size={13} className="text-[var(--badge-amber-text)]" />,
                 disabled: moveChildren.length === 0,
                 children: moveChildren.length > 0 ? moveChildren : undefined,
             },
             {
                 id: 'copy-alias-ab',
-                label: 'Sao chép Alias / IP',
-                icon: <Copy size={13} />,
+                label: 'Sao chép địa chỉ',
+                icon: <Copy size={13} className="text-[var(--text-secondary)]" />,
                 onSelect: () => void navigator.clipboard?.writeText(entry.alias),
             },
             { kind: 'divider', id: 'div-ab-del' },
             {
                 id: 'del-ab',
-                label: 'Xóa mục Danh bạ (Delete)',
+                label: 'Xóa mục danh bạ',
                 icon: <Trash2 size={13} />,
                 danger: true,
                 onSelect: () => setDeleteEntryTarget(entry),
@@ -367,15 +376,15 @@ export const AddressBookAdminView: FC = () => {
                         <option value="webrtc">WebRTC</option>
                         <option value="rtmp">RTMP</option>
                         <option value="mssip">MSSIP</option>
-                        <option value="auto">Auto</option>
+                        <option value="auto">Tự động</option>
                     </select>
                     <select
                         className="ops-select ops-select--sm"
                         value={defaultRole}
                         onChange={(e) => setDefaultRole(e.target.value as Role)}
                     >
-                        <option value="guest">Guest</option>
-                        <option value="chair">Host</option>
+                        <option value="guest">Khách</option>
+                        <option value="chair">Chủ tọa</option>
                     </select>
                     <input
                         className="ops-input ops-input--sm w-[78px]"
@@ -401,6 +410,8 @@ export const AddressBookAdminView: FC = () => {
             )}
 
             <div
+                ref={entryScrollRef}
+                onScroll={handleEntryScroll}
                 className="rmx-table-wrap flex-1 min-h-[240px]"
                 onContextMenu={(e) => openEntryMenu(e, { kind: 'empty' })}
             >
@@ -408,7 +419,7 @@ export const AddressBookAdminView: FC = () => {
                     <thead>
                         <tr>
                             <th className={TH_CLASS}>Tên đầu cuối</th>
-                            <th className={TH_CLASS}>Alias / IP</th>
+                            <th className={TH_CLASS}>Địa chỉ</th>
                             <th className={TH_CLASS}>Nhóm</th>
                             <th className={TH_CLASS}>Giao thức</th>
                             <th className={TH_CLASS}>Vai trò</th>
@@ -423,11 +434,13 @@ export const AddressBookAdminView: FC = () => {
                                     className={`${TD_CLASS} text-center text-[var(--text-muted)]`}
                                 >
                                     Chưa có mục danh bạ cục bộ nào (nhóm Thiết bị Pexip được đồng bộ
-                                    tự động từ Management Node).
+                                    tự động từ máy chủ quản trị).
                                 </td>
                             </tr>
                         ) : (
-                            editableEntries.map((e) => (
+                            <>
+                            <VirtualSpacerRow colSpan={6} height={entryTopSpacer} rowHeight={34} />
+                            {visibleEntries.map((e) => (
                                 <tr
                                     key={e.id}
                                     className={
@@ -455,7 +468,7 @@ export const AddressBookAdminView: FC = () => {
                                                 className="ops-btn ops-btn--xs"
                                                 title="Sửa đầu cuối"
                                             >
-                                                <Pencil size={11} />
+                                                <Pencil size={11} className="text-[var(--text-accent)]" />
                                             </button>
                                             <button
                                                 type="button"
@@ -468,7 +481,9 @@ export const AddressBookAdminView: FC = () => {
                                         </div>
                                     </td>
                                 </tr>
-                            ))
+                            ))}
+                            <VirtualSpacerRow colSpan={6} height={entryBottomSpacer} rowHeight={34} />
+                            </>
                         )}
                     </tbody>
                 </table>

@@ -201,7 +201,7 @@ export const BrandingSettingsView: FC = () => {
                         <input className="ops-input ops-input--sm" value={subtitle} onChange={(e) => setOverrides((p) => ({ ...p, subtitle: e.target.value }))} />
                     </div>
                     <div className={FIELD_CLASS}>
-                        <label className={LABEL_CLASS}>Màu nhấn chủ đạo (Accent Color)</label>
+                        <label className={LABEL_CLASS}>Màu nhấn chủ đạo</label>
                         <div className="flex gap-2 items-center">
                             <input type="color" value={accentColor} onChange={(e) => setOverrides((p) => ({ ...p, accentColor: e.target.value }))} className="w-[38px] h-[30px] border-0 bg-transparent" />
                             <input className="ops-input ops-input--sm ops-mono w-[110px]" value={accentColor} onChange={(e) => setOverrides((p) => ({ ...p, accentColor: e.target.value }))} />

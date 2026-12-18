@@ -24,6 +24,13 @@ const CURSOR_BY_DIR: Record<Exclude<ResizeDir, ''>, string> = {
     se: 'nwse-resize',
 };
 
+let modalTopZ = 950;
+
+function bringToFront(overlay: HTMLElement) {
+    modalTopZ += 1;
+    overlay.style.zIndex = String(modalTopZ);
+}
+
 function setActivePane(pane: HTMLElement | null) {
     const current = document.querySelector<HTMLElement>('[data-rmx-pane][data-rmx-active="true"]');
     if (current === pane) return;
@@ -96,6 +103,7 @@ function enhanceModalWindow(overlay: HTMLElement, win: HTMLElement, autoFocus: b
         }
     }
     if (autoFocus) {
+        bringToFront(overlay);
         setActivePane(win);
     }
 }
@@ -293,6 +301,9 @@ export function installRmxWindowManager(): () => void {
 
         const win = target.closest<HTMLElement>('[data-rmx-modal-window="true"]');
         if (!win) return;
+
+        const overlay = win.closest<HTMLElement>(MODAL_OVERLAY_SELECTOR);
+        if (overlay) bringToFront(overlay);
 
         const zoom = getCurrentUiZoom();
         const isSeGrip = Boolean(target.closest('[data-rmx-resize-se="true"]'));

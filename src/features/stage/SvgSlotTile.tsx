@@ -7,6 +7,7 @@ export interface SvgSlotTileProps {
     rect: SvgSlotRect;
     occupant?: ActiveSlotItem;
     isMainSlot: boolean;
+    hasWallpaper?: boolean;
     canvasX: number;
     canvasY: number;
     canvasW: number;
@@ -45,6 +46,7 @@ function areSvgSlotTilePropsEqual(prev: SvgSlotTileProps, next: SvgSlotTileProps
         prev.rect.width === next.rect.width &&
         prev.rect.height === next.rect.height &&
         prev.isMainSlot === next.isMainSlot &&
+        prev.hasWallpaper === next.hasWallpaper &&
         prev.canvasX === next.canvasX &&
         prev.canvasY === next.canvasY &&
         prev.canvasW === next.canvasW &&
@@ -70,6 +72,7 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
         rect,
         occupant,
         isMainSlot,
+        hasWallpaper = false,
         canvasX,
         canvasY,
         canvasW,
@@ -109,14 +112,14 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
             ? `${borderWidth}px dashed var(--accent-primary)`
             : occupant
                 ? isQueuedSpotlight
-                    ? `${borderWidth}px dashed var(--status-warning)`
+                    ? `${borderWidth}px dashed var(--badge-amber-border)`
                     : `${borderWidth}px solid ${
                           isSpeaking
-                              ? 'var(--status-success)'
+                              ? 'color-mix(in srgb, var(--status-success) 68%, var(--border-default))'
                               : isMainSpotlight
-                                  ? 'var(--status-warning)'
+                                  ? 'color-mix(in srgb, var(--status-warning) 68%, var(--border-default))'
                                   : isPinned
-                                      ? 'var(--accent-primary)'
+                                      ? 'color-mix(in srgb, var(--accent-primary) 72%, var(--border-default))'
                                       : 'var(--border-strong, var(--border-default))'
                       }`
                 : '1px dashed var(--border-default)';
@@ -174,10 +177,16 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                         background: isHovered
                             ? 'var(--surface-hover-drop)'
                             : isSpeaking
-                                ? 'color-mix(in srgb, var(--status-success) 10%, var(--surface-stage-tile))'
+                                ? hasWallpaper
+                                    ? 'color-mix(in srgb, var(--status-success) 14%, var(--surface-stage-tile-glass))'
+                                    : 'color-mix(in srgb, var(--status-success) 10%, var(--surface-stage-tile))'
                                 : occupant
-                                    ? 'var(--surface-stage-tile)'
-                                    : 'var(--surface-stage-tile-empty)',
+                                    ? hasWallpaper
+                                        ? 'var(--surface-stage-tile-glass)'
+                                        : 'var(--surface-stage-tile)'
+                                    : hasWallpaper
+                                        ? 'var(--surface-stage-tile-glass-empty)'
+                                        : 'var(--surface-stage-tile-empty)',
                         border: tileBorder,
                     }}
                 >

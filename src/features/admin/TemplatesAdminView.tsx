@@ -15,7 +15,10 @@ import { ContextMenu } from '@/components/context-menu/ContextMenu';
 import type { ContextMenuEntry } from '@/components/context-menu/contextMenuTypes';
 import { useContextMenu } from '@/components/context-menu/useContextMenu';
 import { SmartLayoutPicker } from '@/components/SmartLayoutPicker';
-import { useOpsDirectory } from '@/context/OpsBackendContext';
+import { VirtualSpacerRow } from '@/components/VirtualSpacerRow';
+import { VirtualizedEndpointPicker } from '@/components/VirtualizedEndpointPicker';
+import { useOpsAuth, useOpsDirectory } from '@/context/OpsBackendContext';
+import { useListVirtualizer } from '@/hooks/useListVirtualizer';
 import {
     useDeleteTemplateMutation,
     useSaveTemplateMutation,
@@ -34,7 +37,15 @@ interface TemplatesAdminViewProps {
 }
 
 export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar }) => {
+    const { recorderEnabled } = useOpsAuth();
     const { templates, addressEntries } = useOpsDirectory();
+    const {
+        containerRef: tplScrollRef,
+        handleScroll: handleTplScroll,
+        visibleItems: visibleTemplates,
+        topSpacerHeight: tplTopSpacer,
+        bottomSpacerHeight: tplBottomSpacer,
+    } = useListVirtualizer(templates, { rowHeight: 36, threshold: 20, overscan: 5 });
     const nameInputRef = useRef<HTMLInputElement | null>(null);
     const importInputRef = useRef<HTMLInputElement | null>(null);
     const {
@@ -80,14 +91,26 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
         return getSelectableLayoutOptions(layout);
     }, [customLayoutsVersion, layout]);
 
-    const toggleId = (id: string) => {
+    const toggleId = useCallback((id: string) => {
         setSelectedIds((prev) => {
             const next = new Set(prev);
             if (next.has(id)) next.delete(id);
             else next.add(id);
             return next;
         });
-    };
+    }, []);
+
+    const selectManyIds = useCallback((ids: string[]) => {
+        setSelectedIds((prev) => {
+            const next = new Set(prev);
+            for (const id of ids) next.add(id);
+            return next;
+        });
+    }, []);
+
+    const clearSelectedIds = useCallback(() => {
+        setSelectedIds(new Set());
+    }, []);
 
     const resetForm = useCallback(() => {
         setEditingId(null);
@@ -138,7 +161,7 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
                 layout,
                 bannerText: bannerText.trim(),
                 participantIds,
-                record,
+                record: recorderEnabled ? record : false,
                 ...(existingTpl?.pinnedSlotMap ? { pinnedSlotMap: existingTpl.pinnedSlotMap } : {}),
                 ...(existingTpl?.clockPayload !== undefined ? { clockPayload: existingTpl.clockPayload } : {}),
             });
@@ -230,7 +253,7 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
             return [
                 {
                     id: 'new-tpl',
-                    label: 'Tạo Bản mẫu mới (New Template)',
+                    label: 'Tạo bản mẫu mới',
                     icon: <Plus size={13} />,
                     onSelect: () => {
                         resetForm();
@@ -239,14 +262,14 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
                 },
                 {
                     id: 'import-tpls',
-                    label: 'Nhập Bản mẫu từ JSON (Import Templates)...',
+                    label: 'Nhập bản mẫu từ tệp JSON...',
                     icon: <Upload size={13} />,
                     disabled: busy,
                     onSelect: () => importInputRef.current?.click(),
                 },
                 {
                     id: 'export-all-tpls',
-                    label: 'Xuất tất cả Bản mẫu (Export All)...',
+                    label: 'Xuất tất cả bản mẫu...',
                     icon: <Download size={13} />,
                     disabled: templates.length === 0,
                     onSelect: () => exportTemplatesJson(templates, 'conference-templates.json'),
@@ -257,22 +280,22 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
             { kind: 'header', id: 'hdr-tpl', label: `${t.name} (${t.vmrAlias})` },
             {
                 id: 'start-tpl',
-                label: 'Khởi chạy Cuộc họp ngay (Start Ongoing Conference)',
-                icon: <Play size={13} />,
+                label: 'Khởi chạy cuộc họp ngay',
+                icon: <Play size={13} className="text-[var(--badge-emerald-text)]" />,
                 disabled: busy,
                 onSelect: () => void handleStart(t.id),
             },
             {
                 id: 'schedule-tpl',
-                label: 'Đặt lịch họp theo Mẫu (Schedule Reservation)',
-                icon: <CalendarPlus size={13} />,
+                label: 'Đặt lịch họp theo mẫu',
+                icon: <CalendarPlus size={13} className="text-[var(--text-accent)]" />,
                 disabled: !onOpenCalendar,
                 onSelect: () => onOpenCalendar?.(),
             },
             {
                 id: 'new-tpl-row',
-                label: 'Tạo Bản mẫu mới (New Template)',
-                icon: <Plus size={13} />,
+                label: 'Tạo bản mẫu mới',
+                icon: <Plus size={13} className="text-[var(--badge-emerald-text)]" />,
                 onSelect: () => {
                     resetForm();
                     nameInputRef.current?.focus();
@@ -280,8 +303,8 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
             },
             {
                 id: 'edit-tpl',
-                label: 'Cấu hình Bản mẫu (Template Properties)',
-                icon: <Edit3 size={13} />,
+                label: 'Chỉnh sửa bản mẫu',
+                icon: <Edit3 size={13} className="text-[var(--text-accent)]" />,
                 onSelect: () => {
                     startEdit(t);
                     nameInputRef.current?.focus();
@@ -290,27 +313,27 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
             { kind: 'divider', id: 'div-io' },
             {
                 id: 'export-one-tpl',
-                label: 'Xuất Mẫu này ra JSON (Export Selected)',
-                icon: <Download size={13} />,
+                label: 'Xuất bản mẫu này ra tệp JSON',
+                icon: <Download size={13} className="text-[var(--text-secondary)]" />,
                 onSelect: () => exportTemplatesJson([t], `template-${t.vmrAlias}.json`),
             },
             {
                 id: 'export-all-tpl',
-                label: 'Xuất tất cả Bản mẫu (Export All)',
-                icon: <Download size={13} />,
+                label: 'Xuất tất cả bản mẫu',
+                icon: <Download size={13} className="text-[var(--text-secondary)]" />,
                 onSelect: () => exportTemplatesJson(templates, 'conference-templates.json'),
             },
             {
                 id: 'import-tpl',
-                label: 'Nhập Bản mẫu từ JSON (Import)...',
-                icon: <Upload size={13} />,
+                label: 'Nhập bản mẫu từ tệp JSON...',
+                icon: <Upload size={13} className="text-[var(--text-accent)]" />,
                 disabled: busy,
                 onSelect: () => importInputRef.current?.click(),
             },
             { kind: 'divider', id: 'div-del-tpl' },
             {
                 id: 'delete-tpl',
-                label: 'Xóa Bản mẫu (Delete Template)',
+                label: 'Xóa bản mẫu',
                 icon: <Trash2 size={13} />,
                 danger: true,
                 disabled: busy,
@@ -334,7 +357,7 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
             <div className="ops-subpanel p-3 flex flex-col gap-[9px] shrink-0">
                 <div className="flex justify-between items-center">
                     <strong className="text-[12.5px] text-[var(--text-primary)]">
-                        {editingId ? 'Đang chỉnh sửa Mẫu cuộc họp' : 'Tạo Mẫu cuộc họp dùng chung (Server)'}
+                        {editingId ? 'Đang chỉnh sửa Mẫu cuộc họp' : 'Tạo Mẫu cuộc họp dùng chung'}
                     </strong>
                     {editingId && (
                         <button type="button" onClick={resetForm} className="ops-btn ops-btn--xs">
@@ -344,7 +367,7 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
                 </div>
                 <div className="flex gap-2 flex-wrap">
                     <input ref={nameInputRef} className="ops-input ops-input--sm flex-[1_1_180px]" value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên mẫu (VD: Họp Ban Giám đốc)" />
-                    <input className="ops-input ops-input--sm w-[150px]" value={vmrAlias} onChange={(e) => setVmrAlias(e.target.value)} placeholder="VMR Alias" />
+                    <input className="ops-input ops-input--sm w-[150px]" value={vmrAlias} onChange={(e) => setVmrAlias(e.target.value)} placeholder="Số phòng VMR" />
                     <SmartLayoutPicker
                         busy={busy}
                         currentLayout={layout}
@@ -352,29 +375,26 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
                         onSelectLayout={setLayout}
                         align="left"
                     />
-                    <input className="ops-input ops-input--sm flex-[1_1_180px]" value={bannerText} onChange={(e) => setBannerText(e.target.value)} placeholder="Banner mặc định (tùy chọn)" />
-                    <label className="inline-flex items-center gap-[5px] text-[12px] text-[var(--text-secondary)]">
-                        <input type="checkbox" checked={record} onChange={(e) => setRecord(e.target.checked)} />
-                        Tự ghi hình REC
-                    </label>
+                    <input className="ops-input ops-input--sm flex-[1_1_180px]" value={bannerText} onChange={(e) => setBannerText(e.target.value)} placeholder="Biểu ngữ mặc định (tùy chọn)" />
+                    {recorderEnabled && (
+                        <label className="inline-flex items-center gap-[5px] text-[12px] text-[var(--text-secondary)]">
+                            <input type="checkbox" checked={record} onChange={(e) => setRecord(e.target.checked)} />
+                            Tự ghi hình REC
+                        </label>
+                    )}
                 </div>
 
                 {addressEntries.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 max-h-[100px] overflow-y-auto">
-                        {addressEntries.map((e) => {
-                            const picked = selectedIds.has(e.id);
-                            return (
-                                <button
-                                    key={e.id}
-                                    type="button"
-                                    onClick={() => toggleId(e.id)}
-                                    className={`ops-btn ops-btn--xs ${picked ? 'ops-btn--sky-soft' : ''}`}
-                                >
-                                    {picked ? '✓ ' : ''}{e.name}
-                                </button>
-                            );
-                        })}
-                    </div>
+                    <VirtualizedEndpointPicker
+                        items={addressEntries}
+                        selectedIds={selectedIds}
+                        onToggle={toggleId}
+                        onSelectMany={selectManyIds}
+                        onClearAll={clearSelectedIds}
+                        label="Điểm cầu mời tự động khi khởi chạy mẫu"
+                        columns={3}
+                        maxHeight={176}
+                    />
                 )}
 
                 <div>
@@ -415,7 +435,7 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
                             className="h-[18px] px-1.5 border border-transparent bg-transparent text-[var(--text-secondary)] hover:border-[var(--border-default)] hover:bg-[var(--surface-panel)] hover:text-[var(--text-primary)] text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                             title="Nhập danh sách Mẫu từ tệp JSON"
                         >
-                            <Upload size={10} /> Import
+                            <Upload size={10} /> Nhập JSON
                         </button>
                         <button
                             type="button"
@@ -424,7 +444,7 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
                             className="h-[18px] px-1.5 border border-transparent bg-transparent text-[var(--text-secondary)] hover:border-[var(--border-default)] hover:bg-[var(--surface-panel)] hover:text-[var(--text-primary)] text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                             title="Xuất toàn bộ Mẫu ra tệp JSON"
                         >
-                            <Download size={10} /> Export
+                            <Download size={10} /> Xuất JSON
                         </button>
                     </div>
                 </div>
@@ -434,21 +454,26 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
                         Chưa có mẫu cuộc họp dùng chung nào.
                     </div>
                 ) : (
-                    <div className="rmx-table-wrap flex-1 min-h-0 border-0">
+                    <div
+                        ref={tplScrollRef}
+                        onScroll={handleTplScroll}
+                        className="rmx-table-wrap flex-1 min-h-0 border-0"
+                    >
                         <table className="rmx-table">
                             <thead>
                                 <tr>
                                     <th>Tên mẫu</th>
-                                    <th className="w-[130px]">VMR Alias</th>
-                                    <th className="w-[90px]">Layout</th>
-                                    <th className="w-24">Ghi hình</th>
+                                    <th className="w-[130px]">Số phòng VMR</th>
+                                    <th className="w-[90px]">Bố cục</th>
+                                    {recorderEnabled && <th className="w-24">Ghi hình</th>}
                                     <th className="w-[90px]">Điểm cầu</th>
-                                    <th>Banner mặc định</th>
+                                    <th>Biểu ngữ mặc định</th>
                                     <th className="w-[165px] text-right">Thao tác</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {templates.map((t) => (
+                                <VirtualSpacerRow colSpan={recorderEnabled ? 7 : 6} height={tplTopSpacer} rowHeight={44} />
+                                {visibleTemplates.map((t) => (
                                     <tr
                                         key={t.id}
                                         className={editingId === t.id ? 'rmx-row--selected' : undefined}
@@ -463,13 +488,15 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
                                         <td>
                                             <span className="ops-badge">{t.layout}</span>
                                         </td>
-                                        <td>
-                                            {t.record ? (
-                                                <span className="ops-badge ops-badge--red">Tự ghi REC</span>
-                                            ) : (
-                                                <span className="text-[var(--text-dim)] text-[11px]">Thủ công</span>
-                                            )}
-                                        </td>
+                                        {recorderEnabled && (
+                                            <td>
+                                                {t.record ? (
+                                                    <span className="ops-badge ops-badge--red">Tự ghi REC</span>
+                                                ) : (
+                                                    <span className="text-[var(--text-dim)] text-[11px]">Thủ công</span>
+                                                )}
+                                            </td>
+                                        )}
                                         <td className="ops-tabular">
                                             {addressEntries.length > 0
                                                 ? t.participantIds.filter((id) => validAddressIds.has(id)).length
@@ -496,7 +523,7 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
                                                     className="ops-btn ops-btn--xs"
                                                     title="Sửa mẫu cuộc họp"
                                                 >
-                                                    <Edit3 size={11} />
+                                                    <Edit3 size={11} className="text-[var(--text-accent)]" />
                                                 </button>
                                                 <button
                                                     type="button"
@@ -511,6 +538,7 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
                                         </td>
                                     </tr>
                                 ))}
+                                <VirtualSpacerRow colSpan={recorderEnabled ? 7 : 6} height={tplBottomSpacer} rowHeight={44} />
                             </tbody>
                         </table>
                     </div>

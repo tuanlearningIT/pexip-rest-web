@@ -87,7 +87,7 @@
   --surface-video: #000000;
   --text-on-media: #e2e8f0;
   --text-on-media-muted: #94a3b8;
-  --surface-overlay: rgba(2, 6, 23, 0.72);
+  --surface-overlay: transparent;
   --login-scrim-inner: rgba(8, 12, 20, 0.34);
   --login-scrim-outer: rgba(8, 12, 20, 0.68);
   --status-fg: #ffffff;
@@ -118,6 +118,9 @@
   --surface-stage-wrap: #0a101d;
   --surface-stage-tile: linear-gradient(180deg, #1a2844, #111c32);
   --surface-stage-tile-empty: rgba(19, 30, 52, 0.78);
+  --surface-stage-tile-glass: rgba(18, 27, 46, 0.74);
+  --surface-stage-tile-glass-empty: rgba(19, 30, 52, 0.56);
+  --stage-wallpaper-scrim: rgba(7, 11, 20, 0.34);
   --surface-hover-drop: color-mix(in srgb, var(--accent-primary) 18%, transparent);
   --surface-tab-active: #182742;
   --surface-tab-hover: rgba(30, 41, 59, 0.72);
@@ -270,6 +273,9 @@
   --surface-stage-wrap: #edf2f7;
   --surface-stage-tile: linear-gradient(180deg, #ffffff, #f8fafc);
   --surface-stage-tile-empty: rgba(255, 255, 255, 0.72);
+  --surface-stage-tile-glass: rgba(255, 255, 255, 0.72);
+  --surface-stage-tile-glass-empty: rgba(255, 255, 255, 0.54);
+  --stage-wallpaper-scrim: rgba(255, 255, 255, 0.08);
   --surface-hover-drop: color-mix(in srgb, var(--accent-primary) 12%, #ffffff);
   --surface-tab-active: color-mix(in srgb, var(--accent-primary) 10%, #ffffff);
   --surface-tab-hover: #f1f5f9;
@@ -311,42 +317,42 @@
   --icon-sun: var(--raw-amber-500);
   --icon-moon: var(--raw-indigo-600);
 
-  /* Semantic Badge Triplets */
-  --badge-sky-bg: color-mix(in srgb, var(--accent-primary) 11%, #ffffff);
-  --badge-sky-border: color-mix(in srgb, var(--accent-primary) 30%, #ffffff);
+  /* Semantic Badge Triplets (Calm, understated enterprise palette) */
+  --badge-sky-bg: color-mix(in srgb, var(--accent-primary) 8%, #ffffff);
+  --badge-sky-border: color-mix(in srgb, var(--accent-primary) 24%, #ffffff);
   --badge-sky-text: var(--accent-primary-end);
 
-  --badge-emerald-bg: #d1fae5;
-  --badge-emerald-border: #a7f3d0;
+  --badge-emerald-bg: #ecfdf5;
+  --badge-emerald-border: #bbf7d0;
   --badge-emerald-text: #047857;
 
-  --badge-amber-bg: #fef3c7;
+  --badge-amber-bg: #fffbeb;
   --badge-amber-border: #fde68a;
-  --badge-amber-text: #b45309;
+  --badge-amber-text: #a16207;
 
-  --badge-red-bg: #fee2e2;
+  --badge-red-bg: #fef2f2;
   --badge-red-border: #fecaca;
   --badge-red-text: #b91c1c;
 
-  --badge-indigo-bg: #e0e7ff;
+  --badge-indigo-bg: #eef2ff;
   --badge-indigo-border: #c7d2fe;
   --badge-indigo-text: #4338ca;
 
-  --badge-pink-bg: #fce7f3;
+  --badge-pink-bg: #fdf2f8;
   --badge-pink-border: #fbcfe8;
   --badge-pink-text: #be185d;
 
-  --badge-orange-bg: #ffedd5;
+  --badge-orange-bg: #fff7ed;
   --badge-orange-border: #fed7aa;
   --badge-orange-text: #c2410c;
 
   /* Raised Hand Banner & Teal Button */
-  --raised-banner-bg: #fffbeb;
-  --raised-banner-border: var(--raw-amber-500);
-  --raised-banner-title: #92400e;
-  --raised-banner-shadow: 0 2px 10px rgba(217, 119, 6, 0.1);
+  --raised-banner-bg: #f8fafc;
+  --raised-banner-border: rgba(15, 23, 42, 0.14);
+  --raised-banner-title: #78350f;
+  --raised-banner-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
 
-  --btn-teal-bg: #ccfbf1;
+  --btn-teal-bg: #f0fdfa;
   --btn-teal-border: #99f6e4;
   --btn-teal-text: #0f766e;
 

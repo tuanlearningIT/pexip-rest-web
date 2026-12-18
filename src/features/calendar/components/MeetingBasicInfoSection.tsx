@@ -104,13 +104,13 @@ export const MeetingBasicInfoSection: FC<MeetingBasicInfoSectionProps> = ({
                     checked={allDay}
                     onChange={(e) => onAllDayChange(e.target.checked)}
                 />
-                <span>Cả ngày (All day)</span>
+                <span>Cả ngày</span>
             </label>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <label className="flex flex-col gap-1">
-                <span className="font-semibold text-[var(--cal-text-muted)]">Chủ trì (Host)</span>
+                <span className="font-semibold text-[var(--cal-text-muted)]">Chủ trì</span>
                 <input
                     value={host}
                     onChange={(e) => onHostChange(e.target.value)}

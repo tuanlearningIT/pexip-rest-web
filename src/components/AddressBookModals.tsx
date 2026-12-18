@@ -11,9 +11,18 @@ import { opsApi } from '@/services';
 import { Z_INDEX } from '@/styles/zIndex';
 import { getErrorMessage } from '@/utils/formatters';
 
+export interface AddressEntryPrefill {
+    name?: string;
+    alias?: string;
+    protocol?: Protocol;
+    defaultRole?: Role;
+    dtmf?: string;
+}
+
 export interface AddressEntryModalProps {
     mode: 'create' | 'edit';
     initialEntry?: AddressEntry | null;
+    prefill?: AddressEntryPrefill | null;
     defaultGroupId?: string;
     addressGroups: readonly AddressGroup[];
     onSaved?: (saved: AddressEntry) => void;
@@ -23,6 +32,7 @@ export interface AddressEntryModalProps {
 export const AddressEntryModal: FC<AddressEntryModalProps> = ({
     mode,
     initialEntry,
+    prefill,
     defaultGroupId,
     addressGroups,
     onSaved,
@@ -52,16 +62,22 @@ export const AddressEntryModal: FC<AddressEntryModalProps> = ({
         return editableGroups[0]?.id ?? GUEST_GROUP_ID;
     }, [defaultGroupId, editableGroups, initialEntry?.groupId, mode]);
 
-    const [name, setName] = useState(() => (mode === 'edit' ? initialEntry?.name ?? '' : ''));
-    const [alias, setAlias] = useState(() => (mode === 'edit' ? initialEntry?.alias ?? '' : ''));
+    const [name, setName] = useState(() =>
+        mode === 'edit' ? initialEntry?.name ?? '' : prefill?.name ?? ''
+    );
+    const [alias, setAlias] = useState(() =>
+        mode === 'edit' ? initialEntry?.alias ?? '' : prefill?.alias ?? ''
+    );
     const [protocol, setProtocol] = useState<Protocol>(() =>
-        mode === 'edit' ? initialEntry?.protocol ?? 'sip' : 'sip'
+        mode === 'edit' ? initialEntry?.protocol ?? 'sip' : prefill?.protocol ?? 'sip'
     );
     const [groupId, setGroupId] = useState<string>(resolvedInitialGroupId);
     const [defaultRole, setDefaultRole] = useState<Role>(() =>
-        mode === 'edit' ? initialEntry?.defaultRole ?? 'guest' : 'guest'
+        mode === 'edit' ? initialEntry?.defaultRole ?? 'guest' : prefill?.defaultRole ?? 'guest'
     );
-    const [dtmf, setDtmf] = useState(() => (mode === 'edit' ? initialEntry?.dtmf ?? '' : ''));
+    const [dtmf, setDtmf] = useState(() =>
+        mode === 'edit' ? initialEntry?.dtmf ?? '' : prefill?.dtmf ?? ''
+    );
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 

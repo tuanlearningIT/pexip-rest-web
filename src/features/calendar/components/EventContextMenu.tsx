@@ -91,7 +91,7 @@ export const EventContextMenu: FC<EventContextMenuProps> = ({
         if (onOpenOpsConsole && event.vmrAlias) {
             list.push({
                 id: 'open-console',
-                label: 'Vào bảng điều hành (Ops Console)',
+                label: 'Vào bảng điều hành',
                 icon: <ExternalLink size={14} strokeWidth={1.9} />,
                 disabled: !flags.canOpenOpsConsole,
                 onSelect: () => onOpenOpsConsole(event.vmrAlias),

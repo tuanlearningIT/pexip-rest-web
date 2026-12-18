@@ -206,15 +206,21 @@ export function useParticipantsForConference(alias: string, enabled = true): Ops
     const lastRef = useRef<OpsParticipant[]>(EMPTY_OPS_PARTICIPANTS);
     return useOpsStore((s) => {
         if (!enabled) return EMPTY_OPS_PARTICIPANTS;
-        const conf = findConfInList(s.conferences, alias);
-        if (!conf) {
+        const norm = alias.trim().toLowerCase();
+        if (!norm) {
             if (lastRef.current.length === 0) return lastRef.current;
             lastRef.current = EMPTY_OPS_PARTICIPANTS;
             return EMPTY_OPS_PARTICIPANTS;
         }
-        const next = s.clusterParticipants.filter(
-            (p) => p.conferenceId === conf.id && !p.isControlSession
-        );
+        const conf = findConfInList(s.conferences, alias);
+        const confAliasLower = conf?.alias.trim().toLowerCase();
+        const next = s.clusterParticipants.filter((p) => {
+            if (p.isControlSession) return false;
+            if (conf && p.conferenceId === conf.id) return true;
+            const pConfAlias = p.conferenceAlias?.trim().toLowerCase();
+            if (!pConfAlias) return false;
+            return pConfAlias === norm || (confAliasLower !== undefined && pConfAlias === confAliasLower);
+        });
         const prev = lastRef.current;
         if (prev.length === next.length && prev.every((item, i) => item === next[i])) {
             return prev;
