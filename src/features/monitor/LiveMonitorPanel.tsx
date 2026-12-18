@@ -56,6 +56,9 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
         const video = videoRef.current;
         if (!video) return;
         video.srcObject = activeStream;
+        if (activeStream) {
+            void video.play().catch(() => undefined);
+        }
         return () => {
             video.srcObject = null;
         };

@@ -58,7 +58,7 @@ function resolveRecorderUrl(raw: string): string {
   return raw;
 }
 
-const adminInitialPassword = env('ADMIN_INITIAL_PASSWORD', '');
+const adminInitialPassword = env('ADMIN_INITIAL_PASSWORD', 'admin');
 const defaultAuthDisabled =
   !adminInitialPassword &&
   process.env.NODE_ENV !== 'production';
@@ -92,6 +92,18 @@ const pexipSimulatorEnabled =
     ? envBool('PEXIP_SIMULATOR', false)
     : !pexipHost && !isAutomatedTestRun;
 
+const isManagedCloudProxy = Boolean(process.env.K_SERVICE || process.env.APP_URL);
+const trustProxy = isManagedCloudProxy ? true : envBool('TRUST_PROXY', false);
+const appUrlOrigin = (() => {
+  const raw = env('APP_URL', '').trim();
+  if (!raw) return '';
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return '';
+  }
+})();
+
 export const config = {
   host: env('HOST', '0.0.0.0'),
   port: Number(env('PORT', '3000')),
@@ -99,8 +111,10 @@ export const config = {
   webDir: resolveWebDir(env('WEB_DIR', '')),
 
   security: {
-    trustProxy: envBool('TRUST_PROXY', false),
-    allowedOrigins: splitCsv(env('ALLOWED_ORIGINS', '')),
+    trustProxy,
+    allowedOrigins: Array.from(
+      new Set([...splitCsv(env('ALLOWED_ORIGINS', '')), ...(appUrlOrigin ? [appUrlOrigin] : [])]),
+    ),
     allowPrivateWebhookHosts: envBool('ALLOW_PRIVATE_WEBHOOK_HOSTS', false),
   },
 

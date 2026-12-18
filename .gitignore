@@ -38,3 +38,7 @@ recorder/tools/
 *.njsproj
 *.sln
 *.sw?
+
+server/package-lock.json
+package-lock.json
+recorder/package-lock.json

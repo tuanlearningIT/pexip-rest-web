@@ -4,11 +4,11 @@ import { isSafeWebhookUrl } from '../server/src/domain/proxyPolicy.ts';
 import { PexipSimulator } from '../server/src/infra/pexip/simulator.ts';
 import { buildSimulatorSeed, SIMULATOR_PRIMARY_CONF_ALIAS } from '../server/src/infra/pexip/simulatorData.ts';
 import { validateLogoBuffer } from '../server/src/infra/storage/brandingStorage.ts';
-import { computeContextMenuCoords } from '../src/components/context-menu/ContextMenu';
+import { computeContextMenuCoords } from '../src/components/context-menu/contextMenuCoords.ts';
 import {
   assignUniquePersonalSlot,
   sanitizeSlotMapForHideSelf,
-} from '../src/features/participants/ParticipantPersonalLayoutSection';
+} from '../src/features/participants/personalLayoutHelpers.ts';
 
 test('simulator seed generates exact multi-hundred-endpoint enterprise dataset', () => {
   const seed = buildSimulatorSeed(Date.now());
@@ -24,123 +24,127 @@ test('simulator seed generates exact multi-hundred-endpoint enterprise dataset',
   assert.equal(muted, 144);
 
   const raisedHands = seed.participants
-    .filter((p) => p.buzzTime > 0)
+    .filter((p) => p.buzzTimeSec > 0)
     .map((p) => p.displayName);
   assert.deepEqual(raisedHands, ['CN Hải Phòng', 'CN Hải Dương', 'CN Điện Biên']);
 });
 
 test('PexipSimulator Client REST API v2 token lifecycle, role vs spotlight, pinning & v42 video_mixes', () => {
-  const sim = new PexipSimulator();
+  const sim = new PexipSimulator({ enableAmbientLoop: false });
 
-  // 1. GET /api/client/v2/status
-  const statusRes = sim.handleClientRequest('GET', '/api/client/v2/status', {});
-  assert.equal(statusRes.status, 200);
-  const statusJson = JSON.parse(statusRes.body);
-  assert.equal(statusJson.status, 'success');
+  try {
+    // 1. GET /api/client/v2/status
+    const statusRes = sim.handleClientRequest('GET', '/api/client/v2/status', {});
+    assert.equal(statusRes.status, 200);
+    const statusJson = JSON.parse(statusRes.body.toString('utf8'));
+    assert.equal(statusJson.status, 'success');
 
-  // 2. request_token -> refresh_token -> participants
-  const tokRes = sim.handleClientRequest(
-    'POST',
-    `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/request_token`,
-    { pin: '123456' },
-    { display_name: 'Ops Tester', call_tag: 'ops-cockpit-test' },
-  );
-  assert.equal(tokRes.status, 200);
-  const tokData = JSON.parse(tokRes.body).result;
-  assert.ok(tokData.token);
-  assert.equal(tokData.role, 'HOST');
+    // 2. request_token -> refresh_token -> participants
+    const tokRes = sim.handleClientRequest(
+      'POST',
+      `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/request_token`,
+      { pin: '123456' },
+      JSON.stringify({ display_name: 'Ops Tester', call_tag: 'ops-cockpit-test' }),
+    );
+    assert.equal(tokRes.status, 200);
+    const tokData = JSON.parse(tokRes.body.toString('utf8')).result;
+    assert.ok(tokData.token);
+    assert.equal(tokData.role, 'HOST');
 
-  const refreshRes = sim.handleClientRequest(
-    'POST',
-    `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/refresh_token`,
-    { token: tokData.token },
-  );
-  assert.equal(refreshRes.status, 200);
-  const refreshedToken = JSON.parse(refreshRes.body).result.token;
-  assert.ok(refreshedToken);
+    const refreshRes = sim.handleClientRequest(
+      'POST',
+      `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/refresh_token`,
+      { token: tokData.token },
+    );
+    assert.equal(refreshRes.status, 200);
+    const refreshedToken = JSON.parse(refreshRes.body.toString('utf8')).result.token;
+    assert.ok(refreshedToken);
 
-  const listRes = sim.handleClientRequest(
-    'GET',
-    `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/participants`,
-    { token: refreshedToken },
-  );
-  assert.equal(listRes.status, 200);
-  const list = JSON.parse(listRes.body).result as Array<{ uuid: string; role: string; spotlight: number }>;
-  assert.ok(list.length >= 195);
-
-  const target = list.find((p) => p.role === 'guest')!;
-  assert.ok(target);
-  const initialSpotlight = target.spotlight;
-
-  // 3. Role mutation MUST NOT alter spotlight, and spotlighton MUST NOT alter role
-  const roleRes = sim.handleClientRequest(
-    'POST',
-    `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/participants/${target.uuid}/role`,
-    { token: refreshedToken },
-    { role: 'chair' },
-  );
-  assert.equal(roleRes.status, 200);
-  const afterRoleList = JSON.parse(
-    sim.handleClientRequest(
+    const listRes = sim.handleClientRequest(
       'GET',
       `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/participants`,
       { token: refreshedToken },
-    ).body,
-  ).result as Array<{ uuid: string; role: string; spotlight: number }>;
-  const afterRole = afterRoleList.find((p) => p.uuid === target.uuid)!;
-  assert.equal(afterRole.role, 'chair');
-  assert.equal(afterRole.spotlight, initialSpotlight);
+    );
+    assert.equal(listRes.status, 200);
+    const list = JSON.parse(listRes.body.toString('utf8')).result as Array<{ uuid: string; role: string; spotlight: number }>;
+    assert.ok(list.length >= 195);
 
-  const spotRes = sim.handleClientRequest(
-    'POST',
-    `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/participants/${target.uuid}/spotlighton`,
-    { token: refreshedToken },
-  );
-  assert.equal(spotRes.status, 200);
+    const target = list.find((p) => p.role === 'guest')!;
+    assert.ok(target);
+    const initialSpotlight = target.spotlight;
 
-  // 4. Pinning config get/set
-  const pinGet = sim.handleClientRequest(
-    'GET',
-    `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/get_pinning_config`,
-    { token: refreshedToken },
-  );
-  assert.equal(pinGet.status, 200);
-  const pinConfig = JSON.parse(pinGet.body).result.pinning_config_dict;
-  assert.ok(Array.isArray(pinConfig.slots));
-  assert.ok(pinConfig.slots.length >= 2);
+    // 3. Role mutation MUST NOT alter spotlight, and spotlighton MUST NOT alter role
+    const roleRes = sim.handleClientRequest(
+      'POST',
+      `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/participants/${target.uuid}/role`,
+      { token: refreshedToken },
+      JSON.stringify({ role: 'chair' }),
+    );
+    assert.equal(roleRes.status, 200);
+    const afterRoleList = JSON.parse(
+      sim.handleClientRequest(
+        'GET',
+        `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/participants`,
+        { token: refreshedToken },
+      ).body.toString('utf8'),
+    ).result as Array<{ uuid: string; role: string; spotlight: number }>;
+    const afterRole = afterRoleList.find((p) => p.uuid === target.uuid)!;
+    assert.equal(afterRole.role, 'chair');
+    assert.equal(afterRole.spotlight, initialSpotlight);
 
-  // 5. v42 video_mixes create -> configure -> get -> delete
-  const mixName = `personal_${target.uuid.slice(0, 8)}`;
-  const createMix = sim.handleClientRequest(
-    'POST',
-    `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/video_mixes/create`,
-    { token: refreshedToken },
-    { mix_name: mixName },
-  );
-  assert.equal(createMix.status, 200);
+    const spotRes = sim.handleClientRequest(
+      'POST',
+      `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/participants/${target.uuid}/spotlighton`,
+      { token: refreshedToken },
+    );
+    assert.equal(spotRes.status, 200);
 
-  const configMix = sim.handleClientRequest(
-    'POST',
-    `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/video_mixes/${mixName}/configure`,
-    { token: refreshedToken },
-    { transform_layout: { layout: '2x2', enable_overlay_text: true } },
-  );
-  assert.equal(configMix.status, 200);
+    // 4. Pinning config get/set
+    const pinGet = sim.handleClientRequest(
+      'GET',
+      `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/get_pinning_config`,
+      { token: refreshedToken },
+    );
+    assert.equal(pinGet.status, 200);
+    const pinConfig = JSON.parse(pinGet.body.toString('utf8')).result.pinning_config_dict;
+    assert.ok(Array.isArray(pinConfig.slots));
+    assert.ok(pinConfig.slots.length >= 2);
 
-  const delMix = sim.handleClientRequest(
-    'POST',
-    `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/video_mixes/${mixName}/delete`,
-    { token: refreshedToken },
-  );
-  assert.equal(delMix.status, 200);
+    // 5. v42 video_mixes create -> configure -> get -> delete
+    const mixName = `personal_${target.uuid.slice(0, 8)}`;
+    const createMix = sim.handleClientRequest(
+      'POST',
+      `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/video_mixes/create`,
+      { token: refreshedToken },
+      JSON.stringify({ mix_name: mixName }),
+    );
+    assert.equal(createMix.status, 200);
 
-  // 6. release_token
-  const relRes = sim.handleClientRequest(
-    'POST',
-    `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/release_token`,
-    { token: refreshedToken },
-  );
-  assert.equal(relRes.status, 200);
+    const configMix = sim.handleClientRequest(
+      'POST',
+      `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/video_mixes/${mixName}/configure`,
+      { token: refreshedToken },
+      JSON.stringify({ transform_layout: { layout: '2x2', enable_overlay_text: true } }),
+    );
+    assert.equal(configMix.status, 200);
+
+    const delMix = sim.handleClientRequest(
+      'POST',
+      `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/video_mixes/${mixName}/delete`,
+      { token: refreshedToken },
+    );
+    assert.equal(delMix.status, 200);
+
+    // 6. release_token
+    const relRes = sim.handleClientRequest(
+      'POST',
+      `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/release_token`,
+      { token: refreshedToken },
+    );
+    assert.equal(relRes.status, 200);
+  } finally {
+    sim.stop();
+  }
 });
 
 test('isSafeWebhookUrl blocks SSRF vectors and respects allowPrivateHosts', () => {

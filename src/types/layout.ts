@@ -20,6 +20,7 @@ export interface PexipParticipant {
     is_streaming_conference?: boolean;
     is_on_hold?: boolean;
     spotlight: number;
+    vad?: number;
     buzz_time?: number;
     start_time?: number;
     last_spoken_time?: number;

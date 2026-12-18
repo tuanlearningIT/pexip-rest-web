@@ -104,7 +104,7 @@ function resolveStageParticipants(conferenceAlias: string): {
 } {
     const state = useOpsStore.getState();
     const normAlias = conferenceAlias.trim().toLowerCase();
-    const room = Object.values(state.rooms).find(
+    const room = Object.values(state.openRooms).find(
         (r) => r.alias.trim().toLowerCase() === normAlias
     );
     if (!room) {
@@ -203,7 +203,7 @@ export function createSimulatedConferenceStream(params: {
             ctx.lineWidth = 1;
             ctx.strokeRect(r.x + 0.5, y + 0.5, r.w - 1, r.h - 1);
 
-            const isSpeaking = Boolean(p && (p.vad ?? 0) > 0);
+            const isSpeaking = Boolean(p && Number(p.vad ?? 0) > 0);
             const isMuted = Boolean(p && (p.is_muted === 'YES' || p.is_client_muted));
             const label = getParticipantLabel(p, idx);
 
