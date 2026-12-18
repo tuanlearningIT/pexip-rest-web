@@ -7,6 +7,7 @@ import type {
     WebRtcSignalHandler,
 } from '@/types/pexip';
 import { extractRequestedLayouts } from '@/utils/layout';
+import { safeTrim } from '@/utils/formatters';
 import { mergeConferenceStatus } from './roomAssetCache';
 
 interface UseSessionSseRouterParams {
@@ -79,7 +80,7 @@ export function useSessionSseRouter({
             if (evtName === 'layout' && parsed && typeof parsed === 'object') {
                 const data = parsed as PexipLayoutEvent;
                 const clean = Array.isArray(data.participants)
-                    ? data.participants.filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+                    ? data.participants.filter((u): u is string => typeof u === 'string' && safeTrim(u).length > 0)
                     : null;
                 recordLayoutEventTiming(Boolean(clean && clean.length > 0));
                 if (clean) handleLayoutParticipantsSseEvent(clean);

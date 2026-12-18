@@ -13,6 +13,7 @@ import {
 import { useOpsAuth } from '@/context/OpsBackendContext';
 import type { LiveMonitorStatus } from '@/hooks/usePexipLiveMonitor';
 import type { ActivePresenterInfo } from '@/types/pexip';
+import { safeTrim } from '@/utils/formatters';
 
 interface LiveMonitorPanelProps {
     embedded?: boolean;
@@ -45,7 +46,8 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
 }) => {
     const { t } = useTranslation();
     const { branding } = useOpsAuth();
-    const wallpaperUrl = branding.backgroundUrl?.trim() || '';
+    const wallpaperUrl = safeTrim(branding.backgroundUrl);
+    const cleanAlias = safeTrim(conferenceAlias);
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const [audioMuted, setAudioMuted] = useState(true);
     // Lưu presenterKey nếu người vận hành chủ động bấm xem lại Camera trong khi có trình chiếu
@@ -151,7 +153,7 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                                     ? presenter
                                         ? t('monitor.presenterSharingMsg', { name: presenter.name })
                                         : t('monitor.standbyPrompt')
-                                    : conferenceAlias.trim()
+                                    : cleanAlias
                                         ? t('monitor.notConnectedPrompt')
                                         : t('monitor.selectRoomPrompt')}
                             </div>
@@ -164,10 +166,10 @@ const LiveMonitorPanelComponent: FC<LiveMonitorPanelProps> = ({
                             >
                                 {connected && presenter
                                     ? t('monitor.presenterSharingDesc')
-                                    : !connected && conferenceAlias.trim()
+                                    : !connected && cleanAlias
                                         ? isRoomActiveOnCluster
-                                            ? t('monitor.roomActiveAutoConnect', { alias: conferenceAlias.trim() })
-                                            : t('monitor.roomInactive', { alias: conferenceAlias.trim() })
+                                            ? t('monitor.roomActiveAutoConnect', { alias: cleanAlias })
+                                            : t('monitor.roomInactive', { alias: cleanAlias })
                                         : t('monitor.singleStreamDesc')}
                             </div>
                         </div>

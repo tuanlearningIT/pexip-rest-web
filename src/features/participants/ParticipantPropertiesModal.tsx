@@ -1,46 +1,27 @@
 import { useRef, type FC } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Activity, Copy, Info, Pin, X } from 'lucide-react';
+import { Activity, Copy, Info, X } from 'lucide-react';
 import type { OpsParticipant } from '@contracts/cluster';
 import { QOS_BADGE_STYLES } from '@/constants/qos';
 import { useModalA11y } from '@/hooks/useModalA11y';
 import { Z_INDEX } from '@/styles/zIndex';
-import type { ActiveSlotItem, PexipParticipant } from '@/types/layout';
+import type { PexipParticipant } from '@/types/layout';
 import type { ParticipantQosSummary } from '@/types/pexip';
 import { formatRoleLabel } from '@/utils/formatters';
-import { ParticipantPersonalLayoutSection } from './ParticipantPersonalLayoutSection';
 import { resolveParticipantQuality } from './participantQuality';
 
 interface ParticipantPropertiesModalProps {
     participant: PexipParticipant;
-    allParticipants?: PexipParticipant[];
-    nodeAddress?: string;
-    conferenceAlias?: string;
-    token?: string;
-    canControl?: boolean;
     opsMeta?: OpsParticipant;
     qos?: ParticipantQosSummary;
-    slotItem?: ActiveSlotItem;
-    totalSlots: number;
-    canPinSlot: boolean;
-    onPinSlot?: (uuid: string, slotIndex: number) => void;
     onClose: () => void;
 }
 
 export const ParticipantPropertiesModal: FC<ParticipantPropertiesModalProps> = ({
     participant: p,
-    allParticipants,
-    nodeAddress,
-    conferenceAlias,
-    token,
-    canControl = false,
     opsMeta,
     qos,
-    slotItem,
-    totalSlots,
-    canPinSlot,
-    onPinSlot,
     onClose,
 }) => {
     const { t } = useTranslation();
@@ -231,52 +212,6 @@ export const ParticipantPropertiesModal: FC<ParticipantPropertiesModalProps> = (
                             </div>
                         </div>
                     </div>
-
-                    {isLive && canPinSlot && totalSlots > 0 && onPinSlot && (
-                        <div className="ops-subpanel p-2.5 flex items-center justify-between gap-2 flex-wrap">
-                            <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-secondary)]">
-                                <Pin size={12} className="text-[var(--text-accent)]" />
-                                {t('participants.props.pinSlotLabel')}
-                            </span>
-                            <select
-                                className="ops-select ops-select--sm"
-                                value={slotItem ? String(slotItem.slot) : ''}
-                                onChange={(e) => {
-                                    if (e.target.value !== '') {
-                                        onPinSlot(p.uuid, Number(e.target.value));
-                                    }
-                                }}
-                                aria-label={t('participants.props.pinSlotAria')}
-                            >
-                                <option value="">
-                                    {slotItem
-                                        ? t('participants.props.pinCurrentSlot', { slot: slotItem.slot + 1 })
-                                        : t('participants.props.pinSelectSlot')}
-                                </option>
-                                {Array.from({ length: totalSlots }, (_, idx) => (
-                                    <option key={idx} value={String(idx)}>
-                                        {t('participants.props.pinIntoSlot', { slot: idx + 1 })}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                    )}
-
-                    {isLive &&
-                        canControl &&
-                        token &&
-                        nodeAddress &&
-                        conferenceAlias &&
-                        allParticipants &&
-                        allParticipants.length > 0 && (
-                            <ParticipantPersonalLayoutSection
-                                participant={p}
-                                allParticipants={allParticipants}
-                                nodeAddress={nodeAddress}
-                                conferenceAlias={conferenceAlias}
-                                token={token}
-                            />
-                        )}
                 </div>
 
                 <div className="rmx-modal-footer justify-end">

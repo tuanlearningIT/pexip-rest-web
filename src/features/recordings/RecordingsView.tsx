@@ -18,7 +18,7 @@ import {
     useTranscribeRecordingMutation,
     useUpdateRecordingMutation,
 } from '@/queries';
-import { getErrorMessage } from '@/utils/formatters';
+import { getErrorMessage, safeTrim } from '@/utils/formatters';
 import { RecordingPlayerDrawer } from './RecordingPlayerDrawer';
 import { isRecordingWorking } from './recordingFormatters';
 import { RecordingsTable } from './RecordingsTable';
@@ -144,7 +144,7 @@ export const RecordingsView: FC = () => {
         const idx = at ? Math.max(0, rec.segments.findIndex((s) => s.index === at.segment)) : 0;
         setSegIndex(idx);
         setSeek(at ? { time: at.time, nonce: ++seekNonceRef.current } : null);
-        setPanelQuery(at && searchMode !== 'title' ? search.trim() : '');
+        setPanelQuery(at && searchMode !== 'title' ? safeTrim(search) : '');
         setEditing(false);
         setEditTitle(rec.title);
         setEditDesc(rec.description);

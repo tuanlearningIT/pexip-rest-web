@@ -11,6 +11,7 @@ import type {
 import { checkResourceConflicts } from '@/utils/conflictChecker';
 import { parseDateKey } from '@/utils/dateGrid';
 import { expandEventsInRange } from '@/utils/recurrence';
+import { safeTrim } from '@/utils/formatters';
 import { buildVietnamHolidaysInRange, isHolidayEvent } from '@/utils/vietnamHolidays';
 
 interface UseCalendarEventViewsParams {
@@ -68,17 +69,19 @@ export function useCalendarEventViews({
             if (isHolidayEvent(e) || (e.status !== 'live' && e.status !== 'ready')) continue;
             const st = e.status;
             const count = e.liveParticipantCount;
+            const eventAlias = safeTrim(e.vmrAlias);
             recordStatus(statusByVmrId, e.vmrId, st, count);
-            recordStatus(statusByAlias, e.vmrAlias.toLowerCase(), st, count);
-            recordStatus(statusByCore, extractCoreAlias(e.vmrAlias), st, count);
+            recordStatus(statusByAlias, eventAlias.toLowerCase(), st, count);
+            recordStatus(statusByCore, extractCoreAlias(eventAlias), st, count);
         }
 
         return vmrs.map((vmr) => {
             if (vmr.type === 'dynamic_pool') return vmr;
+            const vmrAlias = safeTrim(vmr.alias);
             const hit =
                 statusByVmrId.get(vmr.id) ??
-                statusByAlias.get(vmr.alias.toLowerCase()) ??
-                statusByCore.get(extractCoreAlias(vmr.alias));
+                statusByAlias.get(vmrAlias.toLowerCase()) ??
+                statusByCore.get(extractCoreAlias(vmrAlias));
             if (hit) {
                 return { ...vmr, liveStatus: hit.status, activeParticipants: hit.count };
             }
@@ -87,7 +90,7 @@ export function useCalendarEventViews({
     }, [expandedEvents, vmrs]);
 
     const visibleEvents = useMemo(() => {
-        const q = filters.searchQuery.trim().toLowerCase();
+        const q = safeTrim(filters.searchQuery).toLowerCase();
         const fromMs = filters.dateFrom ? parseDateKey(filters.dateFrom).getTime() : null;
         const toMs = filters.dateTo ? parseDateKey(filters.dateTo).getTime() + 86_399_999 : null;
         const visibleVmrSet = new Set(filters.visibleVmrIds);

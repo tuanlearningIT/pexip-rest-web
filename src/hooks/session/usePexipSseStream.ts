@@ -10,22 +10,26 @@ const SSE_LOG_BATCH_MS = 80;
 
 interface UsePexipSseStreamParams {
     conferenceAlias: string;
+    isActive?: boolean;
     activeAliasRef: RefObject<string>;
     tokenRef: RefObject<string>;
     activeNodeRef: RefObject<string>;
     onEvent: (eventName: string, parsed: unknown, lastEventId?: string) => void;
     onOpen?: () => void;
+    onResumeFromBackground?: () => void;
     onSessionRecoveryNeeded: (reason: string) => void;
     onErrorCleanupSync: () => void;
 }
 
 export function usePexipSseStream({
     conferenceAlias,
+    isActive = true,
     activeAliasRef,
     tokenRef,
     activeNodeRef,
     onEvent,
     onOpen,
+    onResumeFromBackground,
     onSessionRecoveryNeeded,
     onErrorCleanupSync,
 }: UsePexipSseStreamParams) {
@@ -36,6 +40,8 @@ export function usePexipSseStream({
     const sseReconnectTimerRef = useRef<number | null>(null);
     const sseRetryCountRef = useRef(0);
     const manualCloseSseRef = useRef(false);
+    const pausedForBackgroundRef = useRef(false);
+    const isActiveRef = useRef(isActive);
     const openSSERef = useRef<(node: string, activeToken: string, aliasOverride?: string) => void>(
         () => undefined
     );
@@ -49,8 +55,13 @@ export function usePexipSseStream({
 
     const onEventRef = useRef(onEvent);
     const onOpenRef = useRef(onOpen);
+    const onResumeRef = useRef(onResumeFromBackground);
     const onSessionRecoveryRef = useRef(onSessionRecoveryNeeded);
     const onErrorCleanupSyncRef = useRef(onErrorCleanupSync);
+
+    useEffect(() => {
+        isActiveRef.current = isActive;
+    }, [isActive]);
 
     useEffect(() => {
         onEventRef.current = onEvent;
@@ -59,6 +70,10 @@ export function usePexipSseStream({
     useEffect(() => {
         onOpenRef.current = onOpen;
     }, [onOpen]);
+
+    useEffect(() => {
+        onResumeRef.current = onResumeFromBackground;
+    }, [onResumeFromBackground]);
 
     useEffect(() => {
         onSessionRecoveryRef.current = onSessionRecoveryNeeded;
@@ -130,6 +145,7 @@ export function usePexipSseStream({
     const openSSE = useCallback(
         (node: string, activeToken: string, aliasOverride?: string) => {
             closeSSE();
+            pausedForBackgroundRef.current = false;
             manualCloseSseRef.current = false;
             const targetAlias = aliasOverride ?? (activeAliasRef.current || conferenceAlias);
             const baseUrl = buildConferenceBaseUrl(node, targetAlias);
@@ -199,6 +215,7 @@ export function usePexipSseStream({
     }, [openSSE]);
 
     const toggleSSE = useCallback(() => {
+        pausedForBackgroundRef.current = false;
         if (sseConnected || esRef.current || sseReconnectTimerRef.current) {
             manualCloseSseRef.current = true;
             closeSSE();
@@ -210,10 +227,17 @@ export function usePexipSseStream({
     }, [activeNodeRef, closeSSE, openSSE, sseConnected, tokenRef]);
 
     const resyncSSE = useCallback(() => {
+        pausedForBackgroundRef.current = false;
         const activeToken = tokenRef.current;
         if (!activeToken) return;
         openSSE(activeNodeRef.current, activeToken);
     }, [activeNodeRef, openSSE, tokenRef]);
+
+    const markPausedForBackground = useCallback(() => {
+        pausedForBackgroundRef.current = true;
+        manualCloseSseRef.current = true;
+        closeSSE();
+    }, [closeSSE]);
 
     const clearSseEvents = useCallback(() => {
         sseEventsRef.current = [];
@@ -221,6 +245,7 @@ export function usePexipSseStream({
     }, [notifySseListenersNow]);
 
     const resetSseState = useCallback(() => {
+        pausedForBackgroundRef.current = false;
         manualCloseSseRef.current = true;
         sseRetryCountRef.current = 0;
         setSseRetryCount(0);
@@ -228,8 +253,26 @@ export function usePexipSseStream({
     }, [closeSSE]);
 
     useEffect(() => {
+        if (!isActive) {
+            if (tokenRef.current && (esRef.current || sseReconnectTimerRef.current)) {
+                pausedForBackgroundRef.current = true;
+                manualCloseSseRef.current = true;
+                closeSSE();
+            }
+            return;
+        }
+        if (pausedForBackgroundRef.current && tokenRef.current) {
+            pausedForBackgroundRef.current = false;
+            sseRetryCountRef.current = 0;
+            setSseRetryCount(0);
+            openSSERef.current(activeNodeRef.current, tokenRef.current);
+            onResumeRef.current?.();
+        }
+    }, [activeNodeRef, closeSSE, isActive, tokenRef]);
+
+    useEffect(() => {
         const tryImmediateReconnect = () => {
-            if (manualCloseSseRef.current || !tokenRef.current) return;
+            if (!isActiveRef.current || manualCloseSseRef.current || !tokenRef.current) return;
             if (
                 esRef.current &&
                 (esRef.current.readyState === EventSource.OPEN ||
@@ -276,6 +319,7 @@ export function usePexipSseStream({
             closeSSE,
             toggleSSE,
             resyncSSE,
+            markPausedForBackground,
             clearSseEvents,
             resetSseState,
             forceCloseForUnload,
@@ -285,6 +329,7 @@ export function usePexipSseStream({
             closeSSE,
             forceCloseForUnload,
             getSseEventsSnapshot,
+            markPausedForBackground,
             openSSE,
             resetSseState,
             resyncSSE,

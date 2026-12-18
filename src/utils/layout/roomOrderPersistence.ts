@@ -1,4 +1,4 @@
-import { readStorageJson, writeStorageJson } from '../formatters';
+import { readStorageJson, safeTrim, writeStorageJson } from '../formatters';
 
 const ROOM_ORDER_STORAGE_KEY = 'pexip_ops_room_order_v1';
 const ROOM_ORDER_TTL_MS = 6 * 60 * 60 * 1000; // 6 giờ
@@ -21,8 +21,8 @@ let flushTimer: number | null = null;
 let unloadListenerAttached = false;
 
 function makeRoomKey(nodeAddress: string, conferenceAlias: string): string {
-    const node = nodeAddress.trim().toLowerCase();
-    const alias = conferenceAlias.trim().toLowerCase();
+    const node = safeTrim(nodeAddress).toLowerCase();
+    const alias = safeTrim(conferenceAlias).toLowerCase();
     return `${node}::${alias}`;
 }
 
@@ -88,7 +88,7 @@ export function loadPersistedRoomOrder(
     nodeAddress: string,
     conferenceAlias: string
 ): PersistedRoomOrder | null {
-    const alias = conferenceAlias.trim();
+    const alias = safeTrim(conferenceAlias);
     if (!alias) return null;
 
     flushPendingWrites();
@@ -112,7 +112,7 @@ export function loadPersistedRoomOrder(
     if (!entry || !Array.isArray(entry.order) || entry.order.length === 0) return null;
     if (now - entry.updatedAt > ROOM_ORDER_TTL_MS) return null;
 
-    const order = entry.order.filter((u): u is string => typeof u === 'string' && u.trim().length > 0);
+    const order = entry.order.filter((u): u is string => typeof u === 'string' && safeTrim(u).length > 0);
     if (order.length === 0) return null;
 
     const stickyRecencyMap: Record<string, number> = {};
@@ -143,13 +143,13 @@ export function savePersistedRoomOrder(
         source: 'mcu_layout' | 'visual';
     }
 ): void {
-    const alias = conferenceAlias.trim();
+    const alias = safeTrim(conferenceAlias);
     if (!alias || payload.order.length === 0) return;
 
     const cleanOrder: string[] = [];
     const seen = new Set<string>();
     for (const uuid of payload.order) {
-        const trimmed = uuid.trim();
+        const trimmed = safeTrim(uuid);
         if (!trimmed || seen.has(trimmed)) continue;
         seen.add(trimmed);
         cleanOrder.push(trimmed);

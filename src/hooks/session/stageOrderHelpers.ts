@@ -5,6 +5,7 @@ import type {
     RoomSlotsSnapshot,
 } from '@/types/layout';
 import { getSpotlightTimestamp, isEligibleParticipant } from '@/utils/layout';
+import { safeTrim } from '@/utils/formatters';
 
 /** Tạo mảng `PexipStageItem[]` theo đúng thứ tự `order`, giữ lại giá trị `vad` hiện có từ `prevStage`. */
 export function buildStageListFromOrder(
@@ -12,12 +13,12 @@ export function buildStageListFromOrder(
     prevStage: readonly PexipStageItem[]
 ): PexipStageItem[] {
     const vadByUuid = new Map(
-        prevStage.map((item) => [item.participant_uuid.trim().toLowerCase(), item.vad ?? 0])
+        prevStage.map((item) => [safeTrim(item.participant_uuid).toLowerCase(), item.vad ?? 0])
     );
     return order.map((u, idx) => ({
         participant_uuid: u,
         stage_index: idx,
-        vad: vadByUuid.get(u.trim().toLowerCase()) ?? 0,
+        vad: vadByUuid.get(safeTrim(u).toLowerCase()) ?? 0,
     }));
 }
 
@@ -39,9 +40,9 @@ export function mergeIncomingStageEvent(
     }
 
     const ordered: string[] = prev.map((item) => item.participant_uuid);
-    const seen = new Set(ordered.map((u) => u.trim().toLowerCase()));
+    const seen = new Set(ordered.map((u) => safeTrim(u).toLowerCase()));
     for (const item of nextStage) {
-        const lower = item.participant_uuid?.trim().toLowerCase();
+        const lower = safeTrim(item.participant_uuid).toLowerCase();
         if (lower && !seen.has(lower)) {
             seen.add(lower);
             ordered.push(item.participant_uuid);
@@ -55,18 +56,18 @@ export function mergeIncomingStageEvent(
                 (item, idx) =>
                     item.participant_uuid === ordered[idx] &&
                     item.stage_index === idx &&
-                    (item.vad ?? 0) === (vadByUuid.get(ordered[idx].trim().toLowerCase()) ?? 0)
+                    (item.vad ?? 0) === (vadByUuid.get(safeTrim(ordered[idx]).toLowerCase()) ?? 0)
             );
         if (unchanged) return prev;
         return ordered.map((u, idx) => ({
             participant_uuid: u,
             stage_index: idx,
-            vad: vadByUuid.get(u.trim().toLowerCase()) ?? 0,
+            vad: vadByUuid.get(safeTrim(u).toLowerCase()) ?? 0,
         }));
     }
 
     for (const speakerUuid of activeSpeakerUuids) {
-        const curIdx = ordered.findIndex((u) => u.trim().toLowerCase() === speakerUuid);
+        const curIdx = ordered.findIndex((u) => safeTrim(u).toLowerCase() === speakerUuid);
         if (curIdx === -1 || curIdx < mainSlotCount) continue;
 
         const mainLimit = Math.min(mainSlotCount, ordered.length);
@@ -75,7 +76,7 @@ export function mergeIncomingStageEvent(
             const occUuid = ordered[i];
             const occPart = partMap[occUuid];
             const isOccSpotlit = occPart ? getSpotlightTimestamp(occPart) > 0 : false;
-            const isOccSpeaking = Number(vadByUuid.get(occUuid.trim().toLowerCase()) ?? 0) > 0;
+            const isOccSpeaking = Number(vadByUuid.get(safeTrim(occUuid).toLowerCase()) ?? 0) > 0;
             if (!isOccSpotlit && !isOccSpeaking) {
                 targetMainIdx = i;
                 break;
@@ -94,7 +95,7 @@ export function mergeIncomingStageEvent(
     return ordered.map((u, idx) => ({
         participant_uuid: u,
         stage_index: idx,
-        vad: vadByUuid.get(u.trim().toLowerCase()) ?? 0,
+        vad: vadByUuid.get(safeTrim(u).toLowerCase()) ?? 0,
     }));
 }
 

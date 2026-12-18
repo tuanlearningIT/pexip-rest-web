@@ -5,7 +5,7 @@ import { TableSkeletonRows } from '@/components/TableSkeletonRows';
 import { VirtualSpacerRow } from '@/components/VirtualSpacerRow';
 import { useListVirtualizer } from '@/hooks/useListVirtualizer';
 import { useAuditQuery, type AuditQueryParams } from '@/queries';
-import { getErrorMessage } from '@/utils/formatters';
+import { getErrorMessage, safeTrim } from '@/utils/formatters';
 
 const AUDIT_TIME_FORMATTER = new Intl.DateTimeFormat('vi-VN', {
     year: 'numeric',
@@ -59,8 +59,8 @@ export const AuditView: FC = () => {
         const nextParams: AuditQueryParams = {
             from,
             to,
-            user: userFilter.trim() || undefined,
-            q: q.trim() || undefined,
+            user: safeTrim(userFilter) || undefined,
+            q: safeTrim(q) || undefined,
             limit: 500,
         };
         const same =

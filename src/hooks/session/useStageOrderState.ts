@@ -7,6 +7,7 @@ import {
     savePersistedRoomOrder,
 } from '@/utils/layout';
 import { buildStageListFromOrder, mergeIncomingStageEvent } from './stageOrderHelpers';
+import { safeTrim } from '@/utils/formatters';
 
 interface UseStageOrderStateParams {
     activeNodeRef: RefObject<string>;
@@ -144,7 +145,7 @@ export function useStageOrderState({
             const activeSpeakerUuids: string[] = [];
             for (const item of nextStage) {
                 if (!item.participant_uuid) continue;
-                const lowerUuid = item.participant_uuid.trim().toLowerCase();
+                const lowerUuid = safeTrim(item.participant_uuid).toLowerCase();
                 const vad = Number(item.vad ?? 0);
                 vadByUuid.set(lowerUuid, vad);
                 if (vad > 0 && !activeSpeakerUuids.includes(lowerUuid)) {

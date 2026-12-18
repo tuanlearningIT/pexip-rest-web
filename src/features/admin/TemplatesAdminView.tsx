@@ -24,7 +24,7 @@ import {
     useSaveTemplateMutation,
     useStartTemplateMutation,
 } from '@/queries';
-import { getErrorMessage } from '@/utils/formatters';
+import { getErrorMessage, safeTrim } from '@/utils/formatters';
 import {
     getCustomLayoutsVersion,
     getSelectableLayoutOptions,
@@ -143,7 +143,9 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
     );
 
     const handleSave = async () => {
-        if (!name.trim() || !vmrAlias.trim()) {
+        const cleanName = safeTrim(name);
+        const cleanVmrAlias = safeTrim(vmrAlias);
+        if (!cleanName || !cleanVmrAlias) {
             setError('Nhập tên mẫu và alias phòng họp VMR.');
             return;
         }
@@ -156,10 +158,10 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
                     : Array.from(selectedIds);
             await saveTemplateMutation.mutateAsync({
                 ...(editingId ? { id: editingId } : {}),
-                name: name.trim(),
-                vmrAlias: vmrAlias.trim(),
+                name: cleanName,
+                vmrAlias: cleanVmrAlias,
                 layout,
-                bannerText: bannerText.trim(),
+                bannerText: safeTrim(bannerText),
                 participantIds,
                 record: recorderEnabled ? record : false,
                 ...(existingTpl?.pinnedSlotMap ? { pinnedSlotMap: existingTpl.pinnedSlotMap } : {}),
@@ -222,11 +224,12 @@ export const TemplatesAdminView: FC<TemplatesAdminViewProps> = ({ onOpenCalendar
             for (const item of arr) {
                 if (!item || typeof item !== 'object') continue;
                 const rec = item as Partial<ConferenceTemplate>;
-                if (typeof rec.name !== 'string' || !rec.name.trim()) continue;
-                if (typeof rec.vmrAlias !== 'string' || !rec.vmrAlias.trim()) continue;
+                const cleanRecName = safeTrim(rec.name);
+                const cleanRecVmrAlias = safeTrim(rec.vmrAlias);
+                if (!cleanRecName || !cleanRecVmrAlias) continue;
                 await saveTemplateMutation.mutateAsync({
-                    name: rec.name.trim(),
-                    vmrAlias: rec.vmrAlias.trim(),
+                    name: cleanRecName,
+                    vmrAlias: cleanRecVmrAlias,
                     layout: typeof rec.layout === 'string' && rec.layout ? rec.layout : '1:7',
                     bannerText: typeof rec.bannerText === 'string' ? rec.bannerText : '',
                     participantIds: Array.isArray(rec.participantIds)

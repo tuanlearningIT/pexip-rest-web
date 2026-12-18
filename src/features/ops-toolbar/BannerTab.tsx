@@ -1,5 +1,6 @@
 import { memo, type FC } from 'react';
 import { Pause, Play, Trash2 } from 'lucide-react';
+import { safeTrim } from '@/utils/formatters';
 import {
     TICKER_SPEED_CONFIG,
     type BannerDisplayMode,
@@ -108,7 +109,7 @@ export const BannerTab: FC<BannerTabProps> = memo(
                 />
                 <button
                     type="button"
-                    disabled={busy || !bannerText.trim()}
+                    disabled={busy || !safeTrim(bannerText)}
                     onClick={() => onPublishBanner(bannerText)}
                     className="ops-btn ops-btn--sm ops-btn--success"
                 >

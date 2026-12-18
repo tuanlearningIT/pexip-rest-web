@@ -60,13 +60,13 @@ const ClusterMcuPaneComponent: FC<ClusterMcuPaneProps> = ({
     const [searchText, setSearchText] = useState('');
 
     const filteredNodes = useMemo(() => {
-        const q = searchText.trim().toLowerCase();
+        const q = safeTrim(searchText).toLowerCase();
         if (!q) return nodes;
         return nodes.filter(
             (n) =>
-                n.name.toLowerCase().includes(q) ||
-                (n.ip ?? '').toLowerCase().includes(q) ||
-                (n.location ?? '').toLowerCase().includes(q)
+                safeTrim(n.name).toLowerCase().includes(q) ||
+                safeTrim(n.ip).toLowerCase().includes(q) ||
+                safeTrim(n.location).toLowerCase().includes(q)
         );
     }, [nodes, searchText]);
 

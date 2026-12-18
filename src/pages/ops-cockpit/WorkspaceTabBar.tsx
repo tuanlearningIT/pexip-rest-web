@@ -251,10 +251,11 @@ const WorkspaceTabBarComponent: FC<WorkspaceTabBarProps> = ({
         setListOpen(true);
     };
 
-    const filteredTabs = filterText.trim()
+    const trimmedFilter = safeTrim(filterText);
+    const filteredTabs = trimmedFilter
         ? tabs.filter((tabItem, idx) => {
               const { displayTitle, realAlias } = getTabLabel(tabItem, idx, t, summaries[tabItem.id]);
-              const q = filterText.trim().toLowerCase();
+              const q = trimmedFilter.toLowerCase();
               return displayTitle.toLowerCase().includes(q) || realAlias.toLowerCase().includes(q);
           })
         : tabs;

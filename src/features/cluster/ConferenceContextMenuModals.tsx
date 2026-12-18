@@ -7,7 +7,7 @@ import { getIntlLocale } from '@/i18n';
 import { opsApi } from '@/services';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { ClusterRoomOverview } from '@/types/pexip';
-import { getErrorMessage } from '@/utils/formatters';
+import { coerceAliasList, getErrorMessage, safeTrim } from '@/utils/formatters';
 
 interface ConferencePropertiesModalProps {
     room: ClusterRoomOverview;
@@ -67,7 +67,7 @@ export const ConferencePropertiesModal: FC<ConferencePropertiesModalProps> = ({
 
                         <span className="text-[var(--text-muted)]">{t('cluster.propsModal.aliasesList')}</span>
                         <span className="ops-mono text-[var(--text-secondary)] break-all">
-                            {room.aliases.length > 0 ? room.aliases.join(', ') : room.primaryAlias}
+                            {coerceAliasList(room.aliases).join(', ') || room.primaryAlias}
                         </span>
 
                         <span className="text-[var(--text-muted)]">{t('cluster.propsModal.status')}</span>
@@ -167,7 +167,7 @@ export const ConferenceBannerModal: FC<ConferenceBannerModalProps> = ({
 
     const handleSubmit = (e: FormEvent) => {
         e.preventDefault();
-        void send(text.trim());
+        void send(safeTrim(text));
     };
 
     return createPortal(
@@ -227,7 +227,7 @@ export const ConferenceBannerModal: FC<ConferenceBannerModalProps> = ({
                         </button>
                         <button
                             type="submit"
-                            disabled={busy || !text.trim()}
+                            disabled={busy || !safeTrim(text)}
                             className="ops-btn ops-btn--sm ops-btn--primary"
                         >
                             {t('cluster.bannerModal.showOnLayoutBtn')}

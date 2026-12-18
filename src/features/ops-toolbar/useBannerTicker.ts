@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { safeTrim } from '@/utils/formatters';
 
 export type BannerDisplayMode = 'static' | 'paginate' | 'ticker';
 export type BannerTickerSpeed = 'slow' | 'normal' | 'fast';
@@ -21,9 +22,9 @@ export { TICKER_SPEED_CONFIG };
  * để Pexip MCU tự động lật từng dòng sau mỗi 5 giây mà không bị cắt '...'.
  */
 export function wrapBannerLinesForPexip(raw: string, maxChars = PAGINATE_LINE_MAX_CHARS): string {
-    const paragraphs = raw
+    const paragraphs = String(raw ?? '')
         .split(/\r?\n/)
-        .map((line) => line.trim())
+        .map((line) => safeTrim(line))
         .filter(Boolean);
     const lines: string[] = [];
     for (const para of paragraphs) {
@@ -52,7 +53,7 @@ function buildTickerWindow(loopTrack: string, offset: number, width = TICKER_WIN
     if (len === 0) return '';
     const start = ((offset % len) + len) % len;
     const doubled = loopTrack + loopTrack;
-    return doubled.slice(start, start + Math.min(width, len)).trim();
+    return safeTrim(doubled.slice(start, start + Math.min(width, len)));
 }
 
 export function useBannerTicker(onSetBanner: (text: string) => void) {
@@ -92,7 +93,7 @@ export function useBannerTicker(onSetBanner: (text: string) => void) {
 
     const publishBanner = useCallback(
         (rawText: string) => {
-            const trimmed = rawText.trim();
+            const trimmed = safeTrim(rawText);
             if (!trimmed) {
                 stopTicker();
                 onSetBannerRef.current('');

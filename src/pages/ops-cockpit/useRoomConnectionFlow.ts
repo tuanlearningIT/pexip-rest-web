@@ -14,7 +14,7 @@ import type {
     RoomWorkspaceHandle,
     SessionDisconnectNotice,
 } from '@/types/pexip';
-import { getErrorMessage } from '@/utils/formatters';
+import { getErrorMessage, safeTrim } from '@/utils/formatters';
 
 interface UseRoomConnectionFlowParams {
     tabId: string;
@@ -127,13 +127,13 @@ export function useRoomConnectionFlow({
 
     useEffect(() => {
         onSummaryChange(tabId, {
-            alias: conferenceAlias.trim(),
-            label: roomLabel || conferenceAlias.trim(),
+            alias: safeTrim(conferenceAlias),
+            label: roomLabel || safeTrim(conferenceAlias),
             nodeAddress: resolvedNode,
-            displayName: displayName.trim(),
+            displayName: safeTrim(displayName),
             connected: isConnected,
             sseConnected,
-            connecting: loading || reconnectingAttempt > 0 || (isConnected && !sseConnected),
+            connecting: loading || reconnectingAttempt > 0 || (isActive && isConnected && !sseConnected),
             hasError: !isConnected && Boolean(connectError),
             role,
             layout: activeLayoutName,
@@ -145,6 +145,7 @@ export function useRoomConnectionFlow({
         conferenceAlias,
         connectError,
         displayName,
+        isActive,
         isConnected,
         loading,
         onSummaryChange,
@@ -186,21 +187,21 @@ export function useRoomConnectionFlow({
             await stopAllMedia();
             let targetPin = pin;
             let targetNode = nodeAddress;
-            const trimmedAlias = conferenceAlias.trim();
+            const trimmedAlias = safeTrim(conferenceAlias);
             const alreadyFetchedTicket = ticketFetchedForAliasRef.current === trimmedAlias;
             const needsTicket =
                 backendOnline &&
                 Boolean(trimmedAlias) &&
-                (!targetNode.trim() || (!targetPin.trim() && !alreadyFetchedTicket));
+                (!safeTrim(targetNode) || (!safeTrim(targetPin) && !alreadyFetchedTicket));
             if (needsTicket) {
                 ticketFetchedForAliasRef.current = trimmedAlias;
                 const ticket = await opsApi.monitorTicket(trimmedAlias, 'host').catch(() => null);
                 if (ticket) {
-                    if (ticket.pin && !targetPin.trim()) {
+                    if (ticket.pin && !safeTrim(targetPin)) {
                         targetPin = ticket.pin;
                         setPin(ticket.pin);
                     }
-                    if (ticket.nodeIp && !targetNode.trim()) {
+                    if (ticket.nodeIp && !safeTrim(targetNode)) {
                         targetNode = ticket.nodeIp;
                         setNodeAddress(ticket.nodeIp);
                     }
@@ -249,7 +250,7 @@ export function useRoomConnectionFlow({
     useEffect(() => {
         if (!autoConnect || didAutoConnectRef.current) return;
         didAutoConnectRef.current = true;
-        if ((!backendOnline && !nodeAddress.trim()) || !conferenceAlias.trim()) {
+        if ((!backendOnline && !safeTrim(nodeAddress)) || !safeTrim(conferenceAlias)) {
             return;
         }
         queueMicrotask(() => {
@@ -258,18 +259,18 @@ export function useRoomConnectionFlow({
     }, [autoConnect, backendOnline, conferenceAlias, handleRequestToken, nodeAddress]);
 
     useEffect(() => {
-        if (disconnectNotice) manualDisconnectRef.current = true;
-    }, [disconnectNotice, manualDisconnectRef]);
+        if (disconnectNotice && reconnectingAttempt === 0) manualDisconnectRef.current = true;
+    }, [disconnectNotice, manualDisconnectRef, reconnectingAttempt]);
 
     useEffect(() => {
-        const trimmedAlias = conferenceAlias.trim();
+        const trimmedAlias = safeTrim(conferenceAlias);
         if (!isActive || !isRoomActiveOnCluster) {
             autoConnectAttemptedRef.current = '';
             if (!isActive) manualDisconnectRef.current = false;
             return;
         }
         if (!isStandby || loading || manualDisconnectRef.current || isEndingConference) return;
-        if ((!backendOnline && !nodeAddress.trim()) || !trimmedAlias) return;
+        if ((!backendOnline && !safeTrim(nodeAddress)) || !trimmedAlias) return;
         if (autoConnectAttemptedRef.current === trimmedAlias) return;
         autoConnectAttemptedRef.current = trimmedAlias;
         queueMicrotask(() => {
@@ -310,7 +311,7 @@ export function useRoomConnectionFlow({
         if (!showConnEditor) {
             setDraftNode(nodeAddress);
             setDraftAlias(conferenceAlias);
-            setDraftDisplayName(displayName.trim() || 'Meeting_Operator');
+            setDraftDisplayName(safeTrim(displayName) || 'Meeting_Operator');
             setDraftPin(pin);
         }
         setShowConnEditor((prev) => !prev);

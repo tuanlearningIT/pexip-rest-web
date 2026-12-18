@@ -1,6 +1,7 @@
 import { memo, useCallback, useState, type FC } from 'react';
 import { PhoneOutgoing, Save } from 'lucide-react';
 import type { SavedDialContact } from '@/types/pexip';
+import { safeTrim } from '@/utils/formatters';
 
 interface DialOutTabProps {
     busy: boolean;
@@ -22,11 +23,11 @@ export const DialOutTab: FC<DialOutTabProps> = memo(
         const [dialDisplayName, setDialDisplayName] = useState('');
 
         const handleSaveContact = useCallback(() => {
-            const dest = dialDest.trim();
+            const dest = safeTrim(dialDest);
             if (!dest) return;
             const entry: SavedDialContact = {
                 id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                name: dialDisplayName.trim() || dest,
+                name: safeTrim(dialDisplayName) || dest,
                 destination: dest,
                 protocol: dialProtocol,
                 role: dialRole,
@@ -71,13 +72,13 @@ export const DialOutTab: FC<DialOutTabProps> = memo(
                     </select>
                     <button
                         type="button"
-                        disabled={busy || !dialDest.trim()}
+                        disabled={busy || !safeTrim(dialDest)}
                         onClick={() =>
                             onDialOut({
-                                destination: dialDest.trim(),
+                                destination: safeTrim(dialDest),
                                 protocol: dialProtocol,
                                 role: dialRole,
-                                sourceDisplayName: dialDisplayName.trim(),
+                                sourceDisplayName: safeTrim(dialDisplayName),
                             })
                         }
                         className="ops-btn ops-btn--sm ops-btn--success"
@@ -86,7 +87,7 @@ export const DialOutTab: FC<DialOutTabProps> = memo(
                     </button>
                     <button
                         type="button"
-                        disabled={!dialDest.trim()}
+                        disabled={!safeTrim(dialDest)}
                         onClick={handleSaveContact}
                         className="ops-btn ops-btn--sm"
                         title="Lưu vào danh bạ nhanh trên trình duyệt (tự đồng bộ mọi tab)"

@@ -78,7 +78,7 @@ export function sendJson(res: http.ServerResponse, status: number, body?: unknow
 }
 
 function normalizeIp(raw: string | undefined): string {
-  if (!raw) return '';
+  if (typeof raw !== 'string') return '';
   const trimmed = raw.trim().replace(/^::ffff:/i, '');
   return isIP(trimmed) ? trimmed : '';
 }

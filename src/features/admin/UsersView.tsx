@@ -20,7 +20,7 @@ import {
     useUsersQuery,
 } from '@/queries';
 import { Z_INDEX } from '@/styles/zIndex';
-import { getErrorMessage } from '@/utils/formatters';
+import { getErrorMessage, safeTrim } from '@/utils/formatters';
 
 const TH_CLASS = '';
 const TD_CLASS = '';
@@ -79,15 +79,16 @@ export const UsersView: FC = () => {
     }, [usersQuery]);
 
     const handleCreate = async () => {
-        if (!username.trim() || password.length < 8) {
+        const cleanUsername = safeTrim(username);
+        if (!cleanUsername || password.length < 8) {
             setActionError('Nhập tên đăng nhập (3-32 ký tự) và mật khẩu tối thiểu 8 ký tự.');
             return;
         }
         setActionError(null);
         try {
             await createUserMutation.mutateAsync({
-                username: username.trim(),
-                displayName: displayName.trim() || username.trim(),
+                username: cleanUsername,
+                displayName: safeTrim(displayName) || cleanUsername,
                 role,
                 password,
             });

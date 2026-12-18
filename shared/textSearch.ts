@@ -3,7 +3,7 @@
 
 /** Bỏ dấu một ký tự (có thể trả về chuỗi rỗng với ký tự dấu kết hợp). */
 function foldChar(ch: string): string {
-    return ch
+    return (typeof ch === 'string' ? ch : String(ch ?? ''))
         .normalize('NFD')
         .replace(/[̀-ͯ]/g, '')
         .replace(/đ/g, 'd')
@@ -13,7 +13,8 @@ function foldChar(ch: string): string {
 
 /** Chuẩn hóa cả chuỗi để so khớp. */
 export function foldText(s: string): string {
-    return s
+    const raw = typeof s === 'string' ? s : s == null ? '' : String(s);
+    return raw
         .normalize('NFD')
         .replace(/[̀-ͯ]/g, '')
         .replace(/[đĐ]/g, 'd')
@@ -37,11 +38,12 @@ export function matchesAll(foldedText: string, terms: string[]): boolean {
  * đúng chữ có dấu khi người dùng gõ không dấu.
  */
 export function highlightRanges(original: string, terms: string[]): [number, number][] {
-    if (!terms.length) return [];
+    const safeOriginal = typeof original === 'string' ? original : original == null ? '' : String(original);
+    if (!terms.length || !safeOriginal) return [];
     // Ánh xạ từng vị trí trong chuỗi chuẩn hóa về vị trí ký tự gốc.
     let folded = '';
     const map: number[] = [];
-    const chars = Array.from(original);
+    const chars = Array.from(safeOriginal);
     let pos = 0;
     for (const ch of chars) {
         const f = foldChar(ch);
@@ -59,7 +61,7 @@ export function highlightRanges(original: string, terms: string[]): [number, num
             if (i < 0) break;
             const start = map[i];
             const lastIdx = map[i + t.length - 1];
-            const lastChar = Array.from(original.slice(lastIdx))[0] ?? '';
+            const lastChar = Array.from(safeOriginal.slice(lastIdx))[0] ?? '';
             ranges.push([start, lastIdx + lastChar.length]);
             from = i + t.length;
         }

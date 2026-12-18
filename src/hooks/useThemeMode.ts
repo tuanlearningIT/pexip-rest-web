@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { safeTrim } from '@/utils/formatters';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -21,9 +22,9 @@ export function useThemeMode() {
         document.documentElement.setAttribute('data-theme', theme);
         const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
         if (metaTheme) {
-            const surfaceBase = getComputedStyle(document.documentElement)
-                .getPropertyValue('--surface-base')
-                .trim();
+            const surfaceBase = safeTrim(
+                getComputedStyle(document.documentElement).getPropertyValue('--surface-base')
+            );
             if (surfaceBase) metaTheme.content = surfaceBase;
         }
         try {

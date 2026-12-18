@@ -25,7 +25,7 @@ import {
     useRunScheduleNowMutation,
     useSchedulesQuery,
 } from '@/queries';
-import { getErrorMessage } from '@/utils/formatters';
+import { getErrorMessage, safeTrim } from '@/utils/formatters';
 
 const TH_CLASS = '';
 const TD_CLASS = 'align-top';
@@ -118,7 +118,7 @@ export const SchedulerView: FC<SchedulerViewProps> = ({ onOpenCalendar, onOpenOp
     const deferredSearch = useDeferredValue(searchText);
 
     const filteredItems = useMemo(() => {
-        const q = deferredSearch.trim().toLowerCase();
+        const q = safeTrim(deferredSearch).toLowerCase();
         return items
             .filter((s) => {
                 if (statusFilter !== 'all' && s.status !== statusFilter) return false;

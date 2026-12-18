@@ -1,7 +1,7 @@
 import { memo, useCallback, useRef, useState, type ChangeEvent, type FC } from 'react';
 import { Download, Save, Trash2, Upload } from 'lucide-react';
 import type { MeetingPreset, SavedDialContact } from '@/types/pexip';
-import { formatTimeVi } from '@/utils/formatters';
+import { formatTimeVi, safeTrim } from '@/utils/formatters';
 
 function isValidMeetingPreset(value: unknown): value is MeetingPreset {
     if (!value || typeof value !== 'object') return false;
@@ -48,7 +48,7 @@ export const PresetsTab: FC<PresetsTabProps> = memo(
         const fileInputRef = useRef<HTMLInputElement | null>(null);
 
         const handleSavePreset = useCallback(() => {
-            const name = presetName.trim() || `Cấu hình ${currentLayout} (${formatTimeVi()})`;
+            const name = safeTrim(presetName) || `Cấu hình ${currentLayout} (${formatTimeVi()})`;
             const nextPreset: MeetingPreset = {
                 id: `preset-${Date.now()}`,
                 name,

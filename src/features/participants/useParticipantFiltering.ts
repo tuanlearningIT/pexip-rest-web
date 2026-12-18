@@ -3,6 +3,7 @@ import type { DialTarget, OpsParticipant } from '@contracts/cluster';
 import { buildAliasIndex, matchesAliasIndex } from '@contracts/constants';
 import type { ActiveSlotItem, PexipParticipant, RoomSlotsSnapshot } from '@/types/layout';
 import type { ParticipantQosSummary } from '@/types/pexip';
+import { safeTrim } from '@/utils/formatters';
 import { resolveParticipantQuality } from './participantQuality';
 import {
     computeParticipantCounts,
@@ -99,7 +100,7 @@ export function useParticipantFiltering({
         const seenOptKeys = new Set<string>();
         const extra: OpsParticipant[] = [];
         for (const t of optimisticDialing) {
-            const normKey = t.alias.trim().toLowerCase();
+            const normKey = safeTrim(t.alias).toLowerCase();
             if (
                 !normKey ||
                 seenOptKeys.has(normKey) ||
@@ -146,7 +147,7 @@ export function useParticipantFiltering({
             ) {
                 continue;
             }
-            const norm = op.alias.trim().toLowerCase();
+            const norm = safeTrim(op.alias).toLowerCase();
             if (norm && seenAliases.has(norm)) continue;
             if (norm) seenAliases.add(norm);
             out.push(op);
@@ -224,25 +225,25 @@ export function useParticipantFiltering({
 
     const filteredConnecting = useMemo(() => {
         if (filterChip !== 'all') return [];
-        const q = deferredSearchText.trim().toLowerCase();
+        const q = safeTrim(deferredSearchText).toLowerCase();
         if (!q) return connectingRows;
         return connectingRows.filter(
             (c) =>
-                c.displayName.toLowerCase().includes(q) ||
-                c.alias.toLowerCase().includes(q) ||
-                (c.node || '').toLowerCase().includes(q)
+                safeTrim(c.displayName).toLowerCase().includes(q) ||
+                safeTrim(c.alias).toLowerCase().includes(q) ||
+                safeTrim(c.node).toLowerCase().includes(q)
         );
     }, [connectingRows, deferredSearchText, filterChip]);
 
     const filteredDisconnected = useMemo(() => {
         if (filterChip !== 'all' && filterChip !== 'disconnected') return [];
-        const q = deferredSearchText.trim().toLowerCase();
+        const q = safeTrim(deferredSearchText).toLowerCase();
         if (!q) return disconnectedRows;
         return disconnectedRows.filter(
             (p) =>
-                p.displayName.toLowerCase().includes(q) ||
-                p.alias.toLowerCase().includes(q) ||
-                (p.failReason || '').toLowerCase().includes(q)
+                safeTrim(p.displayName).toLowerCase().includes(q) ||
+                safeTrim(p.alias).toLowerCase().includes(q) ||
+                safeTrim(p.failReason).toLowerCase().includes(q)
         );
     }, [deferredSearchText, disconnectedRows, filterChip]);
 

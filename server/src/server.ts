@@ -151,6 +151,7 @@ const wsHub = createWsHub(server, auth, state);
 
 server.headersTimeout = 30_000;
 server.keepAliveTimeout = 65_000;
+server.requestTimeout = 0;
 
 const rawDevPort = Number(process.env.DEV_PORT);
 const listenPort = !isProd

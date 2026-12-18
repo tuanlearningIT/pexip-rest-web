@@ -7,6 +7,7 @@ import type {
     SlotType,
     SpotlightState,
 } from '../../types/layout';
+import { safeTrim } from '../formatters';
 import {
     getMainSlotCount,
     getSpotlightTimestamp,
@@ -85,13 +86,13 @@ export function calculateRoomSlots({
 
     // Chuẩn hóa mảng `stage` thật từ SSE theo đúng `stage_index` tăng dần (0 -> N-1 -> N...)
     const sortedStage = stageList
-        .filter((item) => eligibleByLowerUuid.has(item.participant_uuid.trim().toLowerCase()))
+        .filter((item) => eligibleByLowerUuid.has(safeTrim(item.participant_uuid).toLowerCase()))
         .sort((a, b) => (a.stage_index ?? Number.MAX_SAFE_INTEGER) - (b.stage_index ?? Number.MAX_SAFE_INTEGER));
 
     const stageMap = new Map<string, { item: PexipStageItem; rank: number }>();
     for (let idx = 0; idx < sortedStage.length; idx++) {
         const item = sortedStage[idx];
-        const matched = eligibleByLowerUuid.get(item.participant_uuid.trim().toLowerCase());
+        const matched = eligibleByLowerUuid.get(safeTrim(item.participant_uuid).toLowerCase());
         if (matched && !stageMap.has(matched.uuid)) {
             stageMap.set(matched.uuid, {
                 item,
@@ -107,7 +108,7 @@ export function calculateRoomSlots({
 
     const restoredRankMap = new Map<string, number>();
     for (let idx = 0; idx < restoredOrderUuids.length; idx++) {
-        const lower = restoredOrderUuids[idx].trim().toLowerCase();
+        const lower = safeTrim(restoredOrderUuids[idx]).toLowerCase();
         if (!lower) continue;
         const matched = eligibleByLowerUuid.get(lower);
         if (matched && !restoredRankMap.has(matched.uuid)) {
@@ -167,7 +168,7 @@ export function calculateRoomSlots({
     const mcuOrderedParticipants: PexipParticipant[] = [];
     const seenMcuUuids = new Set<string>();
     for (const rawUuid of layoutParticipants) {
-        const lower = rawUuid.trim().toLowerCase();
+        const lower = safeTrim(rawUuid).toLowerCase();
         if (!lower) continue;
         const p = eligibleByLowerUuid.get(lower);
         if (!p || seenMcuUuids.has(p.uuid)) continue;

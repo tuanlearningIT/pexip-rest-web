@@ -12,6 +12,7 @@ import { clearRoomTabsForScope } from '@/hooks/useRoomTabs';
 import { queryClient } from '@/queries';
 import { opsApi, OpsApiError, setUseBackendProxy } from '@/services';
 import { dispatchServerEventToStores, useOpsStore } from '@/stores';
+import { safeTrim } from '@/utils/formatters';
 import {
     DEFAULT_BRANDING,
     OpsAuthActionsContext,
@@ -90,7 +91,7 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
         if (branding.appName) document.title = branding.appName;
 
         const existingIcon = document.querySelector<HTMLLinkElement>('link[rel*="icon"]');
-        const customLogo = branding.logoUrl?.trim() ?? '';
+        const customLogo = safeTrim(branding.logoUrl);
         if (customLogo) {
             const iconLink = existingIcon ?? document.createElement('link');
             if (!existingIcon) {
@@ -111,7 +112,7 @@ export const OpsBackendProvider: FC<{ children: ReactNode }> = ({ children }) =>
             existingIcon.remove();
         }
 
-        const raw = branding.accentColor?.trim() ?? '';
+        const raw = safeTrim(branding.accentColor);
         if (
             raw &&
             /^#[0-9a-fA-F]{6}$/.test(raw) &&

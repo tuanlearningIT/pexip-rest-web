@@ -9,7 +9,7 @@ import {
     useCdrParticipantsQuery,
     type CdrConferencesParams,
 } from '@/queries';
-import { formatRoleLabel, getErrorMessage } from '@/utils/formatters';
+import { formatRoleLabel, getErrorMessage, safeTrim } from '@/utils/formatters';
 
 const TH_CLASS = '';
 const TD_CLASS = '';
@@ -71,7 +71,7 @@ export const CdrHistoryView: FC = () => {
 
     const loadConfs = useCallback(async () => {
         const nextParams: CdrConferencesParams = {
-            q: q.trim() || undefined,
+            q: safeTrim(q) || undefined,
             from: fromDate ? `${fromDate}T00:00:00` : undefined,
             to: toDate ? `${toDate}T23:59:59` : undefined,
             limit: 200,

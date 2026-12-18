@@ -1,3 +1,5 @@
+import { safeTrim } from '@/utils/formatters';
+
 const CLIENT_INSTANCE_STORAGE_KEY = 'pexip_ops_client_instance_v1';
 
 let cachedClientInstanceId: string | null = null;
@@ -24,7 +26,7 @@ export function getClientInstanceId(): string {
 }
 
 export function buildUniqueOperatorDisplayName(rawName: string): string {
-    const clean = rawName.trim() || 'Meeting_Operator';
+    const clean = safeTrim(rawName) || 'Meeting_Operator';
     const tag = getClientInstanceId();
     if (clean.endsWith(`[${tag}]`)) return clean;
     return `${clean} [${tag}]`;

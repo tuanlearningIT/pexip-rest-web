@@ -3,6 +3,7 @@
 
 import type { PexipStageItem } from '@/types/layout';
 import { opsApi } from '@/services/opsApi';
+import { safeTrim } from '@/utils/formatters';
 
 interface Sample {
     t: number;
@@ -17,7 +18,7 @@ const soleUnmutedByAlias = new Map<string, string>(); // alias → tên điểm 
 const backendTargetByAlias = new Map<string, string>(); // alias → conferenceId đang ghi hình
 const lastReportedByAlias = new Map<string, string>(); // alias → chữ ký danh sách tên đã gửi gần nhất
 
-const key = (alias: string) => alias.trim().toLowerCase();
+const key = (alias: unknown) => safeTrim(alias).toLowerCase();
 
 function pushToBackend(aliasKey: string, speakerNames: string[], at: number) {
     const confId = backendTargetByAlias.get(aliasKey);
@@ -61,8 +62,8 @@ export function recordStageActivity(alias: string, stage: readonly PexipStageIte
     const k = key(alias);
     const list = history.get(k) ?? [];
     const speaking = stage
-        .filter((s) => s.participant_uuid && Number(s.vad ?? 0) > 0)
-        .map((s) => s.participant_uuid.trim().toLowerCase());
+        .filter((s) => safeTrim(s.participant_uuid) && Number(s.vad ?? 0) > 0)
+        .map((s) => safeTrim(s.participant_uuid).toLowerCase());
     const now = Date.now();
     const last = list[list.length - 1];
     if (!last || last.speaking.join() !== speaking.join()) {
@@ -81,8 +82,9 @@ export function rememberParticipantNames(
 ) {
     const unmutedNames: string[] = [];
     for (const p of list) {
-        if (p.uuid && p.display_name) {
-            names.set(p.uuid.trim().toLowerCase(), p.display_name);
+        const uuidNorm = safeTrim(p.uuid).toLowerCase();
+        if (uuidNorm && p.display_name) {
+            names.set(uuidNorm, p.display_name);
             const muted = p.is_muted === 'YES' || Boolean(p.is_client_muted);
             if (!muted && p.service_type !== 'connecting') {
                 unmutedNames.push(p.display_name);

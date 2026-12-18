@@ -1,4 +1,5 @@
 import type { HttpMethod, RawPexipResponse } from '../types/pexip';
+import { safeTrim } from '../utils/formatters';
 
 let useBackendProxy = !(import.meta as { env?: { DEV?: boolean } }).env?.DEV;
 
@@ -13,7 +14,7 @@ export function setUseBackendProxy(enabled: boolean): void {
 }
 
 export const buildPexipOrigin = (nodeAddress: string): string => {
-    const cleanNode = nodeAddress.trim();
+    const cleanNode = safeTrim(nodeAddress);
     if (useBackendProxy) {
         return `/api/pexip-proxy/${encodeURIComponent(cleanNode)}`;
     }
@@ -25,7 +26,7 @@ export const buildPexipOrigin = (nodeAddress: string): string => {
 
 export const buildConferenceBaseUrl = (nodeAddress: string, conferenceAlias: string): string =>
     `${buildPexipOrigin(nodeAddress)}/api/client/v2/conferences/${encodeURIComponent(
-        conferenceAlias.trim()
+        safeTrim(conferenceAlias)
     )}`;
 
 export async function safeParseJsonRecord(res: Response): Promise<Record<string, unknown> | null> {
@@ -48,7 +49,7 @@ export async function sendRawPexipRequest(params: {
     keepalive?: boolean;
 }): Promise<RawPexipResponse> {
     const { nodeAddress, conferenceAlias, token, basicAuth, method, path, body, keepalive } = params;
-    const trimmedPath = path.trim();
+    const trimmedPath = safeTrim(path);
     const baseUrl = buildConferenceBaseUrl(nodeAddress, conferenceAlias);
 
     const url = trimmedPath.startsWith('/api/')
@@ -70,7 +71,7 @@ export async function sendRawPexipRequest(params: {
         method,
         credentials: 'same-origin',
         headers,
-        body: canSendBody && body && body.trim() ? body : undefined,
+        body: canSendBody && typeof body === 'string' && safeTrim(body) ? body : undefined,
         keepalive,
     });
 

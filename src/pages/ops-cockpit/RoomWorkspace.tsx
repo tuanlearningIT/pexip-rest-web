@@ -122,7 +122,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         };
     }, [isActive]);
 
-    const session = usePexipRestSession(nodeAddress, conferenceAlias);
+    const session = usePexipRestSession(nodeAddress, conferenceAlias, isActive);
     const {
         token, setToken, connectedNode, selfUuid, role, sseConnected, sseRetryCount,
         reconnectingAttempt, participants, breakoutUuid,
@@ -590,8 +590,6 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                 conferenceStatus,
                                 presenter,
                                 conferenceAlias,
-                                nodeAddress: resolvedNode,
-                                token,
                                 availableRooms,
                                 batchProgress: commands.batchProgress,
                                 transferringState: commands.transferringState,

@@ -1,6 +1,7 @@
 import type { LayoutGeometry } from '@/types/layout';
 import type { ConferenceStatusState } from '@/types/pexip';
 import { getLayoutAliasNames, parseSvgGeometry } from '@/utils/layout';
+import { safeTrim } from '@/utils/formatters';
 
 const LAYOUT_ASSETS_CACHE_TTL_MS = 10 * 60 * 1000;
 
@@ -13,7 +14,7 @@ export interface CachedNodeLayoutAssets {
 const nodeLayoutAssetsCache = new Map<string, CachedNodeLayoutAssets>();
 
 export function getFreshNodeLayoutAssets(node: string): CachedNodeLayoutAssets | null {
-    const cacheKey = node.trim().toLowerCase();
+    const cacheKey = safeTrim(node).toLowerCase();
     const cached = nodeLayoutAssetsCache.get(cacheKey);
     if (!cached) return null;
     if (Date.now() - cached.cachedAt >= LAYOUT_ASSETS_CACHE_TTL_MS) {
@@ -33,7 +34,7 @@ export function cacheNodeLayoutAssets(
     for (const [k, v] of nodeLayoutAssetsCache) {
         if (now - v.cachedAt >= LAYOUT_ASSETS_CACHE_TTL_MS) nodeLayoutAssetsCache.delete(k);
     }
-    nodeLayoutAssetsCache.set(node.trim().toLowerCase(), {
+    nodeLayoutAssetsCache.set(safeTrim(node).toLowerCase(), {
         geometries,
         availableLayouts,
         cachedAt: now,

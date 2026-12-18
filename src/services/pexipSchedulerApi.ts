@@ -223,7 +223,7 @@ export function extractCoreAlias(raw: unknown): string {
     if (!trimmed) return '';
     const afterGate = trimmed.includes('##') ? trimmed.split('##').pop() ?? trimmed : trimmed;
     const beforeDomain = afterGate.includes('@') ? afterGate.split('@')[0] ?? afterGate : afterGate;
-    return beforeDomain.trim().toLowerCase();
+    return safeTrim(beforeDomain).toLowerCase();
 }
 
 function buildRealVmrs(
@@ -340,10 +340,11 @@ function mapScheduledToEvent(
 ): PexipMeetingEvent {
     const meta = metaMap[s.id];
     const targetCore = extractCoreAlias(s.vmrAlias);
+    const sVmrLower = safeTrim(s.vmrAlias).toLowerCase();
     const matchedVmr =
         vmrs.find(
             (v) =>
-                v.alias.toLowerCase() === s.vmrAlias.toLowerCase() ||
+                (sVmrLower && safeTrim(v.alias).toLowerCase() === sVmrLower) ||
                 (targetCore && extractCoreAlias(v.alias) === targetCore)
         ) ?? (s.autoCreateVmr ? vmrs.find((v) => v.id === DYNAMIC_POOL_VMR_ID) : undefined);
 
@@ -351,7 +352,12 @@ function mapScheduledToEvent(
         s.endpointIds ??
         meta?.endpointIds ??
         s.inviteTargets
-            .map((t) => endpoints.find((ep) => ep.address.toLowerCase() === t.alias.toLowerCase())?.id)
+            .map((t) => {
+                const tAlias = safeTrim(t.alias).toLowerCase();
+                return tAlias
+                    ? endpoints.find((ep) => safeTrim(ep.address).toLowerCase() === tAlias)?.id
+                    : undefined;
+            })
             .filter((id): id is string => Boolean(id));
 
     const status: RoomLifecycleStatus =
@@ -442,7 +448,7 @@ function toBackendSchedulePayload(
     const seen = new Set<string>();
     const inviteTargets: DialTarget[] = [];
     for (const t of [...epTargets, ...dialTargets]) {
-        const k = t.alias.trim().toLowerCase();
+        const k = safeTrim(t.alias).toLowerCase();
         if (!k || seen.has(k)) continue;
         seen.add(k);
         inviteTargets.push(t);

@@ -16,7 +16,7 @@ import type {
     PexipMeetingEvent,
     VmrResource,
 } from '@/types/pexipCalendar';
-import { getErrorMessage } from '@/utils/formatters';
+import { coerceAliasList, getErrorMessage, safeTrim } from '@/utils/formatters';
 import { useCalendarEventViews } from './useCalendarEventViews';
 import { useMeetingMutations } from './useMeetingMutations';
 
@@ -239,10 +239,11 @@ export function usePexipMeetings(rangeStartMs: number, rangeEndMs: number) {
                     if (!mountedRef.current) return;
                     const byAlias = new Map<string, (typeof res.rooms)[number]>();
                     for (const r of res.rooms) {
-                        if (r.primaryAlias) byAlias.set(r.primaryAlias.toLowerCase(), r);
-                        const core = extractCoreAlias(r.primaryAlias);
+                        const pAlias = safeTrim(r.primaryAlias);
+                        if (pAlias) byAlias.set(pAlias.toLowerCase(), r);
+                        const core = extractCoreAlias(pAlias);
                         if (core) byAlias.set(core, r);
-                        for (const a of r.aliases) {
+                        for (const a of coerceAliasList(r.aliases)) {
                             if (a) byAlias.set(a.toLowerCase(), r);
                             const aCore = extractCoreAlias(a);
                             if (aCore) byAlias.set(aCore, r);

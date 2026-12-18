@@ -9,6 +9,6 @@ export const ENV_CONFIG = {
     mgmtUser: String(metaEnv.VITE_PEXIP_MGMT_USER ?? ''),
     fallbackNodes: String(metaEnv.VITE_PEXIP_FALLBACK_NODES ?? '')
         .split(',')
-        .map((host) => host.trim())
+        .map((host) => (typeof host === 'string' ? host.trim() : ''))
         .filter(Boolean),
 } as const;

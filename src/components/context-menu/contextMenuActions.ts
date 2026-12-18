@@ -2,6 +2,7 @@ import { PEXIP_DEVICES_GROUP_ID } from '@contracts/constants';
 import type { AddressEntry } from '@contracts/cluster';
 import type { RoomLifecycleStatus } from '@/types/pexipCalendar';
 import type { PexipParticipant } from '@/types/layout';
+import { safeTrim } from '@/utils/formatters';
 
 export interface ParticipantSelectionFlags {
     count: number;
@@ -115,7 +116,7 @@ export function resolveCalendarEventMenuFlags(
         isCompleted,
         canOpenNow: !isCompleted && status !== 'live',
         canExtend: !isCompleted,
-        canOpenOpsConsole: Boolean(vmrAlias?.trim()) && status !== 'cancelled',
+        canOpenOpsConsole: Boolean(safeTrim(vmrAlias)) && status !== 'cancelled',
     };
 }
 

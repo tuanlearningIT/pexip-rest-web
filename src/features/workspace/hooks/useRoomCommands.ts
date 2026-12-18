@@ -10,7 +10,7 @@ import {
 import { sendRawPexipRequest } from '@/services';
 import type { PexipParticipant, RoomSlotsSnapshot } from '@/types/layout';
 import type { ClusterRoomOverview, HttpMethod, StageNotice } from '@/types/pexip';
-import { getErrorMessage, isPexipApiSuccess } from '@/utils/formatters';
+import { getErrorMessage, isPexipApiSuccess, safeTrim } from '@/utils/formatters';
 import { getSpotlightTimestamp, isAdaptiveLayout } from '@/utils/layout';
 import { findMatchingEndpoint, type RoomCommandContext } from './roomCommandHelpers';
 import { useRoomBatchCommands } from './useRoomBatchCommands';
@@ -147,21 +147,21 @@ export function useRoomCommands({
             if (trackLoading) setLoading(true);
             try {
                 const resolvedPath = rawPath
-                    .replace(/\{uuid\}/g, ctx.selectedUuid.trim())
-                    .replace(/\{breakout_uuid\}/g, ctx.breakoutUuid.trim());
+                    .replace(/\{uuid\}/g, safeTrim(ctx.selectedUuid))
+                    .replace(/\{breakout_uuid\}/g, safeTrim(ctx.breakoutUuid));
                 const resolvedBody = (rawBody ?? '')
-                    .replace(/\{uuid\}/g, ctx.selectedUuid.trim())
-                    .replace(/\{breakout_uuid\}/g, ctx.breakoutUuid.trim());
+                    .replace(/\{uuid\}/g, safeTrim(ctx.selectedUuid))
+                    .replace(/\{breakout_uuid\}/g, safeTrim(ctx.breakoutUuid));
 
                 syncCalledEndpoint(method, resolvedPath, resolvedBody);
 
-                const isManagementApi = resolvedPath.trim().startsWith('/api/admin/');
+                const isManagementApi = safeTrim(resolvedPath).startsWith('/api/admin/');
                 const res = await sendRawPexipRequest({
-                    nodeAddress: isManagementApi ? ctx.mgmtNode.trim() : ctx.resolvedNode,
+                    nodeAddress: isManagementApi ? safeTrim(ctx.mgmtNode) : ctx.resolvedNode,
                     conferenceAlias: ctx.conferenceAlias,
                     token: isManagementApi ? undefined : ctx.token,
                     basicAuth: isManagementApi
-                        ? { username: ctx.mgmtUser.trim(), password: ctx.mgmtPass }
+                        ? { username: safeTrim(ctx.mgmtUser), password: ctx.mgmtPass }
                         : undefined,
                     method,
                     path: resolvedPath,

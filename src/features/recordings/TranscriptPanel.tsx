@@ -6,6 +6,7 @@ import { Download, FileText, ListChecks, RefreshCw, Search, Sparkles, X } from '
 import type { RecordingInfo, RecordingTranscript, TranscriptCue } from '@contracts/recording';
 import { foldText, queryTerms } from '@contracts/textSearch';
 import { opsApi } from '@/services';
+import { safeTrim } from '@/utils/formatters';
 import { Highlight } from './Highlight';
 import { formatDuration } from './recordingFormatters';
 
@@ -348,13 +349,13 @@ const Markdown: FC<{ text: string; onTime: (sec: number) => void }> = ({ text, o
         } else if (task) {
             list.push(
                 <li key={i} className="list-none -ml-4 flex gap-1.5">
-                    <span className="text-[var(--text-accent)]">{task[1].trim() ? '☑' : '☐'}</span>
+                    <span className="text-[var(--text-accent)]">{safeTrim(task[1]) ? '☑' : '☐'}</span>
                     <span>{inline(task[2])}</span>
                 </li>
             );
         } else if (li) {
             list.push(<li key={i}>{inline(li[1])}</li>);
-        } else if (!line.trim()) {
+        } else if (!safeTrim(line)) {
             flush();
         } else {
             flush();

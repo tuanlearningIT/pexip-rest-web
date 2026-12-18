@@ -1,4 +1,5 @@
 import type { LayoutGeometry, SvgSlotRect } from '../../types/layout';
+import { safeTrim } from '../formatters';
 
 interface RawRect {
     x: number;
@@ -52,8 +53,7 @@ function parseTransformAttr(transformStr: string | null): AffineMatrix {
 
     while ((match = regex.exec(transformStr)) !== null) {
         const fn = match[1].toLowerCase();
-        const nums = match[2]
-            .trim()
+        const nums = safeTrim(match[2])
             .split(/[\s,]+/)
             .map(Number)
             .filter((n) => Number.isFinite(n));
@@ -102,7 +102,7 @@ function applyMatrixToRect(rect: RawRect, m: AffineMatrix): RawRect {
 
 function parseSvgLength(raw: string | null, refSize: number): number {
     if (!raw) return 0;
-    const trimmed = raw.trim();
+    const trimmed = safeTrim(raw);
     if (trimmed.endsWith('%')) {
         const pct = parseFloat(trimmed);
         return Number.isFinite(pct) ? (pct / 100) * refSize : 0;
@@ -293,7 +293,7 @@ export function parseSvgGeometry(svgXml?: string, layoutName?: string): LayoutGe
 
                 const viewBoxAttr = svgEl.getAttribute('viewBox');
                 if (viewBoxAttr) {
-                    const parts = viewBoxAttr.trim().split(/[\s,]+/).map(Number);
+                    const parts = safeTrim(viewBoxAttr).split(/[\s,]+/).map(Number);
                     if (parts.length === 4 && parts.every((n) => Number.isFinite(n))) {
                         [vbX, vbY, vbW, vbH] = parts;
                     }
@@ -342,7 +342,7 @@ export function parseSvgGeometry(svgXml?: string, layoutName?: string): LayoutGe
     let vbH = 0;
     const viewBoxMatch = svgXml.match(/viewBox=['"]([^'"]+)['"]/i);
     if (viewBoxMatch?.[1]) {
-        const parts = viewBoxMatch[1].trim().split(/[\s,]+/).map(Number);
+        const parts = safeTrim(viewBoxMatch[1]).split(/[\s,]+/).map(Number);
         if (parts.length === 4 && parts.every((n) => Number.isFinite(n))) {
             [vbX, vbY, vbW, vbH] = parts;
         }

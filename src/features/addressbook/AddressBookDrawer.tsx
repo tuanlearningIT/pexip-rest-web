@@ -54,6 +54,7 @@ import {
     removeRecentDialEntry,
     type RecentDialEntry,
 } from '@/utils/recentDialHistory';
+import { safeTrim } from '@/utils/formatters';
 import {
     buildAliasIndex,
     DIAL_DRAG_MIME,
@@ -632,7 +633,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
     }, [addressEntries, resolveAliasStatus]);
 
     const filteredEntries = useMemo(() => {
-        const q = deferredContactSearch.trim().toLowerCase();
+        const q = safeTrim(deferredContactSearch).toLowerCase();
         if (!q) return addressEntries;
         return addressEntries.filter((e) => {
             const lower = getAddressEntryLower(e);
@@ -641,12 +642,12 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
     }, [addressEntries, deferredContactSearch]);
 
     const filteredRecentEntries = useMemo(() => {
-        const q = deferredContactSearch.trim().toLowerCase();
+        const q = safeTrim(deferredContactSearch).toLowerCase();
         if (!q) return recentHistory;
         return recentHistory.filter(
             (item) =>
-                item.displayName.toLowerCase().includes(q) ||
-                item.alias.toLowerCase().includes(q)
+                safeTrim(item.displayName).toLowerCase().includes(q) ||
+                safeTrim(item.alias).toLowerCase().includes(q)
         );
     }, [deferredContactSearch, recentHistory]);
 
@@ -654,7 +655,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
         const set = new Set<string>();
         for (const e of addressEntries) {
             if ((e.groupId ?? GUEST_GROUP_ID) === GUEST_GROUP_ID) {
-                set.add(e.alias.trim().toLowerCase());
+                set.add(safeTrim(e.alias).toLowerCase());
             }
         }
         return set;
@@ -663,7 +664,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
     const guestRecentEntries = useMemo(
         () =>
             filteredRecentEntries.filter(
-                (item) => !savedGuestAliasSet.has(item.alias.trim().toLowerCase())
+                (item) => !savedGuestAliasSet.has(safeTrim(item.alias).toLowerCase())
             ),
         [filteredRecentEntries, savedGuestAliasSet]
     );
@@ -759,13 +760,13 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
     });
 
     const visibleTemplates = useMemo(() => {
-        const q = deferredTemplateSearch.trim().toLowerCase();
+        const q = safeTrim(deferredTemplateSearch).toLowerCase();
         if (!q) return templates;
         return templates.filter(
             (tpl) =>
-                tpl.name.toLowerCase().includes(q) ||
-                tpl.vmrAlias.toLowerCase().includes(q) ||
-                tpl.layout.toLowerCase().includes(q)
+                safeTrim(tpl.name).toLowerCase().includes(q) ||
+                safeTrim(tpl.vmrAlias).toLowerCase().includes(q) ||
+                safeTrim(tpl.layout).toLowerCase().includes(q)
         );
     }, [deferredTemplateSearch, templates]);
 
@@ -1763,9 +1764,9 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
                         />
                         {renderedTemplates.map((tpl) => {
                             const isSameRoom =
-                                Boolean(activeConferenceAlias) &&
-                                tpl.vmrAlias.trim().toLowerCase() ===
-                                activeConferenceAlias.trim().toLowerCase();
+                                Boolean(safeTrim(activeConferenceAlias)) &&
+                                safeTrim(tpl.vmrAlias).toLowerCase() ===
+                                safeTrim(activeConferenceAlias).toLowerCase();
                             const tplEntries = tpl.participantIds
                                 .map((id) => entryMap.get(id))
                                 .filter((e): e is AddressEntry => Boolean(e));

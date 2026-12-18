@@ -1,5 +1,6 @@
 import type { DialTarget, OpsParticipant } from '@contracts/cluster';
 import { normalizeEndpointAlias } from '@contracts/constants';
+import { safeTrim } from '@/utils/formatters';
 
 export const OPTIMISTIC_DIAL_TTL_MS = 10_000;
 export const CANCEL_SUPPRESS_TTL_MS = 15_000;
@@ -85,14 +86,14 @@ export function parseDialDropPayload(
                     t &&
                         typeof t === 'object' &&
                         typeof (t as { alias?: unknown }).alias === 'string' &&
-                        (t as { alias: string }).alias.trim()
+                        safeTrim((t as { alias: string }).alias)
                 )
         );
         return targets.length > 0 ? { kind: 'group', targets } : null;
     }
     if (
         typeof (parsed as { alias?: unknown }).alias === 'string' &&
-        (parsed as { alias: string }).alias.trim()
+        safeTrim((parsed as { alias: string }).alias)
     ) {
         return { kind: 'single', target: parsed as DialTarget };
     }

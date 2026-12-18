@@ -1,4 +1,5 @@
 import type { RecordingSearchMode } from '@contracts/recording';
+import { safeTrim } from '@/utils/formatters';
 
 export interface AuditQueryParams {
     from?: number;
@@ -31,7 +32,7 @@ export const queryKeys = {
         list: () => [...queryKeys.recordings.all, 'list'] as const,
         health: () => [...queryKeys.recordings.all, 'health'] as const,
         search: (q: string, mode: RecordingSearchMode) =>
-            [...queryKeys.recordings.all, 'search', mode, q.trim()] as const,
+            [...queryKeys.recordings.all, 'search', mode, safeTrim(q)] as const,
         transcript: (id: string, revision?: string | number) =>
             [...queryKeys.recordings.all, 'transcript', id, revision ?? 'latest'] as const,
     },

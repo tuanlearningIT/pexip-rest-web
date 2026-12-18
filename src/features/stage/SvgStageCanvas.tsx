@@ -6,6 +6,7 @@ import {
 } from 'react';
 import { useOpsAuth } from '@/context/OpsBackendContext';
 import type { ActiveSlotItem, LayoutGeometry, SvgSlotRect } from '@/types/layout';
+import { safeTrim } from '@/utils/formatters';
 import { SvgSlotTile } from './SvgSlotTile';
 
 interface SvgStageCanvasProps {
@@ -178,7 +179,7 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
         ? '100%'
         : Math.min(320, Math.max(totalSlots <= 4 ? 236 : 205, Math.round(28 / Math.max(0.05, minHFrac))));
 
-    const hasWallpaper = Boolean(branding.backgroundUrl?.trim());
+    const hasWallpaper = Boolean(safeTrim(branding.backgroundUrl));
     const stageBgStyle = hasWallpaper
         ? {
               backgroundImage: `linear-gradient(var(--stage-wallpaper-scrim), var(--stage-wallpaper-scrim)), url("${branding.backgroundUrl}")`,

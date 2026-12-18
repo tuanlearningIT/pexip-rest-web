@@ -15,7 +15,7 @@ import type {
     RoomSlotsSnapshot,
 } from '@/types/layout';
 import type { HttpMethod, StageNotice } from '@/types/pexip';
-import { getErrorMessage, isPexipApiSuccess } from '@/utils/formatters';
+import { getErrorMessage, isPexipApiSuccess, safeTrim } from '@/utils/formatters';
 import {
     buildDynamicPinningPayload,
     getMaxSlotsForLayout,
@@ -87,7 +87,7 @@ export function usePinningController({
                 currentParticipants.length > 0
                     ? new Set(
                           currentParticipants
-                              .filter((p) => isEligibleParticipant(p, selfUuid, displayName.trim()))
+                              .filter((p) => isEligibleParticipant(p, selfUuid, safeTrim(displayName)))
                               .map((p) => p.uuid)
                       )
                     : undefined;

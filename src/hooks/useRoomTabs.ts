@@ -6,10 +6,11 @@ import type {
     RoomTabSummary,
     RoomWorkspaceHandle,
 } from '../types/pexip';
+import { coerceAliasList, safeTrim } from '../utils/formatters';
 
 const ROOM_TABS_STORAGE_PREFIX = 'pexip_ops_room_tabs_v1:';
-const MAX_HIDDEN_BACKGROUND_TABS = 3;
-const DEFAULT_OPERATOR_DISPLAY_NAME = ENV_CONFIG.displayName.trim() || 'Meeting_Operator';
+const MAX_HIDDEN_BACKGROUND_TABS = 20;
+const DEFAULT_OPERATOR_DISPLAY_NAME = safeTrim(ENV_CONFIG.displayName) || 'Meeting_Operator';
 
 interface PersistedRoomTab {
     id: string;
@@ -55,7 +56,7 @@ function loadPersistedRoomTabs(scope: string | null): {
                         if (!item || typeof item.id !== 'string') continue;
                         const seqMatch = item.id.match(/^room-(\d+)$/);
                         if (seqMatch) maxSeq = Math.max(maxSeq, Number(seqMatch[1]));
-                        const alias = String(item.initialConferenceAlias ?? '').trim();
+                        const alias = safeTrim(item.initialConferenceAlias);
                         if (!alias) continue;
                         restored.push(
                             createInitialTab(item.id, {
@@ -84,7 +85,7 @@ function loadPersistedRoomTabs(scope: string | null): {
         }
     }
 
-    if (ENV_CONFIG.conferenceAlias.trim()) {
+    if (safeTrim(ENV_CONFIG.conferenceAlias)) {
         return { tabs: [createInitialTab('room-1')], activeTabId: 'room-1', maxSeq: 1 };
     }
     return { tabs: [], activeTabId: '', maxSeq: 1 };
@@ -223,15 +224,17 @@ export function useRoomTabs(storageScope: string | null) {
 
     const handleOpenRoomFromDashboard = useCallback((room: ClusterRoomOverview) => {
         const targetAliases = new Set(
-            [room.primaryAlias, ...room.aliases].map((a) => a.trim().toLowerCase()).filter(Boolean)
+            [room.primaryAlias, ...coerceAliasList(room.aliases)]
+                .map((a) => safeTrim(a).toLowerCase())
+                .filter(Boolean)
         );
         const currentTabs = tabsRef.current;
         const currentSummaries = tabSummariesRef.current;
 
         const existingTab = currentTabs.find((tab) => {
-            const alias = (currentSummaries[tab.id]?.alias || tab.initialConferenceAlias)
-                .trim()
-                .toLowerCase();
+            const alias = safeTrim(
+                currentSummaries[tab.id]?.alias || tab.initialConferenceAlias
+            ).toLowerCase();
             return Boolean(alias) && targetAliases.has(alias);
         });
 
@@ -256,7 +259,7 @@ export function useRoomTabs(storageScope: string | null) {
         const newTab = createInitialTab(newId, {
             initialNodeAddress: room.mediaNodeIp || activeSummary?.nodeAddress || ENV_CONFIG.nodeIp,
             initialConferenceAlias: room.primaryAlias,
-            initialDisplayName: activeSummary?.displayName?.trim() || DEFAULT_OPERATOR_DISPLAY_NAME,
+            initialDisplayName: safeTrim(activeSummary?.displayName) || DEFAULT_OPERATOR_DISPLAY_NAME,
             initialPin: room.hostPin || '',
             initialDefaultLayout: room.defaultLayout,
             roomLabel: room.name,

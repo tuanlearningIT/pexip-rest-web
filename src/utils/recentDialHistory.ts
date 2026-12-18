@@ -1,4 +1,5 @@
 import type { DialTarget, Protocol, Role } from '@contracts/cluster';
+import { safeTrim } from './formatters';
 
 const STORAGE_KEY = 'pexip_ops_recent_dial_history_v1';
 const MAX_ITEMS = 60;
@@ -13,7 +14,7 @@ export interface RecentDialEntry {
 }
 
 function normalizeAliasKey(alias: string): string {
-    return alias.trim().toLowerCase();
+    return safeTrim(alias).toLowerCase();
 }
 
 export function loadRecentDialHistory(): RecentDialEntry[] {
@@ -27,13 +28,13 @@ export function loadRecentDialHistory(): RecentDialEntry[] {
         for (const row of parsed) {
             if (!row || typeof row !== 'object') continue;
             const r = row as Record<string, unknown>;
-            const alias = typeof r.alias === 'string' ? r.alias.trim() : '';
+            const alias = typeof r.alias === 'string' ? safeTrim(r.alias) : '';
             if (!alias) continue;
             items.push({
                 alias,
                 displayName:
-                    typeof r.displayName === 'string' && r.displayName.trim()
-                        ? r.displayName.trim()
+                    typeof r.displayName === 'string' && safeTrim(r.displayName)
+                        ? safeTrim(r.displayName)
                         : alias,
                 protocol:
                     r.protocol === 'h323' ||
@@ -43,7 +44,7 @@ export function loadRecentDialHistory(): RecentDialEntry[] {
                         ? r.protocol
                         : 'sip',
                 role: r.role === 'chair' ? 'chair' : 'guest',
-                dtmf: typeof r.dtmf === 'string' && r.dtmf.trim() ? r.dtmf : undefined,
+                dtmf: typeof r.dtmf === 'string' && safeTrim(r.dtmf) ? safeTrim(r.dtmf) : undefined,
                 lastDialedAt:
                     typeof r.lastDialedAt === 'number' && Number.isFinite(r.lastDialedAt)
                         ? r.lastDialedAt
@@ -77,16 +78,16 @@ export function recordRecentDialTarget(
     target: DialTarget,
     now = Date.now()
 ): RecentDialEntry[] {
-    const alias = target.alias.trim();
+    const alias = safeTrim(target.alias);
     if (!alias) return loadRecentDialHistory();
     const key = normalizeAliasKey(alias);
     const prev = loadRecentDialHistory().filter((item) => normalizeAliasKey(item.alias) !== key);
     const entry: RecentDialEntry = {
         alias,
-        displayName: (target.displayName || '').trim() || alias,
+        displayName: safeTrim(target.displayName) || alias,
         protocol: target.protocol || 'sip',
         role: target.role === 'chair' ? 'chair' : 'guest',
-        dtmf: target.dtmf?.trim() || undefined,
+        dtmf: safeTrim(target.dtmf) || undefined,
         lastDialedAt: now,
     };
     const next: RecentDialEntry[] = [entry, ...prev].slice(0, MAX_ITEMS);

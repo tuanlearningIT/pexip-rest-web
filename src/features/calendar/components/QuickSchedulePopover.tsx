@@ -30,6 +30,7 @@ import {
     formatTimeInputValue,
     toDateKey,
 } from '@/utils/dateGrid';
+import { safeTrim } from '@/utils/formatters';
 
 interface QuickSchedulePopoverProps {
     initialStartAt: number;
@@ -215,18 +216,19 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
         const tpl = templates.find((t) => t.id === nextId);
         if (!tpl) return;
         setTitle(tpl.name);
-        const tplCore = extractCoreAlias(tpl.vmrAlias);
+        const tplAlias = safeTrim(tpl.vmrAlias);
+        const tplCore = extractCoreAlias(tplAlias);
         const matchedVmr = staticVmrs.find(
             (v) =>
-                v.alias.toLowerCase() === tpl.vmrAlias.toLowerCase() ||
+                safeTrim(v.alias).toLowerCase() === tplAlias.toLowerCase() ||
                 (tplCore && extractCoreAlias(v.alias) === tplCore)
         );
         if (matchedVmr) {
             setVmrMode('static');
             setVmrId(matchedVmr.id);
-        } else if (tpl.vmrAlias.trim()) {
+        } else if (tplAlias) {
             setVmrMode('dynamic');
-            setDynamicAlias(tpl.vmrAlias.trim());
+            setDynamicAlias(tplAlias);
         }
         setTemplateLayout(tpl.layout || undefined);
         setBannerText(tpl.bannerText ?? '');
@@ -247,7 +249,8 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
 
     const handleSubmit = (e: FormEvent) => {
         e.preventDefault();
-        if (!title.trim()) {
+        const cleanTitle = safeTrim(title);
+        if (!cleanTitle) {
             setError('Vui lòng nhập tiêu đề cuộc họp.');
             return;
         }
@@ -268,8 +271,8 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
             vmrMode === 'dynamic' ? dynamicAlias : resolvedVmr?.alias ?? '';
 
         onSave({
-            title: title.trim(),
-            description: description.trim(),
+            title: cleanTitle,
+            description: safeTrim(description),
             startAt,
             endAt,
             allDay,
@@ -301,7 +304,7 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
             },
             recurrence: { frequency: 'none', interval: 1 },
             templateId: templateId || undefined,
-            bannerText: bannerText.trim() || undefined,
+            bannerText: safeTrim(bannerText) || undefined,
             autoRecord,
         });
     };
@@ -507,8 +510,8 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
                                     ? vmrs.find((v) => v.id === DYNAMIC_POOL_VMR_ID)
                                     : vmrs.find((v) => v.id === vmrId);
                             onMoreOptions({
-                                title: title.trim(),
-                                description: description.trim(),
+                                title: safeTrim(title),
+                                description: safeTrim(description),
                                 startAt,
                                 endAt,
                                 allDay,
@@ -521,7 +524,7 @@ export const QuickSchedulePopover: FC<QuickSchedulePopoverProps> = ({
                                 endpointIds,
                                 templateId: templateId || undefined,
                                 defaultLayout: templateLayout,
-                                bannerText: bannerText.trim() || undefined,
+                                bannerText: safeTrim(bannerText) || undefined,
                                 autoRecord,
                             });
                         }}

@@ -53,10 +53,10 @@ function extractConfiguredAliases(raw: PexipConfiguredConference['aliases']): st
     const result: string[] = [];
     for (const entry of raw) {
         if (typeof entry === 'string') {
-            const trimmed = entry.trim();
+            const trimmed = safeTrim(entry);
             if (trimmed && !trimmed.startsWith('/api/')) result.push(trimmed);
         } else if (entry && typeof entry === 'object' && typeof entry.alias === 'string') {
-            const trimmed = entry.alias.trim();
+            const trimmed = safeTrim(entry.alias);
             if (trimmed) result.push(trimmed);
         }
     }
@@ -78,7 +78,7 @@ export async function fetchClusterRoomsOverviewApi(
     activeCount: number;
     totalParticipants: number;
 }> {
-    const cacheKey = `${auth.mgmtNode.trim().toLowerCase()}::${auth.username.trim()}`;
+    const cacheKey = `${safeTrim(auth.mgmtNode).toLowerCase()}::${safeTrim(auth.username)}`;
     const cachedConfig = !options?.bypassConfigCache ? configuredVmrsCache.get(cacheKey) : undefined;
     const hasFreshConfig = Boolean(
         cachedConfig && Date.now() - cachedConfig.cachedAt < CONFIGURED_VMRS_CACHE_TTL_MS

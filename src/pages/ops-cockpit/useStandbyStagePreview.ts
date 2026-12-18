@@ -11,6 +11,7 @@ import {
     subscribeCustomLayouts,
     syncCustomLayoutsFromBackend,
 } from '@/utils/layout';
+import { safeTrim } from '@/utils/formatters';
 
 const DEFAULT_STANDBY_LAYOUT = '1:7';
 
@@ -117,7 +118,7 @@ export function useStandbyStagePreview({
             : Math.min(totalSlots, getMainSlotCount(standbyLayout, standbyGeometry));
         const emptySlots = Array.from({ length: totalSlots }, (_, idx) => idx);
         return {
-            room: conferenceAlias.trim(),
+            room: safeTrim(conferenceAlias),
             layout: standbyLayout,
             total_slots: totalSlots,
             main_slot_count: mainSlotCount,

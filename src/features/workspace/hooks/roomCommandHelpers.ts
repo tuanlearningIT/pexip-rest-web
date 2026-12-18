@@ -5,6 +5,7 @@ import type {
     ClusterRoomOverview,
     HttpMethod,
 } from '@/types/pexip';
+import { safeTrim } from '@/utils/formatters';
 
 export const BATCH_CONCURRENCY = 10;
 
@@ -75,7 +76,7 @@ export async function runWithConcurrency<T, R>(
 }
 
 const COMPILED_ENDPOINT_MATCHERS = PEXIP_V42_ENDPOINTS.map((ep) => {
-    const cleanEp = ep.path.trim().replace(/^\/+/, '');
+    const cleanEp = safeTrim(ep.path).replace(/^\/+/, '');
     const epNoQuery = cleanEp.split('?')[0];
     const regexStr =
         '^' +
@@ -88,7 +89,7 @@ const COMPILED_ENDPOINT_MATCHERS = PEXIP_V42_ENDPOINTS.map((ep) => {
 });
 
 export function findMatchingEndpoint(method: HttpMethod, calledPath: string): ApiEndpointDef | undefined {
-    const cleanCalled = calledPath.trim().replace(/^\/+/, '');
+    const cleanCalled = safeTrim(calledPath).replace(/^\/+/, '');
     const calledNoQuery = cleanCalled.split('?')[0];
     return COMPILED_ENDPOINT_MATCHERS.find(
         ({ ep, cleanEp, regex }) =>

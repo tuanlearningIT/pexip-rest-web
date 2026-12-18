@@ -21,6 +21,7 @@ import {
     useOpsInfra,
 } from '@/context/OpsBackendContext';
 import type { AdminModuleKey, ClusterRoomOverview } from '@/types/pexip';
+import { safeTrim } from '@/utils/formatters';
 
 interface ClusterOverviewHomeProps {
     rooms: readonly ClusterRoomOverview[];
@@ -381,9 +382,11 @@ const ClusterOverviewHomeComponent: FC<ClusterOverviewHomeProps> = ({
                         ) : (
                             <div className="flex flex-col gap-2.5">
                                 {nodes.map((n) => {
+                                    const nodeNameKey = safeTrim(n.name).toLowerCase();
+                                    const nodeIpKey = safeTrim(n.ip).toLowerCase();
                                     const count =
-                                        nodeCounts.byNode[n.name.trim().toLowerCase()] ??
-                                        (n.ip ? nodeCounts.byNode[n.ip.trim().toLowerCase()] : undefined) ??
+                                        nodeCounts.byNode[nodeNameKey] ??
+                                        (nodeIpKey ? nodeCounts.byNode[nodeIpKey] : undefined) ??
                                         0;
                                     const loadColor =
                                         n.mediaLoad > LOAD_THRESHOLDS.criticalPct

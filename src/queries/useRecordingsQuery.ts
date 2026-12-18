@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { RecordingInfo, RecordingSearchMode } from '@contracts/recording';
 import { opsApi } from '@/services';
+import { safeTrim } from '@/utils/formatters';
 import { queryKeys } from './queryKeys';
 
 export function useRecordingsListQuery(options?: {
@@ -43,7 +44,7 @@ export function useRecordingSearchQuery(
     mode: RecordingSearchMode,
     enabled = true
 ) {
-    const trimmed = query.trim();
+    const trimmed = safeTrim(query);
     return useQuery({
         queryKey: queryKeys.recordings.search(trimmed, mode),
         queryFn: () => opsApi.searchRecordings(trimmed, mode),

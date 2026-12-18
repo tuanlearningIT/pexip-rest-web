@@ -16,7 +16,7 @@ import {
     useSaveAddressEntryMutation,
     useSaveAddressGroupMutation,
 } from '@/queries';
-import { formatRoleLabel, getErrorMessage } from '@/utils/formatters';
+import { formatRoleLabel, getErrorMessage, safeTrim } from '@/utils/formatters';
 
 const TH_CLASS = '';
 const TD_CLASS = '';
@@ -78,11 +78,12 @@ export const AddressBookAdminView: FC = () => {
     } = useListVirtualizer(editableEntries, { rowHeight: 36, threshold: 20, overscan: 5 });
 
     const handleAddGroup = async () => {
-        if (!groupName.trim()) return;
+        const cleanGroupName = safeTrim(groupName);
+        if (!cleanGroupName) return;
         setError(null);
         try {
             await saveGroupMutation.mutateAsync({
-                name: groupName.trim(),
+                name: cleanGroupName,
             });
             setGroupName('');
         } catch (err) {
@@ -122,7 +123,9 @@ export const AddressBookAdminView: FC = () => {
     };
 
     const handleAddEntry = async () => {
-        if (!name.trim() || !alias.trim()) {
+        const cleanName = safeTrim(name);
+        const cleanAlias = safeTrim(alias);
+        if (!cleanName || !cleanAlias) {
             setError('Nhập tên hiển thị và địa chỉ đầu cuối.');
             return;
         }
@@ -130,12 +133,12 @@ export const AddressBookAdminView: FC = () => {
         try {
             await saveEntryMutation.mutateAsync({
                 ...(editingEntryId ? { id: editingEntryId } : {}),
-                name: name.trim(),
-                alias: alias.trim(),
+                name: cleanName,
+                alias: cleanAlias,
                 groupId,
                 protocol,
                 defaultRole,
-                dtmf: dtmf.trim() || undefined,
+                dtmf: safeTrim(dtmf) || undefined,
                 source: groupId === GUEST_GROUP_ID ? 'guest' : 'local',
             });
             resetEntryForm();

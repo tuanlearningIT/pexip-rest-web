@@ -1,6 +1,7 @@
 import { PEXIP_OPS_CALL_TAG } from '@contracts/constants';
 import { ENV_CONFIG } from '../config/env';
 import type { RefreshTokenResult, TokenApiResult } from '../types/pexip';
+import { safeTrim } from '../utils/formatters';
 import { buildConferenceBaseUrl, safeParseJsonRecord } from './pexipTransport';
 
 export async function requestTokenApi(
@@ -11,7 +12,7 @@ export async function requestTokenApi(
     fallbackNodes: readonly string[] = ENV_CONFIG.fallbackNodes
 ): Promise<TokenApiResult> {
     const candidateNodes = Array.from(
-        new Set([nodeAddress, ...fallbackNodes].map((n) => n.trim()).filter(Boolean))
+        new Set([nodeAddress, ...fallbackNodes].map((n) => safeTrim(n)).filter(Boolean))
     );
 
     let lastResult: TokenApiResult | null = null;
@@ -21,8 +22,9 @@ export async function requestTokenApi(
     for (const node of candidateNodes) {
         const baseUrl = buildConferenceBaseUrl(node, conferenceAlias);
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        if (pin && pin.trim() && pin.trim().toLowerCase() !== 'none') {
-            headers['pin'] = pin.trim();
+        const cleanPin = safeTrim(pin);
+        if (cleanPin && cleanPin.toLowerCase() !== 'none') {
+            headers['pin'] = cleanPin;
         }
 
         try {
@@ -31,7 +33,7 @@ export async function requestTokenApi(
                 headers,
                 signal: AbortSignal.timeout(15_000),
                 body: JSON.stringify({
-                    display_name: displayName.trim(),
+                    display_name: safeTrim(displayName),
                     call_tag: PEXIP_OPS_CALL_TAG,
                 }),
             });
@@ -76,6 +78,7 @@ export async function refreshTokenApi(
     const res = await fetch(`${baseUrl}/refresh_token`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', token },
+        signal: AbortSignal.timeout(12_000),
         body: '{}',
     });
 
@@ -139,7 +142,7 @@ export async function applyPersonalVideoMixApi(params: {
 }): Promise<{ ok: boolean; message?: string }> {
     const { nodeAddress, conferenceAlias, token, participantUuid, transformLayout } = params;
     const baseUrl = buildConferenceBaseUrl(nodeAddress, conferenceAlias);
-    const mixName = `main.!${participantUuid.trim().toLowerCase()}`;
+    const mixName = `main.!${safeTrim(participantUuid).toLowerCase()}`;
     const headers = { 'Content-Type': 'application/json', token };
 
     const createRes = await fetch(`${baseUrl}/video_mixes/create`, {
@@ -149,7 +152,7 @@ export async function applyPersonalVideoMixApi(params: {
     });
     if (!createRes.ok) {
         const parsed = await safeParseJsonRecord(createRes);
-        const rawMsg = String(parsed?.result ?? '').trim();
+        const rawMsg = safeTrim(parsed?.result);
         const alreadyExists = /already\s+exists|duplicate/i.test(rawMsg);
         if (!alreadyExists) {
             if (/invalid\s+participant/i.test(rawMsg)) {

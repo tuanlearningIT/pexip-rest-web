@@ -5,6 +5,7 @@ import type {
 } from '@contracts/cluster';
 import { opsApi } from '@/services/opsApi';
 import type { LayoutGeometry, SvgSlotRect } from '../../types/layout';
+import { safeTrim } from '../formatters';
 import { isBuiltInStaticLayout } from './layoutMetadata';
 
 export type { PexipCustomLayoutDefinition, PexipCustomLayoutMode, PexipCustomLayoutSlot };
@@ -42,7 +43,7 @@ export function getCustomLayoutsVersion(): number {
 function setSyncedCustomLayouts(layouts: readonly PexipCustomLayoutDefinition[]): void {
     const next = new Map<string, PexipCustomLayoutDefinition>();
     for (const def of layouts) {
-        const key = def.name.trim().toLowerCase();
+        const key = safeTrim(def.name).toLowerCase();
         if (key && Array.isArray(def.modes) && def.modes.length > 0) {
             next.set(key, def);
         }
@@ -75,7 +76,7 @@ export async function syncCustomLayoutsFromBackend(forceRefresh = false): Promis
 }
 
 export function ensureCustomLayoutSynced(layoutName: string): void {
-    const key = layoutName.trim().toLowerCase();
+    const key = safeTrim(layoutName).toLowerCase();
     if (!key || isBuiltInStaticLayout(key)) return;
     if (syncedCustomLayoutMap.has(key)) return;
 
@@ -143,7 +144,7 @@ export function resolveCustomLayoutModeGeometry(
     activeParticipantCount?: number
 ): LayoutGeometry | null {
     if (!layoutName || typeof activeParticipantCount !== 'number') return null;
-    const def = syncedCustomLayoutMap.get(layoutName.trim().toLowerCase());
+    const def = syncedCustomLayoutMap.get(safeTrim(layoutName).toLowerCase());
     if (!def) return null;
     const mode = selectModeForParticipantCount(def.modes, activeParticipantCount);
     if (!mode) return null;
@@ -171,7 +172,7 @@ export function getSelectableLayoutOptions(currentLayout?: string): string[] {
             out.push(def.name);
         }
     }
-    const trimmed = currentLayout?.trim();
+    const trimmed = safeTrim(currentLayout);
     if (trimmed && !seen.has(trimmed)) {
         out.push(trimmed);
     }
@@ -179,7 +180,7 @@ export function getSelectableLayoutOptions(currentLayout?: string): string[] {
 }
 
 export function getCustomLayoutMaxSlots(layoutName: string): number | null {
-    const def = syncedCustomLayoutMap.get(layoutName.trim().toLowerCase());
+    const def = syncedCustomLayoutMap.get(safeTrim(layoutName).toLowerCase());
     if (!def || def.modes.length === 0) return null;
     return Math.max(...def.modes.map((m) => m.constraints.max_slots));
 }

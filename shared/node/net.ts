@@ -13,7 +13,7 @@ const VIRTUAL_MAC_RE = /^(0a:00:27|08:00:27|00:50:56|00:0c:29|00:15:5d|02:42:ac)
 export function detectLocalIpv4(preferredPeers: string | string[] = []): string {
   const rawList = Array.isArray(preferredPeers) ? preferredPeers : [preferredPeers];
   const peerIps = rawList
-    .map((p) => p.trim().split('.'))
+    .map((p) => (typeof p === 'string' ? p.trim() : '').split('.'))
     .filter((parts) => parts.length === 4 && parts.every((x) => /^\d+$/.test(x)));
 
   const candidates: Array<{ ip: string; score: number }> = [];

@@ -6,6 +6,7 @@ import { isSameEndpointAlias } from '@contracts/constants';
 import { useOpsDirectory } from '@/context/OpsBackendContext';
 import { useListVirtualizer } from '@/hooks/useListVirtualizer';
 import { Z_INDEX } from '@/styles/zIndex';
+import { safeTrim } from '@/utils/formatters';
 import { recordRecentDialTarget } from '@/utils/recentDialHistory';
 
 interface InviteDialogProps {
@@ -85,7 +86,7 @@ export const InviteDialog: FC<InviteDialogProps> = ({
     }, [enrichedRegs, selectedRegs]);
 
     const filteredRegs = useMemo(() => {
-        const q = deferredRegSearch.trim().toLowerCase();
+        const q = safeTrim(deferredRegSearch).toLowerCase();
         return enrichedRegs.filter(({ reg: r, locked }) => {
             if (regFilter === 'available' && locked) return false;
             if (regFilter === 'selected' && (locked || !selectedRegs.has(r.alias))) return false;
@@ -167,13 +168,13 @@ export const InviteDialog: FC<InviteDialogProps> = ({
                 return;
             }
         } else {
-            const filled = rows.filter((r) => r.alias.trim());
+            const filled = rows.filter((r) => safeTrim(r.alias));
             if (filled.length === 0) {
                 setError(t('invite.errEmptyAlias'));
                 return;
             }
             if (tab === 'ip') {
-                const bad = filled.find((r) => !/^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/.test(r.alias.trim()));
+                const bad = filled.find((r) => !/^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/.test(safeTrim(r.alias)));
                 if (bad) {
                     setError(t('invite.errInvalidIp', { alias: bad.alias }));
                     return;
@@ -187,20 +188,23 @@ export const InviteDialog: FC<InviteDialogProps> = ({
             if (alreadyActive) {
                 setError(
                     t('invite.errAlreadyActive', {
-                        name: alreadyActive.displayName.trim() || alreadyActive.alias.trim(),
+                        name: safeTrim(alreadyActive.displayName) || safeTrim(alreadyActive.alias),
                     })
                 );
                 return;
             }
-            targets = filled.map((r) => ({
-                alias: r.alias.trim(),
-                protocol: tab === 'ip' && r.protocol === 'auto' ? 'sip' : r.protocol,
-                displayName: r.displayName.trim() || r.alias.trim(),
-                role: r.role,
-                source: tab === 'ip' ? 'ip' : 'alias',
-                callType: r.callType,
-                dtmf: r.dtmf.trim() || undefined,
-            }));
+            targets = filled.map((r) => {
+                const cleanAlias = safeTrim(r.alias);
+                return {
+                    alias: cleanAlias,
+                    protocol: tab === 'ip' && r.protocol === 'auto' ? 'sip' : r.protocol,
+                    displayName: safeTrim(r.displayName) || cleanAlias,
+                    role: r.role,
+                    source: tab === 'ip' ? 'ip' : 'alias',
+                    callType: r.callType,
+                    dtmf: safeTrim(r.dtmf) || undefined,
+                };
+            });
         }
 
         try {

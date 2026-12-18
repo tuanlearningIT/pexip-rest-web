@@ -15,7 +15,7 @@ import type {
     SessionDisconnectNotice,
     StageNotice,
 } from '@/types/pexip';
-import { getErrorMessage } from '@/utils/formatters';
+import { getErrorMessage, safeTrim } from '@/utils/formatters';
 
 interface UseRoomLifecycleActionsParams {
     backendOnline: boolean;
@@ -89,7 +89,7 @@ export function useRoomLifecycleActions({
     const handleStartRecording = useCallback(async () => {
         setRoomActionBusy(true);
         try {
-            const targetId = backendConfId ?? conferenceAlias.trim();
+            const targetId = backendConfId ?? safeTrim(conferenceAlias);
             await opsApi.startRecording(targetId, snapshotRef.current?.layout || currentView);
             setDragNotice({
                 tone: 'info',
@@ -105,7 +105,7 @@ export function useRoomLifecycleActions({
     const handleStopRecording = useCallback(async () => {
         setRoomActionBusy(true);
         try {
-            const targetId = backendConfId ?? conferenceAlias.trim();
+            const targetId = backendConfId ?? safeTrim(conferenceAlias);
             await opsApi.stopRecording(targetId, snapshotRef.current?.layout || currentView);
             setDragNotice({
                 tone: 'info',
@@ -153,7 +153,7 @@ export function useRoomLifecycleActions({
                 : Promise.resolve();
         try {
             if (backendOnline) {
-                const targetId = backendConfId ?? conferenceAlias.trim();
+                const targetId = backendConfId ?? safeTrim(conferenceAlias);
                 await opsApi.endConference(targetId);
             } else {
                 await runEndpoint('POST', 'disconnect', '{}');

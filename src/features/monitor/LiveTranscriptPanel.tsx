@@ -19,6 +19,7 @@ import { useConferenceByAlias } from '@/context/opsRoomSelectors';
 import { rememberParticipantNames } from '@/context/speakerActivity';
 import { opsApi } from '@/services';
 import type { PexipParticipant } from '@/types/layout';
+import { safeTrim } from '@/utils/formatters';
 import { LiveCaptionControls } from './LiveCaptionControls';
 
 interface Props {
@@ -86,7 +87,7 @@ const LiveTranscriptPanelComponent: FC<Props> = ({
     );
 
     const filteredLines = useMemo(() => {
-        const q = search.trim().toLowerCase();
+        const q = safeTrim(search).toLowerCase();
         if (!q) return lines;
         return lines.filter(
             (l) =>
@@ -135,7 +136,7 @@ const LiveTranscriptPanelComponent: FC<Props> = ({
     }, [isRecording, recorderEnabled, recording?.sessionId, t]);
 
     useEffect(() => {
-        if (!follow || search.trim()) return;
+        if (!follow || safeTrim(search)) return;
         const el = listRef.current;
         if (el) el.scrollTop = el.scrollHeight;
     }, [lines.length, follow, search]);
@@ -357,7 +358,7 @@ const LiveTranscriptPanelComponent: FC<Props> = ({
                             >
                                 {filteredLines.length === 0 ? (
                                     <div className="p-2.5 text-[11px] leading-[1.45] text-[var(--text-muted)] text-center">
-                                        {t('monitor.transcript.noMatch', { query: search.trim() })}
+                                        {t('monitor.transcript.noMatch', { query: safeTrim(search) })}
                                     </div>
                                 ) : (
                                     filteredLines.map((l, i) => (
@@ -376,7 +377,7 @@ const LiveTranscriptPanelComponent: FC<Props> = ({
                                 )}
                             </div>
 
-                            {!follow && !search.trim() && (
+                            {!follow && !safeTrim(search) && (
                                 <button
                                     type="button"
                                     className="ops-btn ops-btn--xs ops-btn--primary absolute right-2.5 bottom-1.5 h-[21px] px-[7px] text-[10px] shadow-[var(--shadow-popover)]"

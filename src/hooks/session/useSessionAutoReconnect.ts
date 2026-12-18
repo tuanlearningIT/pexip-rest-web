@@ -15,6 +15,7 @@ const MAX_AUTO_RECONNECT_ATTEMPTS = 5;
 
 interface UseSessionAutoReconnectParams {
     mountedRef: MutableRefObject<boolean>;
+    isActiveRef: MutableRefObject<boolean>;
     sessionGenRef: MutableRefObject<number>;
     manualDisconnectRef: MutableRefObject<boolean>;
     lastCredentialsRef: MutableRefObject<{ displayName: string; pin: string } | null>;
@@ -34,7 +35,9 @@ interface UseSessionAutoReconnectParams {
     setToken: (nextToken: string) => void;
     setDisconnectNotice: Dispatch<SetStateAction<SessionDisconnectNotice | null>>;
     openSSE: (node: string, token: string, alias: string) => void;
+    markSsePausedForBackground: () => void;
     resetSseState: () => void;
+    startRefreshLoop: (expiresSec: number) => void;
     resetLifecycle: () => void;
     clearSyncTimers: () => void;
     refreshParticipants: (includePinning?: boolean) => Promise<void>;
@@ -42,6 +45,7 @@ interface UseSessionAutoReconnectParams {
 
 export function useSessionAutoReconnect({
     mountedRef,
+    isActiveRef,
     sessionGenRef,
     manualDisconnectRef,
     lastCredentialsRef,
@@ -54,7 +58,9 @@ export function useSessionAutoReconnect({
     setToken,
     setDisconnectNotice,
     openSSE,
+    markSsePausedForBackground,
     resetSseState,
+    startRefreshLoop,
     resetLifecycle,
     clearSyncTimers,
     refreshParticipants,
@@ -183,10 +189,18 @@ export function useSessionAutoReconnect({
                         }
                         if (refRes.ok && refRes.token) {
                             setToken(refRes.token);
+                            const nextExpires = refRes.expires ? parseInt(refRes.expires, 10) : 120;
+                            startRefreshLoop(
+                                Number.isFinite(nextExpires) && nextExpires > 0 ? nextExpires : 120
+                            );
                             setReconnectingAttempt(0);
                             setDisconnectNotice(null);
-                            openSSE(activeNodeRef.current, refRes.token, activeAliasRef.current);
-                            void refreshParticipants(true);
+                            if (isActiveRef.current) {
+                                openSSE(activeNodeRef.current, refRes.token, activeAliasRef.current);
+                                void refreshParticipants(true);
+                            } else {
+                                markSsePausedForBackground();
+                            }
                             return;
                         }
                     } catch {
@@ -204,7 +218,9 @@ export function useSessionAutoReconnect({
         [
             activeAliasRef,
             activeNodeRef,
+            isActiveRef,
             manualDisconnectRef,
+            markSsePausedForBackground,
             mountedRef,
             openSSE,
             refreshParticipants,
@@ -212,6 +228,7 @@ export function useSessionAutoReconnect({
             sessionGenRef,
             setDisconnectNotice,
             setToken,
+            startRefreshLoop,
             tokenRef,
         ]
     );

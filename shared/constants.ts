@@ -12,8 +12,8 @@ export const INTERNAL_CALL_TAGS: ReadonlySet<string> = new Set([
     CONTROL_CALL_TAG,
 ]);
 
-export function isInternalCallTag(callTag?: string | null): boolean {
-    if (!callTag) return false;
+export function isInternalCallTag(callTag?: unknown): boolean {
+    if (typeof callTag !== 'string' || !callTag) return false;
     return INTERNAL_CALL_TAGS.has(callTag.trim().toLowerCase());
 }
 
@@ -36,8 +36,13 @@ export const DIAL_DRAG_MIME = 'application/x-pexip-dial-target';
  * - Bỏ tham số URI (`;...`, `?....`)
  * - Bỏ `:port` trên địa chỉ IPv4 (VD: `192.168.100.94:1720` -> `192.168.100.94`) hoặc cổng mặc định SIP/H.323
  */
-export function normalizeEndpointAlias(raw?: string | null): string {
-    if (!raw) return '';
+export function normalizeEndpointAlias(raw?: unknown): string {
+    if (typeof raw !== 'string') {
+        if (typeof raw === 'number' && Number.isFinite(raw)) {
+            return String(raw).trim();
+        }
+        return '';
+    }
     let s = raw.trim().toLowerCase();
     if (!s) return '';
     s = s.replace(/^(?:sips?|h323|mssip|rtmps?|tel):/i, '');

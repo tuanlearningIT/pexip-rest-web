@@ -1,5 +1,6 @@
 // Dựng ảnh nền chuẩn Full HD 1920x1080 RGB JPEG cho gói Pexip IVR Theme (background.jpg),
 // kết hợp Hình nền tùy chỉnh, Màu nhấn chủ đạo, Logo và Tên đơn vị ở góc an toàn (tránh vùng video trung tâm).
+import { safeTrim } from '@/utils/formatters';
 
 export interface PexipThemeCanvasInput {
     orgName: string;
@@ -105,8 +106,8 @@ export async function renderPexipThemeBackgroundJpeg(input: PexipThemeCanvasInpu
         textX = startX + boxSize + 16;
     }
 
-    const primaryTitle = (input.orgName || input.appName || 'Hệ thống Hội nghị Truyền hình').trim();
-    const secondaryLine = (input.orgName && input.appName ? input.appName : input.subtitle || '').trim();
+    const primaryTitle = safeTrim(input.orgName || input.appName || 'Hệ thống Hội nghị Truyền hình');
+    const secondaryLine = safeTrim(input.orgName && input.appName ? input.appName : input.subtitle || '');
 
     ctx.textBaseline = 'top';
     ctx.fillStyle = '#f8fafc';

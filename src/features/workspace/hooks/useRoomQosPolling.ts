@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { fetchConferenceQosApi, opsApi } from '@/services';
 import type { PexipParticipant } from '@/types/layout';
 import type { ParticipantQosSummary } from '@/types/pexip';
+import { safeTrim } from '@/utils/formatters';
 import { mergeQosMaps } from '@/utils/qosMerge';
 
 export { mergeQosMaps };
@@ -49,7 +50,7 @@ export function useRoomQosPolling({
         }
     }, [backendOnline]);
 
-    const hasMgmtAuth = backendOnline || Boolean(mgmtNode.trim() && mgmtUser.trim() && mgmtPass);
+    const hasMgmtAuth = backendOnline || Boolean(safeTrim(mgmtNode) && safeTrim(mgmtUser) && mgmtPass);
     const isConnected = Boolean(token);
 
     useEffect(() => {
@@ -82,8 +83,8 @@ export function useRoomQosPolling({
                     : (
                           await fetchConferenceQosApi(
                               {
-                                  mgmtNode: creds.mgmtNode.trim(),
-                                  username: creds.mgmtUser.trim(),
+                                  mgmtNode: safeTrim(creds.mgmtNode),
+                                  username: safeTrim(creds.mgmtUser),
                                   password: creds.mgmtPass,
                               },
                               uuids

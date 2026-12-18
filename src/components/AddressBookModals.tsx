@@ -9,7 +9,7 @@ import { queryClient } from '@/queries/queryClient';
 import { queryKeys } from '@/queries/queryKeys';
 import { opsApi } from '@/services';
 import { Z_INDEX } from '@/styles/zIndex';
-import { getErrorMessage } from '@/utils/formatters';
+import { getErrorMessage, safeTrim } from '@/utils/formatters';
 
 export interface AddressEntryPrefill {
     name?: string;
@@ -85,8 +85,8 @@ export const AddressEntryModal: FC<AddressEntryModalProps> = ({
 
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
-        const trimmedName = name.trim();
-        const trimmedAlias = alias.trim();
+        const trimmedName = safeTrim(name);
+        const trimmedAlias = safeTrim(alias);
         if (!trimmedName || !trimmedAlias) {
             setError(t('directory.modal.entryValidation'));
             return;
@@ -101,7 +101,7 @@ export const AddressEntryModal: FC<AddressEntryModalProps> = ({
                 groupId,
                 protocol,
                 defaultRole,
-                dtmf: dtmf.trim() || undefined,
+                dtmf: safeTrim(dtmf) || undefined,
                 source: groupId === GUEST_GROUP_ID ? 'guest' : 'local',
             });
             void queryClient.invalidateQueries({ queryKey: queryKeys.directory.all });
@@ -302,7 +302,7 @@ export const AddressGroupModal: FC<AddressGroupModalProps> = ({
 
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
-        const trimmedName = name.trim();
+        const trimmedName = safeTrim(name);
         if (!trimmedName) {
             setError(t('directory.modal.groupValidation'));
             return;

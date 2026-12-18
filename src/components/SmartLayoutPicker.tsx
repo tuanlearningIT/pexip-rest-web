@@ -6,6 +6,7 @@ import { getCurrentUiZoom } from '@/constants/layout';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { LayoutGeometry } from '@/types/layout';
 import { getLayoutAliasNames, resolveLayoutGeometry } from '@/utils/layout';
+import { safeTrim } from '@/utils/formatters';
 
 export interface SmartLayoutPickerProps {
     busy: boolean;
@@ -98,14 +99,14 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
 
     const currentAliases = useMemo(() => {
         if (!currentLayout) return new Set<string>();
-        return new Set(getLayoutAliasNames(currentLayout).map((a) => a.trim().toLowerCase()));
+        return new Set(getLayoutAliasNames(currentLayout).map((a) => safeTrim(a).toLowerCase()).filter(Boolean));
     }, [currentLayout]);
 
     const allLayouts = useMemo(() => {
         const list = [...quickLayouts];
         if (
             currentLayout &&
-            !list.some((item) => currentAliases.has(item.trim().toLowerCase()))
+            !list.some((item) => currentAliases.has(safeTrim(item).toLowerCase()))
         ) {
             list.unshift(currentLayout);
         }
@@ -214,7 +215,7 @@ const SmartLayoutPickerComponent: FC<SmartLayoutPickerProps> = ({
                         </div>
                         <div className="grid grid-cols-3 gap-[5px] max-h-[280px] overflow-y-auto">
                             {allLayouts.map((layout) => {
-                                const isSelected = currentAliases.has(layout.trim().toLowerCase());
+                                const isSelected = currentAliases.has(safeTrim(layout).toLowerCase());
                                 return (
                                     <button
                                         key={layout}

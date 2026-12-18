@@ -9,7 +9,7 @@ import {
     usePublishBrandingIvrThemeMutation,
     useUpdateBrandingMutation,
 } from '@/queries';
-import { getErrorMessage } from '@/utils/formatters';
+import { getErrorMessage, safeTrim } from '@/utils/formatters';
 import { renderPexipThemeBackgroundJpeg } from './pexipThemeCanvas';
 
 const FIELD_CLASS = 'flex flex-col gap-[5px]';
@@ -98,9 +98,9 @@ export const BrandingSettingsView: FC = () => {
                   ? Number(defaultIvrThemeId)
                   : null;
         const saved = await updateBrandingMutation.mutateAsync({
-            appName: appName.trim(),
-            orgName: orgName.trim(),
-            subtitle: subtitle.trim(),
+            appName: safeTrim(appName),
+            orgName: safeTrim(orgName),
+            subtitle: safeTrim(subtitle),
             accentColor,
             defaultIvrThemeId: resolvedThemeId,
             ...(overrides.logoDataUrl
@@ -154,14 +154,14 @@ export const BrandingSettingsView: FC = () => {
         setNotice(null);
         try {
             const jpegDataUrl = await renderPexipThemeBackgroundJpeg({
-                orgName: orgName.trim(),
-                appName: appName.trim(),
-                subtitle: subtitle.trim(),
+                orgName: safeTrim(orgName),
+                appName: safeTrim(appName),
+                subtitle: safeTrim(subtitle),
                 accentColor,
                 logoSrc: previewUrl,
                 backgroundSrc: bgPreviewUrl,
             });
-            const themeName = `${(orgName.trim() || appName.trim() || 'Customer').slice(0, 60)} Branding`;
+            const themeName = `${(safeTrim(orgName) || safeTrim(appName) || 'Customer').slice(0, 60)} Branding`;
             const published = await publishThemeMutation.mutateAsync({
                 name: themeName,
                 themeId: defaultIvrThemeId ? Number(defaultIvrThemeId) : null,

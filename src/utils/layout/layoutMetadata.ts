@@ -1,5 +1,6 @@
 import { isInternalCallTag } from '@contracts/constants';
 import type { LayoutGeometry, PexipParticipant, RequestedLayoutObject } from '../../types/layout';
+import { safeTrim } from '../formatters';
 import { getCustomLayoutMaxSlots, resolveCustomLayoutModeGeometry } from './customLayoutModes';
 
 const KNOWN_LAYOUT_MAX_SLOTS: Readonly<Record<string, number>> = {
@@ -101,7 +102,7 @@ const CANONICAL_LAYOUT_CODE: Readonly<Record<string, string>> = {
 };
 
 export function normalizePexipLayoutCode(raw?: string | null): string {
-    const trimmed = String(raw ?? '').trim();
+    const trimmed = safeTrim(raw);
     if (!trimmed) return '';
     return CANONICAL_LAYOUT_CODE[trimmed.toLowerCase()] ?? trimmed;
 }
@@ -147,7 +148,7 @@ const FALLBACK_MAIN_PIP_SPECS: Readonly<Record<string, MainPipLayoutSpec>> = {
 };
 
 export function getLayoutAliasNames(layoutName: string): readonly string[] {
-    const normalized = layoutName.trim().toLowerCase();
+    const normalized = safeTrim(layoutName).toLowerCase();
     return LAYOUT_ALIASES_MAP.get(normalized) ?? [layoutName];
 }
 
@@ -168,7 +169,7 @@ export function buildDefaultEmptyStageGeometry(): LayoutGeometry {
 }
 
 function buildFallbackLayoutGeometry(layoutName: string): LayoutGeometry | null {
-    const key = layoutName.trim().toLowerCase();
+    const key = safeTrim(layoutName).toLowerCase();
     const canvasWidth = 1600;
     const canvasHeight = 900;
     const padX = 40;
@@ -297,11 +298,11 @@ export function resolveLayoutGeometry(
 }
 
 export function isAdaptiveLayout(layoutName: string): boolean {
-    return ADAPTIVE_LAYOUTS.has(layoutName.trim().toLowerCase());
+    return ADAPTIVE_LAYOUTS.has(safeTrim(layoutName).toLowerCase());
 }
 
 export function isBuiltInStaticLayout(layoutName: string): boolean {
-    const normalized = layoutName.trim().toLowerCase();
+    const normalized = safeTrim(layoutName).toLowerCase();
     if (!normalized) return false;
     return (
         ADAPTIVE_LAYOUTS.has(normalized) ||
@@ -312,7 +313,7 @@ export function isBuiltInStaticLayout(layoutName: string): boolean {
 
 export function getMainSlotCount(layoutName: string, geometry?: LayoutGeometry): number {
     for (const alias of getLayoutAliasNames(layoutName)) {
-        const known = KNOWN_MAIN_SLOT_COUNTS[alias.trim().toLowerCase()];
+        const known = KNOWN_MAIN_SLOT_COUNTS[safeTrim(alias).toLowerCase()];
         if (typeof known === 'number' && known > 0) return known;
     }
 
@@ -341,7 +342,7 @@ export function getMaxSlotsForLayout(
     const customMax = getCustomLayoutMaxSlots(layoutName);
     if (customMax && customMax > 0) return customMax;
     for (const alias of getLayoutAliasNames(layoutName)) {
-        const known = KNOWN_LAYOUT_MAX_SLOTS[alias.trim().toLowerCase()];
+        const known = KNOWN_LAYOUT_MAX_SLOTS[safeTrim(alias).toLowerCase()];
         if (typeof known === 'number' && known > 0) return known;
     }
     return null;
@@ -351,8 +352,8 @@ export function extractRequestedLayouts(requestedLayout: unknown): {
     chairLayout?: string;
     guestLayout?: string;
 } {
-    if (typeof requestedLayout === 'string' && requestedLayout.trim()) {
-        return { chairLayout: requestedLayout.trim() };
+    if (typeof requestedLayout === 'string' && safeTrim(requestedLayout)) {
+        return { chairLayout: safeTrim(requestedLayout) };
     }
     if (typeof requestedLayout === 'object' && requestedLayout !== null) {
         const obj = requestedLayout as RequestedLayoutObject;
@@ -371,7 +372,7 @@ export function getSpotlightTimestamp(
     if (typeof raw === 'number') {
         return Number.isFinite(raw) && raw > 0 ? raw : 0;
     }
-    if (typeof raw === 'string' && raw.trim() !== '') {
+    if (typeof raw === 'string' && safeTrim(raw) !== '') {
         const parsed = Number(raw);
         return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
     }
@@ -402,7 +403,7 @@ export function isInternalApiBot(
 ): boolean {
     const protocol = String(participant.protocol ?? '').toLowerCase();
     const serviceType = String(participant.service_type ?? '').toLowerCase();
-    const callTag = String(participant.call_tag ?? '').trim();
+    const callTag = safeTrim(participant.call_tag);
     const hasActiveMedia =
         participant.has_media === true ||
         participant.is_video_call === 'YES' ||

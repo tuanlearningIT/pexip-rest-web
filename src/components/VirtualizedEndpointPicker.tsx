@@ -1,6 +1,7 @@
 import { memo, useDeferredValue, useMemo, useRef, useState, type CSSProperties, type FC } from 'react';
 import { Check, Search, X } from 'lucide-react';
 import { useListVirtualizer } from '@/hooks/useListVirtualizer';
+import { safeTrim } from '@/utils/formatters';
 
 export interface EndpointPickerOption {
     id: string;
@@ -58,14 +59,14 @@ const VirtualizedEndpointPickerComponent: FC<VirtualizedEndpointPickerProps> = (
     }, [items, selectedSet]);
 
     const filteredItems = useMemo(() => {
-        const q = deferredQuery.trim().toLowerCase();
+        const q = safeTrim(deferredQuery).toLowerCase();
         const result: EndpointPickerOption[] = [];
         for (let i = 0; i < items.length; i++) {
             const item = items[i];
             if (tab === 'selected' && !selectedSet.has(item.id)) continue;
             if (q) {
-                const nameMatch = item.name.toLowerCase().includes(q);
-                const aliasMatch = item.alias ? item.alias.toLowerCase().includes(q) : false;
+                const nameMatch = safeTrim(item.name).toLowerCase().includes(q);
+                const aliasMatch = safeTrim(item.alias).toLowerCase().includes(q);
                 if (!nameMatch && !aliasMatch) continue;
             }
             result.push(item);
@@ -170,7 +171,7 @@ const VirtualizedEndpointPickerComponent: FC<VirtualizedEndpointPickerProps> = (
                         disabled={filteredUnselectedIds.length === 0}
                         className="h-[22px] px-2 text-[10.5px] font-medium border-0 bg-transparent text-[var(--cal-text-secondary,var(--text-secondary))] hover:bg-[var(--cal-hover,var(--surface-tab-hover))] hover:text-[var(--cal-text,var(--text-primary))] cursor-pointer disabled:opacity-40 disabled:cursor-default transition-colors"
                         title={
-                            deferredQuery.trim()
+                            safeTrim(deferredQuery)
                                 ? `Chọn tất cả ${filteredUnselectedIds.length} điểm cầu đang lọc`
                                 : 'Chọn tất cả điểm cầu'
                         }
@@ -249,10 +250,10 @@ const VirtualizedEndpointPickerComponent: FC<VirtualizedEndpointPickerProps> = (
                             >
                                 {row.map((item) => {
                                     const picked = selectedSet.has(item.id);
-                                    const normalizedAlias = item.alias?.trim() ?? '';
+                                    const normalizedAlias = safeTrim(item.alias);
                                     const showAlias =
                                         Boolean(normalizedAlias) &&
-                                        normalizedAlias.toLowerCase() !== item.name.trim().toLowerCase();
+                                        normalizedAlias.toLowerCase() !== safeTrim(item.name).toLowerCase();
                                     return (
                                         <button
                                             key={item.id}

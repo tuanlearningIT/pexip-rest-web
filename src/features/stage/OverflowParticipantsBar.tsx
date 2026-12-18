@@ -2,7 +2,7 @@ import { memo, useMemo, useState, type DragEvent, type FC } from 'react';
 import { ChevronDown, ChevronRight, GripVertical, Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { OverflowParticipantItem } from '@/types/layout';
-import { formatRoleLabel } from '@/utils/formatters';
+import { formatRoleLabel, safeTrim } from '@/utils/formatters';
 
 const CHIP_PAGE_SIZE = 40;
 const RIBBON_PREVIEW_COUNT = 28;
@@ -51,7 +51,7 @@ const OverflowParticipantsBarComponent: FC<OverflowParticipantsBarProps> = ({
     }, [items]);
 
     const filteredItems = useMemo(() => {
-        const q = search.trim().toLowerCase();
+        const q = safeTrim(search).toLowerCase();
         if (!q) return prioritizedItems;
         return prioritizedItems.filter((p) => p.name.toLowerCase().includes(q));
     }, [prioritizedItems, search]);

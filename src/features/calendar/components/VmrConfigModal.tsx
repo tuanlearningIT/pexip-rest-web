@@ -13,6 +13,7 @@ import {
     subscribeCustomLayouts,
     syncCustomLayoutsFromBackend,
 } from '@/utils/layout';
+import { safeTrim } from '@/utils/formatters';
 
 interface VmrConfigModalProps {
     vmr: VmrResource;
@@ -148,8 +149,8 @@ export const VmrConfigModal: FC<VmrConfigModalProps> = ({ vmr, systemLocations, 
                         type="button"
                         onClick={() => {
                             onSave(vmr.id, {
-                                name: name.trim() || vmr.name,
-                                alias: alias.trim() || vmr.alias,
+                                name: safeTrim(name) || vmr.name,
+                                alias: safeTrim(alias) || vmr.alias,
                                 defaultLayout,
                                 systemLocation,
                                 maxBandwidthKbps,

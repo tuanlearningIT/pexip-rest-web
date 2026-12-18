@@ -44,7 +44,7 @@ const HOST_VIEW_LABEL_MAP = new Map<string, string>(HOST_VIEW_OPTIONS);
 const EMPTY_VMRS: VmrConfigItem[] = [];
 const EMPTY_THEMES: PexipIvrTheme[] = [];
 
-export function normalizeIvrThemeUriClient(raw: unknown): string {
+function normalizeIvrThemeUriClient(raw: unknown): string {
     const trimmed = safeTrim(raw);
     if (!trimmed) return '';
     if (/^\d+$/.test(trimmed)) return `/api/admin/configuration/v1/ivr_theme/${trimmed}/`;
@@ -58,18 +58,18 @@ function extractIvrThemeId(uri: string): number | null {
     return m ? Number(m[1]) : null;
 }
 
-function splitAliasTokens(raw: string): string[] {
-    return raw
+function splitAliasTokens(raw: unknown): string[] {
+    return safeTrim(raw)
         .split(/[\r\n,;]+/)
-        .map((part) => part.trim())
+        .map((part) => safeTrim(part))
         .filter(Boolean);
 }
 
 function mergeUniqueAliases(existing: readonly string[], incoming: readonly string[]): string[] {
-    const seen = new Set(existing.map((a) => a.toLowerCase()));
+    const seen = new Set(existing.map((a) => safeTrim(a).toLowerCase()).filter(Boolean));
     const next = [...existing];
     for (const token of incoming) {
-        const clean = token.trim();
+        const clean = safeTrim(token);
         if (!clean) continue;
         const key = clean.toLowerCase();
         if (seen.has(key)) continue;
@@ -212,7 +212,7 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
     };
 
     const commitAliasInlineEdit = (idx: number) => {
-        const cleaned = editingAliasValue.trim();
+        const cleaned = safeTrim(editingAliasValue);
         if (!cleaned) {
             setAliasesList((prev) => prev.filter((_, i) => i !== idx));
         } else {
@@ -230,12 +230,13 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
     };
 
     const handleSave = async () => {
-        if (!name.trim()) {
+        const cleanName = safeTrim(name);
+        if (!cleanName) {
             setActionError('Nhập tên phòng họp VMR.');
             return;
         }
         const mergedAliases = commitAliasDraft();
-        const resolvedAliases = mergedAliases.length > 0 ? mergedAliases : [name.trim()];
+        const resolvedAliases = mergedAliases.length > 0 ? mergedAliases : [cleanName];
         const resolvedGuestView =
             editingId !== null && initialGuestView !== initialHostView && hostView === initialHostView
                 ? initialGuestView
@@ -245,10 +246,10 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
         try {
             if (editingId !== null) {
                 const patchPayload: Record<string, unknown> = {
-                    name: name.trim(),
-                    description: description.trim(),
-                    pin: pin.trim(),
-                    guest_pin: guestPin.trim(),
+                    name: cleanName,
+                    description: safeTrim(description),
+                    pin: safeTrim(pin),
+                    guest_pin: safeTrim(guestPin),
                     allow_guests: allowGuests,
                     host_view: hostView,
                     guest_view: resolvedGuestView,
@@ -260,11 +261,11 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
                 await updateVmrMutation.mutateAsync({ id: editingId, payload: patchPayload });
             } else {
                 await createVmrMutation.mutateAsync({
-                    name: name.trim(),
-                    description: description.trim(),
+                    name: cleanName,
+                    description: safeTrim(description),
                     aliases: resolvedAliases,
-                    pin: pin.trim(),
-                    guest_pin: guestPin.trim(),
+                    pin: safeTrim(pin),
+                    guest_pin: safeTrim(guestPin),
                     allow_guests: allowGuests,
                     host_view: hostView,
                     guest_view: hostView,
@@ -526,7 +527,7 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
                             <button
                                 type="button"
                                 onClick={() => commitAliasDraft()}
-                                disabled={!aliasDraft.trim()}
+                                disabled={!safeTrim(aliasDraft)}
                                 className="ops-btn ops-btn--xs"
                             >
                                 <Plus size={11} /> Thêm
@@ -672,7 +673,7 @@ export const VmrManagerView: FC<VmrManagerViewProps> = ({ onStartRoom }) => {
             {deleteTarget && (
                 <ConfirmDialog
                     title="Xóa phòng họp VMR"
-                    message={`Xác nhận xóa phòng họp VMR "${deleteTarget.name}" (Số phòng: ${deleteTarget.aliases.join(', ') || '—'}) trên Pexip Management Node? Thao tác này không thể hoàn tác.`}
+                    message={`Xác nhận xóa phòng họp VMR "${safeTrim(deleteTarget.name)}" (Số phòng: ${coerceAliasList(deleteTarget.aliases).join(', ') || '—'}) trên Pexip Management Node? Thao tác này không thể hoàn tác.`}
                     confirmLabel={deleting ? 'Đang xóa...' : 'Xóa VMR'}
                     danger
                     busy={deleting}

@@ -1,5 +1,6 @@
 import { useOpsStore } from '@/stores';
 import type { PexipParticipant } from '@/types/layout';
+import { safeTrim } from '@/utils/formatters';
 
 export interface SimulatedLiveStreamHandle {
     stream: MediaStream;
@@ -29,7 +30,7 @@ function computeTileRects(layout: string, width: number, height: number): TileRe
     const pad = 4;
     const innerW = width - pad * 2;
     const innerH = height - pad * 2;
-    const norm = layout.trim().toLowerCase();
+    const norm = safeTrim(layout).toLowerCase();
 
     if (norm === '1:0' || norm === 'ac') {
         return [{ x: pad, y: pad, w: innerW, h: innerH, main: true }];
@@ -90,7 +91,7 @@ function getParticipantLabel(p: PexipParticipant | undefined, idx: number): stri
 }
 
 function getInitials(label: string): string {
-    const tokens = label.trim().split(/\s+/).filter(Boolean);
+    const tokens = safeTrim(label).split(/\s+/).filter(Boolean);
     if (tokens.length === 0) return 'VC';
     if (tokens.length === 1) return tokens[0].slice(0, 2).toUpperCase();
     return `${tokens[0][0] ?? ''}${tokens[tokens.length - 1][0] ?? ''}`.toUpperCase();
@@ -103,9 +104,9 @@ function resolveStageParticipants(conferenceAlias: string): {
     stageList: PexipParticipant[];
 } {
     const state = useOpsStore.getState();
-    const normAlias = conferenceAlias.trim().toLowerCase();
+    const normAlias = safeTrim(conferenceAlias).toLowerCase();
     const room = Object.values(state.openRooms).find(
-        (r) => r.alias.trim().toLowerCase() === normAlias
+        (r) => safeTrim(r.alias).toLowerCase() === normAlias
     );
     if (!room) {
         return { roomTitle: conferenceAlias, layout: '1:7', totalCount: 0, stageList: [] };

@@ -77,8 +77,8 @@ function areClusterRoomsEqual(a: ClusterRoomOverview[], b: ClusterRoomOverview[]
             x.hostPin !== y.hostPin ||
             x.allowGuests !== y.allowGuests ||
             x.startTime !== y.startTime ||
-            x.aliases.length !== y.aliases.length ||
-            x.aliases.some((alias, idx) => alias !== y.aliases[idx])
+            coerceAliasList(x.aliases).length !== coerceAliasList(y.aliases).length ||
+            coerceAliasList(x.aliases).some((alias, idx) => alias !== coerceAliasList(y.aliases)[idx])
         ) {
             return false;
         }
@@ -172,14 +172,14 @@ export function useClusterRooms({
     );
 
     const authRef = useRef({
-        mgmtNode: mgmtNode.trim(),
-        username: username.trim(),
+        mgmtNode: safeTrim(mgmtNode),
+        username: safeTrim(username),
         password,
     });
     useEffect(() => {
         authRef.current = {
-            mgmtNode: mgmtNode.trim(),
-            username: username.trim(),
+            mgmtNode: safeTrim(mgmtNode),
+            username: safeTrim(username),
             password,
         };
     }, [mgmtNode, password, username]);
@@ -212,9 +212,9 @@ export function useClusterRooms({
                     const bData = await opsApi.fetchClusterRooms();
                     loadedRooms = bData.rooms.map((r) => ({
                         key: r.key,
-                        name: r.name,
-                        primaryAlias: r.primaryAlias,
-                        aliases: r.aliases,
+                        name: safeTrim(r.name),
+                        primaryAlias: safeTrim(r.primaryAlias),
+                        aliases: coerceAliasList(r.aliases),
                         serviceType: r.serviceType,
                         isActive: r.isActive,
                         participantCount: r.participantCount,
@@ -452,14 +452,14 @@ export function useClusterRooms({
     );
 
     const visibleRooms = useMemo(() => {
-        const keyword = searchText.trim().toLowerCase();
+        const keyword = safeTrim(searchText).toLowerCase();
         return mergedRooms.filter((r) => {
             if (filterMode === 'active' && !r.isActive) return false;
             if (!keyword) return true;
             return (
-                r.name.toLowerCase().includes(keyword) ||
-                r.primaryAlias.toLowerCase().includes(keyword) ||
-                r.aliases.some((a) => a.toLowerCase().includes(keyword))
+                safeTrim(r.name).toLowerCase().includes(keyword) ||
+                safeTrim(r.primaryAlias).toLowerCase().includes(keyword) ||
+                coerceAliasList(r.aliases).some((a) => a.toLowerCase().includes(keyword))
             );
         });
     }, [filterMode, mergedRooms, searchText]);

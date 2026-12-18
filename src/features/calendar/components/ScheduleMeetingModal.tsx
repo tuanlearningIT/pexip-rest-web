@@ -34,6 +34,7 @@ import {
     subscribeCustomLayouts,
     syncCustomLayoutsFromBackend,
 } from '@/utils/layout';
+import { safeTrim } from '@/utils/formatters';
 import { FindATimeTimeline } from './FindATimeTimeline';
 import { MeetingBasicInfoSection } from './MeetingBasicInfoSection';
 import { MeetingRecurrenceSection } from './MeetingRecurrenceSection';
@@ -231,18 +232,19 @@ export const ScheduleMeetingModal: FC<ScheduleMeetingModalProps> = ({
         const tpl = templates.find((t) => t.id === nextId);
         if (!tpl) return;
         setTitle(tpl.name);
-        const tplCore = extractCoreAlias(tpl.vmrAlias);
+        const tplAlias = safeTrim(tpl.vmrAlias);
+        const tplCore = extractCoreAlias(tplAlias);
         const matchedVmr = staticVmrs.find(
             (v) =>
-                v.alias.toLowerCase() === tpl.vmrAlias.toLowerCase() ||
+                safeTrim(v.alias).toLowerCase() === tplAlias.toLowerCase() ||
                 (tplCore && extractCoreAlias(v.alias) === tplCore)
         );
         if (matchedVmr) {
             setVmrMode('static');
             setVmrId(matchedVmr.id);
-        } else if (tpl.vmrAlias.trim()) {
+        } else if (tplAlias) {
             setVmrMode('dynamic');
-            setDynamicAlias(tpl.vmrAlias.trim());
+            setDynamicAlias(tplAlias);
         }
         if (tpl.layout) setDefaultLayout(tpl.layout);
         setBannerText(tpl.bannerText ?? '');
@@ -258,7 +260,8 @@ export const ScheduleMeetingModal: FC<ScheduleMeetingModalProps> = ({
 
     const handleSubmit = (e: FormEvent) => {
         e.preventDefault();
-        if (!title.trim()) return setFormError('Vui lòng nhập tiêu đề cuộc họp.');
+        const cleanTitle = safeTrim(title);
+        if (!cleanTitle) return setFormError('Vui lòng nhập tiêu đề cuộc họp.');
         if (endAt <= startAt) return setFormError('Giờ kết thúc phải lớn hơn giờ bắt đầu.');
         if (conflicts.length > 0) {
             return setFormError('Vui lòng giải quyết xung đột VMR/Điểm cầu trước khi lưu (hoặc dùng tab Find a Time).');
@@ -269,11 +272,11 @@ export const ScheduleMeetingModal: FC<ScheduleMeetingModalProps> = ({
                 ? vmrs.find((v) => v.id === DYNAMIC_POOL_VMR_ID)
                 : vmrs.find((v) => v.id === vmrId);
         const resolvedAlias =
-            vmrMode === 'dynamic' ? dynamicAlias.trim() || generateDynamicVmrAlias() : resolvedVmr?.alias ?? '';
+            vmrMode === 'dynamic' ? safeTrim(dynamicAlias) || generateDynamicVmrAlias() : safeTrim(resolvedVmr?.alias);
 
         onSave({
-            title: title.trim(),
-            description: description.trim(),
+            title: cleanTitle,
+            description: safeTrim(description),
             startAt,
             endAt,
             allDay,
@@ -283,17 +286,17 @@ export const ScheduleMeetingModal: FC<ScheduleMeetingModalProps> = ({
             vmrAlias: resolvedAlias,
             vmrName: vmrMode === 'dynamic' ? `Dynamic VMR #${resolvedAlias}` : resolvedVmr?.name ?? `VMR ${resolvedAlias}`,
             endpointIds,
-            host: host.trim() || 'Operator',
-            participants: participantsText.split(',').map((s) => s.trim()).filter(Boolean),
+            host: safeTrim(host) || 'Operator',
+            participants: String(participantsText ?? '').split(',').map((s) => safeTrim(s)).filter(Boolean),
             color: resolvedVmr?.color ?? VMR_COLOR_PALETTE[0],
             lifecycle: { autoOpenBeforeMinutes: autoOpenBefore, autoCloseAfterMinutes: autoCloseAfter, keepOpenWhileActive, lobbyEnabled },
-            vmrConfig: { hostPin: hostPin.trim(), guestPin: guestPin.trim(), defaultLayout, systemLocation, maxBandwidthKbps, autoDialoutTargets: autoDialouts },
+            vmrConfig: { hostPin: safeTrim(hostPin), guestPin: safeTrim(guestPin), defaultLayout, systemLocation, maxBandwidthKbps, autoDialoutTargets: autoDialouts },
             recurrence: { frequency: recFreq, interval: Math.max(1, recInterval), byWeekDays: recFreq === 'custom' ? recWeekDays : undefined, until: recUntil || undefined },
             excludedDates: initialEvent?.excludedDates,
             manualOpenedAt: initialEvent?.manualOpenedAt,
             extendedMinutes: initialEvent?.extendedMinutes,
             templateId: templateId || undefined,
-            bannerText: bannerText.trim() || undefined,
+            bannerText: safeTrim(bannerText) || undefined,
             autoRecord,
         });
     };
@@ -497,7 +500,7 @@ export const ScheduleMeetingModal: FC<ScheduleMeetingModalProps> = ({
                                 newDialAddr={newDialAddr}
                                 onNewDialAddrChange={setNewDialAddr}
                                 onAddAutoDialout={() => {
-                                    const addr = newDialAddr.trim();
+                                    const addr = safeTrim(newDialAddr);
                                     if (!addr) return;
                                     setAutoDialouts((prev) => [...prev, { id: `ad-${Date.now()}`, address: addr, protocol: newDialProto }]);
                                     setNewDialAddr('');

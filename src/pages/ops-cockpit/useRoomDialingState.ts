@@ -4,7 +4,7 @@ import { isSameEndpointAlias, normalizeEndpointAlias } from '@contracts/constant
 import { opsApi } from '@/services';
 import type { PexipParticipant } from '@/types/layout';
 import type { BatchParticipantAction } from '@/types/pexip';
-import { getErrorMessage } from '@/utils/formatters';
+import { getErrorMessage, safeTrim } from '@/utils/formatters';
 import {
     buildSyntheticCancelledParticipant,
     CANCEL_BADGE_TTL_MS,
@@ -168,7 +168,7 @@ export function useRoomDialingState({
                             text: `Đã gửi lệnh mời ${eligibleTargets.length} đầu cuối vào phòng ${conferenceAlias}.`,
                         });
                     }
-                    const targetId = backendConfId ?? conferenceAlias.trim();
+                    const targetId = backendConfId ?? safeTrim(conferenceAlias);
                     await opsApi.inviteParticipants(targetId, eligibleTargets, saveToGuests);
                 } else {
                     for (const t of eligibleTargets) {
@@ -212,7 +212,7 @@ export function useRoomDialingState({
 
     const handleCancelDialing = useCallback(
         (alias: string) => {
-            const trimmed = alias.trim();
+            const trimmed = safeTrim(alias);
             if (!trimmed) return;
             const normKey = normalizeEndpointAlias(trimmed) || trimmed;
             const prevTimer = dialTimersRef.current.get(normKey);

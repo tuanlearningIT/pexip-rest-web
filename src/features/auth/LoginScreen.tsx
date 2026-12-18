@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { useOpsAuth } from '@/context/OpsBackendContext';
 import type { ThemeMode } from '@/hooks/useThemeMode';
-import { getErrorMessage } from '@/utils/formatters';
+import { getErrorMessage, safeTrim } from '@/utils/formatters';
 
 interface LoginScreenProps {
     theme?: ThemeMode;
@@ -22,18 +22,19 @@ export const LoginScreen: FC<LoginScreenProps> = ({ theme = 'light', onToggleThe
 
     const appName = branding.appName || t('app.defaultName');
     const subtitle = branding.orgName || branding.subtitle || t('app.defaultSubtitle');
-    const customBg = branding.backgroundUrl?.trim();
+    const customBg = safeTrim(branding.backgroundUrl);
 
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
-        if (!username.trim() || !password) {
+        const cleanUsername = safeTrim(username);
+        if (!cleanUsername || !password) {
             setError(t('auth.credentialsRequired'));
             return;
         }
         setBusy(true);
         setError(null);
         try {
-            await login(username.trim(), password);
+            await login(cleanUsername, password);
         } catch (err) {
             setError(getErrorMessage(err) || t('auth.loginFailed'));
         } finally {

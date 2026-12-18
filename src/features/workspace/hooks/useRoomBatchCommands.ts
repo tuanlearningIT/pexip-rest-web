@@ -14,7 +14,7 @@ import type {
     StageNotice,
     TransferringState,
 } from '@/types/pexip';
-import { getErrorMessage, isPexipApiSuccess } from '@/utils/formatters';
+import { coerceAliasList, getErrorMessage, isPexipApiSuccess, safeTrim } from '@/utils/formatters';
 import {
     BATCH_ACTION_LABELS,
     BATCH_CONCURRENCY,
@@ -28,11 +28,11 @@ function extractPexipErrorText(data: unknown): string {
     if (typeof data === 'string') return data;
     if (data && typeof data === 'object') {
         const rec = data as { result?: unknown; message?: unknown };
-        if (typeof rec.result === 'string' && rec.result.trim()) return rec.result;
+        if (typeof rec.result === 'string' && safeTrim(rec.result)) return rec.result;
         if (rec.result === false) {
             return 'Pexip từ chối chuyển phòng (result: false) — kiểm tra PIN hoặc quyền Khách của phòng đích';
         }
-        if (typeof rec.message === 'string' && rec.message.trim()) return rec.message;
+        if (typeof rec.message === 'string' && safeTrim(rec.message)) return rec.message;
     }
     return '';
 }
@@ -173,21 +173,21 @@ export function useRoomBatchCommands({
     const handleBatchTransfer = useCallback(
         async (uuids: string[], targetAlias: string, targetRole: 'guest' | 'chair') => {
             const ctx = ctxRef.current;
-            const cleanInput = targetAlias.trim();
+            const cleanInput = safeTrim(targetAlias);
             if (!ctx.token || uuids.length === 0 || !cleanInput) return;
 
             const validUuids = uuids.filter((id) => Boolean(id) && id !== ctx.selfUuid);
             if (validUuids.length === 0) return;
 
             const inputNorm = cleanInput.toLowerCase();
-            const currentNorm = ctx.conferenceAlias.trim().toLowerCase();
+            const currentNorm = safeTrim(ctx.conferenceAlias).toLowerCase();
             const matchedRoom = ctx.availableRooms?.find(
                 (r) =>
-                    r.primaryAlias.trim().toLowerCase() === inputNorm ||
-                    r.name.trim().toLowerCase() === inputNorm ||
-                    r.aliases.some((a) => a.trim().toLowerCase() === inputNorm)
+                    safeTrim(r.primaryAlias).toLowerCase() === inputNorm ||
+                    safeTrim(r.name).toLowerCase() === inputNorm ||
+                    coerceAliasList(r.aliases).some((a) => a.toLowerCase() === inputNorm)
             );
-            const resolvedTargetAlias = matchedRoom?.primaryAlias.trim() || cleanInput;
+            const resolvedTargetAlias = safeTrim(matchedRoom?.primaryAlias) || cleanInput;
             const targetDisplayLabel = matchedRoom?.name
                 ? `${matchedRoom.name} (${resolvedTargetAlias})`
                 : resolvedTargetAlias;
@@ -196,8 +196,8 @@ export function useRoomBatchCommands({
                 resolvedTargetAlias.toLowerCase() === currentNorm ||
                 Boolean(
                     matchedRoom &&
-                        (matchedRoom.primaryAlias.trim().toLowerCase() === currentNorm ||
-                            matchedRoom.aliases.some((a) => a.trim().toLowerCase() === currentNorm))
+                        (safeTrim(matchedRoom.primaryAlias).toLowerCase() === currentNorm ||
+                            coerceAliasList(matchedRoom.aliases).some((a) => a.toLowerCase() === currentNorm))
                 );
             if (isSameRoom) {
                 setDragNotice({

@@ -27,6 +27,7 @@ import type {
     ParticipantQosSummary,
     TransferringState,
 } from '@/types/pexip';
+import { coerceAliasList, safeTrim } from '@/utils/formatters';
 import { isAdaptiveLayout } from '@/utils/layout';
 import {
     buildParticipantContextMenu,
@@ -62,8 +63,6 @@ interface ParticipantGroupPanelProps {
     qosByUuid: Record<string, ParticipantQosSummary>;
     availableRooms: ClusterRoomOverview[];
     currentAlias: string;
-    nodeAddress?: string;
-    token?: string;
     onBatchAction: (uuids: string[], action: BatchParticipantAction) => void;
     onBatchTransfer: (uuids: string[], targetAlias: string, role: 'guest' | 'chair') => void;
     onToggleSpotlight?: (uuid: string, enabled: boolean) => void;
@@ -92,8 +91,6 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     qosByUuid,
     availableRooms,
     currentAlias,
-    nodeAddress,
-    token,
     onBatchAction,
     onBatchTransfer,
     onToggleSpotlight,
@@ -223,12 +220,12 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     );
 
     const otherRooms = useMemo(() => {
-        const currentNorm = currentAlias.trim().toLowerCase();
+        const currentNorm = safeTrim(currentAlias).toLowerCase();
         if (!currentNorm) return availableRooms;
         return availableRooms.filter((r) => {
-            if (r.primaryAlias.trim().toLowerCase() === currentNorm) return false;
-            if (r.name.trim().toLowerCase() === currentNorm) return false;
-            if (r.aliases.some((a) => a.trim().toLowerCase() === currentNorm)) return false;
+            if (safeTrim(r.primaryAlias).toLowerCase() === currentNorm) return false;
+            if (safeTrim(r.name).toLowerCase() === currentNorm) return false;
+            if (coerceAliasList(r.aliases).some((a) => a.toLowerCase() === currentNorm)) return false;
             return true;
         });
     }, [availableRooms, currentAlias]);
@@ -236,12 +233,12 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     const handleRequestTransfer = useCallback(
         (uuids: string[], targetAlias: string, role: 'guest' | 'chair') => {
             if (uuids.length >= 20) {
-                const norm = targetAlias.trim().toLowerCase();
+                const norm = safeTrim(targetAlias).toLowerCase();
                 const matched = otherRooms.find(
                     (r) =>
-                        r.primaryAlias.trim().toLowerCase() === norm ||
-                        r.name.trim().toLowerCase() === norm ||
-                        r.aliases.some((a) => a.trim().toLowerCase() === norm)
+                        safeTrim(r.primaryAlias).toLowerCase() === norm ||
+                        safeTrim(r.name).toLowerCase() === norm ||
+                        coerceAliasList(r.aliases).some((a) => a.toLowerCase() === norm)
                 );
                 setPendingTransfer({
                     uuids,
@@ -508,17 +505,8 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                 <ParticipantPropertiesModal
                     key={`${currentAlias}:${propsParticipant.uuid}`}
                     participant={propsParticipant}
-                    allParticipants={participants}
-                    nodeAddress={nodeAddress}
-                    conferenceAlias={currentAlias}
-                    token={token}
-                    canControl={canControl}
                     opsMeta={propsOpsMeta}
                     qos={qosByUuid[propsParticipant.uuid]}
-                    slotItem={slotByUuid.get(propsParticipant.uuid)}
-                    totalSlots={totalSlots}
-                    canPinSlot={canDragToSlot}
-                    onPinSlot={onQuickPinSlot}
                     onClose={() => setPropsTarget(null)}
                 />
             )}

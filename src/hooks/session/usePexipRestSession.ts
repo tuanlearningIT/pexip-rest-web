@@ -8,7 +8,7 @@ import type {
     SessionDisconnectNotice,
     WebRtcSignalHandler,
 } from '@/types/pexip';
-import { formatTimeVi } from '@/utils/formatters';
+import { formatTimeVi, safeTrim } from '@/utils/formatters';
 import { buildUniqueOperatorDisplayName } from './clientIdentity';
 import { useConnectTiming } from './useConnectTiming';
 import { useParticipantSyncBuffer } from './useParticipantSyncBuffer';
@@ -36,7 +36,11 @@ const INITIAL_CONFERENCE_STATUS: ConferenceStatusState = {
     guestsCanPresent: true,
 };
 
-export function usePexipRestSession(nodeAddress: string, conferenceAlias: string) {
+export function usePexipRestSession(
+    nodeAddress: string,
+    conferenceAlias: string,
+    isActive = true
+) {
     const [token, setTokenState] = useState('');
     const [connectedNode, setConnectedNode] = useState(nodeAddress);
     const [selfUuid, setSelfUuid] = useState('');
@@ -75,6 +79,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
     const webRtcSignalHandlerRef = useRef<WebRtcSignalHandler | null>(null);
     const resetSessionStateRef = useRef<(noticeReason?: string) => void>(() => undefined);
     const mountedRef = useRef(true);
+    const isActiveRef = useRef(isActive);
     const sessionGenRef = useRef(0);
 
     const timing = useConnectTiming(activeAliasRef);
@@ -85,6 +90,10 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
         layoutGeometriesRef,
         participantsBufferRef,
     });
+
+    useEffect(() => {
+        isActiveRef.current = isActive;
+    }, [isActive]);
 
     useEffect(() => {
         if (!tokenRef.current) activeAliasRef.current = conferenceAlias;
@@ -166,13 +175,22 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
         setBreakoutUuid,
     });
 
+    const refreshParticipantsRef = useRef(refreshParticipants);
+    useEffect(() => {
+        refreshParticipantsRef.current = refreshParticipants;
+    }, [refreshParticipants]);
+
     const sse = usePexipSseStream({
         conferenceAlias,
+        isActive,
         activeAliasRef,
         tokenRef,
         activeNodeRef,
         onEvent: handleSseEvent,
         onOpen: timing.recordSseOpenMs,
+        onResumeFromBackground: () => {
+            void refreshParticipantsRef.current(true);
+        },
         onSessionRecoveryNeeded: (reason) => recoverSessionRef.current(reason),
         onErrorCleanupSync: syncBuffer.clearSyncTimers,
     });
@@ -182,7 +200,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
         activeNodeRef,
         activeAliasRef,
         onTokenUpdated: setToken,
-        onAutoDisconnect: (reason) => recoverSessionRef.current(reason),
+        onAutoDisconnect: (reason, immediate) => recoverSessionRef.current(reason, immediate),
         onNetworkOnline: () => {
             if (!manualDisconnectRef.current && lastCredentialsRef.current && !tokenRef.current) {
                 recoverSessionRef.current('Mạng vừa kết nối lại', true);
@@ -194,6 +212,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
     const { reconnectingAttempt, clearAutoReconnectTimer, suppressAutoReconnect } =
         useSessionAutoReconnect({
             mountedRef,
+            isActiveRef,
             sessionGenRef,
             manualDisconnectRef,
             lastCredentialsRef,
@@ -206,7 +225,9 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
             setToken,
             setDisconnectNotice,
             openSSE: sse.openSSE,
+            markSsePausedForBackground: sse.markPausedForBackground,
             resetSseState: sse.resetSseState,
+            startRefreshLoop: tokenLifecycle.startRefreshLoop,
             resetLifecycle: tokenLifecycle.resetLifecycle,
             clearSyncTimers: syncBuffer.clearSyncTimers,
             refreshParticipants,
@@ -283,7 +304,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
         ) => {
             const gen = ++sessionGenRef.current;
             const targetAlias = conferenceAlias;
-            const targetNode = (nodeAddressOverride ?? nodeAddress).trim();
+            const targetNode = safeTrim(nodeAddressOverride ?? nodeAddress);
             manualDisconnectRef.current = false;
             lastCredentialsRef.current = { displayName, pin };
             if (!isAutoReconnect) {
@@ -344,7 +365,11 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
 
                 const expiresSec = parseInt(result.expires || '120', 10) || 120;
                 tokenLifecycle.startRefreshLoop(expiresSec);
-                openSSE(res.node, result.token, targetAlias);
+                if (isActiveRef.current) {
+                    openSSE(res.node, result.token, targetAlias);
+                } else {
+                    sse.markPausedForBackground();
+                }
                 await fetchInitialRoomData(
                     res.node,
                     result.token,

@@ -3,6 +3,7 @@ import { ArrowRightLeft } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { StatusDot } from '@/components/StatusDot';
 import type { ClusterRoomOverview } from '@/types/pexip';
+import { coerceAliasList, safeTrim } from '@/utils/formatters';
 
 interface TransferBarProps {
     busy: boolean;
@@ -18,7 +19,7 @@ export const TransferBar: FC<TransferBarProps> = memo(
         const [transferTarget, setTransferTarget] = useState('');
         const [transferRole, setTransferRole] = useState<'guest' | 'chair'>('guest');
         const hasSelection = selectedUuids.length > 0;
-        const cleanTarget = transferTarget.trim();
+        const cleanTarget = safeTrim(transferTarget);
 
         const sortedRooms = useMemo(
             () =>
@@ -27,7 +28,7 @@ export const TransferBar: FC<TransferBarProps> = memo(
                     if (a.participantCount !== b.participantCount) {
                         return b.participantCount - a.participantCount;
                     }
-                    return a.name.localeCompare(b.name);
+                    return safeTrim(a.name).localeCompare(safeTrim(b.name));
                 }),
             [otherRooms]
         );
@@ -37,9 +38,9 @@ export const TransferBar: FC<TransferBarProps> = memo(
             const q = cleanTarget.toLowerCase();
             return sortedRooms.find(
                 (r) =>
-                    r.primaryAlias.trim().toLowerCase() === q ||
-                    r.name.trim().toLowerCase() === q ||
-                    r.aliases.some((a) => a.trim().toLowerCase() === q)
+                    safeTrim(r.primaryAlias).toLowerCase() === q ||
+                    safeTrim(r.name).toLowerCase() === q ||
+                    coerceAliasList(r.aliases).some((a) => a.toLowerCase() === q)
             );
         }, [cleanTarget, sortedRooms]);
 
@@ -48,13 +49,13 @@ export const TransferBar: FC<TransferBarProps> = memo(
             const q = cleanTarget.toLowerCase();
             return sortedRooms.filter(
                 (r) =>
-                    r.name.toLowerCase().includes(q) ||
-                    r.primaryAlias.toLowerCase().includes(q) ||
-                    r.aliases.some((a) => a.toLowerCase().includes(q))
+                    safeTrim(r.name).toLowerCase().includes(q) ||
+                    safeTrim(r.primaryAlias).toLowerCase().includes(q) ||
+                    coerceAliasList(r.aliases).some((a) => a.toLowerCase().includes(q))
             );
         }, [cleanTarget, matchedRoom, sortedRooms]);
 
-        const resolvedTarget = matchedRoom?.primaryAlias.trim() || cleanTarget;
+        const resolvedTarget = safeTrim(matchedRoom?.primaryAlias) || cleanTarget;
         const effectiveRole: 'guest' | 'chair' =
             matchedRoom?.allowGuests === false && transferRole === 'guest' ? 'chair' : transferRole;
 

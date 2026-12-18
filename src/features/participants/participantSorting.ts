@@ -1,6 +1,7 @@
 import type { OpsParticipant } from '@contracts/cluster';
 import type { ActiveSlotItem, PexipParticipant } from '@/types/layout';
 import type { ParticipantQosSummary } from '@/types/pexip';
+import { safeTrim } from '@/utils/formatters';
 import { resolveParticipantQuality } from './participantQuality';
 import type { FilterChip, ParticipantCounts } from './participantTableTypes';
 
@@ -133,7 +134,7 @@ export function filterAndSortLiveParticipants(params: {
 
     if (filterChip === 'disconnected') return [];
 
-    const q = searchText.trim().toLowerCase();
+    const q = safeTrim(searchText).toLowerCase();
     const keyed: Array<{ p: PexipParticipant; tier: number; slotOrder: number; label: string }> = [];
 
     for (let i = 0; i < participants.length; i++) {

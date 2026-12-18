@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { getCurrentUiZoom } from '@/constants/layout';
 import { Z_INDEX } from '@/styles/zIndex';
 import type { PexipParticipant } from '@/types/layout';
+import { safeTrim } from '@/utils/formatters';
 
 const MAX_INLINE_CHIPS = 6;
 const POPOVER_PAGE_SIZE = 30;
@@ -132,7 +133,7 @@ const RaisedHandsQueueComponent: FC<RaisedHandsQueueProps> = ({
 
     const filteredHands = useMemo(() => {
         if (!effectiveOpen) return [];
-        const q = deferredSearch.trim().toLowerCase();
+        const q = safeTrim(deferredSearch).toLowerCase();
         if (!q) return raisedHands;
         return raisedHands.filter((p) => {
             const label = (p.overlay_text || p.display_name || p.uri || '').toLowerCase();
