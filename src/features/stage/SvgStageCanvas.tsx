@@ -156,20 +156,27 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
         const maxY = Math.max(...geometry.rects.map((r) => r.y + r.height));
         const tightW = Math.max(1, maxX - minX);
         const tightH = Math.max(1, maxY - minY);
-        const flushedRects = snapFlushRects(geometry.rects, minX, minY, tightW, tightH);
+        const isDefaultThreeSlot = geometry.maxSlots === 3 && geometry.rects.length === 3;
+        const flushedRects = isDefaultThreeSlot
+            ? geometry.rects
+            : snapFlushRects(geometry.rects, minX, minY, tightW, tightH);
         const minHFrac = Math.min(...flushedRects.map((r) => r.height / tightH));
-        return { minX, minY, tightW, tightH, flushedRects, minHFrac };
-    }, [geometry.canvasHeight, geometry.canvasWidth, geometry.rects]);
+        const areas = flushedRects.map((r) => Math.max(0, r.width * r.height));
+        const maxArea = Math.max(...areas, 0);
+        const minArea = Math.min(...areas, maxArea);
+        const allEqualArea = maxArea > 0 && minArea >= maxArea * 0.95;
+        return { minX, minY, tightW, tightH, flushedRects, minHFrac, allEqualArea };
+    }, [geometry.canvasHeight, geometry.canvasWidth, geometry.maxSlots, geometry.rects]);
 
     if (!layoutMetrics) {
         return null;
     }
 
-    const { minX, minY, tightW, tightH, flushedRects, minHFrac } = layoutMetrics;
+    const { minX, minY, tightW, tightH, flushedRects, minHFrac, allEqualArea } = layoutMetrics;
     const totalSlots = flushedRects.length;
     const canvasHeight = expanded
         ? '100%'
-        : Math.min(320, Math.max(205, Math.round(28 / Math.max(0.05, minHFrac))));
+        : Math.min(320, Math.max(totalSlots <= 4 ? 236 : 205, Math.round(28 / Math.max(0.05, minHFrac))));
 
     const hasWallpaper = Boolean(branding.backgroundUrl?.trim());
     const stageBgStyle = hasWallpaper
@@ -180,7 +187,9 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
 
     return (
         <div
-            className={`p-1 bg-[var(--surface-stage)] bg-cover bg-center bg-no-repeat flex items-center justify-center ${
+            className={`${
+                totalSlots <= 4 ? 'p-3' : 'p-1.5'
+            } border border-[var(--border-default)] bg-[var(--surface-stage)] bg-cover bg-center bg-no-repeat flex items-center justify-center ${
                 expanded ? 'flex-1 min-h-0 overflow-hidden' : ''
             }`}
             style={stageBgStyle}
@@ -199,7 +208,7 @@ const SvgStageCanvasComponent: FC<SvgStageCanvasProps> = ({
                             key={rect.slot}
                             rect={rect}
                             occupant={occupant}
-                            isMainSlot={rect.slot < mainSlotCount && mainSlotCount < totalSlots}
+                            isMainSlot={!allEqualArea && rect.slot < mainSlotCount && mainSlotCount < totalSlots}
                             hasWallpaper={hasWallpaper}
                             canvasX={minX}
                             canvasY={minY}

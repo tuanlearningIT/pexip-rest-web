@@ -52,7 +52,8 @@ export function registerConferenceRoutes(router: ApiRouter, state: OpsState) {
   router.postConsole('/api/participants/remove', (_, b) => state.removeFromList(parseIds(b.participantIds)));
   router.postConsole('/api/participants/transfer', (_, b) => {
     if (typeof b.targetConferenceId !== 'string') throw new BadRequestError('Thiếu targetConferenceId');
-    return state.transfer(parseIds(b.participantIds), b.targetConferenceId);
+    const role = b.role === 'chair' ? 'chair' : b.role === 'guest' ? 'guest' : undefined;
+    return state.transfer(parseIds(b.participantIds), b.targetConferenceId, role);
   });
   router.postConsole('/api/participants/audio-mute', (_, b) => state.setAudioMute(parseIds(b.participantIds), parseBool(b.muted, 'muted')));
   router.postConsole('/api/participants/video-mute', (_, b) => state.setVideoMute(parseIds(b.participantIds), parseBool(b.muted, 'muted')));

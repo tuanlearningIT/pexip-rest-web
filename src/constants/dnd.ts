@@ -59,3 +59,50 @@ export function getActiveSlotDrag(): string | null {
 export function hasActiveSlotDrag(): boolean {
     return activeSlotDragUuid !== null;
 }
+
+export function setEndpointDragBadge(dataTransfer: DataTransfer, title: string, subtitle?: string): void {
+    if (typeof document === 'undefined' || typeof dataTransfer.setDragImage !== 'function') return;
+    const badge = document.createElement('div');
+    badge.style.position = 'fixed';
+    badge.style.top = '-9999px';
+    badge.style.left = '-9999px';
+    badge.style.pointerEvents = 'none';
+    badge.style.display = 'inline-flex';
+    badge.style.alignItems = 'center';
+    badge.style.gap = '6px';
+    badge.style.maxWidth = '280px';
+    badge.style.padding = '5px 12px';
+    badge.style.borderRadius = '0px';
+    badge.style.border = '1px solid var(--accent-primary-end)';
+    badge.style.background = 'var(--accent-primary)';
+    badge.style.color = '#ffffff';
+    badge.style.fontFamily = 'var(--font-sans)';
+    badge.style.fontSize = '12px';
+    badge.style.fontWeight = '700';
+    badge.style.lineHeight = '1.25';
+    badge.style.whiteSpace = 'nowrap';
+    badge.style.boxShadow = '0 4px 12px rgba(15, 23, 42, 0.22)';
+
+    const titleEl = document.createElement('span');
+    titleEl.textContent = title;
+    titleEl.style.overflow = 'hidden';
+    titleEl.style.textOverflow = 'ellipsis';
+    badge.appendChild(titleEl);
+
+    if (subtitle) {
+        const subEl = document.createElement('span');
+        subEl.textContent = subtitle;
+        subEl.style.color = 'rgba(255, 255, 255, 0.84)';
+        subEl.style.fontSize = '10.5px';
+        subEl.style.fontWeight = '500';
+        subEl.style.flexShrink = '0';
+        badge.appendChild(subEl);
+    }
+
+    document.body.appendChild(badge);
+    dataTransfer.setDragImage(badge, 14, 14);
+    requestAnimationFrame(() => {
+        badge.remove();
+    });
+}
+

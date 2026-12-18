@@ -44,7 +44,7 @@ import { useResizablePaneWidth } from '@/hooks/useResizablePaneWidth';
 import { queryClient } from '@/queries/queryClient';
 import { queryKeys } from '@/queries/queryKeys';
 import { opsApi } from '@/services';
-import { setActiveDialDrag } from '@/constants/dnd';
+import { setActiveDialDrag, setEndpointDragBadge } from '@/constants/dnd';
 import {
     clearRecentDialHistory,
     formatRecentDialTime,
@@ -123,49 +123,6 @@ const DIAL_BTN_CLASS = `${ROW_ACTION_BASE_CLASS} text-[var(--text-accent)] hover
 const DIALING_BTN_CLASS = `${ROW_ACTION_BASE_CLASS} text-[var(--badge-sky-text)] disabled:opacity-100 disabled:cursor-wait`;
 const CANCEL_DIAL_BTN_CLASS = `${ROW_ACTION_BASE_CLASS} text-[var(--badge-red-text)] hover:bg-[var(--badge-red-bg)]`;
 const HIERARCHY_WIDTH_KEY = 'pexip_ops_addressbook_hierarchy_w_v1';
-
-function setCompactDragPreview(dataTransfer: DataTransfer, title: string, subtitle?: string) {
-    if (typeof document === 'undefined' || typeof dataTransfer.setDragImage !== 'function') return;
-    const badge = document.createElement('div');
-    badge.style.position = 'fixed';
-    badge.style.top = '-9999px';
-    badge.style.left = '-9999px';
-    badge.style.pointerEvents = 'none';
-    badge.style.display = 'inline-flex';
-    badge.style.alignItems = 'center';
-    badge.style.gap = '6px';
-    badge.style.maxWidth = '260px';
-    badge.style.padding = '4px 10px';
-    badge.style.border = '1px solid var(--border-focus)';
-    badge.style.background = 'var(--surface-panel)';
-    badge.style.color = 'var(--text-primary)';
-    badge.style.fontSize = '11px';
-    badge.style.fontWeight = '600';
-    badge.style.whiteSpace = 'nowrap';
-    badge.style.boxShadow = '0 4px 12px rgba(0, 0, 0, 0.18)';
-
-    const titleEl = document.createElement('span');
-    titleEl.textContent = title;
-    titleEl.style.overflow = 'hidden';
-    titleEl.style.textOverflow = 'ellipsis';
-    badge.appendChild(titleEl);
-
-    if (subtitle) {
-        const subEl = document.createElement('span');
-        subEl.textContent = subtitle;
-        subEl.style.color = 'var(--text-muted)';
-        subEl.style.fontSize = '10px';
-        subEl.style.fontWeight = '500';
-        subEl.style.flexShrink = '0';
-        badge.appendChild(subEl);
-    }
-
-    document.body.appendChild(badge);
-    dataTransfer.setDragImage(badge, 12, 12);
-    requestAnimationFrame(() => {
-        badge.remove();
-    });
-}
 
 function toDialTarget(entry: AddressEntry): DialTarget {
     return {
@@ -1174,13 +1131,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
             e.dataTransfer.setData(DIAL_DRAG_MIME, JSON.stringify(payload));
             e.dataTransfer.setData('text/plain', payload.displayName || payload.alias);
             e.dataTransfer.effectAllowed = 'copy';
-            setCompactDragPreview(
-                e.dataTransfer,
-                payload.displayName || payload.alias,
-                payload.displayName && payload.displayName !== payload.alias
-                    ? payload.alias
-                    : undefined
-            );
+            setEndpointDragBadge(e.dataTransfer, payload.displayName || payload.alias);
         },
         []
     );
@@ -1206,7 +1157,7 @@ const AddressBookDrawerComponent: FC<AddressBookDrawerProps> = ({
             e.dataTransfer.setData(DIAL_DRAG_MIME, JSON.stringify(groupPayload));
             e.dataTransfer.setData('text/plain', groupName);
             e.dataTransfer.effectAllowed = 'copy';
-            setCompactDragPreview(e.dataTransfer, groupName, t('directory.dragGroupSubtitle', { count: targets.length }));
+            setEndpointDragBadge(e.dataTransfer, groupName, t('directory.dragGroupSubtitle', { count: targets.length }));
         },
         [t]
     );

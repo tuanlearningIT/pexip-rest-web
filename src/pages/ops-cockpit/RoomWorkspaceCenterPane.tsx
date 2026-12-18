@@ -96,10 +96,7 @@ const RoomWorkspaceCenterPaneComponent: FC<RoomWorkspaceCenterPaneProps> = ({
 
     return (
         <div
-            className={`cockpit-center relative ${effectiveDragDialOver
-                    ? 'outline-2 outline-dashed outline-[var(--accent-primary)] -outline-offset-4 bg-[var(--surface-hover-drop)]'
-                    : ''
-                }`}
+            className="cockpit-center relative"
             data-testid="room-drop-zone"
             onDragEnter={onCenterDragEnter}
             onDragOver={onCenterDragOver}
@@ -107,13 +104,19 @@ const RoomWorkspaceCenterPaneComponent: FC<RoomWorkspaceCenterPaneProps> = ({
             onDrop={onCenterDrop}
         >
             {effectiveDragDialOver && (
-                <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-[var(--z-popover)] pointer-events-none opacity-85 flex items-center justify-center gap-2 px-3.5 py-1.5 bg-[var(--surface-panel)] border-[1.5px] border-dashed border-[var(--accent-primary)] text-[var(--text-accent)] text-[12px] font-semibold shadow-[var(--shadow-popover)] whitespace-nowrap">
-                    <PhoneOutgoing size={14} className="text-[var(--text-accent)]" aria-hidden="true" />
-                    <span>
-                        {isGroupDialDrag() ? t('room.dropGroupBanner') : t('room.dropSingleBanner')}
-                        <strong>{roomTitle}</strong>
-                    </span>
-                </div>
+                <>
+                    <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-[1px] border-2 border-dashed border-[var(--accent-primary)] z-[var(--z-popover)]"
+                    />
+                    <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-[var(--z-popover)] pointer-events-none flex items-center justify-center gap-2 px-4 py-1.5 bg-[var(--surface-panel)] border-[1.5px] border-dashed border-[var(--accent-primary)] text-[var(--text-accent)] text-[12px] font-semibold shadow-[var(--shadow-popover)] max-w-[calc(100%-24px)] whitespace-nowrap">
+                        <PhoneOutgoing size={14} className="text-[var(--text-accent)] shrink-0" aria-hidden="true" />
+                        <span className="truncate">
+                            {isGroupDialDrag() ? t('room.dropGroupBanner') : t('room.dropSingleBanner')}
+                            <strong>{roomTitle}</strong>
+                        </span>
+                    </div>
+                </>
             )}
 
             {isConnected && (

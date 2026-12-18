@@ -22,6 +22,7 @@ import {
     isGroupDialDrag,
     setActiveDialDrag,
     setActiveSlotDrag,
+    setEndpointDragBadge,
     SLOT_DRAG_MIME,
 } from '@/constants/dnd';
 import type {
@@ -92,8 +93,18 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
     const isAdaptive = Boolean(snapshot && isAdaptiveLayout(snapshot.layout));
     const canDrag = canControl && !isSyncing && !isAdaptive && Boolean(onReorderSlot);
 
+    const slotByIndex = useMemo(() => {
+        const map = new Map<number, ActiveSlotItem>();
+        if (snapshot) {
+            for (const item of snapshot.active_slots) {
+                map.set(item.slot, item);
+            }
+        }
+        return map;
+    }, [snapshot]);
+
     useEffect(() => {
-        if (!draggedUuid) return;
+        if (!draggedUuid && hoverSlotIndex === null) return;
         const clear = () => {
             draggedUuidRef.current = null;
             setDraggedUuid(null);
@@ -101,7 +112,7 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
         };
         window.addEventListener('dragend', clear);
         return () => window.removeEventListener('dragend', clear);
-    }, [draggedUuid]);
+    }, [draggedUuid, hoverSlotIndex]);
 
     const handleDragStart = useCallback(
         (e: DragEvent<HTMLDivElement>, uuid: string) => {
@@ -115,8 +126,13 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
             e.dataTransfer.setData(SLOT_DRAG_MIME, uuid);
             e.dataTransfer.setData('text/plain', uuid);
             e.dataTransfer.effectAllowed = 'move';
+            const occupantName =
+                snapshot?.active_slots.find((item) => item.uuid === uuid)?.name;
+            if (occupantName) {
+                setEndpointDragBadge(e.dataTransfer, occupantName);
+            }
         },
-        [canDrag]
+        [canDrag, snapshot]
     );
 
     const handleDragEnd = useCallback(() => {
@@ -159,16 +175,6 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
         }
         setHoverSlotIndex((prev) => (prev === slotIndex ? null : prev));
     }, []);
-
-    const slotByIndex = useMemo(() => {
-        const map = new Map<number, ActiveSlotItem>();
-        if (snapshot) {
-            for (const item of snapshot.active_slots) {
-                map.set(item.slot, item);
-            }
-        }
-        return map;
-    }, [snapshot]);
 
     const handleDropOnSlot = useCallback(
         (e: DragEvent<HTMLDivElement>, targetSlotIndex: number) => {
@@ -384,7 +390,7 @@ const SlotStageViewComponent: FC<SlotStageViewProps> = ({
                 ) : (
                     <>
                         {!isAdaptive && geometry && (
-                            <div className={`p-[5px_6px_6px]${expanded ? ' flex-1 min-h-0 flex flex-col' : ''}`}>
+                            <div className={`p-2${expanded ? ' flex-1 min-h-0 flex flex-col' : ''}`}>
                                 <SvgStageCanvas
                                     geometry={geometry}
                                     mainSlotCount={snapshot.main_slot_count}

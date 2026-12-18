@@ -73,6 +73,8 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
     useEffect(() => {
         if (!isTransferOpen) return;
         const onPointerDown = (e: MouseEvent) => {
+            const targetEl = e.target as HTMLElement | null;
+            if (targetEl?.closest('.ops-modal-overlay, [data-blocking-modal="true"]')) return;
             if (transferAnchorRef.current && !transferAnchorRef.current.contains(e.target as Node)) {
                 setTransferOpen(false);
             }
@@ -157,7 +159,7 @@ const ParticipantTableToolbarComponent: FC<ParticipantTableToolbarProps> = ({
                                 role="dialog"
                                 aria-label={t('participants.transferDialogAria')}
                                 style={{ zIndex: Z_INDEX.popover }}
-                                className="ops-popover absolute left-0 top-full mt-1 p-2.5 w-[330px] max-w-[90vw]"
+                                className="ops-popover ops-popover--animated absolute left-0 top-full mt-1 p-2.5 w-[330px] max-w-[90vw]"
                             >
                                 <TransferBar
                                     busy={busy}

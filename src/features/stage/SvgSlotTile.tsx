@@ -103,7 +103,8 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
         const hasSpotlightFlag = isMainSpotlight || (!isQueuedSpotlight && Boolean(occupant?.is_spotlighted));
         const isSpeaking = Boolean(occupant?.is_speaking);
         const canUnpin = Boolean(isPinned && canDrag && onUnpinSlot);
-        const slotRoleLabel = isMainSlot
+        const showMainBadge = isMainSlot && Boolean(occupant);
+        const slotRoleLabel = showMainBadge
             ? t('room.stage.mainBadge', { slot: rect.slot + 1 })
             : t('room.stage.slotNumber', { slot: rect.slot + 1 });
 
@@ -122,7 +123,7 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                       ? 'color-mix(in srgb, var(--accent-primary) 72%, var(--border-default))'
                                       : 'var(--border-strong, var(--border-default))'
                       }`
-                : '1px dashed var(--border-default)';
+                : '1px solid var(--border-default)';
 
         const statusSubtitle = isSpeaking
             ? t('room.stage.speakingTag')
@@ -146,7 +147,7 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                 onDragLeave={(e) => onDragLeaveSlot(e, rect.slot)}
                 onDrop={(e) => onDropOnSlot(e, rect.slot)}
                 className={`absolute box-border transition-opacity duration-120 ease-in-out ${
-                    isMicro ? 'p-[1.5px]' : 'p-[2px]'
+                    isMicro ? 'p-[1.5px]' : isCompact ? 'p-[2px]' : 'p-[3px]'
                 } ${occupant && canDrag ? 'cursor-grab' : 'cursor-default'} ${
                     isDragging ? 'opacity-45' : 'opacity-100'
                 }`}
@@ -166,7 +167,7 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                             ? 'flex-row items-center gap-1 px-[5px] py-0.5'
                             : isCompact
                                 ? 'flex-col gap-[1px] px-[5px] py-0.5'
-                                : 'flex-col gap-0.5 px-1.5 py-1'
+                                : 'flex-col gap-1 px-2.5 py-2'
                     }`}
                     title={
                         occupant
@@ -237,10 +238,10 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                         <>
                             <div className="flex items-center justify-between gap-1 shrink-0">
                                 <span
-                                    className={`ops-mono ops-tabular text-[9.5px] font-bold px-1 border leading-[15px] ${
-                                        isMainSlot
+                                    className={`ops-mono ops-tabular text-[10px] font-bold px-1.5 py-[1px] border leading-[15px] ${
+                                        showMainBadge
                                             ? 'bg-[var(--badge-sky-bg)] text-[var(--badge-sky-text)] border-[var(--badge-sky-border)]'
-                                            : 'bg-[var(--surface-sub)] text-[var(--text-muted)] border-[var(--border-subtle)]'
+                                            : 'bg-[var(--surface-sub)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
                                     }`}
                                 >
                                     {slotRoleLabel}
@@ -299,8 +300,8 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                             <div className="min-w-0 flex flex-col gap-[1px]">
                                 {isHovered ? (
                                     <div
-                                        className={`font-bold text-[var(--text-accent-strong)] truncate ${
-                                            isCompact ? 'text-[10.5px]' : 'text-[12px]'
+                                        className={`font-medium text-[var(--text-primary)] truncate ${
+                                            isCompact ? 'text-[10.5px]' : 'text-[11.5px]'
                                         }`}
                                     >
                                         {t('room.stage.dropIntoSlot', { slot: rect.slot + 1 })}
@@ -330,8 +331,8 @@ export const SvgSlotTile = memo<SvgSlotTileProps>(
                                     </>
                                 ) : (
                                     <div
-                                        className={`text-[var(--text-dim)] leading-[1.15] ${
-                                            isCompact ? 'text-[10px]' : 'text-[11px]'
+                                        className={`text-[var(--text-muted)] leading-[1.15] ${
+                                            isCompact ? 'text-[10px]' : 'text-[11.5px]'
                                         }`}
                                     >
                                         {t('room.stage.emptyTile')}

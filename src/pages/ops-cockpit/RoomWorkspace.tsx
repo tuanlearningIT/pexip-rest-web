@@ -71,6 +71,7 @@ interface RoomWorkspaceProps {
     mgmtUser: string;
     mgmtPass: string;
     availableRooms: ClusterRoomOverview[];
+    onOpenRoomByAlias?: (targetAlias: string) => void;
     onSummaryChange: (tabId: string, summary: RoomTabSummary) => void;
     onRegisterHandle?: (tabId: string, handle: RoomWorkspaceHandle | null) => void;
     onResizeRightStart?: (e: ReactPointerEvent<HTMLDivElement>) => void;
@@ -91,6 +92,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
     mgmtUser,
     mgmtPass,
     availableRooms,
+    onOpenRoomByAlias,
     onSummaryChange,
     onRegisterHandle,
     onResizeRightStart,
@@ -128,7 +130,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
         disconnectNotice, clearDisconnectNotice, markMcuSyncFinished, setMcuProbeActive,
         clearLayoutParticipants, subscribeLayoutParticipants, getLatestLayoutParticipants,
         registerWebRtcSignalHandler, snapshot, currentView, layoutGeometries, activeGeometry,
-        availableLayouts, pinnedSlotMap, setPinnedSlotMap,
+        availableLayouts, pinnedSlotMap, setPinnedSlotMap, recentlyArrivedUuids,
         applyLayoutUpdate, patchParticipantLocal, refreshParticipants,
     } = session;
 
@@ -225,6 +227,7 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
     const commands = useRoomCommands({
         token, sseConnected, conferenceAlias, resolvedNode, currentView,
         selectedUuid: '', breakoutUuid, mgmtNode, mgmtUser, mgmtPass,
+        selfUuid, backendOnline, availableRooms, onOpenRoomByAlias,
         snapshotRef, pinnedSlotMapRef, participantsRef, lastKnownLayoutRef: pinning.lastKnownLayoutRef,
         setToken, setPinnedSlotMap, setLoading, setLastResponse: NOOP_SET_LAST_RESPONSE,
         setDragNotice: pinning.setDragNotice, syncCalledEndpoint: NOOP_SYNC_ENDPOINT,
@@ -590,6 +593,8 @@ const RoomWorkspaceInner: FC<RoomWorkspaceProps> = ({
                                 token,
                                 availableRooms,
                                 batchProgress: commands.batchProgress,
+                                transferringState: commands.transferringState,
+                                recentlyArrivedUuids,
                                 qosEnabled: qos.qosEnabled,
                                 qosLoading: qos.qosLoading,
                                 hasMgmtAuth: qos.hasMgmtAuth,

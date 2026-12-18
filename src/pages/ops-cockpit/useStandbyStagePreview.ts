@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { LayoutGeometry, RoomSlotsSnapshot } from '@/types/layout';
 import {
+    buildDefaultEmptyStageGeometry,
     ensureCustomLayoutSynced,
     getCustomLayoutsVersion,
     getMainSlotCount,
@@ -92,16 +93,28 @@ export function useStandbyStagePreview({
     }, [availableLayouts, standbyCustomLayoutsVersion, standbyLayout]);
 
     const currentLayoutValue = isConnected ? snapshot?.layout || currentView : standbyLayout;
+    const useDefaultThreeSlotPreview = !pickedStandbyLayout;
 
     const standbyGeometry = useMemo(() => {
         void standbyCustomLayoutsVersion;
+        if (useDefaultThreeSlotPreview) {
+            return buildDefaultEmptyStageGeometry();
+        }
         return resolveLayoutGeometry(standbyLayout, layoutGeometries, 0) ?? activeGeometry;
-    }, [activeGeometry, layoutGeometries, standbyCustomLayoutsVersion, standbyLayout]);
+    }, [
+        activeGeometry,
+        layoutGeometries,
+        standbyCustomLayoutsVersion,
+        standbyLayout,
+        useDefaultThreeSlotPreview,
+    ]);
 
     const standbySnapshot = useMemo<RoomSlotsSnapshot | null>(() => {
         if (!isStandby) return null;
         const totalSlots = Math.max(1, standbyGeometry.maxSlots || 2);
-        const mainSlotCount = Math.min(totalSlots, getMainSlotCount(standbyLayout));
+        const mainSlotCount = useDefaultThreeSlotPreview
+            ? totalSlots
+            : Math.min(totalSlots, getMainSlotCount(standbyLayout, standbyGeometry));
         const emptySlots = Array.from({ length: totalSlots }, (_, idx) => idx);
         return {
             room: conferenceAlias.trim(),
@@ -114,7 +127,7 @@ export function useStandbyStagePreview({
             empty_slots: emptySlots,
             queued_spotlight_uuids: [],
         };
-    }, [conferenceAlias, isStandby, standbyGeometry.maxSlots, standbyLayout]);
+    }, [conferenceAlias, isStandby, standbyGeometry, standbyLayout, useDefaultThreeSlotPreview]);
 
     return {
         quickLayouts,

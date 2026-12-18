@@ -1,5 +1,10 @@
 import { PEXIP_V42_ENDPOINTS } from '@/constants/endpoints';
-import type { ApiEndpointDef, BatchParticipantAction, HttpMethod } from '@/types/pexip';
+import type {
+    ApiEndpointDef,
+    BatchParticipantAction,
+    ClusterRoomOverview,
+    HttpMethod,
+} from '@/types/pexip';
 
 export const BATCH_CONCURRENCY = 10;
 
@@ -25,6 +30,9 @@ export interface RoomCommandContext {
     mgmtNode: string;
     mgmtUser: string;
     mgmtPass: string;
+    selfUuid?: string;
+    backendOnline?: boolean;
+    availableRooms?: ClusterRoomOverview[];
 }
 
 export type RunRoomEndpoint = (

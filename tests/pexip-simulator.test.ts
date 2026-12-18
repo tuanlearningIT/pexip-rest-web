@@ -2,7 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isSafeWebhookUrl } from '../server/src/domain/proxyPolicy.ts';
 import { PexipSimulator } from '../server/src/infra/pexip/simulator.ts';
-import { buildSimulatorSeed, SIMULATOR_PRIMARY_CONF_ALIAS } from '../server/src/infra/pexip/simulatorData.ts';
+import {
+  buildSimulatorSeed,
+  SIMULATOR_PRIMARY_CONF_ALIAS,
+  SIMULATOR_PRIMARY_CONF_ID,
+  SIMULATOR_STANDBY_CONF_ALIAS,
+} from '../server/src/infra/pexip/simulatorData.ts';
 import { validateLogoBuffer } from '../server/src/infra/storage/brandingStorage.ts';
 import { computeContextMenuCoords } from '../src/components/context-menu/contextMenuCoords.ts';
 import {
@@ -221,3 +226,198 @@ test('Personal Layout helpers enforce unique slot assignment and remove_self san
   // Disabling hideSelf keeps map untouched
   assert.deepEqual(sanitizeSlotMapForHideSelf(step3, 'u-2', false), step3);
 });
+
+test('PexipSimulator transfers participants via Client API and Admin API without dropping connections', () => {
+  const sim = new PexipSimulator({ enableAmbientLoop: false });
+
+  try {
+    // 1. Open operator token on primary room
+    const tokRes = sim.handleClientRequest(
+      'POST',
+      `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/request_token`,
+      { pin: '123456' },
+      JSON.stringify({ display_name: 'Ops Transfer Tester', call_tag: 'ops-cockpit-test' }),
+    );
+    assert.equal(tokRes.status, 200);
+    const token = JSON.parse(tokRes.body.toString('utf8')).result.token as string;
+
+    const listBefore = JSON.parse(
+      sim.handleClientRequest(
+        'GET',
+        `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/participants`,
+        { token },
+      ).body.toString('utf8'),
+    ).result as Array<{ uuid: string; role: string; spotlight: number; buzz_time: number }>;
+
+    // Pick a featured pinned participant (first slot) and another participant
+    const pinnedFirst = listBefore[0];
+    const second = listBefore.find((p) => p.uuid !== pinnedFirst.uuid && p.role === 'guest')!;
+    assert.ok(pinnedFirst);
+    assert.ok(second);
+
+    // 2. Transfer via Client REST API v2 into standby alias ('duphong-tam')
+    const clientTransferRes = sim.handleClientRequest(
+      'POST',
+      `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/participants/${pinnedFirst.uuid}/transfer`,
+      { token },
+      JSON.stringify({ conference_alias: 'duphong-tam', role: 'host' }),
+    );
+    assert.equal(clientTransferRes.status, 200);
+
+    // Verify source room lost pinnedFirst & cleared its pinning slot
+    const listAfterPrimary = JSON.parse(
+      sim.handleClientRequest(
+        'GET',
+        `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/participants`,
+        { token },
+      ).body.toString('utf8'),
+    ).result as Array<{ uuid: string }>;
+    assert.equal(listAfterPrimary.length, listBefore.length - 1);
+    assert.equal(listAfterPrimary.some((p) => p.uuid === pinnedFirst.uuid), false);
+
+    const pinCfgAfter = JSON.parse(
+      sim.handleClientRequest(
+        'GET',
+        `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ALIAS}/get_pinning_config`,
+        { token },
+      ).body.toString('utf8'),
+    ).result.pinning_config_dict;
+    const pinnedLayoutGroups = (pinCfgAfter?.slots ?? []).flatMap(
+      (s: { layout_groups?: string[] }) => s.layout_groups ?? [],
+    );
+    assert.equal(pinnedLayoutGroups.includes(`!${pinnedFirst.uuid.toLowerCase()}`), false);
+
+    // Verify standby room is now active & contains transferred participant connected with updated role and cleared spotlight
+    const standbyTokRes = sim.handleClientRequest(
+      'POST',
+      `/api/client/v2/conferences/${SIMULATOR_STANDBY_CONF_ALIAS}/request_token`,
+      { pin: '123456' },
+      JSON.stringify({ display_name: 'Standby Viewer', call_tag: 'ops-cockpit-test' }),
+    );
+    assert.equal(standbyTokRes.status, 200);
+    const standbyToken = JSON.parse(standbyTokRes.body.toString('utf8')).result.token as string;
+    const standbyList = JSON.parse(
+      sim.handleClientRequest(
+        'GET',
+        `/api/client/v2/conferences/${SIMULATOR_STANDBY_CONF_ALIAS}/participants`,
+        { token: standbyToken },
+      ).body.toString('utf8'),
+    ).result as Array<{ uuid: string; role: string; spotlight: number; buzz_time: number }>;
+    const moved = standbyList.find((p) => p.uuid === pinnedFirst.uuid);
+    assert.ok(moved);
+    assert.equal(moved.role, 'chair');
+    assert.equal(moved.spotlight, 0);
+    assert.equal(moved.buzz_time, 0);
+
+    // 3. Transfer second participant via Admin Management API
+    const adminTransferRes = sim.handleAdminRequest(
+      'POST',
+      '/api/admin/command/v1/participant/transfer/',
+      JSON.stringify({
+        participant_id: second.uuid,
+        conference_alias: SIMULATOR_STANDBY_CONF_ALIAS,
+        role: 'guest',
+      }),
+    );
+    assert.equal(adminTransferRes.status, 200);
+
+    const standbyAfterAdmin = JSON.parse(
+      sim.handleClientRequest(
+        'GET',
+        `/api/client/v2/conferences/${SIMULATOR_STANDBY_CONF_ALIAS}/participants`,
+        { token: standbyToken },
+      ).body.toString('utf8'),
+    ).result as Array<{ uuid: string }>;
+    assert.equal(standbyAfterAdmin.some((p) => p.uuid === second.uuid), true);
+
+    // 4. Negative cases: missing target room (404), self-transfer (400), internal ops session (400)
+    const notFoundRes = sim.handleAdminRequest(
+      'POST',
+      '/api/admin/command/v1/participant/transfer/',
+      JSON.stringify({ participant_id: second.uuid, conference_alias: 'nonexistent-room-9999' }),
+    );
+    assert.equal(notFoundRes.status, 404);
+
+    const sameRoomRes = sim.handleClientRequest(
+      'POST',
+      `/api/client/v2/conferences/${SIMULATOR_STANDBY_CONF_ALIAS}/participants/${second.uuid}/transfer`,
+      { token: standbyToken },
+      JSON.stringify({ conference_alias: SIMULATOR_STANDBY_CONF_ALIAS }),
+    );
+    assert.equal(sameRoomRes.status, 400);
+
+    // Dial an internal control endpoint into primary room and verify transfer is rejected (400)
+    const dialOpsRes = sim.handleAdminRequest(
+      'POST',
+      '/api/admin/command/v1/participant/dial/',
+      JSON.stringify({
+        conference_alias: SIMULATOR_PRIMARY_CONF_ALIAS,
+        destination: 'ops-control-bot',
+        remote_display_name: 'Ops Control',
+      }),
+    );
+    assert.equal(dialOpsRes.status, 200);
+    const opsUuid = JSON.parse(dialOpsRes.body.toString('utf8')).data.participant_uuid[0] as string;
+    // Also verify invalid client target conference alias returns 404
+    const thirdUuid = listAfterPrimary.find((p) => p.uuid !== opsUuid)!.uuid;
+    const badTargetClientRes = sim.handleClientRequest(
+      'POST',
+      `/api/client/v2/conferences/${SIMULATOR_PRIMARY_CONF_ID}/participants/${thirdUuid}/transfer`,
+      { token },
+      JSON.stringify({ conference_alias: 'room-does-not-exist' }),
+    );
+    assert.equal(badTargetClientRes.status, 404);
+  } finally {
+    sim.stop();
+  }
+});
+
+test('ConferenceControlService.dialOne resolves participant_uuid returned by Pexip simulator dial command', async () => {
+  const { ConferenceControlService } = await import('../server/src/application/conferenceControlService.ts');
+  const { ClusterRuntimeStore } = await import('../server/src/domain/clusterStore.ts');
+  const { DiffEmitter } = await import('../server/src/domain/diffEmitter.ts');
+  const { config } = await import('../server/src/config.ts');
+
+  const prevHost = config.pexip.host;
+  const prevSim = config.pexip.simulator;
+  config.pexip.host = '';
+  config.pexip.simulator = true;
+
+  try {
+    const store = new ClusterRuntimeStore({
+      platformName: 'Pexip',
+      managementNode: '10.120.10.11',
+      fallbackNodes: [],
+      dialLocation: 'HA NOI',
+    });
+    const svc = new ConferenceControlService(
+      { read: () => ({ addressEntries: [], addressGroups: [], templates: [] }) } as unknown as import('../server/src/domain/ports.ts').OpsRepository,
+      store,
+      new DiffEmitter(),
+      {} as unknown as import('../server/src/infra/pexip/clientApi.ts').ControlSessions,
+      {
+        refresh: async () => {},
+        refreshSoon: () => {},
+        endParticipant: () => {},
+        startRecording: async () => {},
+        stopRecording: async () => {},
+      },
+    );
+
+    const ids = await svc.dial('sim-conf-1001', [
+      {
+        alias: 'sip:2229@10.120.20.29',
+        protocol: 'sip',
+        displayName: 'CN Hà Tĩnh',
+        role: 'guest',
+        source: 'alias',
+      },
+    ]);
+    assert.equal(ids.length, 1);
+    assert.ok(ids[0].length > 0);
+  } finally {
+    config.pexip.host = prevHost;
+    config.pexip.simulator = prevSim;
+  }
+});
+

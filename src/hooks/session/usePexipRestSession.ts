@@ -27,6 +27,7 @@ const INITIAL_TRIGGER_META: TriggerMeta = {
     isSameLayout: false,
     lastTriggeredAt: null,
     lastTriggeredBy: null,
+    hasExplicitLocalLayout: false,
 };
 
 const INITIAL_CONFERENCE_STATUS: ConferenceStatusState = {
@@ -123,6 +124,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
                 isSameLayout,
                 lastTriggeredAt: new Date().toISOString(),
                 lastTriggeredBy: source,
+                hasExplicitLocalLayout: prev.hasExplicitLocalLayout || source === 'local_api',
             }));
         },
         []
@@ -458,6 +460,7 @@ export function usePexipRestSession(nodeAddress: string, conferenceAlias: string
         pinnedSlotMap: syncBuffer.pinnedSlotMap,
         setPinnedSlotMap: syncBuffer.setPinnedSlotMap,
         overflowParticipants,
+        recentlyArrivedUuids: syncBuffer.recentlyArrivedUuids,
         applyLayoutUpdate,
         patchParticipantLocal: syncBuffer.patchParticipantLocal,
         refreshParticipants,

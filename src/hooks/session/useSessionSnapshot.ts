@@ -6,10 +6,12 @@ import type {
     RoomSlotsSnapshot,
 } from '@/types/layout';
 import {
+    buildDefaultEmptyStageGeometry,
     calculateRoomSlots,
     ensureCustomLayoutSynced,
     getCustomLayoutsVersion,
     getMaxSlotsForLayout,
+    isAdaptiveLayout,
     isEligibleParticipant,
     resolveLayoutGeometry,
     subscribeCustomLayouts,
@@ -23,6 +25,7 @@ export interface TriggerMeta {
     isSameLayout: boolean;
     lastTriggeredAt: string | null;
     lastTriggeredBy: string | null;
+    hasExplicitLocalLayout?: boolean;
 }
 
 interface UseSessionSnapshotParams {
@@ -89,12 +92,29 @@ export function useSessionSnapshot({
 
     const activeGeometry = useMemo<LayoutGeometry>(() => {
         void customLayoutsVersion;
+        if (
+            token &&
+            effectiveSlotDemand === 0 &&
+            Object.keys(pinnedSlotMap).length === 0 &&
+            !triggerMeta.hasExplicitLocalLayout &&
+            !isAdaptiveLayout(currentView)
+        ) {
+            return buildDefaultEmptyStageGeometry();
+        }
         const matched = resolveLayoutGeometry(currentView, layoutGeometries, effectiveSlotDemand);
         if (matched && matched.maxSlots > 0) return matched;
         const knownMax = getMaxSlotsForLayout(currentView);
         if (knownMax) return { maxSlots: knownMax, rects: [] };
         return DEFAULT_GEOMETRY;
-    }, [layoutGeometries, currentView, effectiveSlotDemand, customLayoutsVersion]);
+    }, [
+        token,
+        effectiveSlotDemand,
+        pinnedSlotMap,
+        triggerMeta.hasExplicitLocalLayout,
+        layoutGeometries,
+        currentView,
+        customLayoutsVersion,
+    ]);
 
     const snapshot = useMemo<RoomSlotsSnapshot | null>(() => {
         if (!token) return null;

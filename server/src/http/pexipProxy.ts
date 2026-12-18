@@ -95,6 +95,48 @@ export async function handlePexipProxy(
       }
     }
   }
+  // Khi chuyển điểm cầu sang phòng khác qua Client API, tự chuẩn hóa alias phòng đích và điền PIN phòng đích nếu chưa truyền
+  let transferRequestInfo: { participantId: string; targetAlias: string } | null = null;
+  if (method === 'POST' && isClientApi && body) {
+    const txMatch = pathOnly.match(/^\/api\/client\/v2\/conferences\/[^/]+\/participants\/([^/]+)\/transfer$/);
+    if (txMatch) {
+      let participantId = txMatch[1];
+      try { participantId = decodeURIComponent(txMatch[1]); } catch { /* ignore */ }
+      try {
+        const parsed = JSON.parse(body.toString('utf8')) as {
+          conference_alias?: unknown;
+          role?: unknown;
+          pin?: unknown;
+        };
+        if (parsed && typeof parsed === 'object' && typeof parsed.conference_alias === 'string') {
+          const rawTargetAlias = parsed.conference_alias;
+          const target = state.resolveTransferTarget(rawTargetAlias);
+          let mutated = false;
+          if (target.alias && target.alias !== rawTargetAlias) {
+            parsed.conference_alias = target.alias;
+            mutated = true;
+          }
+          const reqPin = typeof parsed.pin === 'string' ? parsed.pin : '';
+          if (!reqPin) {
+            const roleNorm = String(parsed.role ?? '').trim().toLowerCase();
+            const inferredPin =
+              roleNorm === 'chair' || roleNorm === 'host'
+                ? (target.pin || target.guestPin || '')
+                : (target.guestPin || target.pin || '');
+            if (inferredPin) {
+              parsed.pin = inferredPin;
+              mutated = true;
+            }
+          }
+          transferRequestInfo = { participantId, targetAlias: target.alias || rawTargetAlias };
+          if (mutated) {
+            body = Buffer.from(JSON.stringify(parsed), 'utf8');
+            fwd['content-length'] = String(body.length);
+          }
+        }
+      } catch { /* ignore */ }
+    }
+  }
   let r;
   try {
     if (useSimNode) {
@@ -154,6 +196,21 @@ export async function handlePexipProxy(
               }
             }
           } catch { /* ignore */ }
+        } else if (transferRequestInfo) {
+          try {
+            const resJson = JSON.parse(r.body.toString('utf8')) as { status?: string };
+            if (resJson.status === 'success') {
+              state.noteProxyParticipantTransferred(
+                transferRequestInfo.participantId,
+                transferRequestInfo.targetAlias,
+              );
+            }
+          } catch {
+            state.noteProxyParticipantTransferred(
+              transferRequestInfo.participantId,
+              transferRequestInfo.targetAlias,
+            );
+          }
         } else if (actionPath === '/refresh_token' && fwd['token']) {
           try {
             const resJson = JSON.parse(r.body.toString('utf8')) as {

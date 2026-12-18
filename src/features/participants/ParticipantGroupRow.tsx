@@ -21,7 +21,7 @@ import type { Role } from '@contracts/cluster';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { StatusDot, type DotState } from '@/components/StatusDot';
 import { QOS_BADGE_STYLES } from '@/constants/qos';
-import { setActiveSlotDrag, SLOT_DRAG_MIME } from '@/constants/dnd';
+import { setActiveSlotDrag, setEndpointDragBadge, SLOT_DRAG_MIME } from '@/constants/dnd';
 import { useSharedSecondClock } from '@/hooks/useSharedSecondClock';
 import type { ActiveSlotItem, PexipParticipant } from '@/types/layout';
 import type { BatchParticipantAction, ParticipantQosSummary, QosQualityLevel } from '@/types/pexip';
@@ -37,6 +37,8 @@ interface ParticipantGroupRowProps {
     nodeName?: string;
     packetLoss?: number;
     isChecked: boolean;
+    transferringTarget?: string;
+    isRecentlyArrived?: boolean;
     canControl: boolean;
     canDragToSlot?: boolean;
     busy: boolean;
@@ -103,6 +105,8 @@ function areRowPropsEqual(
         prev.nodeName === next.nodeName &&
         prev.packetLoss === next.packetLoss &&
         prev.isChecked === next.isChecked &&
+        prev.transferringTarget === next.transferringTarget &&
+        prev.isRecentlyArrived === next.isRecentlyArrived &&
         prev.canControl === next.canControl &&
         prev.canDragToSlot === next.canDragToSlot &&
         prev.busy === next.busy &&
@@ -128,6 +132,8 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
         nodeName,
         packetLoss,
         isChecked,
+        transferringTarget,
+        isRecentlyArrived = false,
         canControl,
         canDragToSlot = false,
         busy,
@@ -176,14 +182,19 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
 
         const displayName = p.overlay_text || p.display_name || p.uri || t('participants.endpointFallback');
         const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+        const rowBusy = busy || Boolean(transferringTarget);
 
-        const rowClass = isChecked
-            ? 'rmx-row--selected'
-            : isSpeaking
-                ? 'rmx-row--speaking'
-                : isWaiting
-                    ? 'rmx-row--waiting'
-                    : undefined;
+        const rowClass = transferringTarget
+            ? 'rmx-row--transferring'
+            : isRecentlyArrived
+                ? 'rmx-row--arrived'
+                : isChecked
+                    ? 'rmx-row--selected'
+                    : isSpeaking
+                        ? 'rmx-row--speaking'
+                        : isWaiting
+                            ? 'rmx-row--waiting'
+                            : undefined;
 
         return (
             <tr
@@ -220,6 +231,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                             e.dataTransfer.setData(SLOT_DRAG_MIME, p.uuid);
                             e.dataTransfer.setData('text/plain', p.uuid);
                             e.dataTransfer.effectAllowed = 'move';
+                            setEndpointDragBadge(e.dataTransfer, displayName);
                         }}
                         onDragEnd={() => setActiveSlotDrag(null)}
                         className={`flex items-center gap-[5px] min-w-0 ${
@@ -275,7 +287,24 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
 
                 {/* Trạng thái đường truyền: gọn, tối giản (chấm màu + chữ) */}
                 <td>
-                    {isWaiting ? (
+                    {transferringTarget ? (
+                        <span
+                            className="ops-transfer-pill inline-flex items-center gap-[5px] text-[11px] font-semibold whitespace-nowrap text-[var(--text-accent)]"
+                            title={t('participants.transferringStatus', { target: transferringTarget })}
+                        >
+                            <StatusDot
+                                state="connecting"
+                                size={6}
+                                title={t('participants.transferringStatus', { target: transferringTarget })}
+                            />
+                            {t('participants.transferringStatus', { target: transferringTarget })}
+                        </span>
+                    ) : isRecentlyArrived ? (
+                        <span className="inline-flex items-center gap-[5px] text-[11px] font-semibold whitespace-nowrap text-[var(--badge-emerald-text)]">
+                            <StatusDot state="online" size={6} title={t('participants.arrivedStatus')} />
+                            {t('participants.arrivedStatus')}
+                        </span>
+                    ) : isWaiting ? (
                         <span className="inline-flex items-center gap-[5px] text-[11px] font-semibold whitespace-nowrap text-[var(--badge-amber-text)]">
                             <StatusDot state="warning" size={6} title={t('participants.waitingRoomTitle')} />
                             {t('participants.badgeWaiting')}
@@ -446,7 +475,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                             {isWaiting && (
                                 <button
                                     type="button"
-                                    disabled={busy}
+                                    disabled={rowBusy}
                                     onClick={() => onSingleAction([p.uuid], 'unlock')}
                                     className="ops-btn ops-btn--xs text-[var(--badge-emerald-text)]"
                                 >
@@ -456,7 +485,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                             {!isAdaptive && onToggleSpotlight && (
                                 <button
                                     type="button"
-                                    disabled={busy}
+                                    disabled={rowBusy}
                                     onClick={() => onToggleSpotlight(p.uuid, !isSpotlighted)}
                                     className={`${ICON_ACTION_CLASS} ${
                                         isSpotlighted
@@ -479,7 +508,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                             )}
                             <button
                                 type="button"
-                                disabled={busy}
+                                disabled={rowBusy}
                                 onClick={() => onSingleAction([p.uuid], isMuted ? 'unmute' : 'mute')}
                                 className={`${ICON_ACTION_CLASS} ${
                                     isMuted
@@ -501,7 +530,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                             </button>
                             <button
                                 type="button"
-                                disabled={busy}
+                                disabled={rowBusy}
                                 onClick={() =>
                                     onSingleAction(
                                         [p.uuid],
@@ -529,7 +558,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                             {onToggleRole && (
                                 <button
                                     type="button"
-                                    disabled={busy}
+                                    disabled={rowBusy}
                                     onClick={() => onToggleRole(p.uuid, isHost ? 'guest' : 'chair')}
                                     className={`${ICON_ACTION_CLASS} ${
                                         isHost
@@ -563,7 +592,7 @@ export const ParticipantGroupRow: FC<ParticipantGroupRowProps> = memo(
                             )}
                             <button
                                 type="button"
-                                disabled={busy}
+                                disabled={rowBusy}
                                 onClick={() => setConfirmDisconnect(true)}
                                 className={`${ICON_ACTION_CLASS} ops-btn--red-soft`}
                                 title={t('participants.disconnectTitle')}

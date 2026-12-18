@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { EndpointResource, PexipMeetingEvent, VmrResource } from '../src/types/pexipCalendar.ts';
 import type { LayoutGeometry, PexipParticipant } from '../src/types/layout.ts';
 import { checkResourceConflicts } from '../src/utils/conflictChecker.ts';
+import { buildDefaultEmptyStageGeometry } from '../src/utils/layout/layoutMetadata.ts';
 import { calculateRoomSlots } from '../src/utils/layout/slotAssignment.ts';
 import { expandEventsInRange } from '../src/utils/recurrence.ts';
 
@@ -180,3 +181,22 @@ test('calculateRoomSlots respects pinnedSlotMap, main/pip split, and queued spot
   assert.equal(pinnedSnap.main_slots[0].uuid, 'u3');
   assert.equal(pinnedSnap.main_slots[0].reason, 'pinned');
 });
+
+test('buildDefaultEmptyStageGeometry produces balanced 3-slot pyramid (#1/#2 top, #3 centered bottom)', () => {
+  const geom = buildDefaultEmptyStageGeometry();
+  assert.equal(geom.maxSlots, 3);
+  assert.equal(geom.canvasWidth, 1600);
+  assert.equal(geom.canvasHeight, 900);
+  assert.equal(geom.rects.length, 3);
+
+  const [r1, r2, r3] = geom.rects;
+  assert.equal(r1.width, r2.width);
+  assert.equal(r2.width, r3.width);
+  assert.equal(r1.height, r2.height);
+  assert.equal(r2.height, r3.height);
+  assert.equal(r1.y, r2.y);
+  assert.ok(r3.y > r1.y + r1.height);
+  assert.ok(r1.x < r3.x && r3.x < r2.x);
+  assert.equal(Math.round(r3.x + r3.width / 2), geom.canvasWidth / 2);
+});
+

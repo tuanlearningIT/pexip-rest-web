@@ -109,7 +109,16 @@ export class ClusterSyncService {
       const d = (ev?.data ?? {}) as Record<string, unknown>;
       if (ev?.event === 'participant_disconnected' && typeof d.uuid === 'string') {
         const reason = d.disconnect_reason;
-        if (typeof reason === 'string' && reason) this.store.disconnectReasons.set(d.uuid, reason);
+        if (typeof reason === 'string' && reason) {
+          this.store.disconnectReasons.set(d.uuid, reason);
+          if (/transfer|chuyển/i.test(reason)) {
+            this.store.markTransferred(
+              d.uuid,
+              typeof d.remote_alias === 'string' ? d.remote_alias : '',
+              '',
+            );
+          }
+        }
       }
     }
     this.refreshSoon();
@@ -155,8 +164,15 @@ export class ClusterSyncService {
     const meta = this.store.dialMeta.get(p.id);
     const reason = this.store.disconnectReasons.get(p.id);
     const byOperator = this.store.operatorDisconnected.delete(p.id);
-    const failed = !!meta && !meta.seen && !byOperator;
+    const wasTransferred =
+      this.store.isRecentlyTransferred(p.id, p.alias) ||
+      Boolean(reason && /transfer|chuyển/i.test(reason));
     this.store.disconnectReasons.delete(p.id);
+    if (wasTransferred && !byOperator) {
+      this.store.dialMeta.delete(p.id);
+      return;
+    }
+    const failed = !!meta && !meta.seen && !byOperator;
     const conf = this.store.conferences.get(p.conferenceId);
     this.store.kept.set(p.id, {
       ...p,
@@ -404,7 +420,7 @@ export class ClusterSyncService {
     for (const pendP of this.store.pending.values()) addActiveAlias(pendP);
 
     // Giữ nguyên các điểm đã ngắt kết nối hoặc gọi lỗi trong bảng cho đến khi operator chủ động xóa
-    // hoặc chính điểm cầu đó kết nối lại vào phòng.
+    // hoặc chính điểm cầu đó kết nối lại vào phòng / vừa được chuyển phòng.
     for (const [id, p] of this.store.kept) {
       const confIdx = activeAliasesByConf.get(p.conferenceId);
       const roomAlias = (p.conferenceAlias || this.store.conferences.get(p.conferenceId)?.alias || '').trim().toLowerCase();
@@ -413,11 +429,13 @@ export class ClusterSyncService {
         (confIdx && matchesAliasIndex(p.alias, confIdx)) ||
         (aliasIdx && matchesAliasIndex(p.alias, aliasIdx))
       );
-      if (reconnected) {
+      const transferred = this.store.isRecentlyTransferred(id, p.alias, now);
+      if (reconnected || transferred) {
         this.store.kept.delete(id);
         this.store.dialMeta.delete(id);
       }
     }
+    this.store.pruneRecentlyTransferred(now);
     if (this.store.kept.size > 5000) {
       for (const id of this.store.kept.keys()) {
         this.store.kept.delete(id);

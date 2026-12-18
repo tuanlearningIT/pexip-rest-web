@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { sendRawPexipRequest } from '@/services';
 import type { PexipParticipant, RoomSlotsSnapshot } from '@/types/layout';
-import type { HttpMethod, StageNotice } from '@/types/pexip';
+import type { ClusterRoomOverview, HttpMethod, StageNotice } from '@/types/pexip';
 import { getErrorMessage, isPexipApiSuccess } from '@/utils/formatters';
 import { getSpotlightTimestamp, isAdaptiveLayout } from '@/utils/layout';
 import { findMatchingEndpoint, type RoomCommandContext } from './roomCommandHelpers';
@@ -29,6 +29,10 @@ interface UseRoomCommandsParams {
     mgmtNode: string;
     mgmtUser: string;
     mgmtPass: string;
+    selfUuid?: string;
+    backendOnline?: boolean;
+    availableRooms?: ClusterRoomOverview[];
+    onOpenRoomByAlias?: (targetAlias: string) => void;
     snapshotRef: RefObject<RoomSlotsSnapshot | null>;
     pinnedSlotMapRef: RefObject<Record<number, string>>;
     participantsRef: RefObject<PexipParticipant[]>;
@@ -56,6 +60,10 @@ export function useRoomCommands({
     mgmtNode,
     mgmtUser,
     mgmtPass,
+    selfUuid,
+    backendOnline,
+    availableRooms,
+    onOpenRoomByAlias,
     snapshotRef,
     pinnedSlotMapRef,
     participantsRef,
@@ -90,6 +98,9 @@ export function useRoomCommands({
         mgmtNode,
         mgmtUser,
         mgmtPass,
+        selfUuid,
+        backendOnline,
+        availableRooms,
     });
 
     useEffect(() => {
@@ -104,8 +115,13 @@ export function useRoomCommands({
             mgmtNode,
             mgmtUser,
             mgmtPass,
+            selfUuid,
+            backendOnline,
+            availableRooms,
         };
     }, [
+        availableRooms,
+        backendOnline,
         breakoutUuid,
         conferenceAlias,
         currentView,
@@ -114,6 +130,7 @@ export function useRoomCommands({
         mgmtUser,
         resolvedNode,
         selectedUuid,
+        selfUuid,
         sseConnected,
         token,
     ]);
@@ -418,14 +435,16 @@ export function useRoomCommands({
         if (takeRes.ok) await runEndpoint('POST', 'release_floor', '{}');
     }, [runEndpoint]);
 
-    const { batchProgress, handleBatchAction, handleBatchTransfer } = useRoomBatchCommands({
-        mountedRef,
-        ctxRef,
-        patchParticipantLocal,
-        refreshParticipants,
-        setLastResponse,
-        setDragNotice,
-    });
+    const { batchProgress, transferringState, handleBatchAction, handleBatchTransfer } =
+        useRoomBatchCommands({
+            mountedRef,
+            ctxRef,
+            patchParticipantLocal,
+            refreshParticipants,
+            setLastResponse,
+            setDragNotice,
+            onOpenRoomByAlias,
+        });
 
     const handleApplyPreset = useRoomPresetCommand({
         mountedRef,
@@ -439,6 +458,7 @@ export function useRoomCommands({
     return useMemo(
         () => ({
             batchProgress,
+            transferringState,
             runEndpoint,
             handleQuickLayout,
             handleToggleSpotlight,
@@ -462,6 +482,7 @@ export function useRoomCommands({
         }),
         [
             batchProgress,
+            transferringState,
             handleApplyPreset,
             handleBatchAction,
             handleBatchTransfer,

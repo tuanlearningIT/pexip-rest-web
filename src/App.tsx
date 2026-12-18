@@ -220,6 +220,42 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
         [handleCloseCalendar, handleOpenRoomFromDashboard, roomStore]
     );
 
+    const handleOpenRoomByAlias = useCallback(
+        (targetAlias: string) => {
+            const needle = targetAlias.trim().toLowerCase();
+            if (!needle) return;
+            const matchedCluster = clusterRooms.find(
+                (r) =>
+                    r.primaryAlias.trim().toLowerCase() === needle ||
+                    r.name.trim().toLowerCase() === needle ||
+                    r.aliases.some((a) => a.trim().toLowerCase() === needle)
+            );
+            if (matchedCluster) {
+                handleOpenRoomFromDashboard(matchedCluster);
+                return;
+            }
+            const existing = roomStore
+                .getConferences()
+                .find(
+                    (c) =>
+                        c.alias.trim().toLowerCase() === needle ||
+                        c.name.trim().toLowerCase() === needle
+                );
+            handleOpenRoomFromDashboard({
+                key: existing?.id ?? `transfer-${needle}`,
+                name: existing?.name ?? targetAlias.trim(),
+                primaryAlias: existing?.alias ?? targetAlias.trim(),
+                aliases: [existing?.alias ?? targetAlias.trim()],
+                serviceType: existing?.serviceType ?? 'conference',
+                isActive: true,
+                participantCount: 0,
+                isLocked: existing?.locked ?? false,
+                hostPin: '',
+            });
+        },
+        [clusterRooms, handleOpenRoomFromDashboard, roomStore]
+    );
+
     const handleCloseTabClick = useCallback(
         (tabId: string) => {
             userClosedRoomRef.current = true;
@@ -344,6 +380,7 @@ function CockpitShell({ storageScope, theme, onToggleTheme }: CockpitShellProps)
                                     mgmtUser={mgmtUser}
                                     mgmtPass={mgmtPass}
                                     availableRooms={tabIsActive ? clusterRooms : EMPTY_CLUSTER_ROOMS}
+                                    onOpenRoomByAlias={handleOpenRoomByAlias}
                                     onSummaryChange={handleSummaryChange}
                                     onResizeRightStart={startResizeRight}
                                     onResetRightWidth={resetRightWidth}

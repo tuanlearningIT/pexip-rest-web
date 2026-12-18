@@ -25,6 +25,7 @@ import type {
     BatchProgressState,
     ClusterRoomOverview,
     ParticipantQosSummary,
+    TransferringState,
 } from '@/types/pexip';
 import { isAdaptiveLayout } from '@/utils/layout';
 import {
@@ -55,6 +56,8 @@ interface ParticipantGroupPanelProps {
     busy: boolean;
     loading?: boolean;
     batchProgress?: BatchProgressState | null;
+    transferringState?: TransferringState | null;
+    recentlyArrivedUuids?: ReadonlySet<string>;
     qosByUuid: Record<string, ParticipantQosSummary>;
     availableRooms: ClusterRoomOverview[];
     currentAlias: string;
@@ -83,6 +86,8 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     busy,
     loading = false,
     batchProgress = null,
+    transferringState = null,
+    recentlyArrivedUuids,
     qosByUuid,
     availableRooms,
     currentAlias,
@@ -105,6 +110,12 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
     const [pinMenu, setPinMenu] = useState<PinMenuState | null>(null);
     const [propsUuid, setPropsUuid] = useState<string | null>(null);
     const [pendingDisconnectUuids, setPendingDisconnectUuids] = useState<string[] | null>(null);
+    const [pendingTransfer, setPendingTransfer] = useState<{
+        uuids: string[];
+        targetAlias: string;
+        targetLabel: string;
+        role: 'guest' | 'chair';
+    } | null>(null);
     const {
         menu: ctxMenu,
         menuDomRef: ctxMenuRef,
@@ -206,12 +217,38 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
         [onSetRoleParticipants]
     );
 
-    const otherRooms = useMemo(
-        () =>
-            availableRooms.filter(
-                (r) => r.primaryAlias.trim().toLowerCase() !== currentAlias.trim().toLowerCase()
-            ),
-        [availableRooms, currentAlias]
+    const otherRooms = useMemo(() => {
+        const currentNorm = currentAlias.trim().toLowerCase();
+        if (!currentNorm) return availableRooms;
+        return availableRooms.filter((r) => {
+            if (r.primaryAlias.trim().toLowerCase() === currentNorm) return false;
+            if (r.name.trim().toLowerCase() === currentNorm) return false;
+            if (r.aliases.some((a) => a.trim().toLowerCase() === currentNorm)) return false;
+            return true;
+        });
+    }, [availableRooms, currentAlias]);
+
+    const handleRequestTransfer = useCallback(
+        (uuids: string[], targetAlias: string, role: 'guest' | 'chair') => {
+            if (uuids.length >= 20) {
+                const norm = targetAlias.trim().toLowerCase();
+                const matched = otherRooms.find(
+                    (r) =>
+                        r.primaryAlias.trim().toLowerCase() === norm ||
+                        r.name.trim().toLowerCase() === norm ||
+                        r.aliases.some((a) => a.trim().toLowerCase() === norm)
+                );
+                setPendingTransfer({
+                    uuids,
+                    targetAlias,
+                    targetLabel: matched?.name ? `${matched.name} (${matched.primaryAlias})` : targetAlias,
+                    role,
+                });
+                return;
+            }
+            onBatchTransfer(uuids, targetAlias, role);
+        },
+        [onBatchTransfer, otherRooms]
     );
 
     const selectedSetRef = useRef(selectedSet);
@@ -298,7 +335,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
             onGrantFloor,
             onBatchAction,
             onRequestDisconnect: (uuids) => setPendingDisconnectUuids(uuids),
-            onBatchTransfer,
+            onBatchTransfer: handleRequestTransfer,
             onSetRoleParticipants,
             onToggleSpotlight,
             onQuickPinSlot,
@@ -313,7 +350,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
         canDragToSlot,
         ctxMenu,
         onBatchAction,
-        onBatchTransfer,
+        handleRequestTransfer,
         onCancelDialing,
         onGrantFloor,
         onOpenInvite,
@@ -383,7 +420,7 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                 onQuickSelect={handleQuickSelect}
                 onClearSelection={clearSelection}
                 onBatchAction={onBatchAction}
-                onBatchTransfer={onBatchTransfer}
+                onBatchTransfer={handleRequestTransfer}
                 onSetRoleParticipants={onSetRoleParticipants}
                 onReconnectParticipants={onReconnectParticipants}
             />
@@ -405,6 +442,8 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                 allFilteredSelected={allFilteredSelected}
                 headerCheckboxRef={headerCheckboxRef}
                 selectedSet={selectedSet}
+                transferringState={transferringState}
+                recentlyArrivedUuids={recentlyArrivedUuids}
                 slotByUuid={slotByUuid}
                 opsMetaById={opsMetaById}
                 qosByUuid={qosByUuid}
@@ -462,6 +501,24 @@ const ParticipantGroupPanelComponent: FC<ParticipantGroupPanelProps> = ({
                     canPinSlot={canDragToSlot}
                     onPinSlot={onQuickPinSlot}
                     onClose={() => setPropsUuid(null)}
+                />
+            )}
+
+            {pendingTransfer && pendingTransfer.uuids.length > 0 && (
+                <ConfirmDialog
+                    title={t('participants.transferConfirmTitle')}
+                    message={t('participants.transferConfirmMsg', {
+                        count: pendingTransfer.uuids.length,
+                        target: pendingTransfer.targetLabel,
+                    })}
+                    confirmLabel={t('participants.transferBtn')}
+                    danger={false}
+                    onCancel={() => setPendingTransfer(null)}
+                    onConfirm={() => {
+                        const pending = pendingTransfer;
+                        setPendingTransfer(null);
+                        onBatchTransfer(pending.uuids, pending.targetAlias, pending.role);
+                    }}
                 />
             )}
 

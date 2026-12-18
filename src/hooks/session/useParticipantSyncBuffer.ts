@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { sendRawPexipRequest } from '@/services';
 import type { PexipParticipant } from '@/types/layout';
 import type { ParticipantSyncState } from '@/types/pexip';
@@ -48,6 +48,7 @@ export function useParticipantSyncBuffer({
     const [participants, setParticipants] = useState<Record<string, PexipParticipant>>({});
     const [pinnedSlotMap, setPinnedSlotMap] = useState<Record<number, string>>({});
     const [syncState, setSyncState] = useState<ParticipantSyncState>(INITIAL_SYNC_STATE);
+    const [recentlyArrivedUuids, setRecentlyArrivedUuids] = useState<ReadonlySet<string>>(() => new Set());
 
     const isSyncingRef = useRef(false);
     const hasSseSyncedSessionRef = useRef(false);
@@ -57,6 +58,40 @@ export function useParticipantSyncBuffer({
     const participantsFlushTimerRef = useRef<number | null>(null);
     const pendingDeletedUuidsRef = useRef<Set<string>>(new Set());
     const prevSyncSnapshotRef = useRef<Record<string, PexipParticipant>>({});
+    const arrivalTimersRef = useRef<Map<string, number>>(new Map());
+
+    const clearArrivalTimers = useCallback(() => {
+        for (const timer of arrivalTimersRef.current.values()) {
+            window.clearTimeout(timer);
+        }
+        arrivalTimersRef.current.clear();
+        setRecentlyArrivedUuids((prev) => (prev.size === 0 ? prev : new Set()));
+    }, []);
+
+    useEffect(() => clearArrivalTimers, [clearArrivalTimers]);
+
+    const markParticipantArrived = useCallback((uuid: string) => {
+        const existingTimer = arrivalTimersRef.current.get(uuid);
+        if (existingTimer !== undefined) {
+            window.clearTimeout(existingTimer);
+        }
+        setRecentlyArrivedUuids((prev) => {
+            if (prev.has(uuid)) return prev;
+            const next = new Set(prev);
+            next.add(uuid);
+            return next;
+        });
+        const timer = window.setTimeout(() => {
+            arrivalTimersRef.current.delete(uuid);
+            setRecentlyArrivedUuids((prev) => {
+                if (!prev.has(uuid)) return prev;
+                const next = new Set(prev);
+                next.delete(uuid);
+                return next;
+            });
+        }, 2200);
+        arrivalTimersRef.current.set(uuid, timer);
+    }, []);
 
     const clearSyncTimers = useCallback(() => {
         if (syncFallbackTimerRef.current) {
@@ -279,6 +314,9 @@ export function useParticipantSyncBuffer({
             }
 
             const prevParticipant = participantsBufferRef.current[p.uuid];
+            if (evtName === 'participant_create' && hasSseSyncedSessionRef.current && !prevParticipant) {
+                markParticipantArrived(p.uuid);
+            }
             const wasSpotlightTurnedOff =
                 evtName === 'participant_update' &&
                 Boolean(prevParticipant && getSpotlightTimestamp(prevParticipant) > 0) &&
@@ -315,6 +353,7 @@ export function useParticipantSyncBuffer({
             clearVideoDemotedParticipant,
             demoteVideoOffParticipant,
             finalizeParticipantSync,
+            markParticipantArrived,
             participantsBufferRef,
             preserveVisualOrderOnUnspotlight,
             scheduleParticipantsFlush,
@@ -325,6 +364,11 @@ export function useParticipantSyncBuffer({
     const handleParticipantSseDelete = useCallback(
         (uuid: string) => {
             delete participantsBufferRef.current[uuid];
+            const arrivalTimer = arrivalTimersRef.current.get(uuid);
+            if (arrivalTimer !== undefined) {
+                window.clearTimeout(arrivalTimer);
+                arrivalTimersRef.current.delete(uuid);
+            }
             if (!isSyncingRef.current) {
                 pendingDeletedUuidsRef.current.add(uuid);
                 const isSmallRoom =
@@ -337,19 +381,21 @@ export function useParticipantSyncBuffer({
 
     const resetParticipantBuffer = useCallback(() => {
         clearSyncTimers();
+        clearArrivalTimers();
         participantsBufferRef.current = {};
         prevSyncSnapshotRef.current = {};
         hasSseSyncedSessionRef.current = false;
         setParticipants({});
         setPinnedSlotMap({});
         setSyncState(INITIAL_SYNC_STATE);
-    }, [clearSyncTimers, participantsBufferRef]);
+    }, [clearArrivalTimers, clearSyncTimers, participantsBufferRef]);
 
     return {
         participants,
         pinnedSlotMap,
         setPinnedSlotMap,
         syncState,
+        recentlyArrivedUuids,
         isSyncingRef,
         hasSseSyncedSessionRef,
         clearSyncTimers,

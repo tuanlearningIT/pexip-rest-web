@@ -138,6 +138,13 @@ export class ConferenceControlService {
     this.emitter.sendDiff({ type: 'conference_upsert', conference: structuredClone(c) }, `c:${c.id}`, c);
   }
 
+  noteProxyParticipantTransferred(participantId: string, targetConferenceAlias: string) {
+    const live = this.store.live.get(participantId);
+    const resolvedTarget = this.store.resolveTransferTarget(targetConferenceAlias).alias;
+    this.store.markTransferred(participantId, live?.alias ?? '', resolvedTarget);
+    this.deps.refreshSoon(150);
+  }
+
   async dialOne(conferenceAlias: string, conferenceName: string, t: DialTarget, extra: Record<string, unknown> = {}): Promise<string> {
     const auto = t.protocol === 'auto' || (t.source === 'registered' && t.protocol === 'webrtc');
     const body: Record<string, unknown> = {
@@ -152,8 +159,15 @@ export class ConferenceControlService {
       ...(t.dtmf ? { dtmf_sequence: t.dtmf } : {}),
       ...extra,
     };
-    const data = await mgmt.command<{ participant_id?: string; participant_ids?: string[] }>('participant/dial', body);
-    const id = data?.participant_id ?? data?.participant_ids?.[0];
+    const data = await mgmt.command<{
+      participant_id?: string;
+      participant_ids?: string[];
+      participant_uuid?: string | string[];
+    }>('participant/dial', body);
+    const id =
+      data?.participant_id ??
+      data?.participant_ids?.[0] ??
+      (Array.isArray(data?.participant_uuid) ? data.participant_uuid[0] : data?.participant_uuid);
     if (!id) throw new Error('Pexip không trả về participant_id');
     return id;
   }
@@ -357,15 +371,32 @@ export class ConferenceControlService {
     }
   }
 
-  async transfer(ids: string[], targetConferenceIdOrAlias: string) {
-    const target = this.store.findConference(targetConferenceIdOrAlias);
-    const targetAlias = target?.alias ?? targetConferenceIdOrAlias;
+  async transfer(ids: string[], targetConferenceIdOrAlias: string, requestedRole?: Role) {
+    const target = this.store.resolveTransferTarget(targetConferenceIdOrAlias);
+    if (!target.alias) {
+      throw new OpsError('Thiếu alias hoặc tên phòng đích để chuyển');
+    }
+    const resolvedRole = requestedRole === 'chair' || requestedRole === 'guest' ? requestedRole : undefined;
     for (const id of ids) {
       const p = this.store.live.get(id);
-      if (!p) continue;
-      await mgmt.command('participant/transfer', { participant_id: id, conference_alias: targetAlias, role: p.role === 'chair' ? 'chair' : 'guest' });
+      if (p) {
+        if (p.isControlSession || p.isStreaming) continue;
+        const sourceConf = this.store.conferences.get(p.conferenceId);
+        if (sourceConf && this.isSameConferenceAlias(sourceConf.alias, target.alias)) {
+          continue;
+        }
+        this.store.markTransferred(id, p.alias, target.alias);
+      } else {
+        this.store.markTransferred(id, '', target.alias);
+      }
+      const nextRole: Role = resolvedRole ?? (p?.role === 'chair' ? 'chair' : 'guest');
+      await mgmt.command('participant/transfer', {
+        participant_id: id,
+        conference_alias: target.alias,
+        role: nextRole,
+      });
     }
-    this.deps.refreshSoon(500);
+    this.deps.refreshSoon(150);
   }
 
   async setAudioMute(ids: string[], muted: boolean) {

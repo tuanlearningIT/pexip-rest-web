@@ -4,7 +4,11 @@ import type { OpsParticipant, Role } from '@contracts/cluster';
 import { TableSkeletonRows } from '@/components/TableSkeletonRows';
 import { VirtualSpacerRow } from '@/components/VirtualSpacerRow';
 import type { ActiveSlotItem } from '@/types/layout';
-import type { BatchParticipantAction, ParticipantQosSummary } from '@/types/pexip';
+import type {
+    BatchParticipantAction,
+    ParticipantQosSummary,
+    TransferringState,
+} from '@/types/pexip';
 import {
     ConnectingParticipantRow,
     DisconnectedParticipantRow,
@@ -34,6 +38,8 @@ export interface VirtualizedParticipantTableProps {
     allFilteredSelected: boolean;
     headerCheckboxRef: RefObject<HTMLInputElement | null>;
     selectedSet: ReadonlySet<string>;
+    transferringState?: TransferringState | null;
+    recentlyArrivedUuids?: ReadonlySet<string>;
     slotByUuid: ReadonlyMap<string, ActiveSlotItem>;
     opsMetaById: ReadonlyMap<string, OpsParticipant>;
     qosByUuid: Readonly<Record<string, ParticipantQosSummary>>;
@@ -75,6 +81,8 @@ const VirtualizedParticipantTableComponent: FC<VirtualizedParticipantTableProps>
     allFilteredSelected,
     headerCheckboxRef,
     selectedSet,
+    transferringState = null,
+    recentlyArrivedUuids,
     slotByUuid,
     opsMetaById,
     qosByUuid,
@@ -170,6 +178,12 @@ const VirtualizedParticipantTableComponent: FC<VirtualizedParticipantTableProps>
                                     nodeName={op?.node}
                                     packetLoss={op?.packetLoss}
                                     isChecked={selectedSet.has(p.uuid)}
+                                    transferringTarget={
+                                        transferringState?.uuids.has(p.uuid)
+                                            ? transferringState.targetName || transferringState.targetAlias
+                                            : undefined
+                                    }
+                                    isRecentlyArrived={Boolean(recentlyArrivedUuids?.has(p.uuid))}
                                     canControl={canControl}
                                     canDragToSlot={canDragToSlot}
                                     busy={busy}

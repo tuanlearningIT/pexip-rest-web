@@ -151,6 +151,22 @@ export function getLayoutAliasNames(layoutName: string): readonly string[] {
     return LAYOUT_ALIASES_MAP.get(normalized) ?? [layoutName];
 }
 
+export function buildDefaultEmptyStageGeometry(): LayoutGeometry {
+    // Bố cục sân khấu mặc định 3 ô cân đối (#1, #2 hàng trên; #3 căn giữa hàng dưới)
+    return {
+        maxSlots: 3,
+        canvasX: 0,
+        canvasY: 0,
+        canvasWidth: 1600,
+        canvasHeight: 900,
+        rects: [
+            { slot: 0, x: 0, y: 0, width: 782, height: 428 },
+            { slot: 1, x: 818, y: 0, width: 782, height: 428 },
+            { slot: 2, x: 409, y: 472, width: 782, height: 428 },
+        ],
+    };
+}
+
 function buildFallbackLayoutGeometry(layoutName: string): LayoutGeometry | null {
     const key = layoutName.trim().toLowerCase();
     const canvasWidth = 1600;

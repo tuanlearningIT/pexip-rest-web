@@ -5,6 +5,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type http from 'node:http';
+import { isInternalCallTag } from '../../../../shared/constants.ts';
 import type { OpsParticipant } from '../../../../shared/cluster.ts';
 import type {
   PexConference,
@@ -528,10 +529,14 @@ export class PexipSimulator {
       overlayText: displayName,
     };
 
-    conf.isActive = true;
+    if (!conf.isActive) {
+      conf.isActive = true;
+      conf.startTimeMs = Date.now();
+    }
     this.participants.set(uuid, record);
     this.broadcastToConference(conf.id, 'participant_create', this.toClientParticipant(record));
     this.broadcastLayout(conf);
+    this.broadcastStage(conf);
     return record;
   }
 
@@ -548,6 +553,41 @@ export class PexipSimulator {
       this.broadcastLayout(conf);
     }
     return true;
+  }
+
+  private transferParticipant(
+    p: SimParticipantRecord,
+    oldConf: SimConferenceRecord | undefined,
+    targetConf: SimConferenceRecord,
+    requestedRole?: string,
+  ): void {
+    if (oldConf) {
+      for (const [slot, pinnedUuid] of Object.entries(oldConf.pinnedSlots)) {
+        if (pinnedUuid === p.uuid) delete oldConf.pinnedSlots[Number(slot)];
+      }
+    }
+    p.spotlightOrder = 0;
+    p.buzzTimeSec = 0;
+    p.vad = 0;
+
+    if (!targetConf.isActive) {
+      targetConf.isActive = true;
+      targetConf.startTimeMs = Date.now();
+    }
+    p.conferenceId = targetConf.id;
+    p.conferenceName = targetConf.name;
+    const normRole = requestedRole?.trim().toLowerCase();
+    if (normRole === 'chair' || normRole === 'host') p.role = 'chair';
+    else if (normRole === 'guest') p.role = 'guest';
+
+    if (oldConf) {
+      this.broadcastToConference(oldConf.id, 'participant_delete', { uuid: p.uuid });
+      this.broadcastLayout(oldConf);
+      this.broadcastConferenceUpdate(oldConf);
+    }
+    this.broadcastToConference(targetConf.id, 'participant_create', this.toClientParticipant(p));
+    this.broadcastLayout(targetConf);
+    this.broadcastConferenceUpdate(targetConf);
   }
 
   // ============================================================================
@@ -820,26 +860,32 @@ export class PexipSimulator {
     }
 
     if (clean === 'participant/transfer') {
-      const pid = String(body.participant_id ?? '');
-      const targetAlias = String(body.conference_alias ?? '');
-      const p = this.participants.get(pid);
-      const targetConf = this.findConference(targetAlias);
-      if (p && targetConf) {
-        const oldConf = this.conferences.get(p.conferenceId);
-        if (oldConf) {
-          for (const [slot, pinnedUuid] of Object.entries(oldConf.pinnedSlots)) {
-            if (pinnedUuid === p.uuid) delete oldConf.pinnedSlots[Number(slot)];
-          }
-          this.broadcastToConference(oldConf.id, 'participant_delete', { uuid: p.uuid });
-          this.broadcastLayout(oldConf);
-        }
-        targetConf.isActive = true;
-        p.conferenceId = targetConf.id;
-        p.conferenceName = targetConf.name;
-        if (body.role === 'chair' || body.role === 'guest') p.role = body.role;
-        this.broadcastToConference(targetConf.id, 'participant_create', this.toClientParticipant(p));
-        this.broadcastLayout(targetConf);
+      const pid = String(body.participant_id ?? '').trim();
+      const targetAlias = String(body.conference_alias ?? '').trim();
+      if (!pid || !targetAlias) {
+        return jsonResponse(400, { status: 'failed', message: 'Thiếu participant_id hoặc conference_alias' });
       }
+      const p = this.participants.get(pid);
+      if (!p) {
+        return jsonResponse(404, { status: 'failed', message: `Không tìm thấy điểm cầu "${pid}"` });
+      }
+      if (isInternalCallTag(p.callTag)) {
+        return jsonResponse(400, { status: 'failed', message: 'Không thể chuyển phiên điều khiển hệ thống' });
+      }
+      const targetConf = this.findConference(targetAlias);
+      if (!targetConf) {
+        return jsonResponse(404, { status: 'failed', message: `Không tìm thấy phòng "${targetAlias}"` });
+      }
+      if (targetConf.id === p.conferenceId) {
+        return jsonResponse(400, { status: 'failed', message: 'Điểm cầu đã ở trong phòng đích này' });
+      }
+      const oldConf = this.conferences.get(p.conferenceId);
+      this.transferParticipant(
+        p,
+        oldConf,
+        targetConf,
+        typeof body.role === 'string' ? body.role : undefined,
+      );
       return jsonResponse(200, { status: 'success', data: {} });
     }
 
@@ -1241,6 +1287,9 @@ export class PexipSimulator {
 
       const p = this.participants.get(targetUuid);
       if (!p) {
+        if (pAction === '/transfer') {
+          return jsonResponse(404, { status: 'failed', result: `Không tìm thấy điểm cầu "${targetUuid}"` });
+        }
         return jsonResponse(200, { status: 'success', result: true });
       }
 
@@ -1289,21 +1338,30 @@ export class PexipSimulator {
           this.removeParticipant(p.uuid);
           return jsonResponse(200, { status: 'success', result: true });
         } else if (pAction === '/transfer') {
-          const target = this.findConference(String(json.conference_alias ?? ''));
-          if (target) {
-            for (const [slot, pinnedUuid] of Object.entries(conf.pinnedSlots)) {
-              if (pinnedUuid === p.uuid) delete conf.pinnedSlots[Number(slot)];
-            }
-            this.broadcastToConference(conf.id, 'participant_delete', { uuid: p.uuid });
-            this.broadcastLayout(conf);
-            target.isActive = true;
-            p.conferenceId = target.id;
-            p.conferenceName = target.name;
-            if (json.role === 'chair' || json.role === 'guest') p.role = json.role;
-            this.broadcastToConference(target.id, 'participant_create', this.toClientParticipant(p));
-            this.broadcastLayout(target);
-            return jsonResponse(200, { status: 'success', result: true });
+          if (p.conferenceId !== conf.id) {
+            return jsonResponse(404, { status: 'failed', result: `Điểm cầu không nằm trong phòng "${conf.alias}"` });
           }
+          if (isInternalCallTag(p.callTag)) {
+            return jsonResponse(400, { status: 'failed', result: 'Không thể chuyển phiên điều khiển hệ thống' });
+          }
+          const targetAlias = String(json.conference_alias ?? '').trim();
+          if (!targetAlias) {
+            return jsonResponse(400, { status: 'failed', result: 'Thiếu conference_alias phòng đích' });
+          }
+          const target = this.findConference(targetAlias);
+          if (!target) {
+            return jsonResponse(404, { status: 'failed', result: `Không tìm thấy phòng "${targetAlias}"` });
+          }
+          if (target.id === conf.id) {
+            return jsonResponse(400, { status: 'failed', result: 'Điểm cầu đang ở trong phòng đích này' });
+          }
+          this.transferParticipant(
+            p,
+            conf,
+            target,
+            typeof json.role === 'string' ? json.role : undefined,
+          );
+          return jsonResponse(200, { status: 'success', result: true });
         }
         this.broadcastToConference(conf.id, 'participant_update', this.toClientParticipant(p));
       }

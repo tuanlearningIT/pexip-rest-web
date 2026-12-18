@@ -12,6 +12,7 @@ import type {
     ClusterRoomOverview,
     MeetingPreset,
     ParticipantQosSummary,
+    TransferringState,
 } from '@/types/pexip';
 
 type OpsToolbarProps = ComponentProps<typeof MeetingOpsToolbar>;
@@ -48,6 +49,8 @@ export interface RoomWorkbenchSectionProps {
     token?: string;
     availableRooms: ClusterRoomOverview[];
     batchProgress: BatchProgressState | null;
+    transferringState?: TransferringState | null;
+    recentlyArrivedUuids?: ReadonlySet<string>;
     qosEnabled: boolean;
     qosLoading: boolean;
     hasMgmtAuth: boolean;
@@ -100,6 +103,8 @@ const RoomWorkbenchSectionComponent: FC<RoomWorkbenchSectionProps> = ({
     token,
     availableRooms,
     batchProgress,
+    transferringState = null,
+    recentlyArrivedUuids,
     qosEnabled,
     qosLoading,
     hasMgmtAuth,
@@ -181,6 +186,8 @@ const RoomWorkbenchSectionComponent: FC<RoomWorkbenchSectionProps> = ({
                     busy={participantsBusy}
                     loading={participantsLoading}
                     batchProgress={batchProgress}
+                    transferringState={transferringState}
+                    recentlyArrivedUuids={recentlyArrivedUuids}
                     qosByUuid={qosByUuid}
                     availableRooms={availableRooms}
                     currentAlias={conferenceAlias}

@@ -1,7 +1,7 @@
 // Kho trạng thái runtime trong bộ nhớ dùng chung giữa các Application Service của server.
 // Chứa toàn bộ bản đồ cuộc họp, điểm cầu (live / pending / kept), cache cấu hình VMR, worker node.
 
-import { PEXIP_DEVICES_GROUP_ID } from '../../../shared/constants.ts';
+import { normalizeEndpointAlias, PEXIP_DEVICES_GROUP_ID } from '../../../shared/constants.ts';
 import type {
   AddressEntry,
   AddressGroup,
@@ -41,6 +41,14 @@ export interface DialMeta {
   seen: boolean;
 }
 
+export interface TransferMark {
+  id: string;
+  alias: string;
+  normAlias: string;
+  targetAlias: string;
+  at: number;
+}
+
 export interface ConfExtra {
   layout?: string;
   pins: (string | null)[];
@@ -67,6 +75,8 @@ export class ClusterRuntimeStore {
   videoMuted = new Set<string>();
   operatorDisconnected = new Set<string>();
   disconnectReasons = new Map<string, string>();
+  recentlyTransferred = new Map<string, TransferMark>();
+  recentlyTransferredByAlias = new Map<string, TransferMark>();
   registrations: Registration[] = [];
   devices: AddressEntry[] = [];
   devicesWarned = false;
@@ -141,6 +151,62 @@ export class ClusterRuntimeStore {
       if (extractAliasStrings(cfg.aliases).some((a) => a.toLowerCase() === norm)) return cfg;
     }
     return undefined;
+  }
+
+  resolveTransferTarget(idOrAliasOrName: string): {
+    alias: string;
+    name?: string;
+    pin?: string;
+    guestPin?: string;
+  } {
+    const raw = idOrAliasOrName.trim();
+    const active = this.findConference(raw);
+    if (active) {
+      const cfg = this.configCache.get(active.name);
+      return {
+        alias: active.alias,
+        name: active.name,
+        pin: cfg?.pin,
+        guestPin: cfg?.guest_pin,
+      };
+    }
+    const cfg = this.findConfigByAliasOrName(raw);
+    if (cfg) {
+      return {
+        alias: this.primaryAlias(cfg) ?? cfg.name,
+        name: cfg.name,
+        pin: cfg.pin,
+        guestPin: cfg.guest_pin,
+      };
+    }
+    return { alias: raw };
+  }
+
+  markTransferred(id: string, alias: string, targetAlias: string, now = Date.now()): void {
+    const normAlias = normalizeEndpointAlias(alias);
+    const mark: TransferMark = { id, alias, normAlias, targetAlias, at: now };
+    if (id) this.recentlyTransferred.set(id, mark);
+    if (normAlias) this.recentlyTransferredByAlias.set(normAlias, mark);
+  }
+
+  isRecentlyTransferred(id: string, alias?: string, now = Date.now(), maxAgeMs = 45_000): boolean {
+    const byId = id ? this.recentlyTransferred.get(id) : undefined;
+    if (byId && now - byId.at <= maxAgeMs) return true;
+    const normAlias = normalizeEndpointAlias(alias);
+    if (normAlias) {
+      const byAlias = this.recentlyTransferredByAlias.get(normAlias);
+      if (byAlias && now - byAlias.at <= maxAgeMs) return true;
+    }
+    return false;
+  }
+
+  pruneRecentlyTransferred(now = Date.now(), maxAgeMs = 45_000): void {
+    for (const [id, mark] of this.recentlyTransferred) {
+      if (now - mark.at > maxAgeMs) this.recentlyTransferred.delete(id);
+    }
+    for (const [alias, mark] of this.recentlyTransferredByAlias) {
+      if (now - mark.at > maxAgeMs) this.recentlyTransferredByAlias.delete(alias);
+    }
   }
 
   transcodingNodes(): PexWorker[] {

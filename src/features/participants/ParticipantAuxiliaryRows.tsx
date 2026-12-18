@@ -1,8 +1,10 @@
 import { memo, type FC, type MouseEvent as ReactMouseEvent } from 'react';
-import { Loader2, RotateCw, Trash2, X } from 'lucide-react';
+import { GripVertical, Loader2, RotateCw, Trash2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { OpsParticipant } from '@contracts/cluster';
+import type { DialTarget, OpsParticipant } from '@contracts/cluster';
+import { DIAL_DRAG_MIME } from '@contracts/constants';
 import { StatusDot } from '@/components/StatusDot';
+import { setActiveDialDrag, setEndpointDragBadge } from '@/constants/dnd';
 import { VIRTUAL_ROW_HEIGHT } from './participantTableTypes';
 
 interface ConnectingRowProps {
@@ -83,6 +85,7 @@ export const DisconnectedParticipantRow: FC<DisconnectedRowProps> = memo(
             d.state === 'failed'
                 ? t('participants.statusError')
                 : t('participants.statusDisconnected');
+        const canDragToWorkspace = canControl && !busy && Boolean(d.alias);
 
         return (
             <tr
@@ -92,7 +95,37 @@ export const DisconnectedParticipantRow: FC<DisconnectedRowProps> = memo(
             >
                 {canControl && <td />}
                 <td>
-                    <div className="flex items-center gap-[5px] whitespace-nowrap">
+                    <div
+                        draggable={canDragToWorkspace}
+                        onDragStart={(e) => {
+                            if (!canDragToWorkspace) return;
+                            e.stopPropagation();
+                            const payload: DialTarget = {
+                                alias: d.alias,
+                                displayName: d.displayName || d.alias,
+                                protocol: d.protocol || 'sip',
+                                role: d.role === 'chair' ? 'chair' : 'guest',
+                                source: 'alias',
+                            };
+                            setActiveDialDrag(payload);
+                            e.dataTransfer.setData(DIAL_DRAG_MIME, JSON.stringify(payload));
+                            e.dataTransfer.setData('text/plain', payload.displayName);
+                            e.dataTransfer.effectAllowed = 'copy';
+                            setEndpointDragBadge(e.dataTransfer, payload.displayName);
+                        }}
+                        onDragEnd={() => setActiveDialDrag(null)}
+                        className={`flex items-center gap-[5px] whitespace-nowrap min-w-0 ${
+                            canDragToWorkspace ? 'cursor-grab select-none' : ''
+                        }`}
+                        title={
+                            canDragToWorkspace
+                                ? t('participants.dragPinTitle', { name: d.displayName || d.alias })
+                                : d.displayName
+                        }
+                    >
+                        {canDragToWorkspace && (
+                            <GripVertical size={11} className="text-[var(--text-dim)] shrink-0" aria-hidden="true" />
+                        )}
                         <strong className="text-[var(--text-primary)]">{d.displayName}</strong>
                         {d.failReason && (
                             <span

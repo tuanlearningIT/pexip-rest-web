@@ -369,6 +369,14 @@ export function useClusterRooms({
         return changed ? next : rooms;
     }, [backendOnline, connectedTabByAlias, rooms, wsConnected, wsRoomStateByAlias]);
 
+    const lastNotifiedRoomsRef = useRef<ClusterRoomOverview[]>([]);
+    useEffect(() => {
+        if (!onRoomsLoaded || mergedRooms.length === 0) return;
+        if (areClusterRoomsEqual(lastNotifiedRoomsRef.current, mergedRooms)) return;
+        lastNotifiedRoomsRef.current = mergedRooms;
+        onRoomsLoaded(mergedRooms);
+    }, [mergedRooms, onRoomsLoaded]);
+
     const liveActiveCount = useMemo(
         () =>
             !(backendOnline && wsConnected) && connectedTabByAlias.size === 0

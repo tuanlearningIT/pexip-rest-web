@@ -117,11 +117,11 @@
   --surface-stage: #070b14;
   --surface-stage-wrap: #0a101d;
   --surface-stage-tile: linear-gradient(180deg, #1a2844, #111c32);
-  --surface-stage-tile-empty: rgba(19, 30, 52, 0.78);
+  --surface-stage-tile-empty: #121b2e;
   --surface-stage-tile-glass: rgba(18, 27, 46, 0.74);
   --surface-stage-tile-glass-empty: rgba(19, 30, 52, 0.56);
   --stage-wallpaper-scrim: rgba(7, 11, 20, 0.34);
-  --surface-hover-drop: color-mix(in srgb, var(--accent-primary) 18%, transparent);
+  --surface-hover-drop: color-mix(in srgb, var(--accent-primary) 18%, #121b2e);
   --surface-tab-active: #182742;
   --surface-tab-hover: rgba(30, 41, 59, 0.72);
   --surface-row-hover: rgba(30, 41, 59, 0.58);
@@ -272,11 +272,11 @@
   --surface-stage: #e4ebf3;
   --surface-stage-wrap: #edf2f7;
   --surface-stage-tile: linear-gradient(180deg, #ffffff, #f8fafc);
-  --surface-stage-tile-empty: rgba(255, 255, 255, 0.72);
+  --surface-stage-tile-empty: #ffffff;
   --surface-stage-tile-glass: rgba(255, 255, 255, 0.72);
   --surface-stage-tile-glass-empty: rgba(255, 255, 255, 0.54);
   --stage-wallpaper-scrim: rgba(255, 255, 255, 0.08);
-  --surface-hover-drop: color-mix(in srgb, var(--accent-primary) 12%, #ffffff);
+  --surface-hover-drop: color-mix(in srgb, var(--accent-primary) 14%, #ffffff);
   --surface-tab-active: color-mix(in srgb, var(--accent-primary) 10%, #ffffff);
   --surface-tab-hover: #f1f5f9;
   --surface-row-hover: #f4f7fb;

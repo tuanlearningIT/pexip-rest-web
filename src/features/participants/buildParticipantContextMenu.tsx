@@ -160,7 +160,10 @@ export function buildParticipantContextMenu({
 
     const transferChildren: ContextMenuEntry[] = otherRooms.map((r) => ({
         id: `tx-${r.key}`,
-        label: `${r.name} (${r.primaryAlias})`,
+        label:
+            r.isActive && r.participantCount > 0
+                ? `${r.name} (${r.primaryAlias}) · ${r.participantCount}`
+                : `${r.name} (${r.primaryAlias})`,
         icon: <ArrowRightLeft size={12} className="text-[var(--text-accent)]" />,
         onSelect: () => onBatchTransfer(uuids, r.primaryAlias, 'guest'),
     }));

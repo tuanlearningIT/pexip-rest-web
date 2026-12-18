@@ -206,6 +206,12 @@ export const opsApi = {
         req<{ status: string }>('POST', '/api/participants/remove', { participantIds }),
     setParticipantsRole: (participantIds: string[], role: Role) =>
         req<{ status: string }>('POST', '/api/participants/role', { participantIds, role }),
+    transferParticipants: (participantIds: string[], targetConferenceId: string, role?: Role) =>
+        req<{ status: string }>('POST', '/api/participants/transfer', {
+            participantIds,
+            targetConferenceId,
+            ...(role ? { role } : {}),
+        }),
     startTemplate: (templateId: string) =>
         req<{ status: string }>('POST', `/api/templates/${encodeURIComponent(templateId)}/start`, {}),
     saveSettings: (settings: OpsSettings) => req<{ status: string }>('POST', '/api/settings', settings),

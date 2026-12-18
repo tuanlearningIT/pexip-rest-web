@@ -134,6 +134,10 @@ export class OpsState {
   nodeForConference(c?: Conference) { return this.store.nodeForConference(c); }
   control(c: Conference) { return this.controlSvc.control(c); }
   noteProxyLayoutChange(alias: string, layout: string) { return this.controlSvc.noteProxyLayoutChange(alias, layout); }
+  resolveTransferTarget(targetAliasOrName: string) { return this.store.resolveTransferTarget(targetAliasOrName); }
+  noteProxyParticipantTransferred(participantId: string, targetAlias: string) {
+    return this.controlSvc.noteProxyParticipantTransferred(participantId, targetAlias);
+  }
   noteOperatorSessionOpened(confAlias: string, token: string, participantUuid: string) {
     return this.controlSvc.noteOperatorSessionOpened(confAlias, token, participantUuid);
   }
@@ -176,7 +180,9 @@ export class OpsState {
   disconnect(ids: string[]) { return this.controlSvc.disconnect(ids); }
   reconnect(ids: string[]) { return this.controlSvc.reconnect(ids); }
   removeFromList(ids: string[]) { return this.controlSvc.removeFromList(ids); }
-  transfer(ids: string[], targetConferenceIdOrAlias: string) { return this.controlSvc.transfer(ids, targetConferenceIdOrAlias); }
+  transfer(ids: string[], targetConferenceIdOrAlias: string, role?: Role) {
+    return this.controlSvc.transfer(ids, targetConferenceIdOrAlias, role);
+  }
   setAudioMute(ids: string[], muted: boolean) { return this.controlSvc.setAudioMute(ids, muted); }
   setVideoMute(ids: string[], muted: boolean) { return this.controlSvc.setVideoMute(ids, muted); }
   setRole(ids: string[], role: Role) { return this.controlSvc.setRole(ids, role); }

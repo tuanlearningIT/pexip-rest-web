@@ -179,6 +179,14 @@ export type WebRtcSignalHandler = (
 export interface StageNotice {
     tone: 'info' | 'error';
     text: string;
+    actionLabel?: string;
+    onAction?: () => void;
+}
+
+export interface TransferringState {
+    uuids: ReadonlySet<string>;
+    targetAlias: string;
+    targetName?: string;
 }
 
 export interface SavedDialContact {
